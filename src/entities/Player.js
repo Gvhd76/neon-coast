@@ -233,6 +233,8 @@ export class Player {
     this.phase = 'approach';
     this.t = 0;
     v.reservedBy = this;
+    // How low and reclined this car's seat is (the seated pose follows it).
+    this.ch.animState.low = v.info.sitLow || 0;
     return true;
   }
 
@@ -341,6 +343,7 @@ export class Player {
     this.ch.setVisible(true);
     this.seatSync();
     this.ch.animState.mode = 'sit';
+    this.ch.animState.low = v.info.sitLow || 0;
     this.game.onEnteredVehicle(v);
   }
 
@@ -384,11 +387,14 @@ export class Player {
     // holding gives full lock in ~0.3 s) and spring back to centre quickly. The joystick is analog.
     // At speed the arrows give less lock and ramp in more slowly, so a held arrow carves a
     // smooth line on the coast road instead of snapping the car sideways.
+    // In a slide (handbrake or a held drift) the arrows give full lock at once, for quick
+    // counter-steering.
     const digital = (input.held('right') ? 1 : 0) - (input.held('left') ? 1 : 0);
-    const hi = clamp((Math.abs(v.forward || 0) - 8) / 26, 0, 1);
+    const sliding = input.held('handbrake') || (v.drift || 0) > 0.2;
+    const hi = sliding ? 0 : clamp((Math.abs(v.forward || 0) - 8) / 26, 0, 1);
     const target = digital ? digital * (1 - 0.2 * hi) : clamp(input.joy.x, -1, 1);
     const back = target === 0 || target * this.steerIn < 0;
-    const rate = back ? 8 : digital ? 3.9 - 0.8 * hi : 14;
+    const rate = back ? (sliding ? 11 : 8) : digital ? (sliding ? 6.5 : 3.9 - 0.8 * hi) : 14;
     this.steerIn += clamp(target - this.steerIn, -rate * dt, rate * dt);
     v.steer = this.steerIn;
     v.assist = !!this.game.settings.get('driveAssist');

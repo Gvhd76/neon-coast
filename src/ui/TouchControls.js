@@ -14,6 +14,11 @@ function capture(el, id) {
  * On-screen controls: a floating virtual joystick (left), a drag-to-look area (right) and
  * semi-transparent buttons. In a car the left side shows two steering arrows instead of the
  * joystick (setting "steerMode"). Every button maps to an Input action. Multi-touch safe.
+ *
+ * Driving buttons come in two groups, the steering arrows and the pedals (gas, brake and
+ * handbrake, always on the side opposite the arrows). A thumb can slide from one button of a
+ * group to the next without lifting: from left to right lock, or from the gas onto the
+ * handbrake to throw the car into a drift and back onto the gas to hold it.
  */
 export class TouchControls {
   constructor(root, input, settings) {
@@ -34,11 +39,11 @@ export class TouchControls {
         <button class="tb tb-action ctx" data-a="action" aria-label="Interact">${ICONS.hand}</button>
       </div>
       <div class="tbtns drive-only">
-        <button class="tb tb-steer tb-left" data-a="left" aria-label="Steer left">${ICONS.left}</button>
-        <button class="tb tb-steer tb-right" data-a="right" aria-label="Steer right">${ICONS.right}</button>
-        <button class="tb tb-gas" data-a="gas" aria-label="Accelerate">${ICONS.gas}</button>
-        <button class="tb tb-brake" data-a="brake" aria-label="Brake / reverse">${ICONS.brake}</button>
-        <button class="tb tb-hand" data-a="handbrake" aria-label="Handbrake">${ICONS.handbrake}</button>
+        <button class="tb tb-steer tb-left" data-a="left" data-g="steer" aria-label="Steer left">${ICONS.left}</button>
+        <button class="tb tb-steer tb-right" data-a="right" data-g="steer" aria-label="Steer right">${ICONS.right}</button>
+        <button class="tb tb-gas" data-a="gas" data-g="pedal" aria-label="Accelerate">${ICONS.gas}</button>
+        <button class="tb tb-brake" data-a="brake" data-g="pedal" aria-label="Brake / reverse">${ICONS.brake}</button>
+        <button class="tb tb-hand" data-a="handbrake" data-g="pedal" aria-label="Handbrake">${ICONS.handbrake}</button>
         <button class="tb tb-horn" data-a="horn" aria-label="Horn">${ICONS.horn}</button>
         <button class="tb tb-exit" data-a="enter" aria-label="Exit vehicle">${ICONS.exit}</button>
         <button class="tb tb-action2 ctx" data-a="action" aria-label="Interact">${ICONS.hand}</button>
@@ -154,29 +159,56 @@ export class TouchControls {
   }
 
   bindButton(b) {
-    const a = b.dataset.a;
-    const ids = new Set();
+    b._ids = new Set();
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
       capture(b, e.pointerId);
-      ids.add(e.pointerId);
-      this.input.press(a);
-      b.classList.add('down');
+      this.pressBtn(b, e.pointerId);
       if (this.settings.get('vibration')) navigator.vibrate?.(8);
     });
+    // Sliding onto another button of the same group hands the press over to it.
+    b.addEventListener('pointermove', (e) => {
+      const g = b.dataset.g;
+      if (!g) return;
+      const owner = this.slideOwner(e.pointerId) || b;
+      if (!owner._ids.has(e.pointerId)) return;
+      const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('button[data-a]');
+      if (!hit || hit === owner || hit.dataset.g !== g || hit.offsetParent === null) return;
+      this.releaseBtn(owner, e.pointerId);
+      this.pressBtn(hit, e.pointerId);
+      if (this.settings.get('vibration')) navigator.vibrate?.(5);
+    });
     const up = (e) => {
-      if (!ids.has(e.pointerId)) return;
-      ids.delete(e.pointerId);
-      if (ids.size === 0) {
-        this.input.release(a);
-        b.classList.remove('down');
-      }
+      const owner = this.slideOwner(e.pointerId) || b;
+      this.releaseBtn(owner, e.pointerId);
     };
     b.addEventListener('pointerup', up);
     b.addEventListener('pointercancel', up);
     b.addEventListener('lostpointercapture', up);
     b.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  /** The button a sliding pointer is pressing now (it may have left the one it went down on). */
+  slideOwner(id) {
+    return (this.slides || (this.slides = new Map())).get(id) || null;
+  }
+
+  pressBtn(b, id) {
+    b._ids.add(id);
+    (this.slides || (this.slides = new Map())).set(id, b);
+    this.input.press(b.dataset.a);
+    b.classList.add('down');
+  }
+
+  releaseBtn(b, id) {
+    if (!b._ids.has(id)) return;
+    b._ids.delete(id);
+    if (this.slides?.get(id) === b) this.slides.delete(id);
+    if (b._ids.size === 0) {
+      this.input.release(b.dataset.a);
+      b.classList.remove('down');
+    }
   }
 
   /** Contextual buttons (enter car / interact) only show when useful. */

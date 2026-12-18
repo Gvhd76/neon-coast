@@ -78,7 +78,7 @@ export class Menus {
             <button class="seg ${getLanguage() === 'en' ? 'on' : ''}" data-set="language" data-val="en">EN</button>
             <button class="seg ${getLanguage() === 'fa' ? 'on' : ''}" data-set="language" data-val="fa">فا</button>
           </div>
-          <div class="credit">v1.6 · Three.js</div>
+          <div class="credit">v1.6.1 · Three.js</div>
         </div>`;
     } else if (name === 'pause') {
       const st = g.stats();

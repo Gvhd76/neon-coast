@@ -157,7 +157,14 @@ try {
   });
   await sleep(700);
   const canEnter = await game(() => document.querySelector('.touch').classList.contains('can-enter'));
-  check('enter-vehicle button appears next to a car', canEnter);
+  const whyEnter = canEnter ? '' : await game(() => {
+    const g = __game;
+    const v = g.vehicles.list.find((c) => c.starter);
+    const p = v.doorStandPoint();
+    const ch = g.player.ch;
+    return JSON.stringify({ state: g.player.state, me: [ch.x.toFixed(2), ch.z.toFixed(2)], door: [p.x.toFixed(2), p.z.toFixed(2)], car: [v.x.toFixed(2), v.z.toFixed(2)], active: v.active, speed: v.speed?.toFixed(2), reserved: !!v.reservedBy, driver: v.driver || null, near: !!g.vehicles.nearestEnterable(ch.x, ch.z, 6.5) });
+  });
+  check('enter-vehicle button appears next to a car', canEnter, whyEnter);
   await page.screenshot({ path: join(shots, '03-near-car.png') });
   await tapEl('.tb-enter');
   const inCar = await waitFor(() => __game.player.state === 'drive', 8000, 'drive');

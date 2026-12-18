@@ -520,8 +520,8 @@ export class CityBuilder {
       if (s.road.type === 'main') {
         this.stripe(sx, sz, ex, ez, 0.18, 0.13, yellow);
         this.stripe(sx, sz, ex, ez, -0.18, 0.13, yellow);
-        this.dashed(sx, sz, ex, ez, 3.8, 0.13, white);
-        this.dashed(sx, sz, ex, ez, -3.8, 0.13, white);
+        this.dashed(sx, sz, ex, ez, 4.5, 0.13, white);
+        this.dashed(sx, sz, ex, ez, -4.5, 0.13, white);
       } else {
         this.dashed(sx, sz, ex, ez, 0, 0.14, yellow, 4, 3);
       }
@@ -1051,24 +1051,24 @@ export class CityBuilder {
       const uz = (s.z1 - s.z0) / L;
       const rot = Math.atan2(s.nx, s.nz);
       const at = (d, inset) => [s.x0 + ux * d - s.nx * inset, s.z0 + uz * d - s.nz * inset];
-      // Lamps (arm over the road).
-      for (let d = 10; d < L - 8; d += 21) {
+      // Lamps (arm over the road), spaced out so the kerb is mostly clear.
+      for (let d = 11; d < L - 8; d += 30) {
         const [x, z] = at(d, 0.7);
         this.props.add('lamp', x, z, rot);
       }
-      // Trees/palms in between.
+      // Trees/palms in between, set back from the kerb.
       const tree = opts.tree || 'palm';
-      for (let d = 20; d < L - 12; d += 21) {
-        const [x, z] = at(d + r.range(-1, 1), 1.2);
+      for (let d = 26; d < L - 12; d += 30) {
+        const [x, z] = at(d + r.range(-1, 1), 1.7);
         if (opts.noTrees) break;
         this.props.add(tree, x, z, r.range(0, 6), { scale: r.range(0.85, 1.1) });
       }
-      // Street furniture.
-      const furniture = ['bench', 'bin', 'news', 'hydrant', 'planter', 'bin'];
-      for (let d = 14; d < L - 10; d += r.range(10, 16)) {
-        if (r.chance(0.45)) continue;
+      // A little street furniture, against the building side of the footpath.
+      const furniture = ['bench', 'bin', 'news', 'planter', 'bin', 'hydrant'];
+      for (let d = 16; d < L - 12; d += r.range(16, 24)) {
+        if (r.chance(0.65)) continue;
         const kind = r.pick(furniture);
-        const inset = kind === 'bench' ? 3.2 : kind === 'hydrant' ? 0.9 : 2.8;
+        const inset = kind === 'bench' ? 3.3 : kind === 'hydrant' ? 1.3 : 3.1;
         const [x, z] = at(d, inset);
         this.props.add(kind, x, z, rot); // benches face the street
       }
@@ -1528,7 +1528,7 @@ export class CityBuilder {
           this.warehouse(L.x0 + 3, z, Math.min(L.x1 - 4, L.x0 + 24), z + w, 3);
           this.props.add('palm', L.x0 + 1.2, z - 3, 0);
         }
-        for (let z = L.z0 + 10; z < L.z1; z += 21) this.props.add('lamp', s.x0 + 0.7, z, -Math.PI / 2);
+        for (let z = L.z0 + 10; z < L.z1; z += 30) this.props.add('lamp', s.x0 + 0.7, z, -Math.PI / 2);
       } else {
         const front = s.id === 'north' ? 0 : 2;
         const zA = s.id === 'north' ? L.z1 - 22 : L.z0 + 4;
@@ -1538,7 +1538,7 @@ export class CityBuilder {
           this.props.add('palm', x - 3, s.id === 'north' ? L.z1 - 1.5 : L.z0 + 1.5, 0);
         }
         const lz = s.id === 'north' ? s.z1 - 0.7 : s.z0 + 0.7;
-        for (let x = L.x0 + 8; x < L.x1; x += 21) this.props.add('lamp', x, lz, s.id === 'north' ? 0 : Math.PI);
+        for (let x = L.x0 + 8; x < L.x1; x += 30) this.props.add('lamp', x, lz, s.id === 'north' ? 0 : Math.PI);
       }
     }
     // Boundary wall with colourful mural panels.

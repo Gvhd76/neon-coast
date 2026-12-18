@@ -8,8 +8,8 @@ export const WATER_LEVEL = -0.3;
 export const PROMENADE = { x0: -116, x1: -108 };
 
 export const ROAD_TYPES = {
-  main: { width: 16, lanes: [2.0, 5.6], speed: 14 },
-  minor: { width: 12, lanes: [3.0], speed: 11.5 },
+  main: { width: 20, lanes: [2.5, 6.5], speed: 14.5 },
+  minor: { width: 15, lanes: [3.7], speed: 12 },
   // Not a road: the Neon Canal takes the place of an east-west street, crossed by bridges.
   canal: { width: 18, lanes: [], speed: 0, water: true },
 };
@@ -49,7 +49,7 @@ export const JETTY_TOP = 0.2;
 export const BRIDGE_RISE = 0.7;
 
 /** Roundabouts replace the plain crossing at some intersections. */
-export const ROUNDABOUTS = [{ id: 'circle', name: 'Neon Circle', x: 28, z: -32, r: 17, island: 8.5, lane: 12.8 }];
+export const ROUNDABOUTS = [{ id: 'circle', name: 'Neon Circle', x: 28, z: -32, r: 20, island: 10, lane: 15 }];
 
 /** Extents of the road surfaces. */
 export const V_EXTENT = {

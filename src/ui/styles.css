@@ -347,8 +347,9 @@ svg {
   bottom: calc(var(--sb) + 132px * var(--s));
   border-color: var(--pink);
 }
-/* Pedals layout (default): gas / brake as up / down arrows on the left; steering arrows,
-   handbrake, horn and exit on the right around the tachometer. */
+/* Pedals layout (default): gas / brake as up / down arrows on the left with the handbrake right
+   beside them (a thumb rolls from the gas onto it and back); steering arrows on the right; horn
+   and exit above the tachometer. */
 :root {
   --tach: clamp(112px, calc(var(--vh, 4px) * 31), 160px);
 }
@@ -361,7 +362,7 @@ svg {
   left: calc(var(--sl) + 22px * var(--s));
 }
 .touch[data-layout='pedals'] .tb-gas {
-  bottom: calc(var(--sb) + 118px * var(--s));
+  bottom: calc(var(--sb) + 116px * var(--s));
 }
 .touch[data-layout='pedals'] .tb-brake {
   bottom: calc(var(--sb) + 22px * var(--s));
@@ -374,20 +375,29 @@ svg {
 .touch[data-layout='pedals'] .tb-brake.down {
   background: rgba(255, 61, 139, 0.55);
 }
+.touch[data-layout='pedals'] .tb-hand {
+  --w: 74px;
+  --h: 178px;
+  border-radius: 22px;
+  right: auto;
+  left: calc(var(--sl) + 114px * var(--s));
+  bottom: calc(var(--sb) + 22px * var(--s));
+  border-color: var(--amber, #ffb020);
+}
+.touch[data-layout='pedals'] .tb-hand.down {
+  background: rgba(255, 176, 32, 0.55);
+}
 .touch[data-layout='pedals'] .tb-steer {
   left: auto;
+  --w: 92px;
+  --h: 92px;
   bottom: calc(var(--sb) + 20px * var(--s));
 }
 .touch[data-layout='pedals'] .tb-right {
   right: calc(var(--sr) + var(--tach) * 1.4 + 16px);
 }
 .touch[data-layout='pedals'] .tb-left {
-  right: calc(var(--sr) + var(--tach) * 1.4 + 16px + 98px * var(--s));
-}
-.touch[data-layout='pedals'] .tb-hand {
-  --w: 58px;
-  right: calc(var(--sr) + var(--tach) * 1.4 + 16px + 64px * var(--s));
-  bottom: calc(var(--sb) + 122px * var(--s));
+  right: calc(var(--sr) + var(--tach) * 1.4 + 16px + 102px * var(--s));
 }
 .touch[data-layout='pedals'] .tb-exit {
   right: calc(var(--sr) + 22px);

@@ -65,6 +65,7 @@ export class Vehicle {
     this.steer = 0;
     this.steerCur = 0;
     this.assist = false; // player driving assist (set every frame by Player)
+    this.drift = 0; // 1 while a handbrake slide is being held on the throttle, fading to 0
     this.handbrake = false;
     this.horn = false;
     this.rpm = this.spec.engine.idle;
@@ -226,8 +227,19 @@ export class Vehicle {
     const resist = 0.35 + surf.drag + 0.0011 * vF * vF * (2000 / this.mass);
     if (Math.abs(vF) > 0.01) accel -= Math.sign(vF) * resist;
     if (this.handbrake) accel -= Math.sign(vF) * 6.5;
-    // Tyres scrub speed in a corner, so lifting mid-turn settles the car.
-    accel -= Math.sign(vF) * Math.min(Math.abs(this.w) * Math.abs(vF) * 0.1, 4);
+    // Drift: the handbrake breaks the rear loose; once it is let go the slide carries on while
+    // the car is still sideways and the gas is down (grip comes back gradually and the arrows set
+    // the angle), and ends when the driver lifts, straightens up or the car would spin.
+    const slipNow = Math.atan2(Math.abs(vL), Math.abs(vF) + 0.5);
+    if (this.handbrake && vF > 5) this.drift = 1;
+    else if (this.drift > 0) {
+      const hold = throttle > 0.4 && vF > 4 && slipNow > 0.1 && slipNow < 1.05;
+      this.drift = Math.max(0, this.drift - dt * (hold ? 0.35 : 3));
+    }
+    const dr = this.handbrake ? 0 : this.drift;
+    // Tyres scrub speed in a corner, so lifting mid-turn settles the car (less so in a held
+    // drift, where the throttle keeps the car moving sideways).
+    accel -= Math.sign(vF) * Math.min(Math.abs(this.w) * Math.abs(vF) * 0.1, 4) * (1 - 0.6 * dr);
     const prevSign = Math.sign(vF);
     vF += accel * dt;
     // Do not let friction alone push the car backwards.
@@ -236,9 +248,9 @@ export class Vehicle {
     // Lateral grip, force-limited, lower with the handbrake (drift) and on loose surfaces.
     // Driving assist (player only, off while the handbrake is held so drifts still work):
     // extra grip while the car slides, no power oversteer, gentler steering at speed.
-    const assist = this.assist && this.driver === 'player' && !this.handbrake;
-    let grip = (this.handbrake ? s.driftGrip : s.grip) * surf.grip;
-    let maxLat = s.maxLat * surf.grip * (this.handbrake ? 0.45 : 1);
+    const assist = this.assist && this.driver === 'player' && !this.handbrake && dr < 0.35;
+    let grip = (this.handbrake ? s.driftGrip : s.grip + (s.driftGrip * 2.2 - s.grip) * dr * 0.85) * surf.grip;
+    let maxLat = s.maxLat * surf.grip * (this.handbrake ? 0.45 : 1 - 0.4 * dr);
     if (assist) {
       const sliding = Math.min(1, Math.abs(vL) / 3);
       grip *= 1 + 0.6 * sliding;
@@ -259,6 +271,7 @@ export class Vehicle {
     const falloff = 1 / (1 + sp * (s.steerFalloff + (assist ? 0.016 : 0)));
     let targetW = -this.steerCur * s.turnRate * low * falloff * (vF >= -0.1 ? 1 : -1);
     if (this.handbrake && sp > 4) targetW *= 1.7;
+    else if (dr > 0) targetW *= 1 + 0.45 * dr;
     // Assist also keeps the yaw rate within what the tyres can hold (no snap spins).
     if (assist && sp > 8) {
       const maxW = (maxLat * 1.1) / sp;
@@ -271,7 +284,8 @@ export class Vehicle {
       const over = Math.max(0, Math.abs(slip) - 0.07);
       targetW += Math.sign(slip) * over * 2.2 * Math.min(1, sp / 10);
     }
-    const authority = this.spinTimer > 0 ? 1.2 : this.handbrake ? 5 : assist ? 7 : 9;
+    let authority = this.spinTimer > 0 ? 1.2 : this.handbrake ? 5 : assist ? 7 : 9;
+    if (dr > 0 && this.spinTimer <= 0) authority += (4.5 - authority) * dr;
     this.w += (targetW - this.w) * (1 - Math.exp(-authority * dt));
     this.spinTimer = Math.max(0, this.spinTimer - dt);
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp } from '../core/math.js';
+import { seatPose, SIT_HIP_Y } from './SeatPose.js';
 
 // Procedural animation: target poses are computed each frame and every bone eases towards them,
 // which gives smooth blends between walking, running, jumping, sitting and falling.
@@ -26,6 +27,9 @@ const ANKLE_H = 0.085;
 const HEEL_BACK = 0.075;
 const BALL_FWD = 0.105;
 const TAU = Math.PI * 2;
+/** Softness (body units) of the pelvis drop the leg IK asks for when a foot is far ahead or behind. */
+const SOFT_DROP = 0.025;
+const DROP_CAP = 0.08;
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 const _D = new THREE.Vector3();
@@ -86,8 +90,9 @@ const POLE_L_RIFLE = new THREE.Vector3(0.25, -1, -0.05);
 const POLE_R_PISTOL = new THREE.Vector3(-0.55, -1, -0.1);
 const POLE_L_PISTOL = new THREE.Vector3(0.55, -1, -0.1);
 // Elbows down and a little out while holding a steering wheel.
-const POLE_L_DRIVE = new THREE.Vector3(0.45, -1, -0.2);
-const POLE_R_DRIVE = new THREE.Vector3(-0.45, -1, -0.2);
+// Elbows down and a little out on the wheel (kept inside the door).
+const POLE_L_DRIVE = new THREE.Vector3(0.18, -1, -0.25);
+const POLE_R_DRIVE = new THREE.Vector3(-0.18, -1, -0.25);
 const _MW = new THREE.Matrix4();
 const _GL = new THREE.Vector3();
 const _GR = new THREE.Vector3();
@@ -299,10 +304,13 @@ export class CharacterAnimator {
    * beta: the share of the cycle a foot is on the ground; a0: foot pitch at heel strike (toe
    * up, negative); aOff: pitch at toe-off (heel up); lift: swing height.
    */
-  footAt(f, half, beta, a0, aOff, lift, run, o) {
+  footAt(f, half, beta, a0, aOff, lift, run, o, back = 0) {
+    // The stance runs from heel strike a little ahead of the hips to toe-off well behind them.
+    const front = half * (1 - back);
+    const rear = -half * (1 + back);
     if (f < beta) {
       const u = f / beta;
-      const P = half * (1 - 2 * u);
+      const P = lerp(front, rear, u);
       let a = 0;
       if (u < 0.18) a = a0 * (1 - smooth(u / 0.18));
       else if (u > 0.55) {
@@ -314,12 +322,14 @@ export class CharacterAnimator {
       return;
     }
     const u = (f - beta) / (1 - beta);
-    this.ankleFrom(-half, aOff, _fa);
-    this.ankleFrom(half, a0, _fb);
+    this.ankleFrom(rear, aOff, _fa);
+    this.ankleFrom(front, a0, _fb);
     const e = smooth(u);
     o.z = lerp(_fa.z, _fb.z, e);
     // Running swings the heel up behind early; walking clears the ground mid-swing.
-    o.y = lerp(_fa.y, _fb.y, u) + lift * Math.sin(Math.PI * Math.pow(u, lerp(1, 0.6, run)));
+    // (eased so the foot peels off the ground instead of snapping up at toe-off).
+    const ul = lerp(u, 1 - (1 - u) * (1 - u), run * 0.7);
+    o.y = lerp(_fa.y, _fb.y, u) + lift * Math.sin(Math.PI * ul) * smooth(Math.min(1, u * 4));
     o.pitch = lerp(aOff, a0, e) - 0.15 * Math.sin(Math.PI * u) * (1 - run * 0.5);
     o.toe = -aOff * Math.max(0, 1 - u * 2.5);
   }
@@ -354,11 +364,15 @@ export class CharacterAnimator {
     this.accSm += (clamp(acc, -12, 12) - this.accSm) * (1 - Math.exp(-5 * dt));
     // One gait cycle (left heel strike to the next) covers a stride that grows with speed; the
     // cadence is whatever makes the planted foot move backwards exactly at the walking speed.
-    const S = 0.8 + 0.55 * v - 0.012 * v * v;
+    // (A slightly quicker, shorter step when walking keeps the pelvis from dipping at each
+    // footfall.)
+    const S = (0.8 + 0.55 * v - 0.012 * v * v) * lerp(0.88, 1, run);
     if (v > 0.02) this.phase01 = (this.phase01 + (v / S) * dt) % 1;
     this.phase = this.phase01 * TAU;
-    const beta = lerp(lerp(0.62, 0.4, run), 0.34, sprint);
+    // Stance share of the cycle: 60 % walking, about a third running, less when sprinting.
+    const beta = lerp(lerp(0.6, 0.3, run), 0.23, sprint);
     const half = (S * beta) / 2;
+    const back = lerp(0.12, 0.2, run);
     const a0 = lerp(-0.3, -0.06, run);
     const aOff = lerp(0.5, 0.8, run);
     const lift = lerp(0.07, 0.3, run) + 0.12 * sprint;
@@ -379,7 +393,7 @@ export class CharacterAnimator {
     const ground = this.groundAt && !this.lite ? this.groundAt : null;
     for (let i = 0; i < 2; i++) {
       const sd = LEGS[i].sd;
-      this.footAt(i === 0 ? fL : fR, half, beta, a0, aOff, lift, run, _fo);
+      this.footAt(i === 0 ? fL : fR, half, beta, a0, aOff, lift, run, _fo, back);
       const L = lo.legs[i];
       const gx = sd * lerp(0.105, 0.078, run) + mx * _fo.z;
       const gz = mz * _fo.z;
@@ -395,7 +409,7 @@ export class CharacterAnimator {
     // a sway over the standing leg, a drop on the swinging side, and a turn with the legs.
     const ms = Math.cos(TAU * (fL - beta / 2)); // +1 at the middle of the left stance
     const bob = Math.cos(2 * TAU * (fL - beta / 2));
-    lo.hipY = moving * (lerp(0.018, -0.032, run) * bob - 0.012 - 0.04 * run - 0.025 * sprint);
+    lo.hipY = moving * (lerp(0.008, -0.022, run) * bob - 0.012 - 0.04 * run - 0.02 * sprint);
     lo.hipX = moving * lerp(0.022, 0.008, run) * ms + 0.028 * shift;
     const legSwing = Math.cos(TAU * fL); // +1: left foot forward
     const amz = Math.abs(mz);
@@ -478,16 +492,23 @@ export class CharacterAnimator {
       hips.updateMatrix();
       _Mh.multiplyMatrices(root.matrix, hips.matrix);
       if (pass === 1) break;
-      let drop = 0;
+      // How far each leg falls short, eased (soft-plus) and combined with a smooth maximum, so
+      // the pelvis glides down and up again instead of jerking at every footfall.
+      const need = [0, 0];
       for (let i = 0; i < 2; i++) {
         const leg = LEGS[i];
         const L = lo.legs[i];
         _P.copy(rest[leg.up]).applyMatrix4(_Mh);
         _T.set(L.x, L.y + L.ground, L.z);
         const reach = (rest[leg.lo].length() + rest[leg.foot].length()) * 0.995;
-        const d = _P.distanceTo(_T);
-        if (d > reach) drop = Math.max(drop, Math.min(0.3, d - reach));
+        const x = (_P.distanceTo(_T) - reach) / SOFT_DROP;
+        need[i] = SOFT_DROP * (x > 20 ? x : Math.log1p(Math.exp(x)));
       }
+      const dd = need[0] - need[1];
+      let drop = (need[0] + need[1] + Math.sqrt(dd * dd + SOFT_DROP * SOFT_DROP)) / 2 - SOFT_DROP * 0.5;
+      // Past a few centimetres the foot rather stops short of the ground for a moment.
+      const cap = DROP_CAP - SOFT_DROP * Math.log1p(Math.exp((DROP_CAP - drop) / SOFT_DROP));
+      drop = Math.min(drop, Math.max(0, cap));
       if (drop <= 0) break;
       hips.position.y -= drop * w;
     }
@@ -582,20 +603,36 @@ export class CharacterAnimator {
     this.blend = 10;
   }
 
+  /**
+   * Driving seat: the torso reclines about the hips, the thighs run forward and a little up, the
+   * shins reach down to the pedals and the head nods forward to keep the eyes on the road.
+   * s.low (0..1) is how low and reclined the car's seat is (see SeatPose).
+   */
   poseSit(s, amount) {
     const a = amount;
-    this.set(B.upperLegL, -1.45 * a, 0.08 * a);
-    this.set(B.upperLegR, -1.45 * a, -0.08 * a);
-    this.set(B.lowerLegL, 1.35 * a);
-    this.set(B.lowerLegR, 1.35 * a);
+    const P = seatPose(s.low || 0);
+    const r = P.recline * a;
+    this.set(B.hips, -r);
+    // Leg angles are relative to the reclined pelvis.
+    const thigh = (-(Math.PI / 2 + P.lift)) * a + r;
+    const knee = (P.lift + P.drop) * a;
+    const foot = (Math.PI / 2 - P.drop - P.pedal) * a;
+    this.set(B.upperLegL, thigh, 0.06 * a, -0.04 * a);
+    this.set(B.upperLegR, thigh, -0.06 * a, 0.04 * a);
+    this.set(B.lowerLegL, knee);
+    this.set(B.lowerLegR, knee);
+    this.set(B.footL, foot);
+    this.set(B.footR, foot);
     const steer = s.steer || 0;
     this.set(B.upperArmL, -1.0 * a + steer * 0.25, 0, 0.12);
     this.set(B.upperArmR, -1.0 * a - steer * 0.25, 0, -0.12);
     this.set(B.lowerArmL, -0.55 * a);
     this.set(B.lowerArmR, -0.55 * a);
-    this.set(B.spine, -0.08 * a);
-    this.set(B.head, 0, -steer * 0.25);
-    this.hipY = -0.42 * a;
+    // Shoulders round a little towards the wheel; neck and head bring the eyes level again.
+    this.set(B.spine, 0.1 * a);
+    this.set(B.neck, r * 0.45);
+    this.set(B.head, r * 0.4, -steer * 0.25);
+    this.hipY = SIT_HIP_Y * a;
   }
 
   /**
@@ -616,7 +653,12 @@ export class CharacterAnimator {
 
   /** Relaxed seated pose (hands resting on the thighs, looking around). */
   poseBench() {
-    this.poseSit({ steer: 0 }, 1);
+    // Upright on a park bench: thighs level, shins straight down to the ground.
+    this.set(B.upperLegL, -1.45, 0.08);
+    this.set(B.upperLegR, -1.45, -0.08);
+    this.set(B.lowerLegL, 1.35);
+    this.set(B.lowerLegR, 1.35);
+    this.hipY = SIT_HIP_Y;
     this.set(B.upperArmL, -0.35, 0, 0.12);
     this.set(B.upperArmR, -0.35, 0, -0.12);
     this.set(B.lowerArmL, -0.75);

@@ -50,6 +50,14 @@ The site is rebuilt and updated automatically on every push to `main`
 > منحنی گشتاور، تعویض دنده روی دور موتور و کیک‌داون؛ نمایشگاه ماشین «نمایشگاه ساحل» در پارکینگ مرکزی
 > (علامت M روی نقشه) برای دیدن، چرخاندن، رنگ کردن و خرید ماشین؛ و محافظ نرخ فریم که زیر ۴۰ فریم
 > اول وضوح، بعد سایه و بعد افکت‌ها را کم می‌کند.
+>
+> **تازه‌های نسخهٔ ۱.۶.۱:** شخصیت داخل ماشین درست می‌نشیند (پا از کف و مو از سقف بیرون نمی‌زند؛
+> صندلی و حالت نشستن برای هر ماشین جدا اندازه‌گیری می‌شود و در ماشین‌های اسپرت پایین‌تر و خوابیده‌تر
+> می‌نشیند)؛ راه رفتن و دویدن نرم و بی‌لرزش با بالا و پایین رفتن خیلی کمتر؛ دکمه‌های رانندگی تازه:
+> گاز، ترمز و ترمز دستیِ بلند سمت چپ و فلش‌های فرمان سمت راست، با کشیدن انگشت از یک دکمه به دکمهٔ
+> کناری؛ دریفت قابل نگه داشتن با گاز و فرمان؛ خیابان‌ها پهن‌تر (اصلی ۲۰ متر، فرعی ۱۵ متر) و میدان
+> بزرگ‌تر، با تیر چراغ، درخت و وسایل پیاده‌رو کمتر کنار خیابان؛ و ماشین‌هایی با بدنهٔ پایین‌تر،
+> گلگیرهای چسبیده به لاستیک، کابین پهن‌تر، کف کابین و صندلی‌های پشتی‌دار با پشت‌سری.
 
 ---
 
@@ -104,9 +112,12 @@ npm run build      # dist/ (PWA) + dist-standalone/neon-coast.html (single file)
 | Map / waypoint | Map button, then tap the map | M |
 | Pause | Pause button | Esc / P |
 
-The default driving layout puts gas and brake on the left and steering, handbrake and the
-tachometer on the right. Settings → *Driving layout* → *Classic* brings back the old layout
-(steering on the left, pedals on the right).
+The default driving layout (v1.6.1) puts gas, brake and a tall handbrake on the left, and the
+steering arrows and the tachometer on the right, so the handbrake is always on the side opposite
+the arrows. A thumb can slide from one button to its neighbour without lifting: from left to
+right steering, or from the gas onto the handbrake to throw the car into a drift and back onto
+the gas to hold it. Settings → *Driving layout* → *Classic* brings back the old layout
+(steering on the left, pedals and handbrake on the right).
 
 Approach a car to steal it. Walk into a glowing mission beacon and press the hand button to see
 the mission briefing. Without aiming, shots go to the nearest person in front of you. Press aim
@@ -129,6 +140,9 @@ through its scope.
   - Coast Fuel (gas station), Coast Customs (repair and respray), Coast Motors (car showroom,
     v1.6), Neon Arms (gun shop), a store and a hospital.
 - Varied procedural buildings, both modern and art-deco, with lit windows at night.
+- Wide streets (v1.6.1): four-lane main roads 20 m across and two-lane side streets 15 m across,
+  with a bigger Neon Circle. The kerbs are kept fairly clear: street lamps and trees every 30 m,
+  and only a few benches, bins, planters and hydrants, set back towards the buildings.
 - Street furniture: palms, street lamps, benches, hydrants, bins, signs and billboards.
 - Shop, hotel and landmark signs all face the street (v1.5 fixes signs that faced the wall).
 - Natural-looking vegetation (v1.4.1): trees with branches and full, clumpy crowns shaded dark
@@ -258,6 +272,10 @@ through its scope.
   catches slides, yaw limited to what the tyres can hold, and arrow steering that gives a little
   less lock and ramps in more smoothly at speed. Tyres scrub speed in corners. It switches off
   while the handbrake is held, so drifts still work.
+- **Holding a drift (v1.6.1)**: flick the handbrake at speed, then stay on the gas and steer into
+  the turn: the rear stays loose and the slide holds for as long as you keep the throttle open.
+  Lift off or counter-steer and the car straightens up within about a second. Arrow steering
+  turns in faster while sliding, and catches the car faster still when you steer back.
 
 **Weapons and fighting**
 - Fists, baseball bat, pistol, SMG, shotgun, **M4** assault rifle and **sniper rifle**, each a
