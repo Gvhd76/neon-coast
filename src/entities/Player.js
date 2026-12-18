@@ -8,6 +8,7 @@ const WALK = 1.7;
 const JOG = 4.4;
 const SPRINT = 7.2;
 const JUMP_V = 6.4;
+const JUMP_PREP = 0.1; // seconds of crouch before leaving the ground
 
 /**
  * Player controller: on-foot movement, the enter/exit vehicle sequence (walk to the door,
@@ -192,11 +193,19 @@ export class Player {
       vz += Math.cos(ch.heading) * this.lunge;
     }
     this.physicsStep(dt, vx, vz, ch.grounded ? (aiming ? 12 : speed > ch.horizontalSpeed ? 8 : 10) : 2.5);
-    if (input.pressed('jump') && ch.grounded) {
-      ch.vy = JUMP_V;
-      ch.grounded = false;
-      this.game.audio?.play('jump');
+    // A short crouch before take-off (anticipation), then the jump.
+    if (input.pressed('jump') && ch.grounded && !(this.jumpPrep > 0)) this.jumpPrep = JUMP_PREP;
+    if (this.jumpPrep > 0) {
+      this.jumpPrep -= dt;
+      if (!ch.grounded) this.jumpPrep = 0;
+      else if (this.jumpPrep <= 0) {
+        this.jumpPrep = 0;
+        ch.vy = JUMP_V;
+        ch.grounded = false;
+        this.game.audio?.play('jump');
+      }
     }
+    ch.animState.prep = this.jumpPrep > 0 ? Math.sin((1 - this.jumpPrep / JUMP_PREP) * Math.PI * 0.5) : 0;
     ch.animState.mode = ch.grounded ? 'locomotion' : 'air';
     ch.animState.speed = ch.horizontalSpeed;
     ch.animState.vy = ch.vy;

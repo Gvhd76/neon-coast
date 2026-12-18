@@ -116,7 +116,7 @@ export class VehicleManager {
     const rng = this.rng;
     const starter = this.spawn('sable', POI.starterCar.x, POI.starterCar.z, POI.starterCar.heading, { color: '#4a5058', fuel: 1, persistent: true });
     starter.starter = true;
-    const models = ['arya', 'pico', 'tidal', 'rakhsh', 'cab', 'sable', 'vanet', 'hauler', 'arya', 'vortex', 'brawler', 'rakhsh', 'parcel', 'pico', 'sable', 'tidal', 'vanet'];
+    const models = ['arya', 'nasim', 'tidal', 'rakhsh', 'taxi', 'sable', 'vanet', 'hauler', 'arya', 'vortex', 'nasim', 'brawler', 'rakhsh', 'parcel', 'pico', 'cab', 'sable', 'tidal', 'vanet'];
     const spots = [...(city.parkingSpots || [])];
     // Shuffle and fill roughly 40 % of the stalls.
     for (let i = spots.length - 1; i > 0; i--) {

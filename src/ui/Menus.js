@@ -78,7 +78,7 @@ export class Menus {
             <button class="seg ${getLanguage() === 'en' ? 'on' : ''}" data-set="language" data-val="en">EN</button>
             <button class="seg ${getLanguage() === 'fa' ? 'on' : ''}" data-set="language" data-val="fa">فا</button>
           </div>
-          <div class="credit">v1.5.1 · Three.js</div>
+          <div class="credit">v1.6 · Three.js</div>
         </div>`;
     } else if (name === 'pause') {
       const st = g.stats();
@@ -115,6 +115,8 @@ export class Menus {
       html = g.combat.shopHTML();
     } else if (name === 'clothes') {
       html = g.wardrobe.shopHTML();
+    } else if (name === 'dealer') {
+      html = g.dealer.shopHTML();
     } else if (name === 'settings') {
       html = this.settingsHTML();
     } else if (name === 'howto') {
@@ -259,6 +261,7 @@ export class Menus {
         default:
           if (act.startsWith('arms')) g.combat?.onMenuAct(act, a);
           else if (act.startsWith('clothes')) g.wardrobe?.onMenuAct(act, a);
+          else if (act.startsWith('dealer')) g.dealer?.onMenuAct(act, a);
           else g.missions?.onMenuAct(act, a);
           break;
       }

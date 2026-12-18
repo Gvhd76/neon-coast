@@ -353,6 +353,8 @@ export const POI = {
   arms: { x: B(3, 3).x0 + 13, z: B(3, 3).z1 - 2 },
   // Clothes boutique on the east side of the market block (shop front faces +x).
   clothes: { x: B(1, 3).x1 - 2, z: (B(1, 3).lot.z0 + 16 + B(1, 3).lot.z1) / 2 },
+  // Car dealer: a forecourt at the east end of Central Parking with a turntable pad.
+  dealer: { x: B(2, 1).lot.x1 - 7.5, z: B(2, 1).cz },
 };
 
 /** Service zones (interaction triggers). */
@@ -363,6 +365,7 @@ export const SERVICES = [
   { id: 'hospital', kind: 'heal', x: POI.hospital.x, z: POI.hospital.z - 8, r: 2.2, vehicle: false },
   { id: 'arms', kind: 'arms', x: POI.arms.x, z: POI.arms.z, r: 2.4, vehicle: false },
   { id: 'clothes', kind: 'clothes', x: POI.clothes.x, z: POI.clothes.z, r: 2.6, vehicle: false, face: [1, 0] },
+  { id: 'dealer', kind: 'dealer', x: POI.dealer.x - 1.2, z: POI.dealer.z + 7.2, r: 2.4, vehicle: false },
 ];
 
 /** Where the Violet Kings hang out (each spot is nudged to free ground at start-up). */

@@ -1328,8 +1328,9 @@ export class CityBuilder {
     // Stall rows along z with an aisle in the middle.
     const rows = [L.z0 + 3, L.z0 + 20, L.z0 + 26, L.z1 - 3];
     const spots = [];
-    // Stalls keep clear of a roundabout's sidewalk.
-    const clear = (x, z) => ROUNDABOUTS.every((o) => Math.hypot(x - o.x, z - o.z) > o.r + SIDEWALK + 3);
+    // Stalls keep clear of a roundabout's sidewalk and of the car dealer's forecourt (east end).
+    const dealX = POI.dealer.x - 7.5;
+    const clear = (x, z) => x < dealX && ROUNDABOUTS.every((o) => Math.hypot(x - o.x, z - o.z) > o.r + SIDEWALK + 3);
     for (let x = L.x0 + 1.5; x < L.x1 - 2; x += 3) {
       for (const [zs, ze] of [[L.z0 + 0.5, L.z0 + 6.5], [L.z0 + 18, L.z0 + 24], [L.z0 + 24.5, L.z0 + 30.5], [L.z1 - 6.5, L.z1 - 0.5]]) {
         if (clear(x, zs) && clear(x, ze)) this.markings.flat(x - 0.07, zs, x + 0.07, ze, CURB + 0.006, white);
@@ -1350,7 +1351,36 @@ export class CityBuilder {
     C.details.box(b.cx - 4, CURB + 2.6, b.z0 + 0.6, 0.25, 5.2, 0.25, col('#4b5058'));
     C.details.box(b.cx + 4, CURB + 2.6, b.z0 + 0.6, 0.25, 5.2, 0.25, col('#4b5058'));
     for (let x = L.x0 + 8; x < L.x1; x += 14) this.props.add('lamp', x, L.z0 + 12, 0);
+    this.buildDealer(b, C);
     this.streetProps(b, { tree: 'tree', noTrees: false });
+  }
+
+  /** Coast Motors: a turntable pad ringed in neon, a sales kiosk and a pylon sign. */
+  buildDealer(b, C) {
+    const L = b.lot;
+    const D = C.details;
+    const px = POI.dealer.x;
+    const pz = POI.dealer.z;
+    D.cylinder(px, CURB, pz, 3.9, 4.0, 0.1, 28, col('#2b2f36'));
+    D.cylinder(px, CURB + 0.1, pz, 3.3, 3.3, 0.012, 28, col('#3b4049'));
+    C.neon.cylinder(px, CURB + 0.1, pz, 3.95, 3.95, 0.05, 28, col('#22e0ff'), { open: true });
+    // Forecourt paint: a pale apron around the pad.
+    this.markings.flat(px - 6.5, pz - 10, L.x1 - 0.5, pz + 10, CURB + 0.004, col('#9aa3ad'));
+    // Sales kiosk (glass box with a blue roof) beside the counter.
+    const kx = px + 3.4;
+    const kz = pz + 8.6;
+    D.box(kx, CURB + 1.35, kz, 3.2, 2.7, 2.4, col('#c9d6e2'), { backColor: col('#5f7f99') });
+    D.box(kx, CURB + 2.85, kz, 3.6, 0.3, 2.8, col('#0e1622'));
+    C.neon.box(kx, CURB + 3.02, kz - 1.42, 3.6, 0.06, 0.04, col('#22e0ff'));
+    this.physics.addStatic(makeOBB(kx, kz, 1.6, 1.2, 0, CURB, CURB + 3));
+    // Pylon sign facing Sunset Boulevard.
+    const sz = b.z1 - 0.8;
+    for (const dx of [-3.2, 3.2]) {
+      D.box(px + dx, CURB + 2.6, sz, 0.25, 5.2, 0.25, col('#4b5058'));
+      this.physics.addStatic(makeCircle(px + dx, sz, 0.18, CURB, CURB + 5.2));
+    }
+    this.sign(px, CURB + 4.4, sz, 0, 1, 'motors', 1.0, 7.5);
+    this.sign(px, CURB + 4.4, sz - 0.12, 0, -1, 'motors', 1.0, 7.5);
   }
 
   buildGas(b) {

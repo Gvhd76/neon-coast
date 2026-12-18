@@ -79,8 +79,9 @@ export class Engine {
 
   /**
    * Called every frame with the real (unclamped) frame time. Drops the resolution in 10% steps
-   * when the average frame rate stays under ~28 FPS, and raises it again after a calm period
-   * near 55+ FPS. Raising waits longer than dropping, so it does not oscillate.
+   * when the average frame rate stays under 40 FPS, and raises it again after a calm period
+   * near 55+ FPS. Raising waits longer than dropping, so it does not oscillate. At the lowest
+   * resolution a frame rate still under 40 FPS sheds shadows, then post effects (onShed).
    */
   adapt(dt) {
     if (!this.settings.get('dynamicRes')) {
@@ -94,7 +95,15 @@ export class Engine {
     this.frameAvg += (dt - this.frameAvg) * 0.04;
     this.dynTimer += dt;
     let next = this.dynScale;
-    if (this.frameAvg > 1 / 28 && this.dynTimer > 1.5) next = Math.max(DYN_MIN, this.dynScale - 0.1);
+    const slow = this.frameAvg > 1 / 40;
+    if (slow && this.dynScale <= DYN_MIN + 1e-6 && this.dynTimer > 3 && this.settings.canShed) {
+      this.settings.shed++;
+      this.dynTimer = 0;
+      this.frameAvg = 1 / 45;
+      this.onShed?.(this.settings.shed);
+      return;
+    }
+    if (slow && this.dynTimer > 1.5) next = Math.max(DYN_MIN, this.dynScale - 0.1);
     else if (this.frameAvg < 1 / 55 && this.dynTimer > 6) next = Math.min(1, this.dynScale + 0.1);
     if (next !== this.dynScale) {
       this.dynScale = Math.round(next * 10) / 10;

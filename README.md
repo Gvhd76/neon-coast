@@ -1,5 +1,10 @@
 # Neon Coast
 
+A mobile-first open-world 3D game for the browser. Drive, run, fight and cause trouble in
+**Neon Coast**, a 400 × 400 m sun-bleached coastal city cut by a canal. Everything is built in code: the city, the cars, the
+characters, the textures, the sound effects and the radio music are all generated at runtime.
+No art or audio files are downloaded.
+
 **▶ Play: https://gvhd76.github.io/neon-coast/** · offline single file:
 [neon-coast-offline.html](https://gvhd76.github.io/neon-coast/neon-coast-offline.html)
 
@@ -8,11 +13,6 @@
 
 The site is rebuilt and updated automatically on every push to `main`
 (see `.github/workflows/pages.yml`).
-
-A mobile-first open-world 3D game for the browser. Drive, run, fight and cause trouble in
-**Neon Coast**, a 400 × 400 m sun-bleached coastal city cut by a canal. Everything is built in code: the city, the cars, the
-characters, the textures, the sound effects and the radio music are all generated at runtime.
-No art or audio files are downloaded.
 
 - 3D in **Three.js / WebGL** with a day–night cycle, sunset sky, ocean, soft shadows and a
   more realistic look since v1.4: HDR post-processing (filmic tone mapping, bloom, colour
@@ -41,6 +41,15 @@ No art or audio files are downloaded.
 > با فرمانی که می‌چرخد و دست‌هایی که روی فرمان‌اند؛ پوکه‌های برنجی و فشنگ‌های قرمز ساچمه‌ای که
 > از تفنگ بیرون می‌پرند و روی زمین می‌غلتند، خشاب خالی که روی زمین می‌افتد و صداهای خشاب‌گذاری
 > هم‌زمان با حرکت دست؛ رعد و برق در رگبارهای شدید و آب‌پاشی پشت چرخ ماشین‌ها روی آسفالت خیس.
+>
+> **تازه‌های نسخهٔ ۱.۶:** اسکلت تازهٔ ۲۸ استخوانی برای قهرمان و عابرها (ستون فقرهٔ سه‌تکه، ترقوه،
+> مچ، انگشت‌ها، مچ پا و پنجه) با پوست نرم روی مفصل‌ها؛ راه رفتن و دویدن کاملاً تازه (پاشنه تا پنجه،
+> بالا و پایین رفتن لگن، چرخش مخالف شانه و لگن، پای ثابت روی زمین بدون سُر خوردن، پا روی لبهٔ جدول
+> با IK، خم شدن در شتاب و پیچ)، پرش با آمادگی و فرود با خم شدن زانو، مشت با چرخش لگن و شانه؛
+> دو ماشین تازه: «نسیم» (هاچ‌بک کوچک جعبه‌ای) و «تاکسی رخش» (تاکسی زرد شهری)؛ گیربکس اتومات ۵ دنده با
+> منحنی گشتاور، تعویض دنده روی دور موتور و کیک‌داون؛ نمایشگاه ماشین «نمایشگاه ساحل» در پارکینگ مرکزی
+> (علامت M روی نقشه) برای دیدن، چرخاندن، رنگ کردن و خرید ماشین؛ و محافظ نرخ فریم که زیر ۴۰ فریم
+> اول وضوح، بعد سایه و بعد افکت‌ها را کم می‌کند.
 
 ---
 
@@ -117,8 +126,8 @@ through its scope.
     railings, moored boats, and two jetties with harbour lights at its mouth;
   - **5 arched bridges** over the canal, with raised footpaths, balustrades, neon strips and lamps;
   - a park, a central plaza with a fountain, a parking lot and a police station;
-  - Coast Fuel (gas station), Coast Customs (repair and respray), Neon Arms (gun shop), a store
-    and a hospital.
+  - Coast Fuel (gas station), Coast Customs (repair and respray), Coast Motors (car showroom,
+    v1.6), Neon Arms (gun shop), a store and a hospital.
 - Varied procedural buildings, both modern and art-deco, with lit windows at night.
 - Street furniture: palms, street lamps, benches, hydrants, bins, signs and billboards.
 - Shop, hotel and landmark signs all face the street (v1.5 fixes signs that faced the wall).
@@ -142,6 +151,12 @@ through its scope.
   to leather, suede, denim and bomber jackets, cargo shorts, oxfords, caps, a fedora,
   sunglasses, a watch and a chain. Buy once, then wear or swap for free. The wardrobe and outfit
   are saved with the game.
+- **Coast Motors** (نمایشگاه ساحل, v1.6), the car showroom at the east end of Central Parking
+  (the cyan **M** on the map): press the hand button by the kiosk. The car stands on a neon
+  turntable; ◀ ▶ step through 12 cars, dragging turns the car (it also turns slowly by itself),
+  bars compare top speed, acceleration, handling and brakes, and the swatches repaint it. Buy
+  with your money; cars you own stay yours (with their colour, saved with the game) and *Drive
+  it* takes one out at any time. Repainting an owned car is free.
 
 **Weather and look (v1.4, v1.5, v1.5.1)**
 - Rain only falls now and then (v1.5): mostly dry skies, with a shower of a minute or two every
@@ -179,11 +194,22 @@ through its scope.
   with crossed arms, flee or fight back.
 - The player: third-person character with walk, run, sprint and jump animations, plus animated getting in and
   out of cars, including carjacking.
+- **Skeleton and motion (v1.6)**: everyone shares a 28-bone rig: pelvis, a three-part spine,
+  chest, neck and head; collarbones, upper arms, forearms, hands, finger and thumb groups;
+  thighs, shins, feet and toes. Joints sit on the real pivots, the skin blends smoothly across
+  elbows, knees, wrists, ankles, shoulders and the waist, knees only bend backwards and elbows
+  only forwards. Walking, running and sprinting blend with speed; the stride follows speed so
+  the feet do not slide. Each step rolls from heel to toe, the pelvis bobs twice per stride and
+  turns against the shoulders, the arms swing against the legs with bent elbows, and the head
+  stays steady. Two-bone leg IK keeps the feet on the ground, including with one foot on a
+  curb. The body leans into acceleration and turns; idle has breathing and a slow weight shift;
+  a jump crouches first, tucks at the top and bends the knees on landing; punches drive from the
+  hips and shoulders. Distant pedestrians use a lighter version of the rig.
 - Physical collision against buildings, props and vehicles.
 - Health. Death sends you to the hospital, an arrest to the police station; each charges a fee.
 
 **Vehicles**
-- 12 models, each with its own acceleration, top speed, mass, grip and handling:
+- 14 models, each with its own acceleration, top speed, mass, grip, handling and gearbox:
   - **Sable Coupe** (new in v1.4, the starter car): a dark-grey compact two-door coupe with a low
     roofline, tinted glass, a chrome window line, twin exhausts and alloy wheels; about
     180–185 km/h flat out;
@@ -192,7 +218,11 @@ through its scope.
   - **Rakhsh** (new in v1.5): a longer, rounder Iranian-style saloon with a softer nose and boot;
   - **Vanet** (new in v1.5): a small work pickup in the style of the Iranian *vanet*, with a flat
     bed and a guard over the rear window;
-  - The three are original designs in the spirit of those cars, with no real makes, names or
+  - **Nasim** (new in v1.6): a short, boxy five-door hatchback with an upright tailgate, square
+    lamps, thin black bumpers and small wheels, the cheapest car in town;
+  - **Rakhsh Taxi** (new in v1.6): the yellow city taxi on the Rakhsh body, with a roof sign and
+    a checker band;
+  - These are original designs in the spirit of those cars, with no real makes, names or
     badges;
   - Vortex GT (sports);
   - Brawler V8 (muscle);
@@ -208,6 +238,11 @@ through its scope.
   and spare wheel, pickup bed, taxi sign and checkers, police push bar and light bar). Detailed
   wheels with tyres, dished rims and spokes on nearby cars.
 - Arcade physics with weight transfer, handbrake drifts, tyre smoke and skid marks.
+- **Gearbox (v1.6)**: an automatic with 4–6 forward gears plus reverse. Low gears are short and
+  high gears long; the engine follows a torque curve that peaks in the middle of the rev range,
+  the drive is cut for a moment on each upshift, light throttle changes up early, full throttle
+  holds to the redline and a stab of throttle kicks down. The tachometer and engine sound show
+  the real revs.
 - Headlights (real spotlights on Medium and High), tail lights, brake lights, light pools on
   the road at night, and flashing police light bars.
 - Damage: smoke, then fire, then an explosion. Fuel runs down while you drive.
@@ -307,8 +342,8 @@ through its scope.
 
 | | Low | Medium | High |
 |---|---|---|---|
-| Max pixel ratio × render scale | 1 × 0.85 | 1.5 × 1 | 2 × 1 |
-| Shadows | off | 1024² | 2048² soft |
+| Max pixel ratio × render scale | 1 × 0.85 | 1.5 × 1 | 1.5 × 1 |
+| Shadows (sun only, around the player) | off | 1024² | 2048² soft (1024² on phones) |
 | Draw distance | 170 m | 250 m | 340 m |
 | Traffic / pedestrians / police units | 8 / 10 / 3 | 14 / 18 / 5 | 20 / 26 / 6 |
 | Car headlight spots, reflections, clouds | off | on | on |
@@ -319,8 +354,10 @@ through its scope.
 - The first time the game runs, it picks a preset from the device: High on desktop, and Medium or
   Low on phones depending on CPU cores and memory. You can change it in Settings.
 - **Adaptive resolution** is on by default. It lowers the render resolution in 10% steps, down
-  to 60%, while the frame rate stays under about 28 FPS. It raises it again when there is
-  headroom.
+  to 60%, while the frame rate stays under 40 FPS, and raises it again when there is headroom.
+  If the game is still under 40 FPS at 60% (v1.6), it turns the sun's shadows off, and then
+  the post effects (bloom, multisampling). Choosing a preset in Settings starts again from the
+  full preset. Settings → *Show FPS* puts a frame counter on screen.
 
 Optimizations:
 - Static city geometry merged per 100 m chunk and per material.
@@ -412,7 +449,7 @@ licenses/              third-party licence texts
 ## Testing
 
 ```bash
-npm test           # unit tests: physics, city layout, canal/bridges/roundabout, road and walk graphs
+npm test           # unit tests: physics, gearbox, city layout, canal/bridges/roundabout, road and walk graphs
 npm run build && npm run e2e   # end-to-end smoke test in headless Chromium (Playwright)
 PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned to landscape)
 ```

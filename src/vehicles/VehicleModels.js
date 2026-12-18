@@ -20,6 +20,8 @@ const WHITE = '#f4f4f4';
 /** Paint placeholder (factor of the paint colour); resolved when a paint job is applied. */
 const PAINT = { p: 1 };
 const paintF = (f) => ({ p: f });
+/** Whether a model carries a set of extras (a name, or a list of names). */
+const hasEx = (D, name) => (Array.isArray(D.extras) ? D.extras.includes(name) : D.extras === name);
 
 const DEFS = {
   // Boxy 1980s family saloon, the classic of Iranian streets: long flat boot, wide thin
@@ -131,6 +133,21 @@ const DEFS = {
     exhaust: [[-0.45, 0.05]],
     extras: null,
   },
+  // Small boxy 1990s five-door hatchback, the cheapest car on Iranian streets: short bonnet,
+  // upright tailgate, square lamps, thin black bumpers and 13-inch wheels.
+  nasim: {
+    L: 3.6, W: 1.62, wheelR: 0.285, wheelW: 0.18, axles: [1.13, -1.17], track: 0.68,
+    top: [[-1.8, 0.88], [-1.72, 0.92], [0.98, 0.88], [1.7, 0.78], [1.8, 0.48]],
+    sill: 0.3, tumble: 0.08, tuck: 0.05, crown: 0.02, flare: 0.012, noseTuck: 0.07, tailTuck: 0.03, square: 4, cornerF: 0.3, cornerR: 0.18,
+    cabin: [[-1.74, 0.9], [-1.64, 1.43], [0.22, 1.46], [1.0, 0.87]], cabinW: 0.77, cabinTaper: 0.1, cpillar: -1.44,
+    door: [-0.3, 0.8, 0.32, 0.87], seat: [0.35, 0.0, -0.08], rearDoor: -1.0,
+    head: [[0.54, 0.66, 1.77]], tail: [[0.62, 0.78, -1.79]],
+    lamp: { rx: 0.15, ry: 0.07, n: 6 }, tlamp: { rx: 0.075, ry: 0.11, n: 6 },
+    grille: { w: 0.3, y0: 0.62, y1: 0.7, n: 6, frame: TRIM, slats: 'h', count: 3 }, plateF: 0.42, plateR: 0.6,
+    bumper: { f: 0.1, r: 0.1, color: PLASTIC }, rocker: { rows: 0.1, color: TRIM },
+    exhaust: [[-0.45, 0.05]],
+    extras: 'hatch',
+  },
   hauler: {
     L: 5.3, W: 2.02, wheelR: 0.42, wheelW: 0.32, axles: [1.6, -1.65], track: 0.86,
     top: [[-2.66, 1.1], [-0.55, 1.1], [1.55, 1.06], [2.55, 0.98], [2.65, 0.62]],
@@ -185,6 +202,9 @@ const DEFS = {
     extras: 'van',
   },
 };
+
+// Yellow city taxi on the Rakhsh body: roof sign and a checker band along the sides.
+DEFS.taxi = { ...DEFS.rakhsh, extras: ['samand', 'taxi'] };
 
 export const MODEL_DEFS = DEFS;
 
@@ -917,7 +937,7 @@ function buildModel(model, lod) {
   }
   // High-mounted brake light.
   if (C && near) {
-    const yh = D.extras === 'pickup' || D.extras === 'suv' ? roofY - 0.06 : roofY - 0.1;
+    const yh = hasEx(D, 'pickup') || hasEx(D, 'suv') ? roofY - 0.06 : roofY - 0.1;
     decal(brake, caster, 'r', rect(-0.2, 0.2, yh - 0.018, yh + 0.018), 4, 1, col('#ff1a1a'), 0.008, { only: 'cabin' });
   }
 
@@ -1201,13 +1221,13 @@ function buildDoor(D, S, caster, g, doorTop, doorColor) {
 
 /** Colour bands that run across the door (taxi checker, police stripe). */
 function doorBands(D) {
-  if (D.extras === 'taxi') {
+  if (hasEx(D, 'taxi')) {
     return [
       { y0: 0.57, y1: 0.63, cell: 0.125, z0: -1.75, color: col('#111111'), alt: col('#f2f2f2'), row: 0 },
       { y0: 0.63, y1: 0.69, cell: 0.125, z0: -1.75, color: col('#111111'), alt: col('#f2f2f2'), row: 1 },
     ];
   }
-  if (D.extras === 'police') return [{ y0: 0.6, y1: 0.66, color: col('#1d3f9a') }];
+  if (hasEx(D, 'police')) return [{ y0: 0.6, y1: 0.66, color: col('#1d3f9a') }];
   return [];
 }
 
@@ -1277,7 +1297,7 @@ function mirrors(D, S, C, body, near) {
     y = 1.62;
     x = S.halfW - 0.04;
   }
-  const big = D.extras === 'van' || D.extras === 'pickup';
+  const big = hasEx(D, 'van') || hasEx(D, 'pickup');
   const hs = big ? [0.11, 0.22, 0.1] : [0.19, 0.11, 0.11];
   const cap = new THREE.SphereGeometry(0.5, near ? 10 : 6, near ? 6 : 4);
   for (const sd of [1, -1]) {
@@ -1318,7 +1338,10 @@ function halfSphere(g) {
 }
 
 function extras(D, S, C, body, lights, caster, near, roofY) {
-  const ex = D.extras;
+  for (const ex of [].concat(D.extras || [])) extrasOne(ex, D, S, C, body, lights, caster, near, roofY);
+}
+
+function extrasOne(ex, D, S, C, body, lights, caster, near, roofY) {
   const trim = col(TRIM);
   const chrome = col(CHROME);
   const dark = col(DARK);
@@ -1349,6 +1372,16 @@ function extras(D, S, C, body, lights, caster, near, roofY) {
     if (near) {
       for (let k = 0; k < 4; k++) body.box([-0.45 + k * 0.3, by + 0.48, bz1 - 0.04], [0.025, 0.3, 0.025], trim);
       body.box([0, by + 0.62, bz1 - 0.04], [bx * 2 - 0.1, 0.03, 0.03], trim);
+    }
+  } else if (ex === 'hatch') {
+    // Small boxy hatchback: black rubbing strips, a hatch seam with a chrome handle and a
+    // rear wiper resting on the upright tailgate glass.
+    if (near) {
+      for (const ax of ['l', 'x']) decal(body, caster, ax, rect(S.zr + 0.3, S.zf - 0.4, 0.5, 0.54), 14, 1, col('#141518'), 0.007, { only: 'lower' });
+      const ty = D.tail[0][1];
+      decal(body, caster, 'r', rect(-0.5, 0.5, ty + 0.1, ty + 0.112), 8, 1, col('#121316'), 0.006);
+      body.box([0, ty + 0.03, S.zr - 0.015], [0.16, 0.03, 0.025], chrome);
+      decal(body, caster, 'r', quadMap([-0.02, 0.98], [0.34, 1.2], [0.35, 1.215], [-0.01, 0.995]), 4, 1, col('#0d0e10'), 0.012, { glass: true });
     }
   } else if (ex === 'coupe') {
     // Ducktail lip on the deck, lower air intake and a thin chrome window line.
@@ -1746,7 +1779,7 @@ function template(model) {
   const [dz0, dz1] = D.door;
   let lightbarRed = null;
   let lightbarBlue = null;
-  if (D.extras === 'police') {
+  if (hasEx(D, 'police')) {
     const r = new Geo();
     const b = new Geo();
     r.box([0.35, roofY + 0.13, -0.3], [0.55, 0.13, 0.28], col('#ff1a2a'));
@@ -1822,7 +1855,7 @@ const HAIR = ['#2b2118', '#1a1512', '#4a3222', '#6b4a2e', '#111111', '#8a8580'];
 /** Seated NPC driver: torso, shoulders, arms to the wheel, neck, head and hair. */
 function driverGeometry(D, paintC, wheelAt) {
   const g = new Geo();
-  const isPolice = D.extras === 'police';
+  const isPolice = hasEx(D, 'police');
   const [sx, sy, sz] = D.seat;
   const h = Math.abs(Math.sin(paintC.r * 99 + paintC.g * 7 + paintC.b * 3));
   const pick = (a, k) => a[Math.floor(((h * k) % 1) * a.length)];
@@ -1853,7 +1886,7 @@ function driverGeometry(D, paintC, wheelAt) {
 /** Box driver for the far LOD. */
 function driverGeometryFar(D, paintC) {
   const g = new Geo();
-  const isPolice = D.extras === 'police';
+  const isPolice = hasEx(D, 'police');
   const [sx, sy, sz] = D.seat;
   const h = Math.abs(Math.sin(paintC.r * 99 + paintC.g * 7 + paintC.b * 3));
   const shirt = isPolice ? col('#24418f') : col(['#ff5d73', '#3fc1c9', '#ffd23f', '#f4f1e8', '#6a4cff', '#e63946', '#2f3540', '#8a9a5b'][Math.floor(((h * 7) % 1) * 8)]);

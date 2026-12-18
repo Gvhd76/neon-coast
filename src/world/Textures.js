@@ -424,6 +424,7 @@ export const SIGNS = [
   { id: 'lifeguard', text: 'LIFEGUARD', fg: '#ffffff', style: 'block', bg: '#e23b3b' },
   { id: 'arms', text: 'NEON ARMS', fg: '#ff3d8b', style: 'block', bg: '#14101c' },
   { id: 'threads', text: 'COAST THREADS', fg: '#c9a2ff', style: 'script', bg: '#1a1226' },
+  { id: 'motors', text: 'COAST MOTORS', fg: '#22e0ff', style: 'block', bg: '#0e1622' },
 ];
 
 const SIGN_W = 512;

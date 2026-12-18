@@ -744,6 +744,8 @@ export class PedSystem {
           p.lod = lod;
           applyLook(ch.mesh, p.look, lod);
         }
+        // Far away: flat-ground gait, no finger detail.
+        ch.anim.lite = p.lod === 1;
         p.animAcc += dt;
         const every = d < 40 ? 1 : d < 75 ? 2 : 3;
         if ((this.frame + i) % every === 0) {

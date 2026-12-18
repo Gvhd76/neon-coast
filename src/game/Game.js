@@ -24,6 +24,7 @@ import { AudioSystem } from '../audio/Audio.js';
 import { VehicleEffects } from '../systems/VehicleEffects.js';
 import { EconomySystem } from '../systems/EconomySystem.js';
 import { WardrobeSystem } from '../systems/WardrobeSystem.js';
+import { DealerSystem } from '../systems/DealerSystem.js';
 import { MissionSystem } from '../missions/MissionSystem.js';
 import { TrafficSystem } from '../ai/TrafficSystem.js';
 import { PedSystem } from '../ai/PedSystem.js';
@@ -94,6 +95,7 @@ export class Game {
     try {
       await this.loadFonts();
       this.engine = new Engine(this.glRoot, this.settings);
+      this.engine.onShed = () => this.applyQuality(true);
       this.scene = this.engine.scene;
       this.camera = this.engine.camera;
       this.world = new World(this.engine, this.settings);
@@ -162,8 +164,9 @@ export class Game {
     if (this.world.sky.envTarget) this.combat.ejecta.setEnvMap(this.world.sky.envTarget.texture);
     this.economy = new EconomySystem(this);
     this.wardrobe = new WardrobeSystem(this);
+    this.dealer = new DealerSystem(this);
     this.missions = new MissionSystem(this);
-    this.systems.push(this.effects, this.traffic, this.peds, this.police, this.combat, this.missions, this.economy, this.wardrobe);
+    this.systems.push(this.effects, this.traffic, this.peds, this.police, this.combat, this.missions, this.economy, this.wardrobe, this.dealer);
   }
 
   async loadFonts() {
@@ -216,14 +219,28 @@ export class Game {
     document.addEventListener('webkitfullscreenchange', fsChange);
   }
 
+  /** Re-applies the graphics preset (chosen in settings or lowered by the frame-rate guard). */
+  applyQuality(keepScale = false) {
+    const scale = this.engine.dynScale;
+    this.engine.applyQuality();
+    if (keepScale) {
+      this.engine.dynScale = scale;
+      this.engine.applyPixelRatio();
+    }
+    this.world.applyQuality();
+    this.weather?.setQuality(this.settings.preset);
+    this.bus.emit('quality', this.settings.preset);
+  }
+
   onSetting(key, value) {
     if (key === 'landscapeFlip') {
       viewport.setFlip(value);
     } else if (key === 'quality') {
-      this.engine.applyQuality();
-      this.world.applyQuality();
-      this.weather?.setQuality(this.settings.preset);
-      this.bus.emit('quality', this.settings.preset);
+      this.settings.shed = 0;
+      this.applyQuality();
+    } else if (key === 'dynamicRes' && !value && this.settings.shed) {
+      this.settings.shed = 0;
+      this.applyQuality();
     } else if (key === 'weather') {
       this.weather?.setMode(value);
     } else if (key === 'language') {
@@ -350,7 +367,7 @@ export class Game {
   /** Called when "back" is pressed with an empty menu stack. */
   menuBack(current) {
     if (this.state === 'paused') {
-      if (current === 'mission' || current === 'arms' || current === 'clothes') this.resume();
+      if (current === 'mission' || current === 'arms' || current === 'clothes' || current === 'dealer') this.resume();
       else if (current === 'map' && this.mapFromHud) {
         this.mapFromHud = false;
         this.resume();
@@ -360,8 +377,9 @@ export class Game {
 
   onMenuChanged(name) {
     if (name !== 'map') this.mapFromHud = false;
-    // The fitting room shows only the hero and the shop panel.
-    this.hud?.el.classList.toggle('fitting', name === 'clothes');
+    // The fitting room and the showroom show only the hero or the car, and the shop panel.
+    this.hud?.el.classList.toggle('fitting', name === 'clothes' || name === 'dealer');
+    if (name !== 'dealer') this.dealer?.close();
   }
 
   quitToMenu() {
@@ -637,6 +655,7 @@ export class Game {
     this.world.sky.update(0, this.world.hours, this.focus, this.world.time);
     this.audio?.update(dt);
     if (this.menus.current === 'clothes') this.wardrobe.updateFitting(dt);
+    else if (this.menus.current === 'dealer') this.dealer.updateShowroom(dt);
   }
 
   update(dt) {

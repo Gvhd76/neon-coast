@@ -53,7 +53,7 @@ export const QUALITY = {
     wet: true,
   },
   high: {
-    maxPixelRatio: 2,
+    maxPixelRatio: 1.5,
     renderScale: 1,
     shadows: true,
     shadowMapSize: 2048,
@@ -78,9 +78,24 @@ export const QUALITY = {
   },
 };
 
+/** Phones and tablets: touch-first devices with a mobile GPU. */
+export function isMobile() {
+  const nav = typeof navigator !== 'undefined' ? navigator : {};
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent || '') || (nav.maxTouchPoints || 0) > 1;
+}
+
+// On phones the sun's shadow map stays at 1024 even on the high preset.
+if (isMobile()) QUALITY.high.shadowMapSize = 1024;
+
+/**
+ * Steps taken, one at a time, when the frame rate stays low at the lowest resolution:
+ * 1 turns the sun's shadows off, 2 also drops the post effects (bloom, multisampling).
+ */
+const SHED = [null, { shadows: false }, { shadows: false, post: false, msaa: 0, bloomLevels: 0, particles: 0.6 }];
+
 function detectQuality() {
   const nav = typeof navigator !== 'undefined' ? navigator : {};
-  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent || '') || (nav.maxTouchPoints || 0) > 1;
+  const mobile = isMobile();
   const cores = nav.hardwareConcurrency || 4;
   const mem = nav.deviceMemory || 4;
   if (!mobile) return 'high';
@@ -119,6 +134,8 @@ export class Settings {
     const saved = readJSON(KEY, null);
     this.values = { ...DEFAULTS, quality: detectQuality(), language: detectLanguage(), ...(saved || {}) };
     if (!QUALITY[this.values.quality]) this.values.quality = 'medium';
+    this.shed = 0; // automatic quality steps in force (see SHED); cleared when quality is chosen
+    this._shedCache = new Map();
   }
   get(key) {
     return this.values[key];
@@ -130,6 +147,16 @@ export class Settings {
     this.bus?.emit('settings', { key, value });
   }
   get preset() {
-    return QUALITY[this.values.quality];
+    const base = QUALITY[this.values.quality];
+    if (!this.shed) return base;
+    const key = `${this.values.quality}|${this.shed}`;
+    let p = this._shedCache.get(key);
+    if (!p) this._shedCache.set(key, (p = { ...base, ...SHED[this.shed] }));
+    return p;
+  }
+
+  /** The automatic quality steps left to take. */
+  get canShed() {
+    return this.shed < SHED.length - 1 && (this.shed > 0 || this.preset.shadows || this.preset.post);
   }
 }

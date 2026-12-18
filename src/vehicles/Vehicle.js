@@ -23,6 +23,11 @@ const _gq = new THREE.Quaternion();
 const _gz = new THREE.Vector3(0, 0, 1);
 /** Steering-wheel turn per unit of steering (about 45° at full lock: hands stay near ten to two). */
 const WHEEL_TURN = 0.8;
+/** Time the drive is cut while the automatic box changes up (s). */
+const SHIFT_TIME = 0.17;
+/** Engine torque against engine speed (fraction of the redline): flat low down, a peak in the
+ *  middle and a fall towards the limiter. Divided by its mean, so tuned accelerations hold. */
+const torqueAt = (r) => (0.6 + 1.1 * r - r * r) / 0.85;
 
 /**
  * A drivable vehicle. The same class is used by the player, traffic, police and racers:
@@ -64,6 +69,12 @@ export class Vehicle {
     this.horn = false;
     this.rpm = this.spec.engine.idle;
     this.gear = 1;
+    this.engR = 0; // engine speed as a fraction of the redline
+    this.shiftT = 0;
+    this.shiftUp = false;
+    // Road speed at the redline in each forward gear: short low gears, longer high ones.
+    const nG = this.spec.engine.gears;
+    this.gearTops = Array.from({ length: nG }, (_, i) => this.spec.maxSpeed * Math.pow((i + 1) / nG, 0.75));
     this.health = 1000;
     this.fuel = opts.fuel ?? 0.6 + Math.random() * 0.4;
     this.burning = 0;
@@ -205,8 +216,8 @@ export class Vehicle {
     const top = s.maxSpeed * surf.speed;
     if (throttle > 0) {
       if (vF < -0.5) accel += s.brake * throttle;
-      else accel += s.accel * throttle * Math.max(0, 1 - Math.pow(Math.max(0, vF) / top, 2));
-    }
+      else accel += s.accel * throttle * Math.max(0, 1 - Math.pow(Math.max(0, vF) / top, 2)) * this.gearbox(vF, throttle, dt);
+    } else this.gearbox(vF, 0, dt);
     if (brake > 0) {
       if (vF > 0.5) accel -= s.brake * brake;
       else if (engineOn) accel -= s.accel * 0.6 * brake * Math.max(0, 1 - Math.max(0, -vF) / s.maxReverse);
@@ -276,6 +287,43 @@ export class Vehicle {
     this.syncBox();
   }
 
+  /**
+   * Automatic gearbox: picks the gear from road speed and throttle (light throttle changes up
+   * early, full throttle holds to the redline, a stab of throttle kicks down), works out
+   * engine speed and returns the drive factor from the torque curve and the shift cut.
+   */
+  gearbox(vF, throttle, dt) {
+    const s = this.spec;
+    const tops = this.gearTops;
+    const n = tops.length;
+    this.shiftT = Math.max(0, this.shiftT - dt);
+    if (vF < -0.5 || (this.gear < 0 && vF < 0.3 && throttle === 0)) {
+      this.gear = -1;
+      this.engR = 0.25 + 0.6 * clamp(-vF / s.maxReverse, 0, 1);
+      return 1;
+    }
+    let g = Math.max(1, this.gear);
+    const v = Math.max(0, vF);
+    const up = 0.5 + 0.45 * throttle;
+    if (this.shiftT === 0) {
+      if (g < n && v / tops[g - 1] > up) {
+        g++;
+        this.shiftT = SHIFT_TIME;
+        this.shiftUp = true;
+      } else if (g > 1 && v / tops[g - 2] < (throttle > 0.9 ? 0.8 : up - 0.22)) {
+        g--;
+        this.shiftT = SHIFT_TIME * 0.6;
+        this.shiftUp = false;
+      }
+    }
+    this.gear = g;
+    let r = v / tops[g - 1];
+    // Pulling away the converter slips: the engine spins up before the car does.
+    if (g === 1 && throttle > 0) r = Math.max(r, 0.28 + 0.3 * throttle);
+    this.engR = Math.min(r, 1.02);
+    return torqueAt(this.engR) * (this.shiftT > 0 && this.shiftUp ? 0.3 : 1);
+  }
+
   /** Once per frame after physics: ground following, engine state, visuals. */
   postUpdate(dt, night, time) {
     const s = this.spec;
@@ -300,18 +348,12 @@ export class Vehicle {
     this.bodyPitch = damp(this.bodyPitch, clamp(-aLong * s.pitch, -0.07, 0.07), 6, dt);
     this.bodyRoll = damp(this.bodyRoll, clamp(aLat * s.roll, -0.09, 0.09), 6, dt);
 
-    // Engine: gears and rpm (for audio and the speedometer).
+    // Engine speed (for audio and the tachometer) follows the gearbox; it drops quickly on an
+    // upshift and blips on a downshift. Gear and engine speed come from gearbox().
     const eng = s.engine;
-    const frac = clamp(Math.abs(this.forward) / s.maxSpeed, 0, 1);
-    const gears = eng.gears;
-    let g = Math.min(gears, 1 + Math.floor(frac * gears * 1.05));
-    if (this.forward < -0.5) g = -1;
-    const lo = (g - 1) / gears;
-    const local = g > 0 ? clamp((frac - lo) * gears, 0, 1) : clamp(-this.forward / s.maxReverse, 0, 1);
-    const moving = Math.abs(this.forward) > 0.8;
-    const target = moving ? eng.idle + (eng.redline - eng.idle) * (0.3 + 0.7 * local) : eng.idle + (eng.redline - eng.idle) * 0.55 * Math.max(this.throttle, this.brake * 0.5);
-    this.gear = g;
-    this.rpm = damp(this.rpm, this.wrecked || this.fuel <= 0 ? 0 : target, 9, dt);
+    if (this.sleeping) this.engR = 0;
+    const target = Math.max(eng.idle, eng.redline * this.engR);
+    this.rpm = damp(this.rpm, this.wrecked || this.fuel <= 0 ? 0 : target, this.shiftT > 0 ? 16 : 10, dt);
 
     // Door animation.
     this.doorOpen = damp(this.doorOpen, this.doorTarget, 9, dt);

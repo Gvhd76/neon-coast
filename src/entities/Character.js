@@ -17,6 +17,7 @@ export class Character {
     scene.add(this.group);
     this.anim = new CharacterAnimator(this.mesh);
     this.anim.bulk = look.build || 1;
+    this.anim.groundAt = this.groundAt;
     this.x = opts.x || 0;
     this.z = opts.z || 0;
     this.y = groundHeightAt(this.x, this.z);
@@ -35,6 +36,20 @@ export class Character {
     this.attached = null; // vehicle when seated
     this.downOffset = 0;
   }
+
+  /**
+   * Ground height under a point of the character's own frame (body units, feet at 0), for the
+   * foot IK: curbs, steps and slopes under each foot.
+   */
+  groundAt = (lx, lz) => {
+    const k = this.mesh.scale.x || 1;
+    const h = this.heading;
+    const c = Math.cos(h);
+    const sn = Math.sin(h);
+    const wx = this.x + (lx * c + lz * sn) * k;
+    const wz = this.z + (-lx * sn + lz * c) * k;
+    return (groundHeightAt(wx, wz) - this.visY) / k;
+  };
 
   get horizontalSpeed() {
     return Math.hypot(this.vx, this.vz);
@@ -73,7 +88,9 @@ export class Character {
     const anim = new CharacterAnimator(mesh);
     anim.bulk = look.build || 1;
     anim.footstep = this.anim.footstep;
-    anim.phase = this.anim.phase;
+    anim.groundAt = this.groundAt;
+    anim.phase01 = this.anim.phase01;
+    anim.lite = this.anim.lite;
     this.anim = anim;
     if (weaponId) {
       holdWeapon(this, weaponId);

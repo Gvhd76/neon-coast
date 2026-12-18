@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { SKIN_TONES, FACE_TYPES, faceUV, torsoUV, skinRow, WHITE_UV, FACE_V0, HERO_SKIN, HERO_HAIR, faceAtlas } from './FacePainter.js';
 
-// Stylized low-poly humanoid built from rounded primitives (prisms, ellipsoids, tapered boxes),
-// rigidly skinned to a 14-bone skeleton: still one draw call per character. Two levels of detail:
+// Humanoid built from rounded primitives (prisms, ellipsoids, lofts), skinned to a 28-bone
+// skeleton: pelvis, a three-part spine, chest, neck and head; collarbones, upper arms, forearms,
+// hands with the fingers and the thumb as two groups; thighs, shins, feet and toes. Vertices near
+// a joint are shared between the two bones that meet there, so elbows, knees, the waist and the
+// ankles bend smoothly instead of opening up. Still one draw call per character. Two levels of detail:
 // LOD 0 has the full face (eyes, brows, nose, mouth, ears), clothing details and accessories;
 // LOD 1 keeps the silhouette and colours for characters further away.
 //
@@ -23,12 +26,31 @@ export const BONES = [
   'lowerLegL',
   'upperLegR',
   'lowerLegR',
+  // Added in v1.6 (appended, so the indices above never change).
+  'spine2',
+  'spine3',
+  'clavL',
+  'clavR',
+  'handL',
+  'handR',
+  'fingersL',
+  'fingersR',
+  'thumbL',
+  'thumbR',
+  'footL',
+  'footR',
+  'toeL',
+  'toeR',
 ];
-const PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 3, 8, 1, 10, 1, 12];
-const JOINT = [
+//               root hips spine chest neck head uaL laL uaR laR ulL llL ulR llR
+const PARENT = [-1, 0, 1, 15, 3, 4, 16, 6, 17, 8, 1, 10, 1, 12,
+  // spine2 spine3 clavL clavR handL handR fingL fingR thumbL thumbR footL footR toeL toeR
+  2, 14, 3, 3, 7, 9, 18, 19, 18, 19, 11, 13, 24, 25];
+/** Joint positions in the bind pose (arms hanging down, facing +z). */
+export const JOINT = [
   [0, 0, 0],
   [0, 0.95, 0],
-  [0, 1.06, 0],
+  [0, 1.0, 0],
   [0, 1.2, 0],
   [0, 1.47, 0],
   [0, 1.55, 0],
@@ -40,7 +62,22 @@ const JOINT = [
   [0.1, 0.5, 0],
   [-0.1, 0.93, 0],
   [-0.1, 0.5, 0],
+  [0, 1.07, 0],
+  [0, 1.135, 0],
+  [0.04, 1.41, -0.01],
+  [-0.04, 1.41, -0.01],
+  [0.241, 0.878, 0.008],
+  [-0.241, 0.878, 0.008],
+  [0.242, 0.808, 0.012],
+  [-0.242, 0.808, 0.012],
+  [0.232, 0.842, 0.04],
+  [-0.232, 0.842, 0.04],
+  [0.1, 0.085, -0.004],
+  [-0.1, 0.085, -0.004],
+  [0.1, 0.022, 0.105],
+  [-0.1, 0.022, 0.105],
 ];
+export const BONE_COUNT = BONES.length;
 export const B = Object.fromEntries(BONES.map((n, i) => [n, i]));
 
 // ------------------------------------------------------------------ palettes
@@ -1328,7 +1365,8 @@ function phalanx(b, bone, p, d, len, r0, r1, color, tip) {
 }
 /** Curl c (toward the palm) and spread z as a direction. */
 const fdir = (sd, c, z) => [-sd * Math.sin(c), -Math.cos(c), z];
-function buildHand(b, bone, x0, z0, sd, skin, k) {
+function buildHand(b, hb, x0, z0, sd, skin, k) {
+  const bone = hb.palm;
   const fc = skin;
   const zc = z0 + 0.004;
   // Palm: a flat block, narrower at the wrist, rounded across the knuckles; heel of the thumb.
@@ -1345,13 +1383,13 @@ function buildHand(b, bone, x0, z0, sd, skin, k) {
   ];
   for (const [fz, l1, l2, r, spread, c] of F) {
     const p = [x0 + sd * 0.001, 0.808 - (Math.abs(fz) > 0.02 ? 0.004 : 0) * k, zc + fz * k];
-    const m = phalanx(b, bone, p, fdir(sd, c, spread), l1 * k, r * k, r * 0.9 * k, fc, false);
-    phalanx(b, bone, m, fdir(sd, c + 0.62, spread * 1.3), l2 * k, r * 0.9 * k, r * 0.78 * k, fc, true);
+    const m = phalanx(b, hb.fingers, p, fdir(sd, c, spread), l1 * k, r * k, r * 0.9 * k, fc, false);
+    phalanx(b, hb.fingers, m, fdir(sd, c + 0.62, spread * 1.3), l2 * k, r * 0.9 * k, r * 0.78 * k, fc, true);
   }
   // Thumb from the heel of the hand, forward and across the palm.
   const t0 = [x0 - sd * 0.01 * k, 0.842, z0 + 0.034 * k];
-  const t1 = phalanx(b, bone, t0, [-sd * 0.35, -0.75, 0.55], 0.036 * k, 0.012 * k, 0.0105 * k, skin, false);
-  phalanx(b, bone, t1, [-sd * 0.55, -0.82, 0.2], 0.03 * k, 0.0105 * k, 0.009 * k, fc, true);
+  const t1 = phalanx(b, hb.thumb, t0, [-sd * 0.35, -0.75, 0.55], 0.036 * k, 0.012 * k, 0.0105 * k, skin, false);
+  phalanx(b, hb.thumb, t1, [-sd * 0.55, -0.82, 0.2], 0.03 * k, 0.0105 * k, 0.009 * k, fc, true);
 }
 
 /** Torso, arms and clothing on top. */
@@ -1415,11 +1453,12 @@ function buildTorso(b, L) {
     }
     // Hand: up close a rounded palm with four jointed fingers and a thumb in a relaxed curl;
     // further away a palm block, a fingers block and a thumb.
-    if (hi) buildHand(b, la, x + sd * 0.006, 0.008, sd, skin, Math.sqrt(s) * (fem ? 0.9 : 1));
+    const hb = sd > 0 ? { palm: B.handL, fingers: B.fingersL, thumb: B.thumbL } : { palm: B.handR, fingers: B.fingersR, thumb: B.thumbR };
+    if (hi) buildHand(b, hb, x + sd * 0.006, 0.008, sd, skin, Math.sqrt(s) * (fem ? 0.9 : 1));
     else {
-      b.at(x + sd * 0.006, 0.835, 0.008).box(la, 0.04, 0.075, 0.07, skin, 1.05);
-      b.at(x + sd * 0.006, 0.785, 0.012).box(la, 0.038, 0.045, 0.064, shade(skin, 0.97), 0.8, 0.85);
-      b.at(x - sd * 0.008, 0.83, 0.045, 0.3, 0, 0).box(la, 0.018, 0.045, 0.02, skin);
+      b.at(x + sd * 0.006, 0.835, 0.008).box(hb.palm, 0.04, 0.075, 0.07, skin, 1.05);
+      b.at(x + sd * 0.006, 0.785, 0.012).box(hb.fingers, 0.038, 0.045, 0.064, shade(skin, 0.97), 0.8, 0.85);
+      b.at(x - sd * 0.008, 0.83, 0.045, 0.3, 0, 0).box(hb.thumb, 0.018, 0.045, 0.02, skin);
     }
     if (hi && L.acc?.includes('watch') && sd > 0) {
       b.at(x + sd * 0.006, 0.875, 0.004).prism(la, 0.022, fa * 0.92, fa * 0.92, fa * 0.92, fa * 0.92, '#1a1a1a', 8, false);
@@ -1641,7 +1680,7 @@ function buildLegs(b, L) {
     b.at(x, 0.3, -0.004).prism(ll, 0.4, shortLeg ? 0.046 : 0.054, shortLeg ? 0.048 : 0.056, kn - 0.002, kn + 0.002, shinCol, sides, false);
     if (hi && bot === 'jeans') b.at(x, 0.115, -0.004).prism(ll, 0.03, 0.059, 0.061, 0.059, 0.061, shade(bc, 0.82), sides, false);
     if (hi && bot === 'pants' && L.police) b.at(x + sd * 0.06, 0.45, 0).box(ll, 0.006, 0.6, 0.012, '#c9a227');
-    buildShoe(b, L, ll, x, sd);
+    buildShoe(b, L, sd > 0 ? B.footL : B.footR, x, sd);
   }
   if (bot === 'skirt') {
     b.at(0, 0.74, 0.004).prism(B.hips, 0.4, (fem ? 0.22 : 0.2) * s, 0.17, hipX * 1.02, 0.11, bc, hi ? 12 : 8, false);
@@ -1806,6 +1845,134 @@ function fitSkeleton(mesh, look) {
   fit(B.upperLegR, leg);
 }
 
+// ------------------------------------------------------------------ skin weights
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+/** Heights where each spine bone has full weight; between two, the weight is shared linearly. */
+const SPINE_CHAIN = [
+  [0.965, B.hips],
+  [1.03, B.spine],
+  [1.095, B.spine2],
+  [1.16, B.spine3],
+  [1.235, B.chest],
+];
+/**
+ * Joints along the limbs and the neck (vertical in the bind pose): [parent, child, joint y, half
+ * band, direction of the child bone (-1 below the joint, +1 above)].
+ */
+const LIMB_JOINTS = [
+  [B.upperArmL, B.lowerArmL, 1.14, 0.05, -1],
+  [B.upperArmR, B.lowerArmR, 1.14, 0.05, -1],
+  [B.lowerArmL, B.handL, 0.878, 0.022, -1],
+  [B.lowerArmR, B.handR, 0.878, 0.022, -1],
+  [B.handL, B.fingersL, 0.808, 0.01, -1],
+  [B.handR, B.fingersR, 0.808, 0.01, -1],
+  [B.upperLegL, B.lowerLegL, 0.5, 0.05, -1],
+  [B.upperLegR, B.lowerLegR, 0.5, 0.05, -1],
+  [B.lowerLegL, B.footL, 0.1, 0.04, -1],
+  [B.lowerLegR, B.footR, 0.1, 0.04, -1],
+  [B.chest, B.neck, 1.47, 0.03, 1],
+];
+const CHILD_OF = new Map();
+const PARENT_OF = new Map();
+for (const j of LIMB_JOINTS) {
+  (CHILD_OF.get(j[0]) || CHILD_OF.set(j[0], []).get(j[0])).push(j);
+  PARENT_OF.set(j[1], j);
+}
+const SPINE_SET = new Set([B.hips, B.spine, B.chest]);
+
+/**
+ * Turns the builder's one-bone-per-vertex assignment into smooth skinning: every vertex near a
+ * joint gets two bones with weights that fade across the joint. The spine is weighted by height
+ * over its five bones, the shoulders share the chest with the collarbones, the top of the thigh
+ * shares the pelvis, and the front of a shoe follows the toes.
+ */
+function skinWeights(pos, bone, si, sw) {
+  const n = bone.length;
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3];
+    const y = pos[i * 3 + 1];
+    const z = pos[i * 3 + 2];
+    let b0 = bone[i];
+    let b1 = b0;
+    let w1 = 0; // weight of b1 (b0 gets the rest)
+    if (SPINE_SET.has(b0)) {
+      const C = SPINE_CHAIN;
+      if (y <= C[0][0]) b0 = b1 = C[0][1];
+      else if (y >= C[C.length - 1][0]) b0 = b1 = C[C.length - 1][1];
+      else
+        for (let k = 0; k < C.length - 1; k++)
+          if (y < C[k + 1][0]) {
+            b0 = C[k][1];
+            b1 = C[k + 1][1];
+            w1 = (y - C[k][0]) / (C[k + 1][0] - C[k][0]);
+            break;
+          }
+      // Tops of the shoulders ride on the collarbones.
+      if (b0 === B.chest && b1 === B.chest) {
+        const ax = Math.abs(x);
+        const wc = 0.9 * clamp01((ax - 0.1) / 0.09) * clamp01((y - 1.3) / 0.1);
+        if (wc > 0) {
+          b1 = x > 0 ? B.clavL : B.clavR;
+          w1 = wc;
+        }
+      }
+    } else if (b0 === B.upperArmL || b0 === B.upperArmR) {
+      // Deltoid cap: half on the collarbone at the very top.
+      const wc = 0.5 * clamp01((y - 1.36) / 0.08);
+      if (wc > 0) {
+        b1 = b0 === B.upperArmL ? B.clavL : B.clavR;
+        w1 = wc;
+      }
+    } else if (b0 === B.upperLegL || b0 === B.upperLegR) {
+      // Top of the thigh shares the pelvis around the hip joint.
+      const wh = clamp01(0.5 + (y - 0.93) / 0.12);
+      if (wh > 0) {
+        b1 = B.hips;
+        w1 = wh;
+      }
+    } else if (b0 === B.footL || b0 === B.footR) {
+      // Shoe: the front part bends with the toes.
+      const wt = clamp01((z - 0.075) / 0.06);
+      if (wt > 0) {
+        b1 = b0 === B.footL ? B.toeL : B.toeR;
+        w1 = wt;
+      }
+    }
+    if (w1 === 0) {
+      // Limb joints: the bone above and the bone below share the vertices across the joint.
+      const down = CHILD_OF.get(b0);
+      if (down)
+        for (const [, c, jy, band, dir] of down) {
+          if (dir * (y - jy) > -band) {
+            const wc = clamp01(0.5 + (dir * (y - jy)) / (2 * band));
+            if (wc >= 1) b0 = c;
+            else {
+              b1 = c;
+              w1 = wc;
+            }
+            break;
+          }
+        }
+      const up = w1 === 0 ? PARENT_OF.get(b0) : null;
+      if (up) {
+        const [p, , jy, band, dir] = up;
+        if (dir * (y - jy) < band) {
+          const wp = clamp01(0.5 - (dir * (y - jy)) / (2 * band));
+          if (wp >= 1) b0 = p;
+          else {
+            b1 = p;
+            w1 = wp;
+          }
+        }
+      }
+    }
+    si[i * 4] = b0;
+    si[i * 4 + 1] = b1;
+    sw[i * 4] = 1 - w1;
+    sw[i * 4 + 1] = w1;
+  }
+}
+
 const GEO_CACHE = new Map();
 
 /** Geometry for a look at a level of detail (0 = near, 1 = far). Cached. */
@@ -1822,10 +1989,7 @@ export function buildCharacterGeometry(look, lod = 0) {
   const n = b.si.length;
   const si = new Uint16Array(n * 4);
   const sw = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) {
-    si[i * 4] = b.si[i];
-    sw[i * 4] = 1;
-  }
+  skinWeights(b.pos, b.si, si, sw);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nrm, 3));

@@ -1,15 +1,32 @@
 import * as THREE from 'three';
-import { B } from './CharacterModel.js';
+import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp } from '../core/math.js';
 
 // Procedural animation: target poses are computed each frame and every bone eases towards them,
-// which gives smooth blends between walking, running, jumping, sitting and falling. Guns are
-// handled with a small two-bone IK: the weapon is placed where it belongs (at the shoulder when
-// aiming, in the right hand when carried) and the arms reach for its grip and fore-end.
+// which gives smooth blends between walking, running, jumping, sitting and falling.
+//
+// Walking and running are driven by the feet: each foot follows a gait cycle (heel strike, a
+// planted stance that rolls from the heel over the ball of the foot, toe-off, then a swing
+// forward), and a two-bone IK bends the hip and knee so the ankle lands exactly there, on the
+// ground under it (curbs and steps included). Stride length and cadence follow the speed, so a
+// planted foot never slides. The pelvis bobs twice per cycle, sways over the standing leg and
+// turns with the legs while the shoulders turn the other way and the head stays level.
+//
+// Guns are handled with a small two-bone IK as well: the weapon is placed where it belongs (at
+// the shoulder when aiming, in the right hand when carried) and the arms reach for its grip and
+// fore-end.
 
-const N = 14;
+const N = BONE_COUNT;
 /** Centre of the palm in the forearm bone's frame (the elbow is the origin). */
 export const HAND_Y = -0.325;
+
+// Foot geometry in the bind pose (metres): the ankle above the ground, the heel behind it and
+// the ball of the foot in front of it.
+const ANKLE_H = 0.085;
+const HEEL_BACK = 0.075;
+const BALL_FWD = 0.105;
+const TAU = Math.PI * 2;
+const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 const _D = new THREE.Vector3();
 const _H = new THREE.Vector3();
@@ -37,6 +54,28 @@ const _C = new THREE.Vector3();
 const _D2 = new THREE.Vector3();
 const _E = new THREE.Vector3();
 const _qi = new THREE.Quaternion();
+const _qcl = new THREE.Quaternion();
+// Leg IK scratch.
+const _Mh = new THREE.Matrix4();
+const _Mi = new THREE.Matrix4();
+const _qa = new THREE.Quaternion();
+const _qb = new THREE.Quaternion();
+const _qc = new THREE.Quaternion();
+const _qd = new THREE.Quaternion();
+const _P = new THREE.Vector3();
+const _T = new THREE.Vector3();
+const _K = new THREE.Vector3();
+const _ct = new THREE.Vector3();
+const _cp = new THREE.Vector3();
+const _ec = new THREE.Euler();
+const _fa = { z: 0, y: 0, pitch: 0, toe: 0 };
+const _fb = { z: 0, y: 0, pitch: 0, toe: 0 };
+const _fo = { z: 0, y: 0, pitch: 0, toe: 0 };
+const LEGS = [
+  { up: B.upperLegL, lo: B.lowerLegL, foot: B.footL, toe: B.toeL, sd: 1 },
+  { up: B.upperLegR, lo: B.lowerLegR, foot: B.footR, toe: B.toeR, sd: -1 },
+];
+const IK_BONES = [B.upperLegL, B.lowerLegL, B.footL, B.toeL, B.upperLegR, B.lowerLegR, B.footR, B.toeR];
 
 // Where the gun goes when aiming, in the chest bone's frame.
 const RIFLE_BUTT = new THREE.Vector3(-0.125, 0.235, 0.085); // right shoulder pocket
@@ -60,7 +99,9 @@ export class CharacterAnimator {
     this.rest = mesh.userData.rest;
     this.cur = new Float32Array(N * 3);
     this.tgt = new Float32Array(N * 3);
-    this.phase = Math.random() * 6;
+    this.ik = new Float32Array(N * 3);
+    this.phase01 = Math.random();
+    this.phase = this.phase01 * TAU;
     this.time = Math.random() * 10;
     this.hipY = 0;
     this.curHipY = 0;
@@ -69,9 +110,9 @@ export class CharacterAnimator {
     this.rootRoll = 0;
     this.curRootRoll = 0;
     this.blend = 14;
-    this.footstep = null; // callback(foot) for audio
-    this.lastStepSign = 0;
-    this.lookYaw = 0;
+    this.footstep = null; // callback(speed) for audio, at each heel strike
+    this.groundAt = null; // (x, z) in the character frame -> ground height relative to the feet
+    this.lite = false; // far away: no ground sampling, no finger detail
     this.bulk = 1; // build: heavier people walk with their arms further out
     this.weapon = null; // { pivot, w, model, parts }
     this.weaponAim = false;
@@ -79,6 +120,28 @@ export class CharacterAnimator {
     this.prevRec = 0;
     this.readyT = 0; // stays at the ready for a while after aiming
     this.slideK = 0; // 0..1 slide / pump / bolt travel this frame
+    // Gait state.
+    this.vSm = 0;
+    this.prevV = 0;
+    this.accSm = 0;
+    this.prevFL = 0;
+    this.prevFR = 0;
+    this.ikW = 0;
+    this.loco = {
+      active: false,
+      hipY: 0,
+      hipX: 0,
+      legs: [
+        { x: 0.1, y: ANKLE_H, z: 0, pitch: 0, toe: 0, yaw: 0, ground: 0 },
+        { x: -0.1, y: ANKLE_H, z: 0, pitch: 0, toe: 0, yaw: 0, ground: 0 },
+      ],
+    };
+    this.prevMode = 'locomotion';
+    this.airVy = 0;
+    this.landT = 9;
+    this.landK = 0;
+    this.curlL = 0.3;
+    this.curlR = 0.3;
   }
 
   /** Weapon in hand: `pivot` holds the model in its gun frame (see Weapons.js). */
@@ -102,17 +165,28 @@ export class CharacterAnimator {
     this.rootPitch = 0;
     this.rootRoll = 0;
     this.blend = 14;
+    this.loco.active = false;
+    this.curlL = this.curlR = 0.3;
   }
 
   /**
    * state: { mode, speed, grounded, vy, t (0..1 progress for transitions), turn }
-   * modes: locomotion, air, sit, enter, exit, knocked, down, getup, surrender, dead
+   * modes: locomotion, air, sit, enter, exit, knocked, down, getup, surrender, dead, punch
    * Upper-body extras: aim (gun raised), aimPitch, recoil, atk/atkT (melee), gesture, guard;
-   * moveX/moveZ: walking direction relative to the facing (strafing while aiming).
+   * moveX/moveZ: walking direction relative to the facing (strafing while aiming);
+   * prep (0..1): crouching to jump.
    */
   update(dt, s) {
     this.time += dt;
     this.clear();
+    // Landing: remember how fast we came down, and give at the knees for a moment.
+    if (this.prevMode === 'air' && s.mode !== 'air') {
+      this.landK = clamp(-this.airVy / 9, 0.12, 1);
+      this.landT = 0;
+    }
+    if (s.mode === 'air') this.airVy = s.vy || 0;
+    this.prevMode = s.mode;
+    this.landT += dt;
     switch (s.mode) {
       case 'air':
         this.poseAir(s);
@@ -162,6 +236,13 @@ export class CharacterAnimator {
     }
     if (this.weapon && !aimGun && this.weaponAim !== false) this.carryWeapon();
     if (gun && !(upright && reloading)) this.resetMag();
+    // Hands: a grip around whatever they hold, a fist in a fight, relaxed otherwise.
+    if (this.weapon) {
+      this.curlR = this.weapon.w.kind === 'gun' ? 1.25 : 1.45;
+      if (aimGun) this.curlL = 1.05;
+    }
+    if (!this.lite) this.poseHands();
+    this.distributeSpine();
 
     const k = 1 - Math.exp(-this.blend * dt);
     for (let i = 0; i < N * 3; i++) this.cur[i] += (this.tgt[i] - this.cur[i]) * k;
@@ -172,86 +253,332 @@ export class CharacterAnimator {
       const bone = this.bones[b];
       bone.rotation.set(this.cur[b * 3], this.cur[b * 3 + 1], this.cur[b * 3 + 2]);
     }
-    this.bones[B.hips].position.y = this.rest[B.hips].y + this.curHipY;
+    // Walking and running: the feet lead (IK), faded in and out around jumps, seats and falls.
+    const lo = this.loco;
+    this.ikW += ((lo.active ? 1 : 0) - this.ikW) * (1 - Math.exp(-22 * dt));
+    if (this.ikW < 0.002) this.ikW = 0;
+    const hips = this.bones[B.hips];
+    hips.position.y = this.rest[B.hips].y + lerp(this.curHipY, lo.hipY, this.ikW);
+    hips.position.x = this.rest[B.hips].x + lo.hipX * this.ikW;
     this.bones[B.root].rotation.x = this.curRootPitch;
     this.bones[B.root].rotation.z = this.curRootRoll;
+    if (this.ikW > 0) this.solveLegs(lo, this.ikW);
+  }
+
+  /**
+   * The spine is posed as one bend (on `spine`) and shared over its three segments here, so the
+   * back curves instead of folding at one point.
+   */
+  distributeSpine() {
+    const t = this.tgt;
+    const a = B.spine * 3;
+    const b = B.spine2 * 3;
+    const c = B.spine3 * 3;
+    for (let i = 0; i < 3; i++) {
+      const v = t[a + i];
+      t[a + i] = v * 0.36;
+      t[b + i] += v * 0.32;
+      t[c + i] += v * 0.32;
+    }
+  }
+
+  /** Fingers (one group) and thumb curl towards the palm; curlL / curlR 0 = open, 1.5 = fist. */
+  poseHands() {
+    const cl = this.curlL;
+    const cr = this.curlR;
+    this.set(B.fingersL, cl * 0.12, 0, -cl);
+    this.set(B.fingersR, cr * 0.12, 0, cr);
+    this.set(B.thumbL, -cl * 0.25, cl * 0.2, -cl * 0.45);
+    this.set(B.thumbR, -cr * 0.25, -cr * 0.2, cr * 0.45);
   }
 
   // ------------------------------------------------------------------ locomotion
+  /**
+   * Ankle position and foot angles at gait phase f (0 = heel strike) in the walking frame
+   * (+z = direction of travel, y = height above the ground). half: half the stance length;
+   * beta: the share of the cycle a foot is on the ground; a0: foot pitch at heel strike (toe
+   * up, negative); aOff: pitch at toe-off (heel up); lift: swing height.
+   */
+  footAt(f, half, beta, a0, aOff, lift, run, o) {
+    if (f < beta) {
+      const u = f / beta;
+      const P = half * (1 - 2 * u);
+      let a = 0;
+      if (u < 0.18) a = a0 * (1 - smooth(u / 0.18));
+      else if (u > 0.55) {
+        const k = (u - 0.55) / 0.45;
+        a = aOff * k * k;
+      }
+      this.ankleFrom(P, a, o);
+      o.toe = a > 0 ? -a : 0;
+      return;
+    }
+    const u = (f - beta) / (1 - beta);
+    this.ankleFrom(-half, aOff, _fa);
+    this.ankleFrom(half, a0, _fb);
+    const e = smooth(u);
+    o.z = lerp(_fa.z, _fb.z, e);
+    // Running swings the heel up behind early; walking clears the ground mid-swing.
+    o.y = lerp(_fa.y, _fb.y, u) + lift * Math.sin(Math.PI * Math.pow(u, lerp(1, 0.6, run)));
+    o.pitch = lerp(aOff, a0, e) - 0.15 * Math.sin(Math.PI * u) * (1 - run * 0.5);
+    o.toe = -aOff * Math.max(0, 1 - u * 2.5);
+  }
+
+  /**
+   * Ankle for a foot pitched by a whose flat-foot ground position is P: the heel stays on the
+   * ground while the toes are up, the ball of the foot while the heel is up.
+   */
+  ankleFrom(P, a, o) {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    if (a < 0) {
+      o.z = P - HEEL_BACK + ANKLE_H * s + HEEL_BACK * c;
+      o.y = ANKLE_H * c - HEEL_BACK * s;
+    } else {
+      o.z = P + BALL_FWD + ANKLE_H * s - BALL_FWD * c;
+      o.y = ANKLE_H * c + BALL_FWD * s;
+    }
+    o.pitch = a;
+  }
+
   poseLocomotion(dt, s) {
-    const speed = s.speed;
-    const run = clamp((speed - 2.6) / 3.5, 0, 1);
-    const sprint = clamp((speed - 5.6) / 1.6, 0, 1);
-    const moving = clamp(speed / 1.2, 0, 1);
-    const stride = lerp(1.3, 2.4, run);
-    this.phase += (speed / stride) * Math.PI * dt;
-    const p = this.phase;
-    const sp = Math.sin(p);
-    const cp = Math.cos(p);
-    // Direction of travel relative to the facing: forward by default, sideways when strafing.
-    const mz = s.moveZ ?? 1;
-    const mx = s.moveX ?? 0;
-    const legAmp = lerp(0.5, 0.86, run) * moving;
-    const knee = lerp(0.5, 1.3, run) * moving;
-    this.set(B.upperLegL, -sp * legAmp * mz, 0, sp * legAmp * 0.55 * mx);
-    this.set(B.upperLegR, sp * legAmp * mz, 0, -sp * legAmp * 0.55 * mx);
-    // Knee bends through the swing, with a small give at heel strike.
-    this.set(B.lowerLegL, Math.max(0, cp) * knee + Math.max(0, -cp) * 0.12 * moving + 0.05);
-    this.set(B.lowerLegR, Math.max(0, -cp) * knee + Math.max(0, cp) * 0.12 * moving + 0.05);
-    // Arms swing against the legs; the forward arm bends more at the elbow.
-    const armAmp = lerp(0.42, 0.95, run) * moving * (0.55 + 0.45 * Math.abs(mz));
-    const out = 0.08 + 0.05 * run + (this.bulk - 1) * 0.5;
-    this.set(B.upperArmL, sp * armAmp, 0, out);
-    this.set(B.upperArmR, -sp * armAmp, 0, -out);
-    const elbow = lerp(0.22, 1.35, run) * moving + 0.1;
-    this.set(B.lowerArmL, -elbow - Math.max(0, -sp) * 0.35 * moving);
-    this.set(B.lowerArmR, -elbow - Math.max(0, sp) * 0.35 * moving);
-    // Pelvis twist and drop, counter-rotating shoulders, steady head: a weighty walk.
-    const hipYaw = sp * lerp(0.13, 0.09, run) * moving;
-    const hipRoll = -cp * 0.05 * moving * (1 - run * 0.4);
-    this.set(B.hips, 0, hipYaw, hipRoll);
-    this.set(B.spine, 0.03 + run * 0.16 + sprint * 0.08, sp * 0.04 * moving, -hipRoll * 0.6);
-    this.set(B.chest, 0, -sp * 0.15 * moving, (s.turn || 0) * -0.12);
-    this.set(B.head, -cp * 0.015 * moving - run * 0.08, -(hipYaw + sp * 0.04 * moving - sp * 0.15 * moving) * 0.85, -hipRoll * 0.4);
-    this.hipY = (Math.abs(cp) * 0.032 + 0.008) * moving * (1 + run) - run * 0.045;
-    // Lean into turns when running.
-    this.rootRoll = -(s.turn || 0) * 0.1 * run;
-    // Idle: breathing, a slow weight shift from foot to foot and glancing around.
+    const sc = this.mesh.scale.x || 1;
+    const v = (s.speed || 0) / sc; // in body units, so tall and short people stride alike
+    this.vSm += (v - this.vSm) * (1 - Math.exp(-6 * dt));
+    const vs = this.vSm;
+    const moving = smooth(vs / 0.6);
+    const run = smooth((vs - 2.3) / 1.9);
+    const sprint = smooth((vs - 4.7) / 1.9);
+    const acc = dt > 0 ? (v - this.prevV) / dt : 0;
+    this.prevV = v;
+    this.accSm += (clamp(acc, -12, 12) - this.accSm) * (1 - Math.exp(-5 * dt));
+    // One gait cycle (left heel strike to the next) covers a stride that grows with speed; the
+    // cadence is whatever makes the planted foot move backwards exactly at the walking speed.
+    const S = 0.8 + 0.55 * v - 0.012 * v * v;
+    if (v > 0.02) this.phase01 = (this.phase01 + (v / S) * dt) % 1;
+    this.phase = this.phase01 * TAU;
+    const beta = lerp(lerp(0.62, 0.4, run), 0.34, sprint);
+    const half = (S * beta) / 2;
+    const a0 = lerp(-0.3, -0.06, run);
+    const aOff = lerp(0.5, 0.8, run);
+    const lift = lerp(0.07, 0.3, run) + 0.12 * sprint;
+    const fL = this.phase01;
+    const fR = (this.phase01 + 0.5) % 1;
+    if (moving > 0.5 && (fL < this.prevFL || fR < this.prevFR)) this.footstep?.(s.speed);
+    this.prevFL = fL;
+    this.prevFR = fR;
+    // Direction of travel relative to the facing (strafing and backing up while aiming).
+    let mx = s.moveX ?? 0;
+    let mz = s.moveZ ?? 1;
+    const ml = Math.hypot(mx, mz) || 1;
+    mx /= ml;
+    mz /= ml;
     const idle = 1 - moving;
+    const shift = Math.sin(this.time * 0.55) * idle; // slow weight shift from foot to foot
+    const lo = this.loco;
+    const ground = this.groundAt && !this.lite ? this.groundAt : null;
+    for (let i = 0; i < 2; i++) {
+      const sd = LEGS[i].sd;
+      this.footAt(i === 0 ? fL : fR, half, beta, a0, aOff, lift, run, _fo);
+      const L = lo.legs[i];
+      const gx = sd * lerp(0.105, 0.078, run) + mx * _fo.z;
+      const gz = mz * _fo.z;
+      L.x = lerp(sd * 0.112, gx, moving);
+      L.z = lerp(sd * 0.018, gz, moving);
+      L.y = lerp(ANKLE_H, _fo.y, moving);
+      L.pitch = _fo.pitch * moving;
+      L.toe = _fo.toe * moving;
+      L.yaw = sd * 0.08;
+      L.ground = ground ? ground(L.x, L.z) : 0;
+    }
+    // Pelvis: two bobs per cycle (high over the standing leg when walking, low when running),
+    // a sway over the standing leg, a drop on the swinging side, and a turn with the legs.
+    const ms = Math.cos(TAU * (fL - beta / 2)); // +1 at the middle of the left stance
+    const bob = Math.cos(2 * TAU * (fL - beta / 2));
+    lo.hipY = moving * (lerp(0.018, -0.032, run) * bob - 0.012 - 0.04 * run - 0.025 * sprint);
+    lo.hipX = moving * lerp(0.022, 0.008, run) * ms + 0.028 * shift;
+    const legSwing = Math.cos(TAU * fL); // +1: left foot forward
+    const amz = Math.abs(mz);
+    const hipYaw = -lerp(0.11, 0.07, run) * moving * amz * legSwing;
+    const hipRoll = lerp(0.055, 0.03, run) * moving * ms + 0.045 * shift;
+    this.set(B.hips, 0.04 * run, hipYaw, hipRoll);
+    // Shoulders turn against the pelvis (right shoulder forward with the left foot); the torso
+    // leans into speed and into acceleration.
+    const shYaw = lerp(0.09, 0.15, run) * moving * amz * legSwing;
+    const lean = 0.03 * moving + 0.1 * run + 0.09 * sprint;
+    this.set(B.spine, lean, shYaw - hipYaw, -hipRoll * 0.85);
+    this.rootPitch = clamp(this.accSm * 0.028, -0.1, 0.14) * moving;
+    this.rootRoll = -(s.turn || 0) * lerp(0.04, 0.15, run) * moving;
+    // Arms swing against the legs, the forward arm bending more at the elbow.
+    const aAmp = (lerp(0.3, 0.68, run) + 0.25 * sprint) * moving * (0.55 + 0.45 * amz);
+    const out = 0.07 + 0.04 * run + (this.bulk - 1) * 0.5;
+    this.set(B.upperArmL, aAmp * legSwing, 0, out);
+    this.set(B.upperArmR, -aAmp * legSwing, 0, -out);
+    const elbow = lerp(0.2, 1.45, run) + 0.1 * sprint;
+    const fwd = lerp(0.3, 0.35, run) * moving;
+    this.set(B.lowerArmL, -elbow - Math.max(0, -legSwing) * fwd);
+    this.set(B.lowerArmR, -elbow - Math.max(0, legSwing) * fwd);
+    this.set(B.clavL, 0, 0.05 * legSwing * moving, 0);
+    this.set(B.clavR, 0, 0.05 * legSwing * moving, 0);
+    this.set(B.handL, -0.1 * moving, 0, 0);
+    this.set(B.handR, -0.1 * moving, 0, 0);
+    this.curlL = this.curlR = lerp(0.35, 1.15, run);
+    // The head stays level and looks where we are going.
+    this.set(B.neck, -lean * 0.3, -shYaw * 0.45, 0);
+    this.set(B.head, -lean * 0.5 - this.rootPitch * 0.7, -shYaw * 0.5, -hipRoll * 0.2 - this.rootRoll * 0.6);
+    // Idle: breathing, shoulders rising with each breath, glancing around.
     if (idle > 0) {
-      const br = Math.sin(this.time * 1.6) * 0.025 * idle;
-      const shift = Math.sin(this.time * 0.55) * 0.035 * idle;
-      this.tgt[B.chest * 3] += br;
-      this.tgt[B.hips * 3 + 2] += shift;
-      this.tgt[B.spine * 3 + 2] -= shift * 0.8;
-      this.tgt[B.upperLegL * 3 + 2] -= shift;
-      this.tgt[B.upperLegR * 3 + 2] -= shift;
-      this.tgt[B.upperArmL * 3 + 2] += 0.06 * idle;
-      this.tgt[B.upperArmR * 3 + 2] -= 0.06 * idle;
-      this.tgt[B.lowerArmL * 3] -= 0.1 * idle;
-      this.tgt[B.lowerArmR * 3] -= 0.1 * idle;
+      const br = Math.sin(this.time * 1.6) * idle;
+      this.tgt[B.spine3 * 3] += br * 0.018;
+      this.tgt[B.chest * 3] += br * 0.012;
+      this.tgt[B.clavL * 3 + 2] += br * 0.03;
+      this.tgt[B.clavR * 3 + 2] -= br * 0.03;
+      this.tgt[B.upperArmL * 3 + 2] += 0.05 * idle;
+      this.tgt[B.upperArmR * 3 + 2] -= 0.05 * idle;
+      this.tgt[B.lowerArmL * 3] -= 0.12 * idle;
+      this.tgt[B.lowerArmR * 3] -= 0.12 * idle;
       const look = Math.sin(this.time * 0.37) * Math.sin(this.time * 0.13) * 0.6;
       this.tgt[B.head * 3 + 1] += look * idle;
     }
-    // Footstep events at foot plants.
-    const sign = sp > 0 ? 1 : -1;
-    if (moving > 0.5 && sign !== this.lastStepSign) {
-      this.lastStepSign = sign;
-      this.footstep?.(speed);
+    // Crouch before a jump, give at the knees after landing (the IK bends them).
+    const prep = s.prep || 0;
+    if (prep > 0) {
+      lo.hipY -= 0.14 * prep;
+      this.tgt[B.spine * 3] += 0.22 * prep;
+      this.tgt[B.upperArmL * 3] += 0.65 * prep;
+      this.tgt[B.upperArmR * 3] += 0.65 * prep;
+      this.tgt[B.head * 3] -= 0.12 * prep;
+    }
+    if (this.landT < 0.45) {
+      const t = this.landT;
+      const e = t < 0.07 ? smooth(t / 0.07) : 1 - smooth((t - 0.07) / 0.38);
+      const c = this.landK * e;
+      lo.hipY -= 0.2 * c;
+      this.tgt[B.spine * 3] += 0.22 * c;
+      this.tgt[B.upperArmL * 3] -= 0.35 * c;
+      this.tgt[B.upperArmR * 3] -= 0.35 * c;
+      this.tgt[B.upperArmL * 3 + 2] += 0.25 * c;
+      this.tgt[B.upperArmR * 3 + 2] -= 0.25 * c;
+    }
+    lo.active = true;
+  }
+
+  /**
+   * Leg IK for walking and running: the pelvis comes down if a foot cannot otherwise reach its
+   * target (a step down off a curb, a long stride), then each leg bends at the hip and the knee
+   * (knees only bend backwards) and the foot turns to its pitch for the heel-toe roll.
+   */
+  solveLegs(lo, w) {
+    const bones = this.bones;
+    const root = bones[B.root];
+    const hips = bones[B.hips];
+    const rest = this.rest;
+    for (let pass = 0; pass < 2; pass++) {
+      root.updateMatrix();
+      hips.updateMatrix();
+      _Mh.multiplyMatrices(root.matrix, hips.matrix);
+      if (pass === 1) break;
+      let drop = 0;
+      for (let i = 0; i < 2; i++) {
+        const leg = LEGS[i];
+        const L = lo.legs[i];
+        _P.copy(rest[leg.up]).applyMatrix4(_Mh);
+        _T.set(L.x, L.y + L.ground, L.z);
+        const reach = (rest[leg.lo].length() + rest[leg.foot].length()) * 0.995;
+        const d = _P.distanceTo(_T);
+        if (d > reach) drop = Math.max(drop, Math.min(0.3, d - reach));
+      }
+      if (drop <= 0) break;
+      hips.position.y -= drop * w;
+    }
+    _Mi.copy(_Mh).invert();
+    _qa.copy(root.quaternion).multiply(hips.quaternion);
+    _qb.copy(_qa).invert();
+    const ik = this.ik;
+    const cur = this.cur;
+    for (let i = 0; i < 2; i++) {
+      const leg = LEGS[i];
+      const L = lo.legs[i];
+      _T.set(L.x, L.y + L.ground, L.z).applyMatrix4(_Mi);
+      _K.set(leg.sd * 0.14, 0, 1).applyQuaternion(_qb);
+      const th = this.twoBone(leg.up, leg.lo, leg.foot, _T, _K);
+      // Foot: from the shin's orientation to the wanted pitch (and a slight toe-out).
+      _qc.setFromEuler(_ec.set(ik[leg.up * 3], ik[leg.up * 3 + 1], ik[leg.up * 3 + 2]));
+      _qd.setFromAxisAngle(_X, th);
+      _qc.premultiply(_qa).multiply(_qd);
+      _qd.setFromEuler(_ec.set(L.pitch, L.yaw, 0, 'YXZ'));
+      _qc.invert().multiply(_qd);
+      _ec.setFromQuaternion(_qc, 'XYZ');
+      ik[leg.foot * 3] = _ec.x;
+      ik[leg.foot * 3 + 1] = _ec.y;
+      ik[leg.foot * 3 + 2] = _ec.z;
+      ik[leg.toe * 3] = L.toe;
+      ik[leg.toe * 3 + 1] = 0;
+      ik[leg.toe * 3 + 2] = 0;
+    }
+    for (const b of IK_BONES) {
+      const j = b * 3;
+      for (let a = 0; a < 3; a++) cur[j + a] += (ik[j + a] - cur[j + a]) * w;
+      bones[b].rotation.set(cur[j], cur[j + 1], cur[j + 2]);
     }
   }
 
+  /**
+   * Two-bone IK in the parent's frame: rotates `up` and bends `lo` about its x axis (positive =
+   * the far end swings back, as a knee does) so `end` reaches T, the middle joint towards pole.
+   * Writes into this.ik and returns the bend angle.
+   */
+  twoBone(up, lo, end, T, pole) {
+    const S = this.rest[up];
+    const e0 = this.rest[lo];
+    const f0 = this.rest[end];
+    _D.copy(T).sub(S);
+    const a = e0.length();
+    const b = f0.length();
+    const d = clamp(_D.length(), Math.abs(a - b) + 1e-3, a + b - 1e-4);
+    const th = Math.PI - Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
+    _H.copy(f0).applyAxisAngle(_X, th).add(e0);
+    _u0.copy(_H).normalize();
+    _w0.copy(e0).addScaledVector(_u0, -e0.dot(_u0)).normalize();
+    _v0.crossVectors(_u0, _w0);
+    _u1.copy(_D).normalize();
+    _w1.copy(pole).addScaledVector(_u1, -pole.dot(_u1));
+    if (_w1.lengthSq() < 1e-6) _w1.set(0, 0, 1).addScaledVector(_u1, -_u1.z);
+    _w1.normalize();
+    _v1.crossVectors(_u1, _w1);
+    _M0.makeBasis(_u0, _w0, _v0);
+    _M1.makeBasis(_u1, _w1, _v1);
+    _M1.multiply(_M0.transpose());
+    _eu.setFromRotationMatrix(_M1, 'XYZ');
+    const ik = this.ik;
+    ik[up * 3] = _eu.x;
+    ik[up * 3 + 1] = _eu.y;
+    ik[up * 3 + 2] = _eu.z;
+    ik[lo * 3] = th;
+    ik[lo * 3 + 1] = 0;
+    ik[lo * 3 + 2] = 0;
+    return th;
+  }
+
+  /** In the air: pushing off (legs long, toes pointed), tucked at the top, reaching down to land. */
   poseAir(s) {
-    const up = clamp(s.vy / 5, -1, 1);
-    this.set(B.upperLegL, -0.7 - up * 0.2);
-    this.set(B.lowerLegL, 1.1);
-    this.set(B.upperLegR, 0.25);
-    this.set(B.lowerLegR, 0.5);
-    this.set(B.upperArmL, -0.5, 0, 0.5 + up * 0.2);
-    this.set(B.upperArmR, -0.5, 0, -0.5 - up * 0.2);
-    this.set(B.lowerArmL, -0.6);
-    this.set(B.lowerArmR, -0.6);
-    this.set(B.spine, 0.1);
+    const up = clamp((s.vy || 0) / 5, -1, 1);
+    const rise = Math.max(0, up);
+    const fall = Math.max(0, -up);
+    const tuck = 1 - Math.abs(up);
+    this.set(B.upperLegL, -0.3 - 0.75 * tuck - 0.3 * fall, 0, 0.05);
+    this.set(B.lowerLegL, 0.25 + 1.05 * tuck + 0.25 * fall);
+    this.set(B.upperLegR, 0.15 - 0.45 * tuck - 0.15 * fall, 0, -0.05);
+    this.set(B.lowerLegR, 0.35 + 0.8 * tuck + 0.2 * fall);
+    this.set(B.footL, 0.1 + 0.5 * rise);
+    this.set(B.footR, 0.15 + 0.55 * rise);
+    this.set(B.upperArmL, -0.5 - 0.8 * rise + 0.25 * fall, 0, 0.45 + 0.35 * fall);
+    this.set(B.upperArmR, -0.5 - 0.8 * rise + 0.25 * fall, 0, -0.45 - 0.35 * fall);
+    this.set(B.lowerArmL, -0.6 - 0.25 * tuck);
+    this.set(B.lowerArmR, -0.6 - 0.25 * tuck);
+    this.set(B.spine, 0.05 + 0.12 * tuck);
+    this.set(B.head, -0.05 * tuck);
+    this.curlL = this.curlR = 0.6;
     this.blend = 10;
   }
 
@@ -283,6 +610,7 @@ export class CharacterAnimator {
     _GR.copy(gr).applyMatrix4(_MW);
     this.solveArm(B.upperArmL, _GL, POLE_L_DRIVE);
     this.solveArm(B.upperArmR, _GR, POLE_R_DRIVE);
+    this.curlL = this.curlR = 1.3;
     this.blend = 22;
   }
 
@@ -309,6 +637,8 @@ export class CharacterAnimator {
     const reach = s.mode === 'enter' ? clamp(1 - t * 3, 0, 1) : clamp((t - 0.6) * 3, 0, 1);
     this.tgt[B.upperArmL * 3] -= reach * 1.1;
     this.tgt[B.upperArmL * 3 + 2] += reach * 0.4;
+    this.tgt[B.clavL * 3 + 1] -= reach * 0.12;
+    this.curlL = 0.3 + reach * 1.0;
     this.blend = 16;
   }
 
@@ -349,17 +679,33 @@ export class CharacterAnimator {
     this.blend = 8;
   }
 
+  /**
+   * Right straight punch thrown with the whole body (also used to pull a driver out): the fist
+   * chambers back, then the hips turn, the shoulder follows and the arm drives forward; the left
+   * fist stays up by the chin.
+   */
   posePunch(s) {
     const t = clamp(s.t, 0, 1);
-    const swing = Math.sin(t * Math.PI);
-    this.tgt[B.upperArmR * 3] = -1.6 * swing;
-    this.tgt[B.lowerArmR * 3] = -0.3;
-    this.tgt[B.chest * 3 + 1] = -0.5 * swing;
+    const wind = t < 0.3 ? smooth(t / 0.3) : 1 - smooth((t - 0.3) / 0.12);
+    const hit = t < 0.3 ? 0 : t < 0.5 ? smooth((t - 0.3) / 0.2) : 1 - smooth((t - 0.5) / 0.5);
+    this.set(B.upperArmL, -0.95, 0, -0.18);
+    this.set(B.lowerArmL, -1.75);
+    this.set(B.upperArmR, lerp(-0.7, -1.55, hit) + 0.35 * wind, 0, lerp(0.25, 0.08, hit));
+    this.set(B.lowerArmR, lerp(-1.85, -0.1, hit) - 0.2 * wind);
+    this.tgt[B.hips * 3 + 1] += -0.16 * wind + 0.3 * hit;
+    this.tgt[B.spine * 3 + 1] += -0.22 * wind + 0.42 * hit;
+    this.tgt[B.spine * 3] += 0.1 * hit;
+    this.tgt[B.chest * 3 + 1] += 0.12 * hit;
+    this.set(B.clavR, 0, 0.2 * hit - 0.08 * wind, 0);
+    this.set(B.clavL, 0, 0.06 * hit, 0);
+    this.tgt[B.head * 3 + 1] -= 0.45 * hit;
+    this.curlL = this.curlR = 1.5;
     this.blend = 22;
   }
 
   /** Fists up (fighting stance). */
   poseGuard() {
+    this.curlL = this.curlR = 1.5;
     this.set(B.upperArmL, -0.95, 0, -0.18);
     this.set(B.lowerArmL, -1.75);
     this.set(B.upperArmR, -0.85, 0, 0.18);
@@ -667,13 +1013,20 @@ export class CharacterAnimator {
    */
   solveArm(upper, target, pole) {
     const lower = upper + 1;
+    // The shoulder hangs off the collarbone: bring the target and the pole into its frame.
+    const clav = upper === B.upperArmL ? B.clavL : B.clavR;
+    const ci = clav * 3;
+    _qcl.setFromEuler(_eu.set(this.cur[ci], this.cur[ci + 1], this.cur[ci + 2])).invert();
+    _ct.copy(target).sub(this.rest[clav]).applyQuaternion(_qcl);
+    _cp.copy(pole).applyQuaternion(_qcl);
     const S = this.rest[upper];
     const e0 = this.rest[lower];
-    _D.copy(target).sub(S);
+    _D.copy(_ct).sub(S);
     const d = _D.length();
     const L1sq = e0.lengthSq();
     const k = 2 * e0.y * HAND_Y;
     const cosT = clamp((d * d - L1sq - HAND_Y * HAND_Y) / k, -1, 1);
+    // Elbows only bend forwards.
     const th = Math.max(0.08, Math.acos(cosT));
     // Palm in the upper arm's frame with the elbow bent by th.
     _H.set(e0.x, e0.y + HAND_Y * Math.cos(th), e0.z - HAND_Y * Math.sin(th));
@@ -681,7 +1034,7 @@ export class CharacterAnimator {
     _w0.copy(e0).addScaledVector(_u0, -e0.dot(_u0)).normalize();
     _v0.crossVectors(_u0, _w0);
     _u1.copy(_D).normalize();
-    _pole.copy(pole);
+    _pole.copy(_cp);
     _w1.copy(_pole).addScaledVector(_u1, -_pole.dot(_u1));
     if (_w1.lengthSq() < 1e-6) _w1.copy(_Y).addScaledVector(_u1, -_u1.y);
     _w1.normalize();
@@ -714,13 +1067,17 @@ export class CharacterAnimator {
         this.poseGuard();
         this.set(B.upperArmL, -0.95 - 0.7 * hit, 0, -0.18 + 0.12 * hit);
         this.set(B.lowerArmL, -1.75 + 1.6 * hit);
-        this.tgt[B.chest * 3 + 1] = 0.35 * hit;
+        this.tgt[B.chest * 3 + 1] = -0.35 * hit;
+        this.tgt[B.hips * 3 + 1] -= 0.12 * hit;
+        this.set(B.clavL, 0, -0.16 * hit, 0);
         break;
       case 'jabR':
         this.poseGuard();
         this.set(B.upperArmR, -0.85 - 0.8 * hit, 0, 0.18 - 0.1 * hit);
         this.set(B.lowerArmR, -1.85 + 1.75 * hit);
-        this.tgt[B.chest * 3 + 1] = -0.45 * hit;
+        this.tgt[B.chest * 3 + 1] = 0.45 * hit;
+        this.tgt[B.hips * 3 + 1] += 0.15 * hit;
+        this.set(B.clavR, 0, 0.18 * hit, 0);
         break;
       case 'hook': {
         this.poseGuard();
