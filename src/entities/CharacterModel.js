@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SKIN_TONES, FACE_TYPES, faceUV, torsoUV, skinRow, WHITE_UV, FACE_V0, HERO_SKIN, HERO_HAIR, faceAtlas } from './FacePainter.js';
+import { SKIN_TONES, FACE_TYPES, faceUV, torsoUV, armUV, skinRow, WHITE_UV, FACE_V0, HERO_SKIN, HERO_HAIR, faceAtlas } from './FacePainter.js';
 
 // Humanoid built from rounded primitives (prisms, ellipsoids, lofts), skinned to a 28-bone
 // skeleton: pelvis, a three-part spine, chest, neck and head; collarbones, upper arms, forearms,
@@ -372,8 +372,8 @@ export const PLAYER_LOOK = {
   heavy: 0,
   age: 1,
   face: 0,
-  head: [1.0, 1.02, 1.02, 0.9],
-  nose: [1.06, 1.02, 1.1],
+  head: [0.87, 0.92, 0.9, 0.88],
+  nose: [1.12, 0.95, 1.0],
   brow: [1.35, 0.16, 0.0],
   ear: 1,
   skin: HERO_SKIN,
@@ -499,6 +499,9 @@ class Builder {
     this.col = [];
     this.si = [];
     this.uv = [];
+    // Matte (hair) flag per vertex: the hero's material makes these rough and keeps its rim off.
+    this.mt = [];
+    this.matte = 0;
     // Face projection (painted face): set while building the front of the head.
     this.proj = null;
   }
@@ -531,6 +534,7 @@ class Builder {
       this.uv.push(WHITE_UV[0], WHITE_UV[1]);
       this.col.push(_c.r, _c.g, _c.b);
     }
+    this.mt.push(this.matte);
     this.si.push(bone);
   }
 
@@ -540,6 +544,7 @@ class Builder {
     this.nrm.push(n[0], n[1], n[2]);
     this.uv.push(uv[0], uv[1]);
     this.col.push(c.r, c.g, c.b);
+    this.mt.push(this.matte);
     this.si.push(bone);
   }
 
@@ -656,6 +661,47 @@ class Builder {
       return ring;
     });
     this.surface(bone, P, color, true);
+  }
+
+  /**
+   * A closed surface over P[row][col] whose last column repeats the first (a texture seam), with
+   * a uv per point (null: the plain white texel) and a colour; smooth normals across the seam.
+   * Points are in character space (the current transform is not applied).
+   */
+  surfaceUV(bone, P, color, UV) {
+    const R = P.length;
+    const C = P[0].length - 1; // distinct columns
+    const at = (j, i) => P[Math.max(0, Math.min(R - 1, j))][((i % C) + C) % C];
+    const down = P[0][0][1] > P[R - 1][0][1];
+    const N = P.map((row, j) =>
+      row.map((p, i) => {
+        // A ring shrunk to a point (the top of a cap) takes the next ring's spread instead.
+        const jr = j === 0 && Math.hypot(at(0, 1)[0] - at(0, 0)[0], at(0, 1)[2] - at(0, 0)[2]) < 1e-5 ? 1 : j;
+        const a = at(jr, i + 1);
+        const b = at(jr, i - 1);
+        const u = at(j + 1, i);
+        const d = at(j - 1, i);
+        const ax = a[0] - b[0];
+        const ay = a[1] - b[1];
+        const az = a[2] - b[2];
+        const yx = u[0] - d[0];
+        const yy = u[1] - d[1];
+        const yz = u[2] - d[2];
+        const nx = ay * yz - az * yy;
+        const ny = az * yx - ax * yz;
+        const nz = ax * yy - ay * yx;
+        const l = Math.hypot(nx, ny, nz);
+        if (l < 1e-12) return [0, down ? -1 : 1, 0];
+        return [nx / l, ny / l, nz / l];
+      }),
+    );
+    if (down) for (const row of N) for (const n of row) (n[0] = -n[0]), (n[1] = -n[1]), (n[2] = -n[2]);
+    const V = (j, i) => this.raw(bone, P[j][i], N[j][i], UV[j][i] || WHITE_UV, color);
+    for (let j = 0; j < R - 1; j++)
+      for (let i = 0; i < C; i++) {
+        const q = down ? [[j + 1, i], [j + 1, i + 1], [j, i + 1], [j, i]] : [[j, i], [j, i + 1], [j + 1, i + 1], [j + 1, i]];
+        for (const k of [0, 1, 2, 0, 2, 3]) V(...q[k]);
+      }
   }
 
   /**
@@ -797,7 +843,8 @@ function buildHead(b, L) {
   const skin = L.skin;
   const H = HEAD;
   // Neck.
-  b.at(0, 1.5, 0.0).prism(B.neck, 0.12, 0.06, 0.056, 0.054, 0.052, skin, hi ? 8 : 6, false);
+  if (L.hero) b.at(0, 1.515, 0.004).prism(B.neck, 0.13, 0.07, 0.064, 0.06, 0.056, shade(skin, 0.9), hi ? 12 : 6, false);
+  else b.at(0, 1.5, 0.0).prism(B.neck, 0.12, 0.06, 0.056, 0.054, 0.052, skin, hi ? 8 : 6, false);
   // Skull with a narrower jaw: the front half carries the painted face, the back is plain skin.
   const seg = hi ? 16 : 8;
   const rings = hi ? 10 : 6;
@@ -809,11 +856,15 @@ function buildHead(b, L) {
   // Ears, with a darker inner fold up close.
   const e = L.ear || 1;
   for (const sd of [1, -1]) {
-    b.at(sd * (H.rx - 0.004), H.y - 0.012, H.z - 0.014, 0, sd * 0.25, 0).box(B.head, 0.026 * e, 0.058 * e, 0.042 * e, shade(skin, 0.94), 0.85);
-    if (hi) b.at(sd * (H.rx + 0.0085 * e), H.y - 0.014, H.z - 0.012, 0, sd * 0.25, 0).box(B.head, 0.004, 0.034 * e, 0.022 * e, shade(skin, 0.76));
+    if (L.hero) b.at(sd * (H.rx - 0.002), H.y - 0.014, H.z - 0.016, 0, sd * 0.3, 0).ellipsoid(B.head, 0.011 * e, 0.03 * e, 0.019 * e, shade(skin, 0.86), hi ? 10 : 6, hi ? 6 : 4);
+    else b.at(sd * (H.rx - 0.004), H.y - 0.012, H.z - 0.014, 0, sd * 0.25, 0).box(B.head, 0.026 * e, 0.058 * e, 0.042 * e, shade(skin, 0.94), 0.85);
+    if (hi && !L.hero) b.at(sd * (H.rx + 0.0085 * e), H.y - 0.014, H.z - 0.012, 0, sd * 0.25, 0).box(B.head, 0.004, 0.034 * e, 0.022 * e, shade(skin, 0.76));
   }
+  // Hair, brows and beard are matte on the hero's material.
+  b.matte = L.hero ? 1 : 0;
   if (hi) buildFace(b, L);
   buildHair(b, L);
+  b.matte = 0;
   buildHat(b, L);
   if (hi && L.glasses) buildGlasses(b, L);
 }
@@ -830,7 +881,8 @@ function buildNose(b, L) {
   for (const sd of [1, -1]) {
     const x = sd * 0.0125 * wid * KX;
     const y = yt - 0.0035;
-    b.at(x, H.y + y, faceZ(x, y) - 0.001).ellipsoid(B.head, 0.0075 * wid, 0.0072, 0.007, skin, 6, 4);
+    const w = L.hero ? 0.82 : 1;
+    b.at(x, H.y + y, faceZ(x, y) - 0.001 - (L.hero ? 0.0015 : 0)).ellipsoid(B.head, 0.0075 * wid * w, 0.0072 * w, 0.007 * w, skin, 6, 4);
   }
 }
 
@@ -847,7 +899,8 @@ function buildFace(b, L) {
   const bt = (L.fem ? 0.0056 : 0.0092) * bt0;
   const by = (0.024 + lift) * KY;
   const arch = L.fem ? 0.0042 : 0.0022;
-  for (const sd of [1, -1]) {
+  // The hero's brows are painted hair by hair on his face (FacePainter); the others are built.
+  for (const sd of L.hero ? [] : [1, -1]) {
     // Head, arch and tail as overlapping strokes: rising to the arch, then the tail drops.
     const seg = [
       [0.024, 0, 0.018, 1.15],
@@ -909,7 +962,7 @@ function buildFace(b, L) {
         const chin = Math.exp(-(((v - 0.9) / 0.1) ** 2)) * (1 - aw / W);
         const lump = (vnoise(x * 60, y * 60, z * 60, 11) - 0.45) * 0.012 + (vnoise(x * 150, y * 150, z * 150, 4) - 0.5) * 0.005;
         // Around the lips the beard sinks under the skin, so the painted mouth shows.
-        const m = ((x / H.rx) / 0.3) ** 2 + ((y / H.ry + 0.6) / 0.15) ** 2;
+        const m = ((x / H.rx) / 0.26) ** 2 + ((y / H.ry + 0.61) / 0.125) ** 2;
         const g = ((0.014 + lump) * edge + 0.012 * chin) * sstep(1.0, 2.2, m) - 0.004 * (1 - sstep(0.9, 1.3, m));
         row.push([x + n.x * g, y + n.y * g - 0.01 * chin, z + n.z * g]);
       }
@@ -919,7 +972,7 @@ function buildFace(b, L) {
     // Moustache: two soft drooping halves meeting the beard at the corners of the mouth.
     const y = my + 0.0125 * KY;
     const i1 = b.pos.length;
-    for (const sd of [1, -1]) b.at(sd * 0.0135 * KX, H.y + y, faceZ(sd * 0.0135, y) - 0.002, -0.15, sd * 0.3, sd * 0.32).ellipsoid(B.head, 0.022 * KX, 0.0085, 0.0105, shade(col, 1.08), hi ? 10 : 6, hi ? 6 : 4);
+    for (const sd of [1, -1]) b.at(sd * 0.0135 * KX, H.y + y, faceZ(sd * 0.0135, y) - 0.002, -0.15, sd * 0.3, sd * 0.32).ellipsoid(B.head, 0.024 * KX, 0.0098, 0.0112, shade(col, 1.08), hi ? 10 : 6, hi ? 6 : 4);
     roughen(b, i1, 0.003, 7);
     if (hi)
       for (let i = 0; i < 9; i++) {
@@ -1027,46 +1080,154 @@ function buildHair(b, L) {
     case 'bald':
       break;
     case 'messy': {
-      // Full, tousled hair: a thick lumpy shell, a fringe falling over the forehead, the sides
-      // over the tops of the ears and spiky tufts swept up and back.
-      const i0 = b.pos.length;
-      const G = 0.032;
-      const shell = (v0, v1, u0, u1, grow, c) => b.at(0, H.y + 0.008, H.z - 0.008).ellipsoid(B.head, H.rx + grow, H.ry + grow, H.rz + grow, c, hi ? 18 : 9, hi ? 10 : 6, v0, v1, u0, u1, 0.9);
-      shell(0, 0.34, 0, 1, G, col);
-      shell(0.3, 0.7, 0.2, 0.8, G * 0.8, shade(col, 0.92));
-      shell(0.3, 0.46, 0.16, 0.2, G * 0.7, col);
-      shell(0.3, 0.46, 0.8, 0.84, G * 0.7, col);
-      roughen(b, i0, 0.018, 5);
-      if (hatHides) break;
+      // Thick, tousled hair swept up and back from the forehead. A lumpy volume grows from the
+      // scalp, thickest over the top and front and thinning to nothing at the hairline (with
+      // sideburns down to the beard), and long flat locks lie over it following the head round:
+      // up and back from the hairline, back over the crown, back and down at the sides, down at
+      // the nape, a couple fallen forward. Lock heights are measured from the volume's surface.
+      const NU = hi ? 40 : 14;
+      const NV = hi ? 14 : 5;
+      // Hairline: polar angle from the top (radians) by azimuth |phi| (0 front, pi back).
+      const HL = [[0, 1.0], [0.6, 1.1], [0.95, 1.28], [1.1, 1.38], [1.22, 1.62], [1.4, 1.62], [1.5, 1.4], [1.75, 1.46], [2.2, 1.8], [Math.PI, 2.12]];
+      const hairline = (phi) => {
+        const a = Math.abs(phi);
+        for (let k = 1; k < HL.length; k++) if (a <= HL[k][0]) return HL[k - 1][1] + ((HL[k][1] - HL[k - 1][1]) * (a - HL[k - 1][0])) / (HL[k][0] - HL[k - 1][0]);
+        return HL[HL.length - 1][1];
+      };
+      const hatK = hatHides ? 0.4 : 1;
+      const vol = (th, phi) => {
+        const v = th / hairline(phi);
+        const G = 0.024 + 0.012 * Math.max(0, Math.cos(phi)) * g2(th, 0.55, 0.45) - 0.007 * Math.abs(Math.sin(phi)) * sstep(0.9, 1.4, th);
+        return 0.003 + (G - 0.003) * hatK * (1 - sstep(0.68, 1.0, v));
+      };
+      const V = (x, y, z) => new THREE.Vector3(x, y, z);
+      // Skull point and normal at polar angle th, azimuth phi (head frame, as the head ellipsoid).
+      const skull = (th, phi) => {
+        const st = Math.sin(th);
+        const ct = Math.cos(th);
+        const k = ct < 0 ? 1 - (1 - JAW) * -ct : 1;
+        const x = H.rx * k * st * Math.sin(phi);
+        const y = H.ry * ct;
+        const z = H.rz * k * st * Math.cos(phi);
+        return [V(x, y, z), V(x / H.rx ** 2, y / H.ry ** 2, z / H.rz ** 2).normalize()];
+      };
+      const darkC = shade(col, 0.85);
+      const P = [];
+      for (let j = 0; j <= NV; j++) {
+        const row = [];
+        for (let i = 0; i < NU; i++) {
+          const phi = (i / NU) * Math.PI * 2 - (i / NU > 0.5 ? Math.PI * 2 : 0);
+          const v = j / NV;
+          const th = 0.05 + (hairline(phi) - 0.05) * v;
+          const [p, n] = skull(th, phi);
+          const lump = (vnoise(p.x * 60, p.y * 60, p.z * 60, 5) - 0.45) * 0.014 * hatK * (1 - 0.75 * sstep(0.6, 1, v));
+          const g = Math.max(0.002, vol(th, phi) + lump);
+          row.push([p.x + n.x * g, p.y + n.y * g, p.z + n.z * g]);
+        }
+        P.push(row);
+      }
+      b.at(0, H.y, H.z).surface(B.head, P, mix(col, darkC, 0.5), true);
+      // A small disc closing the crown.
+      b.at(0, H.y + H.ry + vol(0, 0) - 0.002, H.z).ellipsoid(B.head, 0.016, 0.005, 0.016, mix(col, darkC, 0.5), 8, 3, 0, 0.5);
       const rnd = mulberry(23);
-      const light = shade(col, 1.55);
-      const darkC = shade(col, 0.7);
-      const pick = () => (rnd() < 0.3 ? light : rnd() < 0.5 ? darkC : col);
-      const onSkull = (lat, lon, grow) => {
-        const st = Math.sin(lat);
-        const p = [(H.rx + grow) * st * Math.sin(lon), H.y + 0.008 + (H.ry + grow) * Math.cos(lat), H.z - 0.008 + (H.rz + grow) * st * Math.cos(lon)];
-        const n = new THREE.Vector3(st * Math.sin(lon) / H.rx, Math.cos(lat) / H.ry, (st * Math.cos(lon)) / H.rz).normalize();
+      // Dark brown with warm chestnut lights, close enough in tone that the locks read as one mass.
+      const light = mix(col, '#84603f', 0.4);
+      const warm = mix(col, '#5e3d26', 0.45);
+      const pick = () => {
+        const r = rnd();
+        return r < 0.18 ? light : r < 0.55 ? warm : r < 0.7 ? darkC : col;
+      };
+      // A point g above the hair volume in direction u (unit, head frame), and the normal there.
+      const surf = (u, g) => {
+        const th = Math.acos(Math.max(-1, Math.min(1, u.y)));
+        const phi = Math.atan2(u.x, u.z);
+        const [p, n] = skull(th, phi);
+        p.addScaledVector(n, Math.max(0.002, vol(th, phi) + g)).add(V(0, H.y, H.z));
         return [p, n];
       };
-      const count = hi ? 1 : 0.4;
-      const N3 = (n) => [n.x, n.y, n.z];
-      const clump = (lat0, lat1, lon0, lon1, k, flow, lift, len0, len1, r, seed) => {
-        for (let i = 0; i < k * count; i++) {
-          const lon = lon0 + rnd() * (lon1 - lon0);
-          const [p, n] = onSkull(lat0 + rnd() * (lat1 - lat0), lon, G * 0.55);
-          const f = typeof flow === 'function' ? flow(lon) : flow;
-          const d = along([f[0] + (rnd() - 0.5) * 0.5, f[1] + (rnd() - 0.5) * 0.4, f[2] + (rnd() - 0.5) * 0.4], n, lift + rnd() * 0.25);
-          tuft(b, B.head, p, d, len0 + rnd() * (len1 - len0), r * (0.8 + rnd() * 0.4), pick(), seed + i, N3(n), 0.42);
+      const count = hi ? 1 : 0.35;
+      const segs = hi ? 4 : 3;
+      /**
+       * One lock from direction u0, combed along `flow` (a function of the point), `len` long
+       * over the skull, base half-width r, rising from g0 to g1 above the hair volume, with
+       * `droop` bending it down along its length.
+       */
+      const lock = (u0, flow, len, r, g0, g1, droop, color) => {
+        let u = u0.clone().normalize();
+        const twist = (rnd() - 0.5) * 0.9;
+        const pts = [];
+        for (let k = 0; k <= segs; k++) {
+          const t = k / segs;
+          pts.push(surf(u, g0 + (g1 - g0) * t * t));
+          const f = flow(u).add(V(0, -1, 0).multiplyScalar(droop * t));
+          // Comb along the surface, swaying a little.
+          const n = pts[k][1];
+          f.addScaledVector(n, -f.dot(n));
+          const side = V().crossVectors(n, f).normalize();
+          f.normalize().addScaledVector(side, twist * 0.5 + (rnd() - 0.5) * 0.35).normalize();
+          u = u.clone().addScaledVector(f, len / segs / 0.11).normalize();
+        }
+        for (let k = 0; k < segs; k++) {
+          const [p, n] = pts[k];
+          const [q] = pts[k + 1];
+          const d = q.clone().sub(p);
+          const l = d.length();
+          if (l < 1e-4) continue;
+          d.divideScalar(l);
+          const ra = r * (1 - (0.8 * k) / segs);
+          const rb = r * (1 - (0.8 * (k + 1)) / segs);
+          _bz.copy(n).addScaledVector(d, -n.dot(d)).normalize();
+          _bx.crossVectors(d, _bz).normalize();
+          _bm.makeBasis(_bx, d, _bz);
+          _te.setFromRotationMatrix(_bm);
+          const m = p.clone().addScaledVector(d, l / 2);
+          b.at(m.x, m.y, m.z, _te.x, _te.y, _te.z).prism(B.head, l * 1.08, ra, ra * 0.3, rb, rb * 0.3, color, 4, false);
         }
       };
-      // Crown swept back, the front standing up and falling over the forehead, the sides
-      // over the ears, the back down to the nape.
-      clump(0.1, 1.0, 0, Math.PI * 2, 26, (lon) => [Math.sin(lon) * 0.3, 0.3, -1], 0.12, 0.05, 0.085, 0.036, 0);
-      clump(0.55, 0.85, -0.7, 0.7, 7, [0, 1, 0.25], 0.3, 0.04, 0.065, 0.032, 30);
-      clump(0.85, 1.05, -0.75, 0.75, 9, (lon) => [Math.sin(lon) * 0.6, -1, 0.15], 0.2, 0.05, 0.08, 0.026, 50);
-      clump(1.05, 1.4, Math.PI / 2 - 0.45, Math.PI / 2 + 0.5, 5, [0, -1, -0.4], 0.18, 0.045, 0.07, 0.028, 70);
-      clump(1.05, 1.4, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.45, 5, [0, -1, -0.4], 0.18, 0.045, 0.07, 0.028, 80);
-      clump(1.3, 1.7, Math.PI - 0.9, Math.PI + 0.9, 7, [0, -1, -0.2], 0.15, 0.045, 0.07, 0.03, 90);
+      const fromAngles = (lat, lon) => V(Math.sin(lat) * Math.sin(lon), Math.cos(lat), Math.sin(lat) * Math.cos(lon));
+      const back = () => V(0, 0.25, -1);
+      const sideFlow = (u) => V(Math.sign(u.x) * 0.15, -0.55, -1);
+      const nape = () => V(0, -1, -0.15);
+      const lift = hatHides ? 0.4 : 1;
+      if (!hatHides) {
+        // The hairline: locks rising off the forehead and swept up and back over the top.
+        for (let i = 0; i < 40 * count; i++) {
+          const lon = (rnd() - 0.5) * 2.0;
+          lock(fromAngles(hairline(lon) - 0.03 - rnd() * 0.08, lon), (u) => V(u.x * 0.3, 0.75, -0.7), 0.08 + rnd() * 0.05, 0.017 + rnd() * 0.009, -0.003, 0.003 + rnd() * 0.01, 0, pick());
+        }
+        // Top: back over the crown, lifting at the front.
+        for (let i = 0; i < 40 * count; i++) {
+          const lon = (rnd() - 0.5) * 1.9;
+          const lat = 0.3 + rnd() * 0.6;
+          const front = 1 - Math.abs(lon) / 0.95;
+          lock(fromAngles(lat, lon), back, 0.1 + rnd() * 0.07, 0.022 + rnd() * 0.012, -0.006, 0.002 + 0.01 * rnd() + 0.006 * front, 0, pick());
+        }
+        // A couple of short loose strands fallen forward at the hairline, off to one side.
+        for (let i = 0; i < 2 * count; i++) {
+          const lon = -0.36 + rnd() * 0.4;
+          lock(fromAngles(0.9 + rnd() * 0.06, lon), () => V(lon * 0.8, 0.2, 1), 0.035 + rnd() * 0.012, 0.0075 + rnd() * 0.003, 0.004, 0.004, 1.3, pick());
+        }
+      }
+      // Crown and the back of the top, combed back and down (under a hat only the lower ones).
+      for (let i = 0; i < 26 * count; i++) {
+        const lon = Math.PI + (rnd() - 0.5) * 3.4;
+        const lat = 0.15 + rnd() * 0.6;
+        if (hatHides && lat < 0.6) continue;
+        lock(fromAngles(lat, lon), (u) => V(u.x * 0.3, -0.4, -1), 0.08 + rnd() * 0.05, 0.022 + rnd() * 0.01, -0.006, (0.006 + rnd() * 0.012) * lift, 0.4, pick());
+      }
+      // Sides: back and down over the tops of the ears.
+      for (const sd of [1, -1])
+        for (let i = 0; i < 14 * count; i++) {
+          const lon = sd * (Math.PI / 2 + (rnd() - 0.6) * 1.1);
+          const lat = 0.9 + rnd() * 0.4;
+          lock(fromAngles(lat, lon), sideFlow, 0.06 + rnd() * 0.04, 0.018 + rnd() * 0.008, -0.006, (0.004 + rnd() * 0.01) * lift, 0.6, pick());
+        }
+      // Back of the head down to the nape.
+      for (let i = 0; i < 20 * count; i++) {
+        const lon = Math.PI + (rnd() - 0.5) * 2.4;
+        const lat = 1.0 + rnd() * 0.55;
+        lock(fromAngles(lat, lon), nape, 0.06 + rnd() * 0.04, 0.02 + rnd() * 0.01, -0.006, (0.004 + rnd() * 0.01) * lift, 0.3, pick());
+      }
       break;
     }
     case 'buzz':
@@ -1217,94 +1378,131 @@ function buildGlasses(b, L) {
   b.at(0, ey + 0.006, faceZ(0, EYE_Y + 0.006) + 0.008).box(B.head, 0.084 * KX - w, 0.005, 0.005, frame);
 }
 
-// The main character's bare torso, lofted through rings: y, half-width, front and back depth
-// (metres at build 1). V-taper from a narrow waist to broad lats and shoulders, then the
-// trapezius slope up to the neck.
+// The main character's bare torso: a base silhouette lofted through rings (y, half-width, front
+// and back depth, metres at build 1), sculpted with the muscles of a lean, heavily built man:
+// full pectorals with an undercut lower edge, an eight-pack, obliques over the hips, serratus
+// fingers under the armpits, lats, the trapezius sloping up into a thick neck, shoulder blades
+// and the long muscles either side of the spine.
 const HERO_RINGS = [
-  [0.975, 0.15, 0.097, 0.095],
-  [1.0, 0.148, 0.097, 0.093],
-  [1.04, 0.146, 0.098, 0.09],
-  [1.08, 0.147, 0.099, 0.089],
-  [1.12, 0.151, 0.1, 0.09],
-  [1.16, 0.158, 0.101, 0.093],
-  [1.2, 0.168, 0.102, 0.097],
-  [1.24, 0.18, 0.104, 0.102],
-  [1.27, 0.19, 0.106, 0.106],
-  [1.3, 0.198, 0.11, 0.109],
-  [1.33, 0.207, 0.112, 0.111],
-  [1.36, 0.212, 0.112, 0.112],
-  [1.39, 0.215, 0.11, 0.111],
-  [1.42, 0.214, 0.104, 0.108],
-  [1.445, 0.204, 0.096, 0.102],
-  [1.465, 0.18, 0.086, 0.094],
-  [1.485, 0.14, 0.076, 0.084],
-  [1.505, 0.1, 0.066, 0.072],
-  [1.52, 0.068, 0.058, 0.06],
+  [0.975, 0.152, 0.097, 0.095],
+  [1.0, 0.148, 0.096, 0.093],
+  [1.04, 0.143, 0.096, 0.09],
+  [1.08, 0.143, 0.097, 0.089],
+  [1.12, 0.148, 0.098, 0.09],
+  [1.16, 0.157, 0.1, 0.094],
+  [1.2, 0.17, 0.101, 0.098],
+  [1.24, 0.184, 0.103, 0.103],
+  [1.27, 0.195, 0.105, 0.107],
+  [1.3, 0.204, 0.107, 0.11],
+  [1.33, 0.211, 0.108, 0.112],
+  [1.36, 0.215, 0.107, 0.112],
+  [1.39, 0.216, 0.104, 0.111],
+  [1.42, 0.214, 0.099, 0.108],
+  [1.445, 0.207, 0.093, 0.103],
+  [1.465, 0.194, 0.086, 0.097],
+  [1.485, 0.172, 0.078, 0.09],
+  [1.505, 0.138, 0.07, 0.08],
+  [1.525, 0.1, 0.063, 0.069],
+  [1.545, 0.055, 0.05, 0.052],
 ];
-// Hero arms (rings: y, half-width, front depth, back depth; before the build scaling).
-const HERO_UPPER_ARM = [
-  [1.488, 0.001, 0.001, 0.001],
-  [1.482, 0.036, 0.032, 0.034],
-  [1.466, 0.058, 0.052, 0.056],
-  [1.44, 0.074, 0.064, 0.068],
-  [1.405, 0.078, 0.068, 0.07],
-  [1.37, 0.074, 0.068, 0.068],
-  [1.335, 0.068, 0.072, 0.07],
-  [1.3, 0.066, 0.078, 0.071],
-  [1.265, 0.064, 0.078, 0.068],
-  [1.23, 0.06, 0.07, 0.063],
-  [1.195, 0.056, 0.06, 0.058],
-  [1.16, 0.053, 0.053, 0.055],
-  [1.12, 0.051, 0.05, 0.053],
-];
-const HERO_FOREARM = [
-  [1.165, 0.05, 0.048, 0.052],
-  [1.13, 0.056, 0.056, 0.055],
-  [1.095, 0.06, 0.062, 0.055],
-  [1.055, 0.058, 0.06, 0.053],
-  [1.01, 0.052, 0.053, 0.048],
-  [0.96, 0.045, 0.045, 0.041],
-  [0.915, 0.039, 0.038, 0.035],
-  [0.875, 0.037, 0.035, 0.033],
-];
-
+const g2 = (x, c, w) => Math.exp(-(((x - c) / w) ** 2));
 const sstep = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+/** Base ring at height y (Catmull-Rom through HERO_RINGS). */
+function heroRing(y) {
+  const R = HERO_RINGS;
+  let k = 0;
+  while (k < R.length - 2 && y > R[k + 1][0]) k++;
+  const t = Math.max(0, Math.min(1, (y - R[k][0]) / (R[k + 1][0] - R[k][0])));
+  const p0 = R[Math.max(0, k - 1)];
+  const p1 = R[k];
+  const p2 = R[k + 1];
+  const p3 = R[Math.min(R.length - 1, k + 2)];
+  const out = [y];
+  for (let c = 1; c < 4; c++) {
+    const a = p0[c];
+    const b = p1[c];
+    const d = p2[c];
+    const e = p3[c];
+    out.push(0.5 * (2 * b + (-a + d) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (-a + 3 * b - 3 * d + e) * t * t * t));
+  }
+  return out;
+}
+/** Lower edge of the pectorals: lowest under the nipple, rising to the armpit and the sternum. */
+const pecEdge = (xb) => 1.284 + 3.4 * (xb - 0.09) ** 2;
+/** Outward relief of the front (|x| = xb at build 1, height y), metres. */
+function heroFront(xb, y) {
+  // Pectorals: a thick fan from the sternum to the armpit, cut off sharply underneath.
+  const e = pecEdge(xb);
+  const pecY = sstep(e - 0.003, e + 0.024, y) * (1 - sstep(1.4, 1.475, y));
+  const pecX = sstep(0.004, 0.028, xb) * (1 - sstep(0.165, 0.215, xb));
+  const pec = (0.017 + 0.021 * g2(y, e + 0.04, 0.05)) * pecY * pecX;
+  // Rectus abdominis: a raised band either side of the centre line in four rows of blocks.
+  const absX = 1 - sstep(0.052, 0.084, xb);
+  const absY = sstep(0.985, 1.03, y) * (1 - sstep(1.255, 1.29, y));
+  let blocks = 0;
+  for (const [c, h, a] of [[1.252, 0.018, 0.0055], [1.192, 0.02, 0.006], [1.128, 0.021, 0.006], [1.05, 0.034, 0.0045]]) blocks += a * g2(y, c, h);
+  const abs = absX * absY * (0.004 + blocks * g2(xb, 0.034, 0.024)) - 0.0045 * g2(xb, 0, 0.0065) * absY;
+  // External obliques bulging over the hips, cut off by the groin lines (the "V").
+  const obl = 0.009 * g2(xb, 0.128, 0.026) * g2(y, 1.07, 0.05);
+  const vd = (xb - 0.04) * 0.79 - (y - 0.975) * 0.61; // distance from the groin line
+  const vline = y < 1.1 ? -0.0045 * g2(vd, 0, 0.006) * sstep(0.03, 0.07, xb) : 0;
+  // Serratus: slanted fingers under the armpit.
+  const sv = y - 0.5 * (xb - 0.165);
+  let ser = 0;
+  for (const c of [1.205, 1.24, 1.275]) ser += 0.0035 * g2(sv, c, 0.0085);
+  ser *= g2(xb, 0.165, 0.022) * (y < pecEdge(xb) + 0.01 ? 1 : 0.3);
+  // Collarbones and the hollow above them.
+  const clav = 0.003 * g2(y, 1.468 - 0.1 * (xb - 0.09) ** 2 * 4, 0.012) * sstep(0.02, 0.05, xb) * (1 - sstep(0.15, 0.19, xb));
+  return pec + abs + obl + vline + ser + clav;
+}
+/** Outward relief of the back. */
+function heroBack(xb, y) {
+  const spine = -0.0055 * g2(xb, 0, 0.009) * (1 - sstep(1.44, 1.5, y));
+  const erect = 0.011 * g2(xb, 0.034, 0.02) * g2(y, 1.05, 0.11);
+  const blade = 0.011 * g2(xb, 0.095, 0.038) * g2(y, 1.36, 0.05);
+  const teres = 0.008 * g2(xb, 0.155, 0.03) * g2(y, 1.31, 0.04);
+  const trap = 0.009 * g2(xb, 0.05, 0.045) * g2(y, 1.43, 0.06);
+  const lat = 0.006 * g2(xb, 0.13, 0.04) * g2(y, 1.2, 0.07);
+  return spine + erect + blade + teres + trap + lat;
+}
+/** Sideways relief at the flanks (front half: obliques; back half: lats). */
+function heroSide(y, front) {
+  return front ? 0.006 * g2(y, 1.07, 0.05) : 0.01 * g2(y, 1.27, 0.07);
+}
 
 function buildHeroTorso(b, L) {
   const hi = b.lod === 0;
   const s = L.build || 1;
   const zs = Math.sqrt(s);
-  const rows = hi ? HERO_RINGS : HERO_RINGS.filter((r, i) => i % 3 === 0 || i === HERO_RINGS.length - 1);
-  const N = hi ? 28 : 12;
+  const N = hi ? 44 : 14;
+  const y0 = HERO_RINGS[0][0];
+  const y1 = HERO_RINGS[HERO_RINGS.length - 1][0];
+  const NR = hi ? 38 : 12;
   const tint = new THREE.Color(L.skin);
   const have = new THREE.Color(HERO_SKIN);
   tint.setRGB(tint.r / have.r, tint.g / have.g, tint.b / have.b);
   const e = 2 / 2.6; // superellipse: a flat front and back with rounded sides
-  const P = rows.map(([y, X, Zf, Zb]) => {
+  const P = [];
+  for (let j = 0; j <= NR; j++) {
+    const [y, X, Zf, Zb] = heroRing(y0 + ((y1 - y0) * j) / NR);
     const ring = [];
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2;
       const sa = Math.sin(a);
       const ca = Math.cos(a);
-      const x = X * s * Math.sign(sa) * Math.abs(sa) ** e;
+      let x = X * s * Math.sign(sa) * Math.abs(sa) ** e;
       let z = (ca >= 0 ? Zf : Zb) * zs * Math.sign(ca) * Math.abs(ca) ** e;
       const xb = Math.abs(x) / s;
-      if (ca > 0) {
-        // Pectorals with a sharp lower edge, a shallow six-pack.
-        const pec = 0.021 * Math.exp(-(((xb - 0.088) / 0.062) ** 2)) * sstep(1.262, 1.3, y) * (1 - sstep(1.37, 1.45, y));
-        const abs = 0.005 * Math.exp(-(((xb - 0.04) / 0.032) ** 2)) * sstep(1.0, 1.06, y) * (1 - sstep(1.2, 1.26, y));
-        z += (pec + abs) * ca ** 0.6;
-      } else {
-        // Shoulder blades.
-        z -= 0.01 * Math.exp(-(((xb - 0.09) / 0.05) ** 2)) * sstep(1.26, 1.33, y) * (1 - sstep(1.4, 1.46, y)) * (-ca) ** 0.6;
-      }
+      if (ca > 0) z += heroFront(xb, y) * zs * ca ** 0.45;
+      else z -= heroBack(xb, y) * zs * (-ca) ** 0.45;
+      x += Math.sign(sa) * heroSide(y, ca > 0) * s * Math.abs(sa) ** 2;
       ring.push([x, y, z]);
     }
-    return ring;
-  });
+    P.push(ring);
+  }
   const R = P.length;
   const nrm = P.map((ring, j) =>
     ring.map((p, i) => {
@@ -1345,6 +1543,73 @@ function buildHeroTorso(b, L) {
         }
     }
   }
+}
+
+// Hero arms, sculpted around the bone (angle 0 = front, pi/2 = the outside of the arm), metres
+// before the build scaling: the deltoid capping the shoulder and running down to a point on the
+// outside of the upper arm, biceps in front, triceps behind, the forearm swelling below the
+// elbow (brachioradialis on the outer front, flexors inside) and narrowing to a flat wrist.
+const HERO_ARM = { top: 1.48, elbow: 1.14, wrist: 0.872 };
+function heroUpperArm(y, th) {
+  const c = Math.cos(th);
+  const sn = Math.sin(th); // + outside, - inside
+  const t = (HERO_ARM.top - y) / (HERO_ARM.top - HERO_ARM.elbow); // 0 at the shoulder, 1 at the elbow
+  // Round over the shoulder: the radius closes towards the very top like a ball.
+  const CAP = 0.075;
+  const cap = Math.sqrt(Math.max(0, 1 - ((CAP - Math.min(CAP, HERO_ARM.top - y)) / CAP) ** 2));
+  let r = 0.055 - 0.008 * t;
+  // Deltoid: thick at the top all round the outside, narrowing to its insertion halfway down.
+  const dw = 0.9 + 0.9 * (1 - sstep(0.15, 0.55, t)); // angular half-width (radians) about the outside
+  const dAng = Math.max(0, 1 - ((th - Math.PI / 2 + (th > Math.PI * 1.5 ? -Math.PI * 2 : 0)) / dw) ** 2);
+  r += 0.039 * dAng * (1 - sstep(0.1, 0.56, t)) * sstep(-0.05, 0.12, t);
+  // Biceps peak in front, triceps behind and to the outside.
+  r += 0.031 * Math.max(0, c) ** 1.6 * g2(t, 0.6, 0.22);
+  r += 0.025 * Math.max(0, -c * 0.85 + sn * 0.3) ** 1.3 * g2(t, 0.45, 0.24);
+  // Brachialis showing on the outside between biceps and triceps, low down.
+  r += 0.006 * Math.max(0, sn) ** 2 * g2(t, 0.68, 0.15);
+  // Flatter on the inside against the chest.
+  r -= 0.008 * Math.max(0, -sn) ** 2 * g2(t, 0.4, 0.3);
+  // A little narrower at the elbow, where it meets the top of the forearm.
+  r -= 0.003 * sstep(0.8, 1.0, t);
+  return r * cap;
+}
+function heroForearm(y, th) {
+  const c = Math.cos(th);
+  const sn = Math.sin(th);
+  const t = (HERO_ARM.elbow + 0.025 - y) / (HERO_ARM.elbow + 0.025 - HERO_ARM.wrist); // 0 elbow, 1 wrist
+  // Base: round below the elbow, a flat oval at the wrist (wide front to back). The top starts
+  // inside the end of the upper arm and swells out of it.
+  const k = 0.72 + 0.28 * sstep(0, 0.2, t);
+  const rx = (0.051 - 0.026 * sstep(0.3, 1, t)) * k;
+  const rz = (0.052 - 0.019 * sstep(0.3, 1, t)) * k;
+  let r = 1 / Math.sqrt((sn / rx) ** 2 + (c / rz) ** 2);
+  // Brachioradialis and wrist extensors on the outer front, flexors inside.
+  const grow = sstep(0.06, 0.22, t);
+  r += 0.018 * Math.max(0, Math.cos(th - 0.75)) ** 1.5 * g2(t, 0.27, 0.16) * grow;
+  r += 0.012 * Math.max(0, Math.cos(th + 0.95)) ** 1.5 * g2(t, 0.3, 0.19) * grow;
+  // Ulna ridge behind.
+  r += 0.003 * Math.max(0, -c) * g2(t, 0.4, 0.3);
+  return r;
+}
+/** Builds one arm part from a radius function: rings from the top down, mirrored for the right arm. */
+function heroLimb(b, bone, x, z, sd, yA, yB, rows, sides, radius, color, uvArm) {
+  const P = [];
+  const UV = [];
+  for (let j = 0; j <= rows; j++) {
+    const y = yA + ((yB - yA) * j) / rows;
+    const ring = [];
+    const ur = [];
+    for (let i = 0; i <= sides; i++) {
+      // Walk round the opposite way on the right arm so the mirrored surface still faces out.
+      const th = ((sd > 0 ? i : sides - i) / sides) * Math.PI * 2;
+      const r = radius(y, th);
+      ring.push([x + sd * r * Math.sin(th), y, z + r * Math.cos(th)]);
+      ur.push(uvArm ? uvArm(th / (Math.PI * 2), y, [0, 0]) : null);
+    }
+    P.push(ring);
+    UV.push(ur);
+  }
+  b.surfaceUV(bone, P, color, UV);
 }
 
 // Hands. The arm hangs with the palm towards the body (-sd * x), fingers pointing down.
@@ -1429,11 +1694,13 @@ function buildTorso(b, L) {
     const armR = fem ? 0.052 : 0.061;
     const fa = armR * 0.86;
     if (hero) {
-      // Lofted muscle: the deltoid capping the shoulder, biceps in front and triceps behind,
-      // and a forearm that swells below the elbow and tapers to the wrist.
-      const rings = hi ? HERO_UPPER_ARM : HERO_UPPER_ARM.filter((r, i) => i % 2 === 0 || i === HERO_UPPER_ARM.length - 1);
-      b.at(x + sd * 0.004, 0, 0).loft(ua, rings, skin, hi ? 14 : 8);
-      b.at(x + sd * 0.006, 0, 0.004).loft(la, hi ? HERO_FOREARM : HERO_FOREARM.filter((r, i) => i % 2 === 0), skin, hi ? 12 : 7);
+      // Sculpted, painted muscle (see heroUpperArm / heroForearm).
+      const tint = new THREE.Color(skin);
+      const have = new THREE.Color(HERO_SKIN);
+      tint.setRGB(tint.r / have.r, tint.g / have.g, tint.b / have.b);
+      const sides = hi ? 16 : 8;
+      heroLimb(b, ua, x + sd * 0.004, 0, sd, HERO_ARM.top, HERO_ARM.elbow - 0.04, hi ? 20 : 7, sides, heroUpperArm, tint, armUV);
+      heroLimb(b, la, x + sd * 0.006, 0.004, sd, HERO_ARM.elbow + 0.025, HERO_ARM.wrist, hi ? 15 : 6, sides, heroForearm, tint, armUV);
     } else {
     // Shoulder ball and upper arm.
     b.at(x, 1.405, 0).ellipsoid(ua, armR + 0.012, armR + 0.01, armR + 0.008, noSleeve ? skin : sleeveCol, hi ? 8 : 6, 5);
@@ -1454,7 +1721,7 @@ function buildTorso(b, L) {
     // Hand: up close a rounded palm with four jointed fingers and a thumb in a relaxed curl;
     // further away a palm block, a fingers block and a thumb.
     const hb = sd > 0 ? { palm: B.handL, fingers: B.fingersL, thumb: B.thumbL } : { palm: B.handR, fingers: B.fingersR, thumb: B.thumbR };
-    if (hi) buildHand(b, hb, x + sd * 0.006, 0.008, sd, skin, Math.sqrt(s) * (fem ? 0.9 : 1));
+    if (hi) buildHand(b, hb, x + sd * 0.006, 0.008, sd, hero ? shade(skin, 0.84) : skin, Math.sqrt(s) * (fem ? 0.9 : hero ? 1.1 : 1));
     else {
       b.at(x + sd * 0.006, 0.835, 0.008).box(hb.palm, 0.04, 0.075, 0.07, skin, 1.05);
       b.at(x + sd * 0.006, 0.785, 0.012).box(hb.fingers, 0.038, 0.045, 0.064, shade(skin, 0.97), 0.8, 0.85);
@@ -1831,7 +2098,8 @@ function fitSkeleton(mesh, look) {
   const s = look.build || 1;
   const fat = fatOf(look);
   const thin = thinOf(look);
-  const arm = 0.235 * (s - 1) + fat * 0.016 - thin * 0.006 + (look.muscle || 0) * 0.012;
+  // The hero's arms are sculpted to their own size: they need less of the outward shift.
+  const arm = 0.235 * (s - 1) + fat * 0.016 - thin * 0.006 + (look.muscle || 0) * 0.012 - (look.hero ? 0.016 : 0);
   const leg = 0.095 * (s - 1) + fat * 0.014 - thin * 0.004;
   const fit = (i, dx) => {
     const j = JOINT[i];
@@ -1997,6 +2265,7 @@ export function buildCharacterGeometry(look, lod = 0) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  if (look.hero) g.setAttribute('matte', new THREE.Float32BufferAttribute(b.mt, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.6);
   g.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -0.2, -1), new THREE.Vector3(1, 2.2, 1));
   // Bounded cache: pedestrians come and go with new looks.
@@ -2038,13 +2307,18 @@ export function heroMaterial() {
     HERO_MAT.onBeforeCompile = (sh) => {
       sh.uniforms.uRimColor = HERO_RIM.color;
       sh.uniforms.uRim = HERO_RIM.strength;
+      // Hair and beard (the matte attribute): rough, with only a little of the rim light.
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float matte;\nvarying float vMatte;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvMatte = matte;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRim;')
+        .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRim;\nvarying float vMatte;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = mix(roughnessFactor, 0.9, vMatte);')
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
 \tfloat rimF = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
-\ttotalEmissiveRadiance += diffuseColor.rgb * 0.1 + uRimColor * rimF * uRim;`,
+\ttotalEmissiveRadiance += diffuseColor.rgb * 0.1 + uRimColor * rimF * uRim * (1.0 - 0.7 * vMatte);`,
         );
     };
     HERO_MAT.customProgramCacheKey = () => 'nc-hero';

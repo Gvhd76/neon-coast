@@ -58,6 +58,14 @@ The site is rebuilt and updated automatically on every push to `main`
 > کناری؛ دریفت قابل نگه داشتن با گاز و فرمان؛ خیابان‌ها پهن‌تر (اصلی ۲۰ متر، فرعی ۱۵ متر) و میدان
 > بزرگ‌تر، با تیر چراغ، درخت و وسایل پیاده‌رو کمتر کنار خیابان؛ و ماشین‌هایی با بدنهٔ پایین‌تر،
 > گلگیرهای چسبیده به لاستیک، کابین پهن‌تر، کف کابین و صندلی‌های پشتی‌دار با پشت‌سری.
+>
+> **تازه‌های نسخهٔ ۱.۶.۲:** قهرمان بازی از نو و واقعی‌تر، مثل تصویر تبلیغاتی ساخته شد: بالاتنهٔ
+> حجاری‌شده با سینهٔ برجسته، شکم هشت‌تکه، خط‌های V کنار شکم، عضلات پهلو و دندانه‌ای، ذوزنقه‌ای
+> شیب‌دار تا شانه، کتف‌ها و عضلات پشت؛ بازوهای کلفت با سرشانهٔ گرد، دوسر و سه‌سر و ساعد پرعضله و دست‌های
+> بزرگ‌تر؛ پوست برنزه با سایهٔ عضله‌ها، موی سینه و شکم، موی ساعد و رگ‌های دست؛ موی پرپشت و آشفتهٔ
+> قهوه‌ای تیره که به بالا و عقب شانه شده (با خط موی طبیعی، خط ریش کنار گوش و چند تار ریخته روی
+> پیشانی) و مات است، نه براق؛ ابروهای پرپشت تار به تار، چشم‌های خاکستری‌سبز گود، ریش و سبیل پرتر،
+> گردن کلفت‌تر و سر کمی کوچک‌تر به نسبت بدن.
 
 ---
 
@@ -155,9 +163,13 @@ through its scope.
 
 **Main character (v1.4) and clothes (v1.5)**
 - The hero is modelled on the reference picture: tall and muscular, shirtless, with messy dark
-  hair, a full beard, light blue-grey eyes, dark-blue jeans, a leather belt with a steel buckle
-  and boots. His chest, abs and back are painted into the skin, and a warm rim light picks him
-  out at night. The picture itself appears on the start screen and as the HUD portrait.
+  hair, a full beard, light grey-green eyes, dark-blue jeans, a leather belt with a steel buckle
+  and boots. Since v1.6.2 his body is sculpted, not only painted: pecs, an eight-pack, V-lines,
+  obliques and serratus in front, traps sloping into round deltoids, shoulder blades and lats
+  behind, and thick arms (biceps, triceps, forearms) on their own painted skin with veins and
+  arm hair. His chest hair, brows (hair by hair) and muscle shading are painted into a large
+  texture, his thick swept-back hair is a volume covered in locks, hair and beard are matte, and
+  a warm rim light picks him out at night. The picture itself appears on the start screen and as the HUD portrait.
 - **Coast Threads** (پوشاک ساحل), the clothing shop in the market block (the purple **C** on the
   map): press the hand button at the door to open the fitting room. The camera circles the hero
   while you try things on. There are 7 slots (top, jacket, trousers, shoes, hat, glasses,
