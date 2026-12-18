@@ -1,1 +1,450 @@
-# neon-coast
+# Neon Coast
+
+**▶ Play: https://gvhd76.github.io/neon-coast/** · offline single file:
+[neon-coast-offline.html](https://gvhd76.github.io/neon-coast/neon-coast-offline.html)
+
+> **بازی کن:** لینک بالا را در Chrome (اندروید) یا Safari (آیفون) باز کن. با «Add to Home Screen»
+> مثل یک اپ روی گوشی نصب می‌شود و بعد از اولین بار بدون اینترنت هم اجرا می‌شود.
+
+The site is rebuilt and updated automatically on every push to `main`
+(see `.github/workflows/pages.yml`).
+
+A mobile-first open-world 3D game for the browser. Drive, run, fight and cause trouble in
+**Neon Coast**, a 400 × 400 m sun-bleached coastal city cut by a canal. Everything is built in code: the city, the cars, the
+characters, the textures, the sound effects and the radio music are all generated at runtime.
+No art or audio files are downloaded.
+
+- 3D in **Three.js / WebGL** with a day–night cycle, sunset sky, ocean, soft shadows and a
+  more realistic look since v1.4: HDR post-processing (filmic tone mapping, bloom, colour
+  grade, vignette, film grain), occasional rain showers with wet, glossy streets, puddles and
+  light reflections, and clear-coated car paint, chrome and clear glass you can see the cabin
+  through. Nights are bright enough to
+  see the city, people and cars clearly.
+- Plays in Chrome on Android and in Safari on iPhone and iPad, in landscape and fullscreen. Desktop works too, with keyboard and mouse.
+- **Always landscape**: if the phone shows the page in portrait (rotation lock, or an in-app
+  browser that never rotates), the game turns itself 90° — just hold the phone sideways. A
+  *Flip landscape* setting turns it the other way.
+- **PWA**: you can install it to the home screen, and it works offline after the first visit.
+
+> **راهنمای فارسی:** اجرای سریع: `npm install` و سپس `npm run dev` و باز کردن
+> `http://localhost:8080`. نسخهٔ نهایی با `npm run build` در پوشهٔ `dist/` ساخته می‌شود (برای
+> میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
+> بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
+>
+> **تازه‌های نسخهٔ ۱.۵:** باران فقط گاهی می‌بارد (تنظیمات ← آب‌وهوا: متغیر / همیشه صاف / بارانی)؛
+> سه ماشین تازه با حال‌وهوای ایرانی (آریا ۴۰۵، رخش و وانت)؛ شیشهٔ شفاف ماشین‌ها با داخل کابین،
+> صندلی، فرمان و رانندهٔ پیدا، قطره‌های باران روی شیشه و بدنهٔ خیس؛ تفنگ‌های پرجزئیات با
+> گلنگدن و پمپ متحرک، حالت آماده‌باش دو‌دستی، خشاب‌گذاری واقعی، لگد و شعلهٔ دهانه؛ و فروشگاه لباس
+> «پوشاک ساحل» (علامت C روی نقشه) برای خرید و پوشیدن لباس.
+>
+> **تازه‌های نسخهٔ ۱.۵.۱:** دوربین داخل ماشین (دکمهٔ دوربین سه حالت دارد: نزدیک، دور، پشت فرمان)
+> با فرمانی که می‌چرخد و دست‌هایی که روی فرمان‌اند؛ پوکه‌های برنجی و فشنگ‌های قرمز ساچمه‌ای که
+> از تفنگ بیرون می‌پرند و روی زمین می‌غلتند، خشاب خالی که روی زمین می‌افتد و صداهای خشاب‌گذاری
+> هم‌زمان با حرکت دست؛ رعد و برق در رگبارهای شدید و آب‌پاشی پشت چرخ ماشین‌ها روی آسفالت خیس.
+
+---
+
+## Contents
+
+- [Run it](#run-it)
+- [Controls](#controls)
+- [Features](#features)
+- [Graphics presets and performance](#graphics-presets-and-performance)
+- [Project structure](#project-structure)
+- [Architecture](#architecture)
+- [Extending the game](#extending-the-game)
+- [Testing](#testing)
+- [Licences](#licences)
+
+## Run it
+
+Requirements: Node.js 18 or newer.
+
+```bash
+npm install
+npm run dev        # dev server with live rebuild at http://localhost:8080 (PORT=… to change)
+npm run build      # dist/ (PWA) + dist-standalone/neon-coast.html (single file)
+```
+
+- **`dist/`**: upload it to any static host, such as GitHub Pages, Netlify or nginx. To install
+  the PWA and run offline, serve it over HTTPS (localhost also works).
+- **`dist-standalone/neon-coast.html`**: one self-contained 1.2 MB file. Open it straight from disk;
+  no server is needed. It does not register a service worker.
+- To test on a phone, run `npm run dev` (it listens on all interfaces) and open
+  `http://<your computer's LAN IP>:8080` on a phone on the same Wi-Fi network. Installing the PWA
+  on a phone needs HTTPS.
+
+## Controls
+
+| Action | Touch | Keyboard |
+|---|---|---|
+| Move (on foot) | Left joystick | W A S D / arrow keys |
+| Steer (driving) | ◀ ▶ arrow buttons on the right (on the left in the *Classic* layout) | A D / ← → |
+| Look around | Drag on the right half of the screen | Mouse drag on the right half |
+| Sprint | Sprint button (on foot) | Shift |
+| Jump / handbrake | Jump button / ✋ handbrake button | Space |
+| Gas / brake & reverse | ▲ ▼ buttons on the left (pedals on the right in the *Classic* layout) | W / S |
+| Enter / exit a vehicle | Door button (appears next to cars) | F or Enter |
+| Interact (shops, services, missions) | Hand button (appears when available) | E |
+| Punch / swing / shoot | Fire button (crosshair when a gun is out) | J or X |
+| Aim (over the shoulder; scope on the sniper) | Aim button (appears when a gun is out) | K, or hold the right mouse button |
+| Switch weapon | Weapon button in the top bar | Q or Tab |
+| Horn | Horn button | H |
+| Radio station | Radio button in the top bar | R |
+| Camera (in a car: close chase, far chase, driver's seat; on foot: close or far) | Camera button in the top bar | C |
+| Map / waypoint | Map button, then tap the map | M |
+| Pause | Pause button | Esc / P |
+
+The default driving layout puts gas and brake on the left and steering, handbrake and the
+tachometer on the right. Settings → *Driving layout* → *Classic* brings back the old layout
+(steering on the left, pedals on the right).
+
+Approach a car to steal it. Walk into a glowing mission beacon and press the hand button to see
+the mission briefing. Without aiming, shots go to the nearest person in front of you. Press aim
+to raise the gun: the camera moves over your shoulder, the target nearest the crosshair is locked
+on, you strafe instead of turning, and a head hit does extra damage. The sniper rifle zooms
+through its scope.
+
+## Features
+
+**City**
+- 20 city blocks between a pier, a beach promenade and the downtown towers:
+  - Ocean Drive, Sunset Boulevard, Palm Street, Central Avenue and side alleys;
+  - **Neon Circle**: a roundabout where Sunset Boulevard meets Central Avenue. Its island has a
+    lawn, flower beds, a fountain and the 17 m glowing *Neon Spire*. Traffic gives way and drives
+    round it counter-clockwise;
+  - **Neon Canal**: a waterway right across the city from the beach. It has stone quays with
+    railings, moored boats, and two jetties with harbour lights at its mouth;
+  - **5 arched bridges** over the canal, with raised footpaths, balustrades, neon strips and lamps;
+  - a park, a central plaza with a fountain, a parking lot and a police station;
+  - Coast Fuel (gas station), Coast Customs (repair and respray), Neon Arms (gun shop), a store
+    and a hospital.
+- Varied procedural buildings, both modern and art-deco, with lit windows at night.
+- Street furniture: palms, street lamps, benches, hydrants, bins, signs and billboards.
+- Shop, hotel and landmark signs all face the street (v1.5 fixes signs that faced the wall).
+- Natural-looking vegetation (v1.4.1): trees with branches and full, clumpy crowns shaded dark
+  underneath and lighter on top; palms with arched, feathered fronds; leafy bushes and planters.
+  Distant trees and palms switch to lighter versions.
+- Traffic lights with real signal phases. AI traffic follows the lanes, stops at red lights,
+  pulls over for sirens and honks at you.
+- Pedestrians walk the sidewalks and use crosswalks when the walk signal is on. They also sit on
+  benches, dodge cars, flinch at your horn, flee from danger and get knocked over.
+
+**Main character (v1.4) and clothes (v1.5)**
+- The hero is modelled on the reference picture: tall and muscular, shirtless, with messy dark
+  hair, a full beard, light blue-grey eyes, dark-blue jeans, a leather belt with a steel buckle
+  and boots. His chest, abs and back are painted into the skin, and a warm rim light picks him
+  out at night. The picture itself appears on the start screen and as the HUD portrait.
+- **Coast Threads** (پوشاک ساحل), the clothing shop in the market block (the purple **C** on the
+  map): press the hand button at the door to open the fitting room. The camera circles the hero
+  while you try things on. There are 7 slots (top, jacket, trousers, shoes, hat, glasses,
+  extras) and 37 items (30 to buy), from tees, polos, a Hawaiian shirt, a flannel, a hoodie and a suit
+  to leather, suede, denim and bomber jackets, cargo shorts, oxfords, caps, a fedora,
+  sunglasses, a watch and a chain. Buy once, then wear or swap for free. The wardrobe and outfit
+  are saved with the game.
+
+**Weather and look (v1.4, v1.5, v1.5.1)**
+- Rain only falls now and then (v1.5): mostly dry skies, with a shower of a minute or two every
+  few minutes, a little likelier at night, and then several minutes of clear sky while the
+  streets dry. Settings → *Weather* switches between *Changing* (the default), *Always clear*
+  and *Rainy*.
+- In a shower, rain streaks fall around the camera, drops splash on the street, and the ground
+  darkens, turns glossy and grows puddles with ripples.
+- Heavy showers bring lightning (v1.5.1): the sky and the streets flash, and thunder follows a
+  few seconds later, a sharp crack when it is close and a long rumble when it is far away.
+- Fast cars throw up a fine spray from their rear tyres on wet roads (v1.5.1).
+- Street lamps, neon signs and car lights are mirrored on the wet asphalt as long streaks.
+- Rain clouds hide the sun, moon and stars; at night they glow with the city's warm light.
+- Car paint is metallic under a clear coat, rims are polished metal; at night the reflections
+  pick up the city lights.
+- **Car glass and cabins (v1.5)**: windows on nearby cars are clear, reflective glass. You can
+  see the cabin through them: dashboard, steering wheel, seats with head restraints, rear bench,
+  mirror, and the driver (or you) at the wheel.
+- **Wet cars (v1.5)**: in the rain, drops bead on glass and run down the windows, and the paint
+  turns darker and glossier with beads on the clear coat; they dry off slowly after the shower.
+
+**Characters**
+- Detailed low-poly people with layered clothing (jackets, shirts, shorts or trousers, shoes,
+  hats, glasses and bags) and hair styles.
+- Faces are painted into a procedural face atlas: 8 skin tones × 8 face types (young, middle-aged
+  and older men; women with and without make-up), with real eye shapes, irises, lids, brows,
+  nose shading, lips, age lines, freckles and moles. Each person also gets their own head shape,
+  nose, brows, ears, beard or stubble.
+- Up close, hands have a shaped palm, four jointed fingers and a thumb in a relaxed curl
+  (v1.4.1); further away they are simple blocks.
+- Bodies differ too: height (about 1.55–1.95 m), build, weight from slim to heavy (belly, hips,
+  thicker arms and legs) and shoulder width, with the skeleton fitted to each body.
+- 10 pedestrian types, each with its own clothes, walking pace and temper: casual, business,
+  tourist, jogger, beachgoer, worker, elderly, street, skater and medic. They chat, gesture, wait
+  with crossed arms, flee or fight back.
+- The player: third-person character with walk, run, sprint and jump animations, plus animated getting in and
+  out of cars, including carjacking.
+- Physical collision against buildings, props and vehicles.
+- Health. Death sends you to the hospital, an arrest to the police station; each charges a fee.
+
+**Vehicles**
+- 12 models, each with its own acceleration, top speed, mass, grip and handling:
+  - **Sable Coupe** (new in v1.4, the starter car): a dark-grey compact two-door coupe with a low
+    roofline, tinted glass, a chrome window line, twin exhausts and alloy wheels; about
+    180–185 km/h flat out;
+  - **Arya 405** (new in v1.5): a squared-off family saloon in the style of the classic Iranian
+    street car of the 1990s;
+  - **Rakhsh** (new in v1.5): a longer, rounder Iranian-style saloon with a softer nose and boot;
+  - **Vanet** (new in v1.5): a small work pickup in the style of the Iranian *vanet*, with a flat
+    bed and a guard over the rear window;
+  - The three are original designs in the spirit of those cars, with no real makes, names or
+    badges;
+  - Vortex GT (sports);
+  - Brawler V8 (muscle);
+  - Tidal SUV;
+  - Pico (city car);
+  - Hauler (pickup);
+  - Coast Cab;
+  - Interceptor (police);
+  - Parcel Van.
+- Rounded, smooth-shaded bodies: tucked sills, shoulder lines, wheel arches cut into the body,
+  window glass with pillars and seals, lamps, grilles, number plates, door seams, handles, mirrors
+  and wipers on the surface, plus per-model details (spoiler, hood scoop and stripes, roof rails
+  and spare wheel, pickup bed, taxi sign and checkers, police push bar and light bar). Detailed
+  wheels with tyres, dished rims and spokes on nearby cars.
+- Arcade physics with weight transfer, handbrake drifts, tyre smoke and skid marks.
+- Headlights (real spotlights on Medium and High), tail lights, brake lights, light pools on
+  the road at night, and flashing police light bars.
+- Damage: smoke, then fire, then an explosion. Fuel runs down while you drive.
+- Low, close chase camera that follows the car's velocity (so drifts are framed well) and
+  widens its field of view with speed; the camera button switches to a higher, further view.
+- **Driver's seat view (v1.5.1)**: press the camera button a second time in a car to sit
+  behind the wheel. The steering wheel turns with your input and the driver's hands stay on it;
+  the view leans a little into turns and widens with speed. Drag to look around; the view
+  settles back to the road when you let go. Press the button again to return to the chase view.
+- Round tachometer (scaled to each engine's redline, with a red zone and needle), digital
+  km/h, gear indicator and a small fuel gauge.
+- **Driving assist** (on by default; can be turned off in Settings): stability control that
+  catches slides, yaw limited to what the tyres can hold, and arrow steering that gives a little
+  less lock and ramps in more smoothly at speed. Tyres scrub speed in corners. It switches off
+  while the handbrake is held, so drifts still work.
+
+**Weapons and fighting**
+- Fists, baseball bat, pistol, SMG, shotgun, **M4** assault rifle and **sniper rifle**, each a
+  detailed model held in the character's hands, with its own damage, rate of fire, range,
+  magazine and reload time.
+- **Gun detail (v1.5)**: blued steel, polymer and walnut with real metal shine; slide
+  serrations and glowing sights on the pistol; a profiled stock, vented handguard and charging
+  handle on the M4; a walnut stock and pump on the shotgun; a thumbhole stock and bolt on the
+  sniper rifle.
+- **Handling (v1.5)**: the slide blows back on every shot and locks open when the pistol runs
+  dry; the shotgun is pumped and the sniper bolt worked after each shot. When you are not aiming,
+  guns are held at a two-handed low ready for a few seconds. Reloading is animated: the
+  magazine drops, the hand fetches a fresh one from the belt, seats it and racks the action;
+  the shotgun is fed shell by shell. Recoil kicks the gun up and back (harder on the pistol and
+  shotgun) and the chest absorbs some of it. Muzzle flashes are star-shaped and differ shot to
+  shot.
+- **Brass and reload sounds (v1.5.1)**: every shot throws a brass case out to the right of the
+  gun (a red hull from the shotgun as it is pumped, a long case from the sniper as the bolt is
+  worked). Cases bounce, tumble and roll on the ground with a small metallic tink, then fade
+  out. Empty magazines fall from the gun and lie on the ground. Reload sounds follow the
+  animation: magazine out, magazine in, then the slide, charging handle or bolt; the shotgun
+  clicks in each shell and is pumped at the end.
+- Carry and aim poses: rifles rest at the shoulder, pistols are held with two hands, and the arms
+  reach the gun through inverse kinematics on every body size.
+- Melee punches and swings with knockback. Guns fire visible tracers with muzzle flashes and
+  recoil, and can hit people, cars and walls. Headshots while aiming.
+- Buy weapons and ammo at **Neon Arms**. Weapons also lie around the city and respawn later.
+- Two **gangs** hang out on their turf. Attack one member, or aim a gun at them, and the whole gang
+  fights back. Some pedestrians fight back too.
+
+**Police (1–5 stars)**
+- Crimes raise the wanted level:
+  - carjacking;
+  - hitting, shooting or killing pedestrians;
+  - ramming, stealing or destroying police cars;
+  - attacking officers;
+  - explosions.
+- Police patrol the city by car and on foot, and join a chase only when they can see you.
+- What each star level brings:
+  - 1★ and up: patrol cars pursue you, and officers on foot chase you and arrest you if you stop;
+  - 2★: they ram your car;
+  - 3★: officers draw their guns (already at 2★ if you are armed or driving), tasers and
+    roadblocks;
+  - 4★: some officers carry SMGs, and a helicopter with a searchlight at night;
+  - 5★: some officers carry M4 rifles.
+- To lose them, break line of sight until the stars stop flashing. A respray at Coast Customs
+  also clears the stars, if no cop sees you go in. Escaping pays a bonus.
+
+**Economy and missions**
+- Money from missions, 12 hidden cash stashes, drift combos (score × multiplier) and escape bonuses.
+- Spend it on fuel, repair and respray, snacks and healing.
+- 4 missions with briefings, timers, a GPS route, checkpoints and saved records:
+  1. **Neon Sprint**: a city race against 3 AI drivers. The prize depends on your finishing place.
+  2. **Coastal Courier**: deliver parcels to 3 drop-offs against the clock. Crashing damages
+     the cargo and lowers the pay.
+  3. **Sunset Rush**: a timed drive along the coast for a gold, silver or bronze medal.
+  4. **Hot Pursuit**: start with 3 stars and shake the police off.
+- **Auto-save** to localStorage every 20 s, after every reward or purchase, and on pause.
+  Continue or reset from the menus.
+
+**UI and audio**
+- Mobile HUD:
+  - live rotating minimap with blips and the GPS route;
+  - health, fuel and car-damage bars;
+  - money, wanted stars and a speedometer;
+  - mission objective and timer;
+  - toasts and a district name.
+- Touch controls you can resize and make more or less transparent. They switch between the
+  on-foot and driving layouts, and supports multi-touch.
+- Menus: start, pause (with stats), settings, mission list and a full-screen map.
+- Fullscreen in landscape (with an orientation lock where the browser allows it). On a portrait
+  screen the whole game is turned to landscape by `ui/Viewport.js`, which also maps touches,
+  sliders and scrolling to the turned layout. Respects iPhone safe areas.
+- English and Persian (فارسی) with right-to-left layout.
+- Procedural WebAudio:
+  - engine sound that follows RPM, throttle and gears;
+  - tyre squeal, crashes, horn, sirens and a helicopter;
+  - footsteps, city ambience with distant traffic and waves.
+- 3 original procedural radio stations.
+
+## Graphics presets and performance
+
+| | Low | Medium | High |
+|---|---|---|---|
+| Max pixel ratio × render scale | 1 × 0.85 | 1.5 × 1 | 2 × 1 |
+| Shadows | off | 1024² | 2048² soft |
+| Draw distance | 170 m | 250 m | 340 m |
+| Traffic / pedestrians / police units | 8 / 10 / 3 | 14 / 18 / 5 | 20 / 26 / 6 |
+| Car headlight spots, reflections, clouds | off | on | on |
+| Post-processing (HDR, bloom, grade), MSAA | off | on, 2× | on, 4× |
+| Rain drops / wet streets and reflections | 700 / off | 1600 / on | 2800 / on |
+| Car glass | tinted, no drops | clear, reflective, raindrops | clear, reflective, raindrops |
+
+- The first time the game runs, it picks a preset from the device: High on desktop, and Medium or
+  Low on phones depending on CPU cores and memory. You can change it in Settings.
+- **Adaptive resolution** is on by default. It lowers the render resolution in 10% steps, down
+  to 60%, while the frame rate stays under about 28 FPS. It raises it again when there is
+  headroom.
+
+Optimizations:
+- Static city geometry merged per 100 m chunk and per material.
+- `InstancedMesh` for street props (lamps, palms, benches, hydrants and so on) and traffic lights,
+  with near and far LOD versions.
+- Distance-based level of detail (LOD) for cars, characters and props.
+- Throttled animation and AI updates for distant pedestrians.
+- Pooled particles and pedestrians; traffic cars are recycled when they get far away.
+- Cars that are not moving sleep in the physics.
+- A spatial-hash grid for collisions, and fixed-step physics.
+- Draw calls stay around 90–200 depending on the preset and scene.
+- The JS bundle is about 300 KB gzipped, Three.js included.
+
+## Project structure
+
+```
+src/
+  main.js              boot: settings, i18n, Game, service worker
+  core/                EventBus, Settings (presets), SaveSystem, storage, i18n, math
+  game/                Engine (renderer + adaptive res), World (sky/sun/time), Game (orchestrator)
+  world/               CityLayout (data), CityBuilder, Landmarks (roundabout, canal, bridges),
+                       RoadNetwork, TrafficLights, Props, Materials, Textures, MeshBuilder, Sky, Ocean
+  physics/             Collision (OBB/circle), PhysicsWorld (grid, raycast, character/vehicle)
+  entities/            Character, CharacterModel, CharacterAnimator, Player, Helicopter
+  vehicles/            VehicleCatalog (specs), VehicleModels, Vehicle (physics), VehicleManager
+  ai/                  Driver (path following), TrafficSystem, PedGraph, PedSystem, PoliceSystem
+  combat/              Weapons (table and models), CombatSystem (fighting, shooting, gun shop)
+  missions/            Mission (base), MissionSystem, Race/Delivery/Timed/Heat, Markers
+  systems/             VehicleEffects (lights, damage FX), EconomySystem
+  fx/                  Particles, SkidMarks
+  audio/               Audio (WebAudio engine & SFX), Radio (procedural music)
+  camera/              CameraRig
+  input/               Input (keyboard + virtual axes)
+  ui/                  HUD, Minimap, TouchControls, Menus, Viewport (landscape turn), icons, styles.css
+  assets/fonts/        Russo One, Vazirmatn (woff2, OFL)
+public/                index.html, manifest, service worker template, icons
+scripts/               build.mjs, dev.mjs, icons.mjs
+tests/                 unit tests (node --test)
+e2e/                   smoke.mjs: plays the built game in headless Chromium with touch input
+licenses/              third-party licence texts
+```
+
+## Architecture
+
+- **`Game`** owns the engine, world, player, vehicles, camera, HUD and menus, plus a list of
+  **systems**. A system is any object that implements some of these methods:
+  - `update(dt)`, `lateUpdate(dt)`, `reset()`;
+  - `serialize()` and `load(data)` for saving;
+  - `blips(list)` for the minimap;
+  - `context()` for the action button (`{ label, prompt, run }`);
+  - `onRespawn(kind)`.
+
+  Traffic, pedestrians, police, missions, the economy and vehicle effects are all systems. The
+  game loop and the save file know nothing about them in particular.
+- **`EventBus`** decouples gameplay. Events include `crime`, `impact`, `character-hit`,
+  `carjack`, `vehicle-enter`, `explosion`, `wanted`, `money`, `mission-pass`, `settings` and
+  `saved`. For example, the police listen for `crime`, pedestrians listen for `explosion`, and
+  missions listen for `impact`.
+- **Data-driven content**:
+  - `CityLayout` describes blocks, roads, districts, services and mission starts as plain data;
+  - `VehicleCatalog` holds the car specs;
+  - `Settings.QUALITY` holds the presets;
+  - `PedGraph` builds the walkway graph from the layout.
+
+  All of these are pure modules, covered by unit tests.
+- **Physics** is a custom, lightweight 2.5D solver, chosen to suit mobile devices:
+  - oriented boxes and circles on a spatial grid;
+  - arcade tyre model with a fixed 60 Hz step and sleeping bodies;
+  - height only where it matters: jumping, the beach slope, the pier, the bridge arches and the canal.
+
+  A full 3D physics engine would cost too much CPU on phones for a city of this size.
+- **Strings** live in `core/i18n.js`. Feature modules add their own with `addStrings('en'|'fa', {...})`.
+
+## Extending the game
+
+- **New car**: add a spec to `vehicles/VehicleCatalog.js` (physics numbers, colours, model
+  options). `VehicleModels` builds its mesh from the spec.
+- **New mission**:
+  1. Subclass `missions/Mission.js`. It gives you `spawnCar`, `target`, `pass`, `fail`, timers
+     and cleanup.
+  2. Register it in `MISSIONS` in `MissionSystem.js`.
+  3. Add a start point to `MISSION_STARTS` in `CityLayout.js`.
+- **New system**: create a class with `update(dt)`, plus any of the hooks listed under
+  [Architecture](#architecture), and push it into `game.systems`.
+- **New crime**: add a row to `CRIMES` in `PoliceSystem.js` and emit `crime` with that type.
+- **New weapon**: add a row to `WEAPONS` in `combat/Weapons.js` (damage, rate, clip, price) and
+  a model in its `buildWeapon` function.
+
+## Testing
+
+```bash
+npm test           # unit tests: physics, city layout, canal/bridges/roundabout, road and walk graphs
+npm run build && npm run e2e   # end-to-end smoke test in headless Chromium (Playwright)
+PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned to landscape)
+```
+
+The e2e smoke test loads the built game in a landscape phone viewport, then plays it with real
+touch events. It currently covers 41 checks:
+
+- **Screen**: the game is turned on a portrait screen and not turned in landscape.
+- **On foot**: walking, camera drag, jumping.
+- **Driving**: getting into a car, gas, arrow-button steering, handbrake drift, getting out.
+- **Menus**: pause, graphics settings, map waypoint and GPS route.
+- **Gameplay systems**:
+  - pedestrians and traffic;
+  - refuelling with the action button;
+  - wanted stars and losing the police;
+  - getting arrested and respawning;
+  - starting a mission from its marker and winning the race;
+  - the mission list;
+  - saving;
+  - fighting: punching, shooting, buying an SMG at the gun shop and switching weapons;
+  - adaptive resolution.
+
+The test fails on any console error and saves screenshots to `e2e/shots/`. It needs Playwright
+with Chromium installed (`npm i -D playwright && npx playwright install chromium`).
+
+## Licences
+
+- Game code, 3D models, textures, sound effects and music are original work made for Neon Coast.
+  Everything is generated procedurally at runtime.
+- [three.js](https://threejs.org): MIT License, © 2010–2026 three.js authors.
+- [Russo One](https://fonts.google.com/specimen/Russo+One) (© Jovanny Lemonad) and
+  [Vazirmatn](https://github.com/rastikerdar/vazirmatn) (© The Vazirmatn Project Authors): SIL Open Font License 1.1.
+
+The full texts are in `licenses/`. The build copies them to `dist/THIRD_PARTY_LICENSES.txt` and
+embeds them in the standalone HTML.

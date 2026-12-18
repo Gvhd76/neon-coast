@@ -1,0 +1,110 @@
+// Production build.
+//   dist/                     installable PWA (index.html, game.js, game.css, fonts, sw.js, manifest, icons)
+//   dist-standalone/neon-coast.html   everything inlined in one file (works offline from disk)
+import * as esbuild from 'esbuild';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const root = new URL('..', import.meta.url).pathname;
+const dist = join(root, 'dist');
+const single = join(root, 'dist-standalone');
+const watch = process.argv.includes('--watch');
+
+export const common = {
+  entryPoints: [join(root, 'src/main.js')],
+  bundle: true,
+  format: 'iife',
+  target: ['es2022', 'safari15', 'chrome100'],
+  legalComments: 'none',
+  banner: { js: '/*! Neon Coast | three.js (c) 2010-2026 three.js authors, MIT License | see THIRD_PARTY_LICENSES.txt */' },
+  logLevel: 'info',
+};
+
+/** Third-party notices (three.js MIT, font OFL) shipped next to the game. */
+function thirdPartyNotices() {
+  const dir = join(root, 'licenses');
+  const parts = readdirSync(dir)
+    .filter((f) => f.endsWith('.txt'))
+    .sort()
+    .map((f) => `==== ${f.replace(/\.txt$/, '')} ====\n\n${readFileSync(join(dir, f), 'utf8').trim()}\n`);
+  return `Neon Coast includes the following third-party software and fonts.\nAll game code, models, textures, sounds and music are original and generated at runtime.\n\n${parts.join('\n')}`;
+}
+
+function listFiles(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...listFiles(p));
+    else out.push(p);
+  }
+  return out;
+}
+
+/** Service worker with a precache list and a content hash so updates roll out. */
+function writeServiceWorker() {
+  const files = listFiles(dist)
+    .map((p) => relative(dist, p).split('\\').join('/'))
+    .filter((f) => f !== 'sw.js' && !f.endsWith('.map'));
+  const hash = createHash('sha1');
+  for (const f of files) hash.update(readFileSync(join(dist, f)));
+  const version = hash.digest('hex').slice(0, 10);
+  const tpl = readFileSync(join(root, 'public/sw.template.js'), 'utf8');
+  writeFileSync(join(dist, 'sw.js'), tpl.replace('__VERSION__', version).replace('__FILES__', JSON.stringify(['./', ...files])));
+  return files.length;
+}
+
+export async function buildDist({ minify = true } = {}) {
+  rmSync(dist, { recursive: true, force: true });
+  mkdirSync(dist, { recursive: true });
+  for (const f of readdirSync(join(root, 'public'))) {
+    if (f === 'sw.template.js') continue;
+    cpSync(join(root, 'public', f), join(dist, f), { recursive: true });
+  }
+  writeFileSync(join(dist, 'THIRD_PARTY_LICENSES.txt'), thirdPartyNotices());
+  await esbuild.build({
+    ...common,
+    outfile: join(dist, 'game.js'),
+    minify,
+    sourcemap: minify ? false : 'inline',
+    loader: { '.woff2': 'file' },
+    assetNames: 'fonts/[name]',
+  });
+  const n = writeServiceWorker();
+  console.log(`dist: ${n} files`);
+}
+
+export async function buildStandalone() {
+  rmSync(single, { recursive: true, force: true });
+  mkdirSync(single, { recursive: true });
+  const res = await esbuild.build({
+    ...common,
+    write: false,
+    outdir: single,
+    minify: true,
+    loader: { '.woff2': 'dataurl' },
+  });
+  const js = res.outputFiles.find((f) => f.path.endsWith('.js')).text;
+  const css = res.outputFiles.find((f) => f.path.endsWith('.css')).text;
+  let html = readFileSync(join(root, 'public/index.html'), 'utf8');
+  // Icons are inlined as data URIs; the manifest and service worker need a web server.
+  const icon = existsSync(join(root, 'public/icons/icon-192.png')) ? `data:image/png;base64,${readFileSync(join(root, 'public/icons/icon-192.png')).toString('base64')}` : '';
+  html = html
+    .replace(/<link rel="manifest"[^>]*>\n?/, '')
+    .replace(/<link rel="icon"[^>]*>/, icon ? `<link rel="icon" href="${icon}" type="image/png">` : '')
+    .replace(/<link rel="apple-touch-icon"[^>]*>\n?/, icon ? `<link rel="apple-touch-icon" href="${icon}">\n` : '')
+    .replace('<link rel="stylesheet" href="game.css">', () => `<style>${css}</style>`)
+    .replace('<script src="game.js"></script>', () => `<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`)
+    .replace('</body>', () => `<script type="text/plain" id="third-party-licenses">\n${thirdPartyNotices().replace(/<\/script/gi, '<\\/script')}</script>\n</body>`);
+  writeFileSync(join(single, 'neon-coast.html'), html);
+  console.log(`standalone: ${(html.length / 1024 / 1024).toFixed(2)} MB`);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  if (watch) {
+    console.log('use npm run dev for watch mode');
+  } else {
+    await buildDist();
+    if (!process.argv.includes('--no-standalone')) await buildStandalone();
+  }
+}

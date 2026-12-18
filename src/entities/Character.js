@@ -1,0 +1,124 @@
+import * as THREE from 'three';
+import { createCharacterMesh } from './CharacterModel.js';
+import { CharacterAnimator } from './CharacterAnimator.js';
+import { damp } from '../core/math.js';
+import { groundHeightAt } from '../world/CityLayout.js';
+import { holdWeapon } from '../combat/Weapons.js';
+
+/** A physical humanoid (player, pedestrian or police officer). */
+export class Character {
+  constructor(scene, look, opts = {}) {
+    this.scene = scene;
+    this.look = look;
+    this.mesh = createCharacterMesh(look, opts.lod || 0);
+    this.mesh.castShadow = !!opts.shadow;
+    this.group = new THREE.Group();
+    this.group.add(this.mesh);
+    scene.add(this.group);
+    this.anim = new CharacterAnimator(this.mesh);
+    this.anim.bulk = look.build || 1;
+    this.x = opts.x || 0;
+    this.z = opts.z || 0;
+    this.y = groundHeightAt(this.x, this.z);
+    this.visY = this.y;
+    this.vx = 0;
+    this.vy = 0;
+    this.vz = 0;
+    this.heading = opts.heading || 0;
+    this.radius = 0.32;
+    this.height = 1.8;
+    this.grounded = true;
+    this.floor = this.y;
+    this.blocked = false;
+    this.ignoreVehicle = null;
+    this.animState = { mode: 'locomotion', speed: 0, vy: 0, t: 0, steer: 0, spin: 0, turn: 0 };
+    this.attached = null; // vehicle when seated
+    this.downOffset = 0;
+  }
+
+  get horizontalSpeed() {
+    return Math.hypot(this.vx, this.vz);
+  }
+
+  teleport(x, z, heading = this.heading, y = null) {
+    this.x = x;
+    this.z = z;
+    this.y = y ?? groundHeightAt(x, z);
+    this.visY = this.y;
+    this.vx = this.vy = this.vz = 0;
+    this.heading = heading;
+  }
+
+  animate(dt) {
+    this.anim.update(dt, this.animState);
+  }
+
+  /** New clothes: rebuild the mesh and its rig, keeping the weapon in hand and the pose state. */
+  setLook(look) {
+    const old = this.mesh;
+    const weaponId = this.weaponId;
+    const visible = this.weaponMesh ? this.weaponMesh.visible : true;
+    if (this.weaponMesh) this.weaponMesh.parent?.remove(this.weaponMesh);
+    this.weaponMesh = null;
+    this.weaponId = null;
+    this.look = look;
+    const mesh = createCharacterMesh(look, old.userData.lod || 0);
+    mesh.castShadow = old.castShadow;
+    mesh.visible = old.visible;
+    this.group.remove(old);
+    old.geometry.dispose();
+    old.skeleton?.dispose?.();
+    this.group.add(mesh);
+    this.mesh = mesh;
+    const anim = new CharacterAnimator(mesh);
+    anim.bulk = look.build || 1;
+    anim.footstep = this.anim.footstep;
+    anim.phase = this.anim.phase;
+    this.anim = anim;
+    if (weaponId) {
+      holdWeapon(this, weaponId);
+      if (this.weaponMesh) this.weaponMesh.visible = visible;
+    }
+  }
+
+  /** Copies the physics state to the visual (smoothing small steps such as curbs). */
+  sync(dt) {
+    if (this.attached) return;
+    this.visY = this.y - this.visY > 0.5 || this.visY - this.y > 0.6 ? this.y : damp(this.visY, this.y, 22, dt);
+    const lying = this.animState.mode === 'down' || this.animState.mode === 'dead';
+    this.downOffset = damp(this.downOffset, lying ? 0.14 : 0, 8, dt);
+    this.group.position.set(this.x, this.visY + this.downOffset, this.z);
+    this.group.quaternion.setFromAxisAngle(UP, this.heading);
+  }
+
+  /** Seat the character in a vehicle (visual only). */
+  attachTo(vehicle, local) {
+    this.attached = vehicle;
+    this.seatLocal = local;
+  }
+
+  detach() {
+    this.attached = null;
+  }
+
+  syncSeat(vehicle, lx, ly, lz) {
+    const p = vehicle.localToWorld(lx, ly, lz, TMP);
+    this.group.position.copy(p);
+    this.group.quaternion.copy(vehicle.root.quaternion);
+    this.x = p.x;
+    this.z = p.z;
+    this.y = p.y;
+  }
+
+  setVisible(v) {
+    this.group.visible = v;
+  }
+
+  dispose() {
+    this.scene.remove(this.group);
+    this.mesh.skeleton.dispose?.();
+  }
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const TMP = new THREE.Vector3();

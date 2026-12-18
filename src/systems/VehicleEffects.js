@@ -1,0 +1,147 @@
+import { Particles } from '../fx/Particles.js';
+import { SkidMarks } from '../fx/SkidMarks.js';
+import * as THREE from 'three';
+
+const _sp = new THREE.Vector3();
+
+/**
+ * Visual consequences of driving: tyre marks and smoke, dust on sand and grass, sparks on
+ * impacts, engine smoke when damaged, fire, explosions (with area damage) and wreck clean-up.
+ */
+export class VehicleEffects {
+  constructor(game) {
+    this.game = game;
+    const w = game.world;
+    this.fx = new Particles(game.scene, w.mats.tex, game.settings.preset);
+    this.skids = new SkidMarks(game.scene);
+    w.props.fx = this.fx;
+    game.fx = this.fx;
+    game.bus.on('impact', (e) => this.onImpact(e));
+    game.bus.on('quality', (q) => this.fx.setQuality(q));
+    w.props.onBreak = (rec, v) => {
+      game.audio?.play(rec.type === 'lamp' || rec.type === 'busstop' ? 'metal' : 'thud', rec.x, rec.z);
+      if (v?.driver === 'player') game.camRig.shake(0.15);
+      game.bus.emit('prop-break', { rec, v });
+    };
+  }
+
+  onImpact({ v, speed, x, z, kind }) {
+    if (speed > 4) {
+      this.fx.burst('sparks', x, v.y + 0.6, z, Math.min(14, speed * 0.8), { vx: v.vx * 0.3, vz: v.vz * 0.3 });
+      if (speed > 9) this.fx.burst('glass', x, v.y + 1, z, 6);
+      if (v.driver === 'player' || kind === 'vehicle') this.game.audio?.crash(speed, x, z);
+    }
+  }
+
+  explode(v) {
+    const g = this.game;
+    if (v.wrecked) return;
+    v.setWrecked();
+    v.vx *= 0.3;
+    v.vz *= 0.3;
+    const x = v.x;
+    const z = v.z;
+    this.fx.burst('explosion', x, v.y + 1, z, 18);
+    this.fx.burst('smoke', x, v.y + 1.5, z, 14, { spread: 1.5 });
+    this.fx.burst('debris', x, v.y + 1, z, 16, { spread: 1.6 });
+    this.fx.addEmitter('smoke', x, v.y + 1.3, z, 14, 6);
+    g.audio?.play('explosion', x, z);
+    const p = g.player;
+    const d = Math.hypot(p.x - x, p.z - z);
+    g.camRig.shake(Math.max(0, 1.2 - d * 0.03));
+    if (p.vehicle === v) p.die();
+    else if (d < 8 && !p.inVehicle) {
+      p.knock(((p.x - x) / (d || 1)) * 8, ((p.z - z) / (d || 1)) * 8, 5);
+      p.hurt(70 * (1 - d / 8), 'explosion');
+    } else if (d < 8 && p.vehicle) p.vehicle.damage(250 * (1 - d / 8));
+    // Push and damage nearby vehicles (can chain).
+    for (const o of g.vehicles.near(x, z, 9, [])) {
+      if (o === v) continue;
+      const dd = Math.hypot(o.x - x, o.z - z) || 1;
+      const k = 1 - dd / 9;
+      o.vx += ((o.x - x) / dd) * 7 * k;
+      o.vz += ((o.z - z) / dd) * 7 * k;
+      o.w += (Math.random() - 0.5) * 3 * k;
+      o.wake = 1;
+      o.damage(500 * k);
+    }
+    g.bus.emit('explosion', { x, z, v });
+  }
+
+  update(dt) {
+    const g = this.game;
+    const cam = g.camera.position;
+    const p = g.player;
+    for (const v of g.vehicles.list) {
+      if (!v.active) continue;
+      const near = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2 < 70 * 70;
+      // Fire and smoke from damaged engines.
+      if (!v.wrecked) {
+        if (v.burning > 0) {
+          v.burning += dt;
+          if (near && Math.random() < dt * 30) {
+            const f = v.localToWorld(0, v.height * 0.7, v.info.front - 0.7);
+            this.fx.emit('fire', f.x, f.y, f.z, (Math.random() - 0.5) * 0.6, 1.5 + Math.random(), (Math.random() - 0.5) * 0.6);
+            if (Math.random() < 0.5) this.fx.emit('smoke', f.x, f.y + 0.3, f.z, 0, 1.4, 0);
+          }
+          if (v.burning > 5.5) this.explode(v);
+        } else if (v.health < 380 && near && Math.random() < dt * (v.health < 200 ? 14 : 6)) {
+          const f = v.localToWorld(0, v.height * 0.75, v.info.front - 0.6);
+          this.fx.emit('smoke', f.x, f.y, f.z, v.vx * 0.2, 1.2, v.vz * 0.2);
+        }
+      }
+      if (!near || v.sleeping) {
+        if (!near) this.skids.forget(v);
+        continue;
+      }
+      const sliding = this.skids.track(v);
+      const surf = v.surface;
+      if (sliding && v.speed > 6 && Math.random() < dt * 22) {
+        const c = Math.cos(v.h);
+        const s = Math.sin(v.h);
+        const r = v.info.rear;
+        this.fx.emit('tire', v.x + s * r, v.y + 0.35, v.z + c * r, -v.vx * 0.15, 0.5, -v.vz * 0.15);
+      }
+      if ((surf === 'sand' || surf === 'grass') && v.speed > 4 && Math.random() < dt * (surf === 'sand' ? 26 : 10)) {
+        const c = Math.cos(v.h);
+        const s = Math.sin(v.h);
+        const r = v.info.rear;
+        this.fx.emit('dust', v.x + s * r, v.y + 0.25, v.z + c * r, -v.vx * 0.2, 0.6, -v.vz * 0.2);
+      }
+      if (surf === 'water' && v.speed > 2 && Math.random() < dt * 30) this.fx.burst('splash', v.x, v.y + 0.2, v.z, 2);
+      // Wet roads: the rear tyres throw up a fine spray behind fast cars.
+      const wet = g.weather?.wet || 0;
+      if (wet > 0.25 && v.speed > 7 && surf !== 'sand' && surf !== 'grass' && surf !== 'water') {
+        const rate = Math.min(34, v.speed * 1.1) * (wet - 0.15);
+        const wd = v.info.wheels;
+        for (let i = 2; i < 4; i++) {
+          // Frame-rate independent: a slow frame emits several puffs, not just one.
+          for (let n = dt * rate; n > 0 && (n >= 1 || Math.random() < n); n--) {
+            v.localToWorld(wd[i].x * 1.05, 0.28, wd[i].z - v.info.wheelR * 0.9, _sp);
+            this.fx.emit('spray', _sp.x, _sp.y, _sp.z, -v.vx * 0.22 + (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.5, -v.vz * 0.22 + (Math.random() - 0.5) * 0.8);
+          }
+        }
+      }
+      if (v === p.vehicle) v.screech = sliding ? Math.min(1, v.slip * 1.6 + (v.handbrake ? 0.3 : 0)) : 0;
+    }
+    this.skids.update();
+    this.fx.update(dt, g.camera, g.engine.renderer, g.world.sky);
+    // Remove old wrecks that are out of sight.
+    this.wreckTimer = (this.wreckTimer || 0) - dt;
+    if (this.wreckTimer <= 0) {
+      this.wreckTimer = 5;
+      const now = g.world.time;
+      for (const v of [...g.vehicles.list]) {
+        if (!v.wrecked) continue;
+        v.wreckedAt ??= now;
+        const far = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2 > 80 * 80;
+        if (far && now - v.wreckedAt > 30 && v !== p.vehicle && v !== g.lastCar) g.vehicles.remove(v);
+      }
+    }
+  }
+
+  reset() {
+    this.fx.clear();
+    this.skids.clear();
+  }
+}

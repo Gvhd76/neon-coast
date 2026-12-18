@@ -1,0 +1,332 @@
+import { MISSION_STARTS } from '../world/CityLayout.js';
+import { ICONS } from '../ui/icons.js';
+import { t, addStrings } from '../core/i18n.js';
+import { formatMoney, formatTime } from '../core/math.js';
+import { Checkpoint, StartMarker, iconCanvas } from './Markers.js';
+import { RaceMission } from './RaceMission.js';
+import { DeliveryMission } from './DeliveryMission.js';
+import { TimedMission, TIMED_MEDALS } from './TimedMission.js';
+import { HeatMission } from './HeatMission.js';
+
+addStrings('en', {
+  m_race: 'Neon Sprint',
+  m_race_d: 'Street race around the city against three local drivers, through the Neon Circle. Hit every checkpoint and finish in the top three.',
+  m_race_r: '1st $1,200 · 2nd $600 · 3rd $300',
+  m_delivery: 'Coastal Courier',
+  m_delivery_d: 'Take the parcel van and deliver three packages across town before time runs out. Every bump damages the cargo and cuts your pay.',
+  m_delivery_r: 'Up to $900 + time bonus',
+  m_timed: 'Sunset Rush',
+  m_timed_d: 'Checkpoint sprint down Ocean Drive, over the canal bridges and round the Neon Circle. Each gate adds a few seconds — keep the clock alive.',
+  m_timed_r: 'Gold $1,000 · Silver $650 · Bronze $350',
+  m_heat: 'Hot Pursuit',
+  m_heat_d: 'Start with three wanted stars outside Police HQ. Grab the car and lose the cops within three minutes.',
+  m_heat_r: '$1,500 + escape bonus',
+  missionStart: 'Start mission',
+  missionsTitle: 'Missions',
+  bestRecord: 'Best',
+  completedTimes: 'Completed',
+  notPlayed: 'Not played yet',
+  gpsTo: 'GPS',
+  go: 'GO!',
+  objRace: 'Race! Drive through the checkpoints',
+  objBackInCar: 'Get back in your car',
+  objBackInVan: 'Get back in the van',
+  objGetInVan: 'Get in the parcel van',
+  objDeliver: 'Deliver the package to {place}',
+  objStopToDeliver: 'Stop in the marker to deliver',
+  objTimed: 'Reach the next checkpoint before the clock runs out',
+  objHeat: 'Lose the cops! Break line of sight and hide (or respray at Coast Customs)',
+  heatChased: 'They have eyes on you',
+  heatSearching: 'Searching… stay hidden',
+  position: 'POS',
+  checkpoint: 'CP',
+  package: 'Package',
+  packageHit: 'Package damaged',
+  drop: 'Drop',
+  delivered: 'Delivered',
+  place1: '1st place',
+  place2: '2nd place',
+  place3: '3rd place',
+  gold: 'Gold',
+  silver: 'Silver',
+  bronze: 'Bronze',
+  failWrecked: 'Your vehicle was destroyed',
+  failLeftCar: 'You abandoned the vehicle',
+  failTime: 'Out of time',
+  failRaceLost: 'You finished last',
+  failPackage: 'The package was destroyed',
+  failWasted: 'You were wasted',
+  failBusted: 'You were busted',
+  missionAbort: 'Abandon mission',
+  newRecord: 'New record!',
+});
+addStrings('fa', {
+  m_race: 'مسابقه نئون',
+  m_race_d: 'مسابقه خیابانی دور شهر با سه راننده محلی، از میان میدان نئون. از همه چک‌پوینت‌ها رد شو و جزو سه نفر اول باش.',
+  m_race_r: 'اول ۱۲۰۰$ · دوم ۶۰۰$ · سوم ۳۰۰$',
+  m_delivery: 'پیک ساحلی',
+  m_delivery_d: 'با ون پست سه بسته را قبل از تمام شدن وقت در شهر تحویل بده. هر ضربه به بار آسیب می‌زند و دستمزد را کم می‌کند.',
+  m_delivery_r: 'تا ۹۰۰$ + جایزه زمان',
+  m_timed: 'شتاب غروب',
+  m_timed_d: 'مسابقه چک‌پوینت در جاده ساحلی، از روی پل‌های کانال و دور میدان نئون. هر دروازه چند ثانیه وقت اضافه می‌دهد.',
+  m_timed_r: 'طلا ۱۰۰۰$ · نقره ۶۵۰$ · برنز ۳۵۰$',
+  m_heat: 'تعقیب داغ',
+  m_heat_d: 'با سه ستاره تحت تعقیب جلوی اداره پلیس شروع کن. ماشین را بردار و ظرف سه دقیقه پلیس را گم کن.',
+  m_heat_r: '۱۵۰۰$ + جایزه فرار',
+  missionStart: 'شروع مأموریت',
+  missionsTitle: 'مأموریت‌ها',
+  bestRecord: 'بهترین',
+  completedTimes: 'دفعات انجام',
+  notPlayed: 'هنوز بازی نشده',
+  gpsTo: 'مسیریاب',
+  go: 'برو!',
+  objRace: 'مسابقه! از چک‌پوینت‌ها عبور کن',
+  objBackInCar: 'به ماشینت برگرد',
+  objBackInVan: 'به ون برگرد',
+  objGetInVan: 'سوار ون پست شو',
+  objDeliver: 'بسته را به {place} برسان',
+  objStopToDeliver: 'برای تحویل داخل نشانگر توقف کن',
+  objTimed: 'قبل از تمام شدن وقت به چک‌پوینت بعدی برس',
+  objHeat: 'پلیس را گم کن! از دیدشان خارج شو و پنهان شو (یا در کوست کاستومز رنگ کن)',
+  heatChased: 'تو را می‌بینند',
+  heatSearching: 'در حال جستجو… پنهان بمان',
+  position: 'رتبه',
+  checkpoint: 'چک‌پوینت',
+  package: 'بسته',
+  packageHit: 'بسته آسیب دید',
+  drop: 'تحویل',
+  delivered: 'تحویل شد',
+  place1: 'مقام اول',
+  place2: 'مقام دوم',
+  place3: 'مقام سوم',
+  gold: 'طلا',
+  silver: 'نقره',
+  bronze: 'برنز',
+  failWrecked: 'وسیله نقلیه‌ات نابود شد',
+  failLeftCar: 'وسیله نقلیه را رها کردی',
+  failTime: 'وقت تمام شد',
+  failRaceLost: 'نفر آخر شدی',
+  failPackage: 'بسته از بین رفت',
+  failWasted: 'از پا افتادی',
+  failBusted: 'دستگیر شدی',
+  missionAbort: 'لغو مأموریت',
+  newRecord: 'رکورد جدید!',
+});
+
+export const MISSIONS = {
+  race: { cls: RaceMission, color: '#ffd23f', icon: 'flag' },
+  delivery: { cls: DeliveryMission, color: '#59c3ff', icon: 'box' },
+  timed: { cls: TimedMission, color: '#ff9f1c', icon: 'timer' },
+  heat: { cls: HeatMission, color: '#ff3b4f', icon: 'siren' },
+};
+
+/**
+ * Mission start markers, the intro panel, the active mission's lifecycle, rewards and best
+ * records (saved). Missions themselves live in their own classes.
+ */
+export class MissionSystem {
+  constructor(game) {
+    this.game = game;
+    this.providesMissionBlips = true;
+    this.active = null;
+    this.activeId = null;
+    this.records = {};
+    this.introId = null;
+    this.checkpoints = [new Checkpoint(game.scene, '#ffd23f'), new Checkpoint(game.scene, '#ffd23f')];
+    this.markers = {};
+    for (const id in MISSIONS) {
+      const m = MISSIONS[id];
+      const at = MISSION_STARTS[id];
+      this.markers[id] = new StartMarker(game.scene, at.x, at.z, m.color, iconCanvas(ICONS[m.icon], m.color));
+    }
+    game.missions = this;
+    game.bus.on('player-dead', () => this.active && this.active.fail('failWasted'));
+    game.bus.on('player-busted', () => this.active && this.active.fail('failBusted'));
+  }
+
+  // ------------------------------------------------------------------ markers & context
+  nearMarker() {
+    const p = this.game.player;
+    const v = p.driving;
+    for (const id in MISSIONS) {
+      const at = MISSION_STARTS[id];
+      const r = v ? 7 : 3.6;
+      if (Math.hypot(p.x - at.x, p.z - at.z) < r && (!v || v.speed < 3)) return id;
+    }
+    return null;
+  }
+
+  context() {
+    if (this.active || !this.game.player.alive) return null;
+    const p = this.game.player;
+    if (p.state !== 'foot' && p.state !== 'drive') return null;
+    const id = this.nearMarker();
+    if (!id) return null;
+    return { label: t('start'), prompt: `${t('m_' + id)} — ${t('missionStart')}`, run: () => this.openIntro(id) };
+  }
+
+  openIntro(id) {
+    this.introId = id;
+    this.game.openPanel('mission');
+  }
+
+  introHTML() {
+    const id = this.introId;
+    const m = MISSIONS[id];
+    const rec = this.records[id];
+    const best = rec?.best ? `${t('bestRecord')}: ${formatTime(rec.best)}${rec.medal ? ' · ' + t(rec.medal) : ''}${rec.place ? ' · ' + t('place' + rec.place) : ''}` : t('notPlayed');
+    return `
+      <div class="screen screen-mission">
+        <div class="panel mission-panel" style="--mc:${m.color}">
+          <div class="mission-icon">${ICONS[m.icon]}</div>
+          <div class="panel-title">${t('m_' + id)}</div>
+          <p class="mission-desc">${t('m_' + id + '_d')}</p>
+          <div class="mission-meta">
+            <div><span>${t('reward')}</span><b>${t('m_' + id + '_r')}</b></div>
+            <div><span>${t('bestRecord')}</span><b>${best}</b></div>
+          </div>
+          <div class="panel-foot">
+            <button class="mbtn primary" data-act="mstart">${ICONS.play}<span>${t('start')}</span></button>
+            <button class="mbtn" data-act="mcancel">${t('cancel')}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  listHTML() {
+    const rows = Object.keys(MISSIONS)
+      .map((id) => {
+        const m = MISSIONS[id];
+        const rec = this.records[id];
+        const status = rec?.done ? `${t('completedTimes')}: ${rec.done}${rec.best ? ' · ' + t('bestRecord') + ' ' + formatTime(rec.best) : ''}` : t('notPlayed');
+        return `<div class="mrow" style="--mc:${m.color}">
+          <div class="mrow-icon">${ICONS[m.icon]}</div>
+          <div class="mrow-text"><b>${t('m_' + id)}</b><span>${status}</span></div>
+          <button class="mbtn small" data-act="mgps" data-id="${id}">${ICONS.waypoint}<span>${t('gpsTo')}</span></button>
+        </div>`;
+      })
+      .join('');
+    const abort = this.active ? `<button class="mbtn danger small" data-act="mabort">${t('missionAbort')}</button>` : '';
+    return `
+      <div class="screen screen-missions">
+        <div class="panel wide">
+          <div class="panel-title">${t('missionsTitle')}</div>
+          <div class="mlist">${rows}</div>
+          <div class="panel-foot">${abort}<button class="mbtn primary small" data-act="back">${t('back')}</button></div>
+        </div>
+      </div>`;
+  }
+
+  onMenuAct(act, el) {
+    const g = this.game;
+    if (act === 'mstart') {
+      g.resume();
+      this.start(this.introId);
+    } else if (act === 'mcancel') {
+      g.resume();
+    } else if (act === 'mgps') {
+      const at = MISSION_STARTS[el.dataset.id];
+      g.setWaypoint(at.x, at.z);
+      g.resume();
+    } else if (act === 'mabort') {
+      if (this.active) this.active.fail('missionAbort');
+      g.resume();
+    }
+  }
+
+  // ------------------------------------------------------------------ lifecycle
+  start(id) {
+    const g = this.game;
+    if (this.active) return;
+    g.clearWaypoint();
+    const M = MISSIONS[id];
+    this.activeId = id;
+    this.active = new M.cls(this);
+    this.active.id = id;
+    for (const k in this.markers) this.markers[k].setVisible(false);
+    g.hud.bigMessage(t('m_' + id), t('m_' + id + '_r'), 'mission', 2.4);
+    g.audio?.play('mission-start');
+    this.active.start();
+    g.bus.emit('mission-start', { id });
+  }
+
+  onPass(m, reward, record, sub) {
+    const g = this.game;
+    const id = m.id;
+    const rec = (this.records[id] = this.records[id] || { done: 0 });
+    rec.done++;
+    let newRecord = false;
+    if (record?.best && (!rec.best || record.best < rec.best)) {
+      newRecord = !!rec.best;
+      Object.assign(rec, record);
+    }
+    g.addMoney(reward, 'mission');
+    g.statsData.missions++;
+    g.hud.bigMessage(t('passed'), `${sub ? sub + ' · ' : ''}+${formatMoney(reward)}${newRecord ? ' · ' + t('newRecord') : ''}`, 'passed', 4.5);
+    g.audio?.play('mission-pass');
+    g.fx?.burst('cash', g.player.x, (g.player.driving?.y || g.player.ch.y) + 1.5, g.player.z, 30);
+    this.end();
+    g.bus.emit('mission-pass', { id, reward });
+    g.save.saveNow('reward');
+  }
+
+  onFail(m, reasonKey) {
+    const g = this.game;
+    g.hud.bigMessage(t('failed'), t(reasonKey), 'failed', 3.5);
+    g.audio?.play('mission-fail');
+    this.end();
+    g.bus.emit('mission-fail', { id: m.id, reason: reasonKey });
+  }
+
+  end() {
+    const g = this.game;
+    this.active?.cleanup();
+    this.active = null;
+    this.activeId = null;
+    g.missionTarget = null;
+    g.route = null;
+    g.hud.setObjective('');
+    g.hud.setMissionTimer('');
+    g.hud.setMissionExtra('');
+    for (const k in this.markers) this.markers[k].setVisible(true);
+  }
+
+  update(dt) {
+    const g = this.game;
+    const time = g.world.time;
+    for (const k in this.markers) this.markers[k].update(time, g.camRig.yaw);
+    for (const c of this.checkpoints) c.update(time);
+    if (this.active && !this.active.over) this.active.update(dt);
+  }
+
+  blips(list) {
+    if (this.active) {
+      for (const c of this.checkpoints) if (c.group.visible) list.push({ x: c.x, z: c.z, type: 'circle', color: c === this.checkpoints[0] ? '#ffd23f' : 'rgba(255,210,63,0.5)', size: c === this.checkpoints[0] ? 6 : 4, edge: c === this.checkpoints[0] });
+      this.active.blips(list);
+      return;
+    }
+    for (const id in MISSIONS) {
+      const at = MISSION_STARTS[id];
+      list.push({ x: at.x, z: at.z, type: 'circle', color: MISSIONS[id].color, size: 6, edge: false, label: '' });
+    }
+  }
+
+  onRespawn() {
+    if (this.active) this.end();
+  }
+
+  reset() {
+    if (this.active) this.end();
+    this.records = {};
+  }
+
+  serialize() {
+    return { missions: this.records };
+  }
+
+  load(data) {
+    this.records = data?.missions && typeof data.missions === 'object' ? data.missions : {};
+  }
+}
+
+export { TIMED_MEDALS };

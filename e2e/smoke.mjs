@@ -1,0 +1,463 @@
+// End-to-end smoke test: serves dist/, opens the game in a phone viewport with touch input,
+// then plays it: walk, jump, enter a car, drive, drift, exit, pause, settings, map, services,
+// police, missions, saving and combat. Fails on any console error or failed check.
+// Screenshots go to e2e/shots/ (e2e/shots/portrait/ with PORTRAIT=1).
+//
+// PORTRAIT=1 runs the same test on a portrait screen, the way an in-app browser that never
+// rotates shows the page. The game then turns itself to landscape. The test keeps using
+// landscape (game) coordinates and maps every touch to the screen.
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
+import { join, extname } from 'node:path';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = new URL('..', import.meta.url).pathname;
+const dist = join(root, process.env.DIST || 'dist');
+const PORTRAIT = !!process.env.PORTRAIT;
+const shots = join(root, PORTRAIT ? 'e2e/shots/portrait' : 'e2e/shots');
+mkdirSync(shots, { recursive: true });
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = createServer((req, res) => {
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p.endsWith('/')) p += 'index.html';
+  const f = join(dist, p);
+  if (!f.startsWith(dist) || !existsSync(f) || statSync(f).isDirectory()) {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  res.writeHead(200, { 'content-type': TYPES[extname(f)] || 'application/octet-stream' });
+  res.end(readFileSync(f));
+});
+await new Promise((r) => server.listen(0, r));
+const url = `http://127.0.0.1:${server.address().port}/`;
+
+// W x H is the game's landscape size. In portrait the screen is H wide and W tall.
+const W = Number(process.env.W || 844);
+const H = Number(process.env.H || 390);
+const VW = PORTRAIT ? H : W;
+const VH = PORTRAIT ? W : H;
+// Game (landscape) <-> screen coordinates. The game is turned 90° clockwise in portrait.
+const toScreen = (x, y) => (PORTRAIT ? { x: VW - y, y: x } : { x, y });
+const toGameXY = (x, y) => (PORTRAIT ? { x: y, y: VW - x } : { x, y });
+const quality = process.env.QUALITY || 'medium';
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const context = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' });
+const page = await context.newPage();
+const errors = [];
+page.on('console', (m) => {
+  if (m.type() === 'error') errors.push(m.text());
+  if (process.env.VERBOSE) console.log('[page]', m.type(), m.text());
+});
+page.on('pageerror', (e) => errors.push(String(e)));
+await page.addInitScript((q) => {
+  localStorage.setItem('neoncoast.settings.v1', JSON.stringify({ quality: q, language: 'en', showFps: true }));
+}, quality);
+
+const cdp = await context.newCDPSession(page);
+const touches = new Map();
+async function touch(type, id, x, y) {
+  if (type === 'touchEnd') touches.delete(id);
+  else {
+    const p = toScreen(x, y);
+    touches.set(id, { x: p.x, y: p.y, id, radiusX: 4, radiusY: 4, force: 1 });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...touches.values()] });
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const game = (fn, arg) => page.evaluate(fn, arg);
+// Software rendering runs the game slower than real time: wait in game seconds.
+async function gameSleep(sec) {
+  const t0 = await game(() => __game.world.time);
+  while ((await game(() => __game.world.time)) - t0 < sec) await sleep(50);
+}
+const results = [];
+function check(name, ok, detail = '') {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
+}
+async function center(sel) {
+  const b = await page.locator(sel).first().boundingBox();
+  if (!b) throw new Error(`no box for ${sel}`);
+  return toGameXY(b.x + b.width / 2, b.y + b.height / 2);
+}
+async function tapEl(sel, id = 9) {
+  const c = await center(sel);
+  await touch('touchStart', id, c.x, c.y);
+  await sleep(120);
+  await touch('touchEnd', id);
+}
+async function waitFor(fn, ms, label) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (await game(fn)) return true;
+    await sleep(150);
+  }
+  console.log(`timeout waiting for ${label}`);
+  return false;
+}
+
+try {
+  const t0 = Date.now();
+  await page.goto(url);
+  const loaded = await waitFor(() => window.__game && window.__game.state === 'menu', 120000, 'menu');
+  check('game loads to the start menu', loaded, `${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  const vp = await game(() => ({ rotated: document.documentElement.classList.contains('rotated'), w: innerWidth, h: innerHeight, cw: __game.engine.canvas.clientWidth, ch: __game.engine.canvas.clientHeight }));
+  check(PORTRAIT ? 'portrait screen: game turns itself to landscape' : 'landscape screen: game is not turned', vp.rotated === PORTRAIT && vp.cw === W && vp.ch === H, `screen ${vp.w}x${vp.h}, game ${vp.cw}x${vp.ch}`);
+  await sleep(1500);
+  await page.screenshot({ path: join(shots, '01-menu.png') });
+
+  await page.locator('[data-act="play"], [data-act="continue"]').first().click();
+  const playing = await waitFor(() => window.__game.state === 'playing', 5000, 'playing');
+  check('Play starts the game', playing);
+  await sleep(1500);
+  await page.screenshot({ path: join(shots, '02-foot.png') });
+
+  // ---- walk with the virtual joystick
+  const p0 = await game(() => ({ x: __game.player.ch.x, z: __game.player.ch.z }));
+  await touch('touchStart', 1, 150, H - 110);
+  await touch('touchMove', 1, 150, H - 175);
+  await gameSleep(1.5);
+  const p1 = await game(() => ({ x: __game.player.ch.x, z: __game.player.ch.z, s: __game.player.ch.horizontalSpeed }));
+  await touch('touchEnd', 1);
+  const walked = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+  check('joystick moves the character', walked > 2, `${walked.toFixed(1)} m, speed ${p1.s.toFixed(1)}`);
+
+  // ---- look around (right-side drag)
+  const yaw0 = await game(() => __game.camRig.yaw);
+  await touch('touchStart', 2, W * 0.6, H * 0.4);
+  for (let i = 1; i <= 6; i++) {
+    await touch('touchMove', 2, W * 0.6 + i * 25, H * 0.4);
+    await sleep(40);
+  }
+  await touch('touchEnd', 2);
+  await sleep(200);
+  const yaw1 = await game(() => __game.camRig.yaw);
+  const dyaw = Math.atan2(Math.sin(yaw1 - yaw0), Math.cos(yaw1 - yaw0));
+  check('drag on the right rotates the camera', Math.abs(dyaw) > 0.3, `${dyaw.toFixed(2)} rad`);
+
+  // ---- jump
+  await game(() => (window.__maxY = 0));
+  const yBase = await game(() => __game.player.ch.y);
+  await tapEl('.tb-jump');
+  let maxY = yBase;
+  for (let i = 0; i < 10; i++) {
+    maxY = Math.max(maxY, await game(() => __game.player.ch.y));
+    await sleep(60);
+  }
+  check('jump button jumps', maxY - yBase > 0.3, `${(maxY - yBase).toFixed(2)} m`);
+
+  // ---- walk to the starter car and get in
+  await game(() => {
+    const v = __game.vehicles.list.find((c) => c.starter);
+    const p = v.doorStandPoint();
+    __game.debugTeleport(p.x + (p.x - v.x) * 0.3, p.z + (p.z - v.z) * 0.3);
+  });
+  await sleep(700);
+  const canEnter = await game(() => document.querySelector('.touch').classList.contains('can-enter'));
+  check('enter-vehicle button appears next to a car', canEnter);
+  await page.screenshot({ path: join(shots, '03-near-car.png') });
+  await tapEl('.tb-enter');
+  const inCar = await waitFor(() => __game.player.state === 'drive', 8000, 'drive');
+  check('enter button gets into the car (with animation)', inCar);
+  const mode = await game(() => document.querySelector('.touch').dataset.mode);
+  check('touch controls switch to driving layout', mode === 'drive');
+
+  // ---- drive: gas + steer. Move the car to the start of Marina Street (long straight road;
+  // Sunset Boulevard now runs into the Neon Circle roundabout).
+  await game(() => {
+    const v = __game.player.vehicle;
+    v.x = -80;
+    v.z = 35;
+    v.h = Math.PI / 2;
+    v.vx = v.vz = v.w = 0;
+    v.syncBox();
+  });
+  await sleep(300);
+  const gas = await center('.tb-gas');
+  await touch('touchStart', 3, gas.x, gas.y);
+  await gameSleep(2.5);
+  const d1 = await game(() => ({ s: __game.player.vehicle.speed, x: __game.player.vehicle.x, z: __game.player.vehicle.z, kmh: document.querySelector('.sp-num').textContent }));
+  check('gas pedal accelerates', d1.s > 8, `${(d1.s * 3.6).toFixed(0)} km/h, HUD ${d1.kmh}`);
+  await page.screenshot({ path: join(shots, '04-driving.png') });
+  const arrowsShown = await game(() => getComputedStyle(document.querySelector('.tb-left')).display !== 'none' && getComputedStyle(document.querySelector('.joy-zone')).display === 'none');
+  check('driving shows left/right steering arrows instead of the joystick', arrowsShown);
+  const h0 = await game(() => __game.player.vehicle.h);
+  const la = await center('.tb-left');
+  await touch('touchStart', 1, la.x, la.y);
+  await gameSleep(0.8);
+  const h1 = await game(() => __game.player.vehicle.h);
+  const dh = Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0));
+  check('left arrow steers left', dh > 0.3, `${dh.toFixed(2)} rad`);
+  // Handbrake drift.
+  const hb = await center('.tb-hand');
+  await touch('touchStart', 4, hb.x, hb.y);
+  let maxSlip = 0;
+  for (let i = 0; i < 8; i++) {
+    maxSlip = Math.max(maxSlip, await game(() => __game.player.vehicle.slip));
+    await sleep(80);
+  }
+  await page.screenshot({ path: join(shots, '05-drift.png') });
+  await touch('touchEnd', 4);
+  await touch('touchEnd', 1);
+  await touch('touchEnd', 3);
+  check('handbrake makes the car slide', maxSlip > 0.15, `slip ${maxSlip.toFixed(2)} rad`);
+
+  // ---- brake to stop then exit
+  const br = await center('.tb-brake');
+  await touch('touchStart', 3, br.x, br.y);
+  await waitFor(() => __game.player.vehicle.speed < 1, 8000, 'stop');
+  await touch('touchEnd', 3);
+  await tapEl('.tb-exit');
+  const out = await waitFor(() => __game.player.state === 'foot', 6000, 'foot');
+  check('exit button leaves the car', out);
+
+  // ---- HUD buttons: pause, settings, map
+  await page.locator('.hb-pause').click();
+  check('pause button opens pause menu', (await game(() => __game.state)) === 'paused');
+  await page.screenshot({ path: join(shots, '06-pause.png') });
+  await page.locator('[data-act="settings"]').click();
+  await page.locator('[data-set="quality"][data-val="low"]').click();
+  const q = await game(() => __game.settings.get('quality'));
+  check('graphics setting changes quality', q === 'low');
+  await page.screenshot({ path: join(shots, '07-settings.png') });
+  await page.locator('[data-set="quality"][data-val="' + quality + '"]').click();
+  await page.locator('[data-act="back"]').click();
+  await page.locator('[data-act="resume"]').click();
+  check('resume returns to play', (await game(() => __game.state)) === 'playing');
+  await page.locator('.hb-map').click();
+  await sleep(300);
+  const mp = toScreen(W * 0.62, H * 0.55);
+  await page.mouse.click(mp.x, mp.y);
+  const wp = await game(() => __game.waypoint);
+  check('tapping the map sets a waypoint', !!wp, wp ? `${wp.x.toFixed(0)}, ${wp.z.toFixed(0)}` : '');
+  await page.screenshot({ path: join(shots, '08-map.png') });
+  await page.locator('[data-act="back"]').click();
+  await sleep(1500);
+  const route = await game(() => (__game.route ? __game.route.length : 0));
+  check('GPS route is computed', route > 2, `${route} points`);
+  await page.screenshot({ path: join(shots, '09-gps.png') });
+  await game(() => (__game.waypoint = null));
+
+  // ---- living city: pedestrians and traffic
+  const life = await game(() => ({ peds: __game.peds.list.length, states: [...new Set(__game.peds.list.map((p) => p.state))].join(','), traffic: __game.traffic.list.length }));
+  check('pedestrians and traffic populate the city', life.peds > 4 && life.traffic > 3, `${life.peds} peds (${life.states}), ${life.traffic} cars`);
+
+  // ---- service via the action button: drive into the gas station and refuel
+  await game(() => {
+    const g = __game;
+    const v = g.vehicles.list.find((c) => c.starter);
+    g.player.warpInto(v);
+    const f = g.collectBlips().find((b) => b.label === 'F');
+    v.fuel = 0.3;
+    v.x = f.x;
+    v.z = f.z;
+    v.vx = v.vz = v.w = 0;
+    v.syncBox();
+  });
+  await gameSleep(1);
+  const canAct = await game(() => document.querySelector('.touch').classList.contains('can-act'));
+  check('action button appears at the gas station', canAct, await game(() => document.querySelector('.prompt')?.textContent || ''));
+  const m0 = await game(() => __game.money);
+  await tapEl('.tb-action2');
+  await sleep(400);
+  const fuel = await game(() => ({ fuel: __game.player.vehicle.fuel, money: __game.money }));
+  check('refuel fills the tank and charges money', fuel.fuel > 0.95 && fuel.money < m0, `fuel ${(fuel.fuel * 100).toFixed(0)}%, $${m0} -> $${fuel.money}`);
+  await page.screenshot({ path: join(shots, '10-gas.png') });
+
+  // ---- wanted level: a reported crime shows stars, staying out of sight loses the cops
+  await game(() => __game.police.onCrime({ type: 'ram-police', x: __game.player.x, z: __game.player.z }));
+  await sleep(300);
+  const stars1 = await game(() => document.querySelectorAll('.star.on').length);
+  check('crime raises the wanted level on the HUD', stars1 >= 1, `${stars1} star(s)`);
+  await game(() => {
+    const v = __game.player.vehicle;
+    v.x = -184;
+    v.z = -60;
+    v.h = -Math.PI / 2;
+    v.vx = v.vz = v.w = 0;
+    v.syncBox();
+  });
+  const lost = await waitFor(() => __game.police.stars === 0, 150000, 'stars cleared');
+  const why = lost
+    ? `${await game(() => __game.money)}$ after escape bonus`
+    : await game(() => {
+        const P = __game.police;
+        const p = __game.player;
+        const far = (o) => Math.round(Math.hypot(o.x - p.x, o.z - p.z));
+        return `stars ${P.stars}, seen ${P.seen}, unseen ${P.unseenT.toFixed(1)}s, units ${P.units.map((u) => `${u.state}${u.sees ? '*' : ''}@${far(u.v)}`)}, officers ${P.officers.map((o) => `${o.state}@${far(o.ch)}`)}, heli ${!!P.heli?.active}`;
+      });
+  check('hiding from the police clears the stars', lost, why);
+
+  // ---- arrest: 2 stars, stand still on foot until the police bust the player
+  await game(() => __game.player.exitVehicle());
+  await waitFor(() => __game.player.state === 'foot', 6000, 'foot');
+  await game(() => {
+    const g = __game;
+    g.debugTeleport(60, -32);
+    g.police.onCrime({ type: 'assault-cop', x: 60, z: -32 });
+  });
+  await waitFor(() => __game.police.units.length >= 2, 30000, 'units');
+  const units = await game(() => __game.police.units.length);
+  check('police units respond to 2 stars', units >= 2, `${units} units`);
+  const busted = await waitFor(() => __game.respawnKind === 'police' && __game.respawnTimer > 0, 180000, 'busted');
+  await sleep(300);
+  await page.screenshot({ path: join(shots, '11-busted.png') });
+  check('standing still gets the player busted', busted, await game(() => document.querySelector('.bigmsg')?.textContent?.trim() || ''));
+  await waitFor(() => __game.respawnTimer <= 0 && __game.police.stars === 0, 30000, 'respawn');
+  check('player respawns at the police station with no stars', await game(() => __game.police.stars === 0 && __game.player.state === 'foot'));
+
+  // ---- mission: walk into the race marker, open the briefing, start and win the race
+  await game(() => {
+    __game.debugTeleport(53, -82);
+  });
+  await gameSleep(1);
+  const mPrompt = await game(() => document.querySelector('.touch').classList.contains('can-act'));
+  check('mission marker offers the action button', mPrompt);
+  await tapEl('.tb-action');
+  await page.waitForSelector('.screen-mission', { timeout: 10000 });
+  await page.screenshot({ path: join(shots, '12-mission-intro.png') });
+  check('action button opens the mission briefing', await game(() => __game.state === 'paused'));
+  await page.locator('[data-act="mstart"]').click();
+  await waitFor(() => __game.missions.active && __game.player.state === 'drive', 10000, 'race car');
+  check('mission starts and seats the player on the grid', await game(() => __game.missions.activeId === 'race' && __game.player.state === 'drive'));
+  await gameSleep(4);
+  const cash0 = await game(() => __game.money);
+  for (let i = 0; i < 13; i++) {
+    await game(() => {
+      const m = __game.missions.active;
+      if (!m) return;
+      const cp = m.checkpoints[m.cpIndex];
+      const v = m.car;
+      v.x = cp[0];
+      v.z = cp[1];
+      v.vx = v.vz = 0;
+      v.syncBox();
+    });
+    await gameSleep(1);
+    if (i === 3) await page.screenshot({ path: join(shots, '13-race.png') });
+  }
+  const passed = await waitFor(() => !__game.missions.active, 10000, 'race end');
+  const won = await game(() => ({ money: __game.money, rec: __game.missions.records.race }));
+  check('driving through every checkpoint wins the race', passed && won.money > cash0, `+$${won.money - cash0}, record ${JSON.stringify(won.rec)}`);
+  await sleep(800);
+  await page.screenshot({ path: join(shots, '14-passed.png') });
+  await page.locator('.hb-pause').click();
+  await page.locator('[data-act="missions"]').click();
+  await page.waitForSelector('.screen-missions', { timeout: 5000 });
+  const rows = await game(() => document.querySelectorAll('.screen-missions .mrow').length);
+  check('pause menu lists the missions', rows >= 3, `${rows} missions`);
+  await page.screenshot({ path: join(shots, '15-missions.png') });
+  await page.locator('.screen-missions [data-act="back"]').click();
+  await page.locator('[data-act="resume"]').click();
+  check('save data records progress', await game(() => (localStorage.getItem('neoncoast.save.v1') || '').includes('"race"')));
+
+  // ---- combat: punch a pedestrian, shoot with a pistol, buy a gun at the shop
+  await game(() => __game.player.exitVehicle());
+  await waitFor(() => __game.player.state === 'foot', 6000, 'foot');
+  await game(() => {
+    __game.debugTeleport(60, -40);
+    __game.police.reset();
+  });
+  await gameSleep(0.5);
+  const fist = await game(() => ({ fire: !!document.querySelector('.tb-fire')?.offsetParent, w: __game.hud.$.wpn.dataset.w }));
+  check('on foot shows the attack button and the weapon widget', fist.fire && fist.w === 'fist', fist.w);
+  // Stand a pedestrian in front of the player, in a direction with a clear line of fire,
+  // and turn the player and the camera to face them.
+  const placeVictim = (dist) =>
+    game((dist) => {
+      const g = __game;
+      const pch = g.player.ch;
+      let h = pch.heading;
+      for (let k = 0; k < 16; k++) {
+        const a = pch.heading + (k * Math.PI) / 8;
+        const tx = pch.x + Math.sin(a) * dist;
+        const tz = pch.z + Math.cos(a) * dist;
+        if (g.combat.clearShot(pch.x, pch.y + 1.4, pch.z, tx, pch.y + 1.2, tz)) {
+          h = a;
+          break;
+        }
+      }
+      pch.heading = h;
+      g.camRig.snapBehind(h);
+      const p = g.peds.list.find((q) => q.state !== 'dead' && !q.gang);
+      p.state = 'idle';
+      p.t = 30;
+      p.health = 100;
+      p.ch.teleport(pch.x + Math.sin(h) * dist, pch.z + Math.cos(h) * dist, h + Math.PI);
+      window.__victim = p;
+    }, dist);
+  await placeVictim(1.1);
+  const fire = await center('.tb-fire');
+  await touch('touchStart', 3, fire.x, fire.y);
+  await gameSleep(1.4);
+  await touch('touchEnd', 3);
+  const punched = await game(() => __victim.health);
+  check('attack button punches a pedestrian', punched < 100, `health ${Math.round(punched)}`);
+  await game(() => {
+    __game.police.reset();
+    __game.combat.give('pistol');
+  });
+  await gameSleep(0.3);
+  await placeVictim(8);
+  await touch('touchStart', 3, fire.x, fire.y);
+  await gameSleep(1.2);
+  await page.screenshot({ path: join(shots, '16-pistol.png') });
+  await touch('touchEnd', 3);
+  let shot = await game(() => ({ h: __victim.health, clip: __game.combat.clip.pistol, stars: __game.police.stars }));
+  // Crimes are only reported when someone sees them (a random chance): fire again if unseen.
+  for (let k = 0; k < 2 && shot.stars < 1; k++) {
+    await placeVictim(8);
+    await touch('touchStart', 3, fire.x, fire.y);
+    await gameSleep(1.2);
+    await touch('touchEnd', 3);
+    const again = await game(() => ({ h: __victim.health, clip: __game.combat.clip.pistol, stars: __game.police.stars }));
+    shot = { ...again, h: Math.min(shot.h, again.h) };
+  }
+  check('pistol shots hit and draw the police', shot.h < 100 && shot.clip < 12 && shot.stars >= 1, `health ${Math.round(shot.h)}, clip ${shot.clip}, ${shot.stars} star(s)`);
+  await game(() => {
+    const g = __game;
+    g.police.reset();
+    g.money = Math.max(g.money, 2000);
+    const shop = g.collectBlips().find((b) => b.label === 'W');
+    g.player.spawn(shop.x, shop.z, 0);
+  });
+  await gameSleep(0.6);
+  check('gun shop offers the action button', await game(() => document.querySelector('.touch').classList.contains('can-act')));
+  await tapEl('.tb-action');
+  const shopOpen = await waitFor(() => __game.menus.current === 'arms', 3000, 'gun shop');
+  await sleep(300);
+  await page.screenshot({ path: join(shots, '17-gun-shop.png') });
+  const cash1 = await game(() => __game.money);
+  if (shopOpen) await page.locator('[data-act="armsbuy"][data-id="smg"]').click();
+  await sleep(300);
+  const bought = await game(() => ({ smg: __game.combat.owned.has('smg'), money: __game.money }));
+  check('the gun shop sells a weapon', shopOpen && bought.smg && bought.money === cash1 - 1500, `$${cash1} -> $${bought.money}`);
+  if (shopOpen) await page.locator('[data-act="armsclose"]').click();
+  await waitFor(() => __game.state === 'playing', 3000, 'shop closed');
+  const w0 = await game(() => __game.combat.cur);
+  await tapEl('.wpn');
+  await sleep(200);
+  const w1 = await game(() => __game.combat.cur);
+  check('weapon button switches weapons', w0 !== w1, `${w0} -> ${w1}`);
+
+  // Software rendering runs at ~20 FPS, so adaptive resolution should have stepped down.
+  const dyn = await game(() => ({ scale: __game.engine.dynScale, pr: __game.engine.renderer.getPixelRatio() }));
+  check('adaptive resolution reacts to a low frame rate', dyn.scale < 1, `scale ${dyn.scale}, pixel ratio ${dyn.pr.toFixed(2)}`);
+
+  const perf = await game(() => ({ calls: __game.engine.info.calls, tris: __game.engine.info.triangles, fps: __game.hud.fps, geo: __game.engine.renderer.info.memory.geometries, tex: __game.engine.renderer.info.memory.textures }));
+  console.log('render stats', JSON.stringify(perf));
+  check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+} catch (e) {
+  console.error(e);
+  check('test script ran to the end', false, String(e));
+  await page.screenshot({ path: join(shots, 'error.png') }).catch(() => {});
+} finally {
+  await browser.close();
+  server.close();
+}
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+process.exit(failed.length ? 1 : 0);

@@ -1,0 +1,1171 @@
+import * as THREE from 'three';
+import { WEAPONS, ORDER, holdWeapon, createPickupMesh } from './Weapons.js';
+import { segmentVsCircle, segmentVsObb, pointInCollider } from '../physics/Collision.js';
+import { RNG, clamp, wrapAngle, formatMoney } from '../core/math.js';
+import { t, addStrings } from '../core/i18n.js';
+import { ICONS } from '../ui/icons.js';
+import { Ejecta } from '../fx/Ejecta.js';
+import { SERVICES, WEAPON_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
+
+addStrings('en', {
+  w_fist: 'Fists',
+  w_bat: 'Baseball bat',
+  w_pistol: 'Pistol',
+  w_smg: 'SMG',
+  w_shotgun: 'Shotgun',
+  w_m4: 'M4 carbine',
+  w_sniper: 'Sniper rifle',
+  headshot: 'Headshot!',
+  gunShop: 'Neon Arms',
+  gunShopOpen: 'Gun shop',
+  gunShopDesc: 'Weapons and ammo. Buying a weapon includes a box of ammo.',
+  buy: 'Buy',
+  ammo: 'Ammo',
+  owned: 'Owned',
+  ammoFull: 'Ammo full',
+  close: 'Close',
+  gotWeapon: 'Picked up: {w}',
+  gotAmmo: '{w} ammo +{n}',
+  noAmmo: 'Out of ammo',
+  bought: 'Bought: {w}',
+  weaponsTaken: 'The police took your guns',
+  damage: 'Damage',
+  fireRate: 'Rate',
+  rangeL: 'Range',
+});
+addStrings('fa', {
+  w_fist: 'مشت',
+  w_bat: 'چوب بیسبال',
+  w_pistol: 'تپانچه',
+  w_smg: 'مسلسل دستی',
+  w_shotgun: 'شاتگان',
+  w_m4: 'ام‌فور',
+  w_sniper: 'تک‌تیرانداز',
+  headshot: 'شلیک به سر!',
+  gunShop: 'نئون آرمز',
+  gunShopOpen: 'فروشگاه اسلحه',
+  gunShopDesc: 'اسلحه و مهمات. هر اسلحه با یک جعبه فشنگ فروخته می‌شود.',
+  buy: 'خرید',
+  ammo: 'فشنگ',
+  owned: 'داری',
+  ammoFull: 'فشنگ پر است',
+  close: 'بستن',
+  gotWeapon: 'برداشتی: {w}',
+  gotAmmo: 'فشنگ {w} +{n}',
+  noAmmo: 'فشنگ تمام شد',
+  bought: 'خریدی: {w}',
+  weaponsTaken: 'پلیس اسلحه‌هایت را گرفت',
+  damage: 'قدرت',
+  fireRate: 'سرعت',
+  rangeL: 'برد',
+});
+
+const MAX_TRACERS = 48;
+const TRACER_LIFE = 0.07;
+const SPOT_RESPAWN = 120;
+const DROP_LIFE = 45;
+const BODY_H = 1.75;
+const HEAD_Y = 1.5; // hits above this (x height) are headshots
+const _dir = new THREE.Vector3();
+const _mz = new THREE.Vector3();
+
+/**
+ * Weapons and fighting. The player carries fists plus any weapons found or bought, cycles them
+ * from the HUD, and attacks with one button: melee combos up close, hitscan guns with auto-aim
+ * (the target nearest the centre of the camera view, threats first). Shots hit people, cars
+ * and walls; officers and gang members fire back through the same code. Also runs the pickups
+ * (dropped cash, weapons, ammo, weapons lying around town) and the Neon Arms gun shop.
+ */
+export class CombatSystem {
+  constructor(game) {
+    this.game = game;
+    game.combat = this;
+    // Spent cases, shotgun hulls and dropped magazines.
+    this.ejecta = new Ejecta(game.scene, game.settings.preset, () => game.audio);
+    this.prevReloadU = -1;
+    this.rng = new RNG(31337);
+    this.actorsBuf = [];
+    this.pickups = [];
+    this.target = null;
+    this.cool = 0;
+    this.reloadT = 0;
+    this.aimT = 0;
+    this.recoil = 0;
+    this.combo = 0;
+    this.comboT = 0;
+    this.atkT = -1;
+    this.atkName = null;
+    this.pendingHit = null;
+    this.gunfireT = 0;
+    this.emptyT = 0;
+    // Aiming (player): toggled with the aim button, locks on to a target, free aim by dragging.
+    this.aiming = false;
+    this.aimToggle = false;
+    this.aimScope = false;
+    this.lock = null;
+    this.crossActor = null;
+    this.aimPt = null;
+    this.bloom = 0;
+    this.hitMarkT = 0;
+    this.headT = 0;
+    this.resetArsenal();
+    this.buildTracers(game.scene);
+    this.buildMarker(game.scene);
+    this.buildPickupAssets();
+    this.spots = WEAPON_SPOTS.map((s, i) => {
+      const [x, z] = this.freeSpot(s.x, s.z);
+      return { id: i, x, z, weapon: s.weapon, respawnT: 0, pickup: null };
+    });
+    game.bus.on('player-busted', () => {
+      if (this.hasGuns()) {
+        for (const id of ORDER) if (WEAPONS[id].kind === 'gun') this.owned.delete(id);
+        this.select('fist');
+        game.hud.toast(t('weaponsTaken'), 'bad', 2600);
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ arsenal
+  resetArsenal() {
+    this.owned = new Set(['fist']);
+    this.ammo = {};
+    this.clip = {};
+    for (const id of ORDER) {
+      this.ammo[id] = 0;
+      this.clip[id] = 0;
+    }
+    this.cur = 'fist';
+    this.reloadT = 0;
+    if (this.game.player) holdWeapon(this.game.player.ch, null);
+    this.game.touch?.setWeapon('melee');
+  }
+
+  /** True while the player holds a gun (not fists or a bat). */
+  armed() {
+    return WEAPONS[this.cur]?.kind === 'gun';
+  }
+
+  hasGuns() {
+    return ORDER.some((id) => WEAPONS[id].kind === 'gun' && this.owned.has(id));
+  }
+
+  total(id) {
+    return this.ammo[id] + this.clip[id];
+  }
+
+  /** Adds ammunition (capped); returns how much was actually added. */
+  addAmmo(id, n) {
+    const w = WEAPONS[id];
+    if (w.kind !== 'gun') return 0;
+    const before = this.total(id);
+    const after = Math.min(w.maxAmmo, before + n);
+    this.ammo[id] = after - this.clip[id];
+    if (this.clip[id] === 0) this.fillClip(id);
+    return after - before;
+  }
+
+  fillClip(id) {
+    const w = WEAPONS[id];
+    const take = Math.min(w.clip - this.clip[id], this.ammo[id]);
+    this.clip[id] += take;
+    this.ammo[id] -= take;
+  }
+
+  give(id, ammo = WEAPONS[id].start || 0, select = true) {
+    const isNew = !this.owned.has(id);
+    this.owned.add(id);
+    if (WEAPONS[id].kind === 'gun') this.addAmmo(id, ammo);
+    if (isNew && select) this.select(id);
+    return isNew;
+  }
+
+  select(id) {
+    if (!this.owned.has(id)) return;
+    this.cur = id;
+    this.reloadT = 0;
+    this.cool = Math.max(this.cool, 0.15);
+    holdWeapon(this.game.player.ch, id);
+    this.game.touch?.setWeapon(WEAPONS[id].kind);
+    this.game.audio?.play('reload');
+  }
+
+  /** Next weapon that can be used (skips guns without ammo). */
+  cycle() {
+    const n = ORDER.length;
+    let i = ORDER.indexOf(this.cur);
+    for (let k = 1; k <= n; k++) {
+      const id = ORDER[(i + k) % n];
+      if (!this.owned.has(id)) continue;
+      if (WEAPONS[id].kind === 'gun' && this.total(id) <= 0) continue;
+      this.select(id);
+      return;
+    }
+  }
+
+  get weapon() {
+    return WEAPONS[this.cur];
+  }
+
+  // ------------------------------------------------------------------ visuals
+  buildTracers(scene) {
+    const n = MAX_TRACERS;
+    const geo = new THREE.BufferGeometry();
+    this.trPos = new Float32Array(n * 4 * 3);
+    this.trCol = new Float32Array(n * 4 * 3);
+    const idx = [];
+    for (let i = 0; i < n; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    geo.setIndex(idx);
+    geo.setAttribute('position', new THREE.BufferAttribute(this.trPos, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.trCol, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    this.trMesh = new THREE.Mesh(geo, mat);
+    this.trMesh.frustumCulled = false;
+    this.trMesh.renderOrder = 5;
+    scene.add(this.trMesh);
+    this.tracers = [];
+  }
+
+  addTracer(x0, y0, z0, x1, y1, z1, hostile = false) {
+    if (this.tracers.length >= MAX_TRACERS) this.tracers.shift();
+    this.tracers.push({ x0, y0, z0, x1, y1, z1, t: TRACER_LIFE, hostile });
+  }
+
+  updateTracers(dt) {
+    const cam = this.game.camera.position;
+    const P = this.trPos;
+    const C = this.trCol;
+    let n = 0;
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      const tr = this.tracers[i];
+      tr.t -= dt;
+      if (tr.t <= 0) {
+        this.tracers.splice(i, 1);
+        continue;
+      }
+    }
+    for (const tr of this.tracers) {
+      const k = tr.t / TRACER_LIFE;
+      // Side vector perpendicular to the segment and the view direction.
+      const dx = tr.x1 - tr.x0;
+      const dy = tr.y1 - tr.y0;
+      const dz = tr.z1 - tr.z0;
+      const mx = (tr.x0 + tr.x1) / 2 - cam.x;
+      const my = (tr.y0 + tr.y1) / 2 - cam.y;
+      const mz = (tr.z0 + tr.z1) / 2 - cam.z;
+      let sx = dy * mz - dz * my;
+      let sy = dz * mx - dx * mz;
+      let sz = dx * my - dy * mx;
+      const sl = Math.hypot(sx, sy, sz) || 1;
+      const w = 0.028;
+      sx = (sx / sl) * w;
+      sy = (sy / sl) * w;
+      sz = (sz / sl) * w;
+      const o = n * 12;
+      P[o] = tr.x0 - sx;
+      P[o + 1] = tr.y0 - sy;
+      P[o + 2] = tr.z0 - sz;
+      P[o + 3] = tr.x0 + sx;
+      P[o + 4] = tr.y0 + sy;
+      P[o + 5] = tr.z0 + sz;
+      P[o + 6] = tr.x1 + sx;
+      P[o + 7] = tr.y1 + sy;
+      P[o + 8] = tr.z1 + sz;
+      P[o + 9] = tr.x1 - sx;
+      P[o + 10] = tr.y1 - sy;
+      P[o + 11] = tr.z1 - sz;
+      const [r, g, b] = tr.hostile ? [1, 0.45, 0.3] : [1, 0.85, 0.5];
+      const a0 = 0.25 * k;
+      const a1 = 1.0 * k;
+      C.set([r * a0, g * a0, b * a0, r * a0, g * a0, b * a0, r * a1, g * a1, b * a1, r * a1, g * a1, b * a1], o);
+      n++;
+    }
+    this.trMesh.geometry.setDrawRange(0, n * 6);
+    this.trMesh.visible = n > 0;
+    if (n) {
+      this.trMesh.geometry.attributes.position.needsUpdate = true;
+      this.trMesh.geometry.attributes.color.needsUpdate = true;
+    }
+  }
+
+  buildMarker(scene) {
+    const geo = new THREE.ConeGeometry(0.13, 0.26, 4).rotateX(Math.PI);
+    const mat = new THREE.MeshBasicMaterial({ color: '#ff3d8b', transparent: true, opacity: 0.9, depthTest: false, fog: false });
+    this.marker = new THREE.Mesh(geo, mat);
+    this.marker.renderOrder = 10;
+    this.marker.visible = false;
+    scene.add(this.marker);
+  }
+
+  buildPickupAssets() {
+    const ringGeo = new THREE.RingGeometry(0.45, 0.7, 20).rotateX(-Math.PI / 2);
+    this.ringMats = {
+      cash: new THREE.MeshBasicMaterial({ color: '#59ff8a', transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }),
+      weapon: new THREE.MeshBasicMaterial({ color: '#ff3d8b', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
+      ammo: new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }),
+    };
+    this.ringGeo = ringGeo;
+    this.cashGeo = new THREE.BoxGeometry(0.34, 0.14, 0.2);
+    this.cashMat = new THREE.MeshLambertMaterial({ color: '#4fd16b', emissive: '#1f7a35', emissiveIntensity: 0.6 });
+    this.ammoGeo = new THREE.BoxGeometry(0.3, 0.2, 0.22);
+    this.ammoMat = new THREE.MeshLambertMaterial({ color: '#5b5f3a', emissive: '#3a3a10', emissiveIntensity: 0.4 });
+  }
+
+  // ------------------------------------------------------------------ pickups
+  /** type: 'cash' | 'weapon' | 'ammo'. */
+  dropPickup(type, x, z, data = {}) {
+    const g = this.game;
+    const grp = new THREE.Group();
+    let item;
+    if (type === 'cash') item = new THREE.Mesh(this.cashGeo, this.cashMat);
+    else if (type === 'ammo') item = new THREE.Mesh(this.ammoGeo, this.ammoMat);
+    else item = createPickupMesh(data.weapon) || new THREE.Mesh(this.ammoGeo, this.ammoMat);
+    item.position.y = 0.55;
+    const ring = new THREE.Mesh(this.ringGeo, this.ringMats[type]);
+    ring.position.y = 0.04;
+    grp.add(item, ring);
+    const y = groundHeightAt(x, z);
+    grp.position.set(x, y, z);
+    g.scene.add(grp);
+    const pk = { type, x, y, z, grp, item, life: data.life ?? DROP_LIFE, amount: data.amount || 0, weapon: data.weapon || null, spot: data.spot || null, phase: this.rng.next() * 6 };
+    this.pickups.push(pk);
+    return pk;
+  }
+
+  removePickup(pk) {
+    const i = this.pickups.indexOf(pk);
+    if (i >= 0) this.pickups.splice(i, 1);
+    this.game.scene.remove(pk.grp);
+    if (pk.spot) {
+      pk.spot.pickup = null;
+      pk.spot.respawnT = SPOT_RESPAWN;
+    }
+  }
+
+  collect(pk) {
+    const g = this.game;
+    if (pk.type === 'cash') {
+      g.addMoney(pk.amount, 'pickup');
+      g.hud.toast(`+${formatMoney(pk.amount)}`, 'money', 1200);
+      g.fx?.burst('cash', pk.x, pk.y + 0.6, pk.z, 10);
+      g.audio?.play('cash');
+    } else {
+      const id = pk.weapon;
+      const w = WEAPONS[id];
+      const had = this.owned.has(id);
+      if (pk.type === 'ammo' && !had) return false;
+      if (had && w.kind === 'gun' && this.total(id) >= w.maxAmmo) return false;
+      if (had && w.kind === 'melee') return false;
+      const n = pk.amount || w.ammoPack || 0;
+      if (!had) {
+        this.give(id, n);
+        g.hud.toast(t('gotWeapon', { w: t('w_' + id) }), 'good', 1800);
+      } else {
+        const added = this.addAmmo(id, n);
+        g.hud.toast(t('gotAmmo', { w: t('w_' + id), n: added }), '', 1400);
+      }
+      g.audio?.play('pickup');
+    }
+    this.removePickup(pk);
+    return true;
+  }
+
+  updatePickups(dt) {
+    const g = this.game;
+    const p = g.player;
+    const time = g.world.time;
+    for (const s of this.spots) {
+      if (s.pickup) continue;
+      s.respawnT -= dt;
+      if (s.respawnT <= 0) s.pickup = this.dropPickup('weapon', s.x, s.z, { weapon: s.weapon, amount: WEAPONS[s.weapon].start || 0, life: Infinity, spot: s });
+    }
+    const onFoot = p.state === 'foot';
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const pk = this.pickups[i];
+      pk.life -= dt;
+      if (pk.life <= 0) {
+        this.removePickup(pk);
+        continue;
+      }
+      const d = Math.hypot(pk.x - p.x, pk.z - p.z);
+      pk.grp.visible = d < 80 && (pk.life > 5 || Math.sin(time * 18) > 0);
+      if (!pk.grp.visible) continue;
+      pk.item.rotation.y = time * 2 + pk.phase;
+      pk.item.position.y = 0.55 + Math.sin(time * 2.6 + pk.phase) * 0.08;
+      const reach = onFoot ? 1.3 : pk.type === 'cash' && p.driving ? 3 : 0;
+      if (d < reach && p.alive) this.collect(pk);
+    }
+  }
+
+  freeSpot(x, z) {
+    const phys = this.game.physics;
+    const ok = (px, pz) => {
+      if (onRoad(px, pz) || waterDepthAt(px, pz) > 0.05) return false;
+      const list = phys.queryStatic(px - 1.2, pz - 1.2, px + 1.2, pz + 1.2, []);
+      for (const c of list) if (c.yMax > groundHeightAt(px, pz) + 0.3 && !c.noCharacter && pointInCollider(c, px, pz, 0.8)) return false;
+      return true;
+    };
+    if (ok(x, z)) return [x, z];
+    for (let r = 1; r <= 14; r++) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        if (ok(x + Math.cos(a) * r, z + Math.sin(a) * r)) return [x + Math.cos(a) * r, z + Math.sin(a) * r];
+      }
+    }
+    return [x, z];
+  }
+
+  // ------------------------------------------------------------------ actors and hits
+  /** Everyone who can be hit: { kind: 'ped' | 'cop' | 'player', ch, ref, hostile, down }. */
+  actors() {
+    const g = this.game;
+    const out = this.actorsBuf;
+    out.length = 0;
+    if (g.peds) {
+      for (const p of g.peds.list) {
+        if (!p.active || p.state === 'dead') continue;
+        const a = p.actor || (p.actor = { kind: 'ped', ref: p, ch: p.ch });
+        a.hostile = p.state === 'fight';
+        a.down = p.state === 'down' || p.state === 'knocked';
+        out.push(a);
+      }
+    }
+    if (g.police) {
+      const stars = g.police.stars;
+      for (const o of g.police.officers) {
+        if (o.state === 'dead') continue;
+        const a = o.actor || (o.actor = { kind: 'cop', ref: o, ch: o.ch });
+        a.ch = o.ch;
+        a.hostile = stars > 0;
+        a.down = o.state === 'down' || o.state === 'knocked';
+        out.push(a);
+      }
+    }
+    const pl = g.player;
+    if (pl.state === 'foot' || pl.state === 'knocked' || pl.state === 'busted') {
+      const a = this.playerActor || (this.playerActor = { kind: 'player', ref: pl, ch: pl.ch, hostile: false });
+      a.down = pl.state === 'knocked';
+      out.push(a);
+    }
+    return out;
+  }
+
+  /**
+   * Casts a bullet from (ox, oy, oz) along the unit vector (dx, dy, dz). Returns the first thing
+   * hit: { t (metres), actor | vehicle | null } (null = wall, ground or nothing).
+   */
+  trace(ox, oy, oz, dx, dy, dz, range, ignoreCh = null, ignoreVehicle = null) {
+    const g = this.game;
+    const ex = ox + dx * range;
+    const ey = oy + dy * range;
+    const ez = oz + dz * range;
+    let best = g.physics.raycast(ox, oy, oz, ex, ey, ez, 0.3);
+    let hitActor = null;
+    let hitVehicle = null;
+    // Ground.
+    if (dy < -1e-3) {
+      const gy = groundHeightAt(ox, oz);
+      const tg = (gy - oy) / (dy * range);
+      if (tg > 0 && tg < best) best = tg;
+    }
+    const sx = ex - ox;
+    const sz = ez - oz;
+    for (const a of this.actors()) {
+      const ch = a.ch;
+      if (ch === ignoreCh || !ch.group.visible) continue;
+      const lying = a.down || (a.kind === 'ped' && a.ref.state === 'sit');
+      const r = lying ? 0.6 : 0.36;
+      const tt = segmentVsCircle(ox, oz, sx, sz, ch.x, ch.z, r);
+      if (tt >= best) continue;
+      const y = oy + (ey - oy) * tt;
+      const top = ch.y + (lying ? 0.6 : BODY_H * (ch.look?.height || 1));
+      if (y < ch.y - 0.1 || y > top) continue;
+      best = tt;
+      hitActor = a;
+      hitVehicle = null;
+    }
+    for (const v of g.vehicles.list) {
+      if (!v.active || v === ignoreVehicle) continue;
+      // Quick reject by distance from the segment's bounding box.
+      const r = v.halfLength + 1;
+      if (v.x < Math.min(ox, ex) - r || v.x > Math.max(ox, ex) + r || v.z < Math.min(oz, ez) - r || v.z > Math.max(oz, ez) + r) continue;
+      const tt = segmentVsObb(ox, oz, sx, sz, v.box);
+      if (tt >= best) continue;
+      const y = oy + (ey - oy) * tt;
+      if (y < v.y + 0.15 || y > v.y + v.height) continue;
+      best = tt;
+      hitVehicle = v;
+      hitActor = null;
+    }
+    return { t: best * range, actor: hitActor, vehicle: hitVehicle, x: ox + dx * best * range, y: oy + dy * best * range, z: oz + dz * best * range, clear: best >= 1 };
+  }
+
+  /** Is there a clear line of fire between two points (walls and cars block)? */
+  clearShot(x0, y0, z0, x1, y1, z1, ignoreVehicle = null) {
+    const g = this.game;
+    if (!g.physics.lineOfSight(x0, y0, z0, x1, y1, z1)) return false;
+    for (const v of g.vehicles.list) {
+      if (!v.active || v === ignoreVehicle) continue;
+      if (Math.abs(v.x - (x0 + x1) / 2) > Math.abs(x1 - x0) / 2 + 4 || Math.abs(v.z - (z0 + z1) / 2) > Math.abs(z1 - z0) / 2 + 4) continue;
+      const tt = segmentVsObb(x0, z0, x1 - x0, z1 - z0, v.box);
+      if (tt < 0.97 && tt > 0.03 && y0 + (y1 - y0) * tt < v.y + v.height - 0.2) return false;
+    }
+    return true;
+  }
+
+  /** Applies damage to anyone (routes to the ped, police or player code). */
+  damage(a, amount, dx, dz, byPlayer, kind, knock = false) {
+    const g = this.game;
+    const ch = a.ch;
+    g.fx?.burst('hit', ch.x + dx * 0.1, ch.y + (a.down ? 0.3 : 1.25), ch.z + dz * 0.1, kind === 'bullet' ? 5 : 3, { vx: dx * 1.5, vz: dz * 1.5 });
+    if (a.kind === 'ped') g.peds.damage(a.ref, amount, dx, dz, byPlayer, kind, knock);
+    else if (a.kind === 'cop') g.police.damageOfficer(a.ref, amount, dx, dz, byPlayer, kind, knock);
+    else if (a.kind === 'player') {
+      const p = g.player;
+      p.hurt(amount, kind === 'bullet' ? 'gun' : 'melee');
+      if (knock && p.state === 'foot') p.knock(dx * 3.5, dz * 3.5, 2.6);
+      g.camRig.shake(kind === 'bullet' ? 0.12 : 0.2);
+      if (g.settings.get('vibration')) navigator.vibrate?.(25);
+      g.hud.flashHurt?.();
+    }
+  }
+
+  /**
+   * Fires one shot (all pellets) of weapon `w` from a character towards (tx, ty, tz).
+   * `spreadMul` widens the cone (NPC inaccuracy). Returns true if something living was hit.
+   */
+  fire(shooterCh, w, tx, ty, tz, opts = {}) {
+    const g = this.game;
+    const byPlayer = !!opts.byPlayer;
+    const h = shooterCh.heading;
+    const fx = Math.sin(h);
+    const fz = Math.cos(h);
+    const hs = shooterCh.look?.height || 1;
+    // Tracers start at the gun's muzzle; rays start at the chest so walls can't be shot through.
+    let mx = shooterCh.x + fx * 0.62 - fz * 0.06;
+    let my = shooterCh.y + 1.36 * hs;
+    let mz = shooterCh.z + fz * 0.62 + fx * 0.06;
+    const piv = shooterCh.weaponMesh;
+    const mdl = shooterCh.anim?.weapon?.model;
+    if (piv?.parent && mdl?.muzzle) {
+      piv.updateWorldMatrix(true, false);
+      _mz.set(mdl.muzzle[0], mdl.muzzle[1], mdl.muzzle[2]).applyMatrix4(piv.matrixWorld);
+      if (Math.hypot(_mz.x - shooterCh.x, _mz.z - shooterCh.z) < 1.6) {
+        mx = _mz.x;
+        my = _mz.y;
+        mz = _mz.z;
+      }
+    }
+    const ox = shooterCh.x;
+    const oy = shooterCh.y + 1.36 * hs;
+    const oz = shooterCh.z;
+    let bx = tx - ox;
+    let by = ty - oy;
+    let bz = tz - oz;
+    const bl = Math.hypot(bx, by, bz) || 1;
+    bx /= bl;
+    by /= bl;
+    bz /= bl;
+    const spread = w.spread * (opts.spreadMul ?? 1);
+    let hitLiving = false;
+    for (let k = 0; k < (w.pellets || 1); k++) {
+      // Random direction inside the spread cone.
+      const a = this.rng.next() * Math.PI * 2;
+      const r = Math.sqrt(this.rng.next()) * spread;
+      const rx = -bz;
+      const rz = bx;
+      const ux = -by * bx;
+      const uy = bx * bx + bz * bz;
+      const uz = -by * bz;
+      let dx = bx + (rx * Math.cos(a) + ux * Math.sin(a)) * r;
+      let dy = by + uy * Math.sin(a) * r;
+      let dz = bz + (rz * Math.cos(a) + uz * Math.sin(a)) * r;
+      const dl = Math.hypot(dx, dy, dz);
+      dx /= dl;
+      dy /= dl;
+      dz /= dl;
+      const hit = this.trace(ox, oy, oz, dx, dy, dz, w.range, shooterCh, opts.ignoreVehicle || null);
+      const falloff = hit.t > w.range * 0.6 ? 0.7 : 1;
+      if (hit.actor) {
+        const a = hit.actor;
+        // Headshots (player shots only) do much more damage.
+        const head = byPlayer && !a.down && hit.y > a.ch.y + HEAD_Y * (a.ch.look?.height || 1);
+        const mul = head ? (w.scope ? 3 : 2.2) : 1;
+        this.damage(a, w.dmg * falloff * mul * (opts.dmgMul ?? 1), dx, dz, byPlayer, 'bullet', w.pellets > 1 && hit.t < 8);
+        hitLiving = true;
+        if (byPlayer) {
+          this.hitMarkT = 0.2;
+          if (head) {
+            this.headT = 0.6;
+            if (k === 0) g.audio?.play('hit', hit.x, hit.z);
+          }
+        }
+        if (!byPlayer && opts.onHitPlayer && hit.actor.kind === 'player') opts.onHitPlayer();
+      } else if (hit.vehicle) {
+        const v = hit.vehicle;
+        v.damage(w.dmg * 1.2 * (opts.dmgMul ?? 1));
+        g.fx?.burst('sparks', hit.x, hit.y, hit.z, 3);
+        if (k === 0) g.audio?.play('ricochet', hit.x, hit.z);
+        if (byPlayer && v.ai?.kind === 'traffic') v.ai.angry = 8;
+        if (v.driver === 'player' && !byPlayer && this.rng.chance(0.22)) {
+          g.player.hurt(w.dmg * 0.45, 'gun');
+          g.camRig.shake(0.1);
+        }
+        if (byPlayer && v.police && v.driver && v.ai?.kind !== 'traffic') g.bus.emit('crime', { type: 'assault-cop', x: v.x, z: v.z });
+      } else if (!hit.clear) {
+        g.fx?.burst('dust', hit.x, hit.y, hit.z, 2, { spread: 0.3 });
+        g.fx?.burst('sparks', hit.x, hit.y, hit.z, 2, { spread: 0.5 });
+      }
+      if (k < 3) this.addTracer(mx, my, mz, hit.x, hit.y, hit.z, !byPlayer);
+    }
+    g.fx?.burst('flash', mx + fx * 0.08, my, mz + fz * 0.08, 2);
+    this.eject(w, mx, my, mz, fx, fz);
+    g.audio?.play(w.id, mx, mz);
+    if (byPlayer) this.reportGunfire(mx, mz);
+    else g.peds?.panic(mx, mz, 30, 7);
+    return hitLiving;
+  }
+
+  /**
+   * Spent brass out of the ejection port to the right (a hull when the shotgun is pumped, a case
+   * when the sniper's bolt is worked).
+   */
+  eject(w, mx, my, mz, fx, fz) {
+    if (w.kind !== 'gun') return;
+    const r = Math.random;
+    const back = w.id === 'pistol' ? 0.1 : w.id === 'smg' ? 0.24 : 0.42;
+    const px = mx - fx * back;
+    const py = my + 0.03;
+    const pz = mz - fz * back;
+    const sp = 1.5 + r() * 0.9;
+    const aft = 0.25 + r() * 0.4;
+    const vx = -fz * sp - fx * aft;
+    const vz = fx * sp - fz * aft;
+    const vy = 1.4 + r() * 1.1;
+    const hd = Math.atan2(fx, fz);
+    const E = this.ejecta;
+    if (w.id === 'shotgun') E.spawn('hull', px, py, pz, vx * 0.75, vy * 0.8, vz * 0.75, [0.0105, 0.068], hd, 0.32);
+    else if (w.id === 'sniper') E.spawn('case', px, py, pz, vx * 0.7, vy * 0.8, vz * 0.7, [0.0062, 0.068], hd, 0.62);
+    else E.spawn('case', px, py, pz, vx, vy, vz, w.id === 'pistol' ? [0.0048, 0.019] : [0.0048, 0.045], hd);
+  }
+
+  /** Reload sounds and the dropped magazine, in step with the reload animation (u: 0..1). */
+  reloadCues(w, a, b, ch) {
+    const g = this.game;
+    const at = (th) => a < th && b >= th;
+    const x = ch.x;
+    const z = ch.z;
+    if (w.id === 'shotgun') {
+      for (const th of [0.1775, 0.3725, 0.5675, 0.7625]) if (at(th)) g.audio?.play('shell', x, z);
+      if (at(0.93)) g.audio?.play('pump', x, z);
+      return;
+    }
+    if (at(0.14)) {
+      g.audio?.play('magout', x, z);
+      this.dropMag(w, ch);
+    }
+    if (at(0.7)) g.audio?.play('magin', x, z);
+    if (at(0.86)) g.audio?.play(w.id === 'sniper' ? 'bolt' : 'rack', x, z);
+  }
+
+  /** The empty magazine falls out of the mag well. */
+  dropMag(w, ch) {
+    const piv = ch.weaponMesh;
+    const mdl = ch.anim?.weapon?.model;
+    if (!piv?.parent || !mdl) return;
+    piv.updateWorldMatrix(true, false);
+    const m = mdl.magAt || [0, -0.08, 0.1];
+    _mz.set(m[0], m[1] - 0.04, m[2]).applyMatrix4(piv.matrixWorld);
+    const size = w.id === 'pistol' ? [0.022, 0.11, 0.045] : w.id === 'smg' ? [0.024, 0.17, 0.036] : w.id === 'sniper' ? [0.03, 0.07, 0.09] : [0.025, 0.16, 0.07];
+    const fx = Math.sin(ch.heading);
+    const fz = Math.cos(ch.heading);
+    this.ejecta.spawn('mag', _mz.x, _mz.y, _mz.z, fx * 0.3 + ch.vx * 0.5, -0.4, fz * 0.3 + ch.vz * 0.5, size, ch.heading);
+  }
+
+  /** Gunfire scares people, angers drivers and draws the police. */
+  reportGunfire(x, z) {
+    const g = this.game;
+    g.peds?.panic(x, z, 34, 8, true);
+    for (const v of g.vehicles.near(x, z, 30, [])) if (v.ai?.kind === 'traffic') v.ai.angry = 8;
+    this.gunfireT -= 1;
+    if (this.gunfireT > 0) return;
+    this.gunfireT = 3;
+    let witnesses = 0;
+    if (g.peds) for (const p of g.peds.list) if (p.active && p.state !== 'dead' && Math.hypot(p.ch.x - x, p.ch.z - z) < 40) witnesses++;
+    if (witnesses > 0 || g.police?.copNear(x, z, 60)) g.bus.emit('crime', { type: 'gunfire', x, z });
+  }
+
+  // ------------------------------------------------------------------ player attacks
+  /** Best target for the player: inside a cone around where the camera looks, threats first. */
+  pickTarget(w) {
+    const g = this.game;
+    const pch = g.player.ch;
+    const yaw = g.camRig.yaw;
+    const melee = w.kind === 'melee';
+    const range = melee ? 4.5 : w.range * 0.9;
+    const cands = [];
+    for (const a of this.actors()) {
+      if (a.kind === 'player') continue;
+      const dx = a.ch.x - pch.x;
+      const dz = a.ch.z - pch.z;
+      const d = Math.hypot(dx, dz);
+      if (d > range || d < 0.05) continue;
+      const ang = Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw));
+      const cone = melee ? 1.5 : 0.62 + 0.5 * clamp(1 - d / 12, 0, 1);
+      if (ang > cone) continue;
+      let score = -ang * 2.2 - (d / range) * 1.2;
+      if (a.hostile) score += 1.6;
+      if (a.down) score -= 2.5;
+      if (a === this.target) score += 0.9;
+      cands.push({ a, score });
+    }
+    cands.sort((p, q) => q.score - p.score);
+    for (let i = 0; i < Math.min(4, cands.length); i++) {
+      const a = cands[i].a;
+      if (melee || this.clearShot(pch.x, pch.y + 1.4, pch.z, a.ch.x, a.ch.y + 1.2, a.ch.z)) return a;
+    }
+    return null;
+  }
+
+  aimPoint(a) {
+    const ch = a.ch;
+    const hs = ch.look?.height || 1;
+    return { x: ch.x + ch.vx * 0.05, y: ch.y + (a.down ? 0.3 : 1.25 * hs), z: ch.z + ch.vz * 0.05 };
+  }
+
+  /** Enters or leaves aim mode (over-the-shoulder camera, lock-on). */
+  setAiming(on, w = this.weapon) {
+    const g = this.game;
+    const scope = !!(on && w.scope);
+    if (on === this.aiming && scope === this.aimScope) return;
+    const was = this.aiming;
+    this.aiming = on;
+    this.aimScope = scope;
+    if (on) {
+      this.lock = scope ? null : this.pickTarget(w);
+      g.camRig.enterAim(scope, w.cls === 'pistol' ? 54 : 48);
+      if (!was) g.audio?.play('reload');
+    } else {
+      this.lock = null;
+      this.crossActor = null;
+      g.camRig.exitAim();
+      g.player.ch.mesh.visible = true;
+    }
+    g.touch?.setAiming?.(on);
+  }
+
+  updatePlayer(dt) {
+    const g = this.game;
+    const p = g.player;
+    const ch = p.ch;
+    const s = ch.animState;
+    const input = g.input;
+    this.cool -= dt;
+    this.comboT -= dt;
+    this.hitMarkT -= dt;
+    this.headT -= dt;
+    this.recoil = Math.max(0, this.recoil - dt * 7);
+    this.bloom = Math.max(0, this.bloom - dt * 3);
+    if (input.pressed('weapon')) this.cycle();
+    const w = this.weapon;
+    if (ch.weaponMesh) ch.weaponMesh.visible = !p.inVehicle;
+    if (p.state !== 'foot') {
+      this.aimT = 0;
+      this.atkT = -1;
+      this.pendingHit = null;
+      p.aimHeading = null;
+      s.aim = 0;
+      s.atk = null;
+      s.guard = false;
+      s.moveX = 0;
+      s.moveZ = 1;
+      this.target = null;
+      this.marker.visible = false;
+      this.aimToggle = false;
+      this.setAiming(false);
+      return;
+    }
+    // Reloading (the animator plays it from the progress).
+    if (this.reloadT > 0) {
+      this.reloadT -= dt;
+      if (this.reloadT <= 0) this.fillClip(this.cur);
+    }
+    const gun = w.kind === 'gun';
+    s.reload = gun && this.reloadT > 0 ? 1 - this.reloadT / w.reload : -1;
+    s.empty = gun && this.clip[this.cur] <= 0;
+    if (s.reload >= 0) this.reloadCues(w, Math.max(0, this.prevReloadU), s.reload, ch);
+    this.prevReloadU = s.reload;
+    if (!gun) this.aimToggle = false;
+    else if (input.pressed('aim')) this.aimToggle = !this.aimToggle;
+    this.setAiming(gun && (this.aimToggle || input.held('aimHold')), w);
+    const attack = input.held('attack');
+    if (this.aiming) this.updateAimed(dt, w, attack);
+    else this.updateHip(dt, w, attack);
+    // Target marker over the locked / auto-aimed target (the HUD draws a bracket when aiming).
+    const tgt = this.target;
+    if (tgt && this.aimT > 0 && !this.aiming) {
+      const hs = tgt.ch.look?.height || 1;
+      this.marker.visible = true;
+      this.marker.position.set(tgt.ch.x, tgt.ch.y + (tgt.down ? 0.9 : 2.05 * hs) + Math.sin(g.world.time * 6) * 0.05, tgt.ch.z);
+      this.marker.rotation.y = g.world.time * 3;
+      this.marker.material.color.set(tgt.hostile ? '#ff3b4f' : '#ff3d8b');
+    } else this.marker.visible = false;
+  }
+
+  /** Shoots once if the gun is ready (handles empty clips and reloading). */
+  tryShoot(w, ap, spreadMul) {
+    const g = this.game;
+    const ch = g.player.ch;
+    if (this.clip[this.cur] <= 0) {
+      if (this.ammo[this.cur] > 0) {
+        if (this.reloadT <= 0) {
+          this.reloadT = w.reload;
+        }
+      } else if (this.emptyT <= 0) {
+        this.emptyT = 0.6;
+        g.audio?.play('empty');
+        g.hud.toast(t('noAmmo'), 'bad', 1000);
+        this.aimToggle = false;
+        this.cycle();
+      }
+      return false;
+    }
+    this.cool = w.rate;
+    this.clip[this.cur]--;
+    this.recoil = 1;
+    this.bloom = Math.min(1, this.bloom + 0.35 + w.kick * 3);
+    this.fire(ch, w, ap.x, ap.y, ap.z, { byPlayer: true, spreadMul });
+    if (this.aiming) g.camRig.kick(w.kick);
+    g.camRig.shake(w.id === 'shotgun' || w.id === 'sniper' ? 0.14 : 0.04);
+    if (this.clip[this.cur] <= 0 && this.ammo[this.cur] > 0) {
+      this.reloadT = w.reload;
+    }
+    return true;
+  }
+
+  /**
+   * Aim mode: the camera sits over the right shoulder (or looks through the scope). A target
+   * picked when aim starts stays locked until the player drags to aim freely; otherwise shots go
+   * where the crosshair points.
+   */
+  updateAimed(dt, w, attack) {
+    const g = this.game;
+    const p = g.player;
+    const ch = p.ch;
+    const s = ch.animState;
+    const cam = g.camRig;
+    this.emptyT -= dt;
+    const L = this.lock;
+    if (L && (L.ref.state === 'dead' || !this.actors().includes(L) || Math.hypot(L.ch.x - ch.x, L.ch.z - ch.z) > w.range)) this.lock = null;
+    if (this.lock && cam.aimManual) this.lock = null;
+    cam.aimLock = this.lock ? this.aimPoint(this.lock) : null;
+    // Ray through the crosshair.
+    const o = g.camera.position;
+    g.camera.getWorldDirection(_dir);
+    const hit = this.trace(o.x, o.y, o.z, _dir.x, _dir.y, _dir.z, w.range + 6, ch);
+    this.crossActor = hit.actor && hit.actor.kind !== 'player' ? hit.actor : null;
+    const ap = this.lock ? this.aimPoint(this.lock) : { x: hit.x, y: hit.y, z: hit.z };
+    this.aimPt = ap;
+    const hs = ch.look?.height || 1;
+    const dist = Math.hypot(ap.x - ch.x, ap.z - ch.z);
+    const aimH = dist > 1.2 ? Math.atan2(ap.x - ch.x, ap.z - ch.z) : cam.yaw;
+    p.aimHeading = aimH;
+    p.lunge = 0;
+    s.aim = w.hands === 1 ? 1 : 2;
+    s.aimPitch = dist > 1.2 ? Math.atan2(ap.y - (ch.y + 1.42 * hs), dist) : cam.aimPitch;
+    s.recoil = this.recoil;
+    s.guard = false;
+    s.atk = null;
+    this.aimT = 0.5;
+    this.target = this.lock;
+    ch.mesh.visible = !(this.aimScope && cam.scopeIn > 0.5);
+    if (attack && this.cool <= 0 && this.reloadT <= 0 && Math.abs(wrapAngle(ch.heading - aimH)) < 0.3) {
+      this.tryShoot(w, ap, ch.horizontalSpeed > 1 ? 1.6 : 1);
+    }
+  }
+
+  /** Not aiming: guns fire at the auto-aimed target (less accurately); fists and the bat fight. */
+  updateHip(dt, w, attack) {
+    const g = this.game;
+    const p = g.player;
+    const ch = p.ch;
+    const s = ch.animState;
+    const input = g.input;
+    if (attack) {
+      if (input.pressed('attack') || !this.target || this.retargetT <= 0) {
+        this.retargetT = 0.25;
+        this.target = this.pickTarget(w);
+      }
+      this.retargetT -= dt;
+      this.aimT = w.kind === 'gun' ? 1.4 : 0.9;
+    } else {
+      this.aimT -= dt;
+      this.retargetT = 0;
+    }
+    if (this.target && (this.target.ref.state === 'dead' || !this.actors().includes(this.target))) this.target = null;
+    if (this.aimT <= 0) this.target = null;
+    // Facing: towards the target, else where the camera looks.
+    const tgt = this.target;
+    let aimH = null;
+    if (this.aimT > 0) aimH = tgt ? Math.atan2(tgt.ch.x - ch.x, tgt.ch.z - ch.z) : g.camRig.yaw;
+    p.aimHeading = aimH;
+    p.lunge = 0;
+    if (w.kind === 'gun') {
+      s.aim = this.aimT > 0 ? (w.hands === 1 ? 1 : 2) : 0;
+      s.recoil = this.recoil;
+      s.guard = false;
+      s.atk = null;
+      if (tgt) {
+        const ap = this.aimPoint(tgt);
+        const dist = Math.hypot(ap.x - ch.x, ap.z - ch.z);
+        s.aimPitch = Math.atan2(ap.y - (ch.y + 1.36), dist);
+      } else s.aimPitch = 0;
+      if (attack && this.cool <= 0 && this.reloadT <= 0 && Math.abs(wrapAngle(ch.heading - aimH)) < 0.5) {
+        const ap = tgt ? this.aimPoint(tgt) : { x: ch.x + Math.sin(aimH) * 30, y: ch.y + 1.3, z: ch.z + Math.cos(aimH) * 30 };
+        this.tryShoot(w, ap, w.hip * (ch.horizontalSpeed > 3 ? 1.4 : 1));
+      }
+      this.emptyT -= dt;
+    } else {
+      s.aim = 0;
+      s.guard = w.id === 'fist' && this.aimT > 0;
+      // Step in towards a target just out of reach.
+      if (tgt) {
+        const d = Math.hypot(tgt.ch.x - ch.x, tgt.ch.z - ch.z);
+        if (attack && d > w.range * 0.85 && d < 4.5) p.lunge = Math.min(4, (d - w.range * 0.7) * 3);
+      }
+      if (attack && this.cool <= 0) {
+        this.cool = w.rate;
+        this.combo = this.comboT > 0 ? (this.combo + 1) % 3 : 0;
+        this.comboT = w.rate + 0.5;
+        this.atkName = w.id === 'bat' ? 'swing' : ['jabL', 'jabR', 'hook'][this.combo];
+        this.atkT = 0;
+        this.pendingHit = { t: w.id === 'bat' ? 0.3 : 0.13, w, power: this.combo === 2 ? 1.6 : 1 };
+        g.audio?.play('swish', ch.x, ch.z);
+      }
+      if (this.atkT >= 0) {
+        this.atkT += dt / (w.id === 'bat' ? 0.62 : this.atkName === 'hook' ? 0.42 : 0.3);
+        s.atk = this.atkName;
+        s.atkT = this.atkT;
+        if (this.atkT >= 1) {
+          this.atkT = -1;
+          s.atk = null;
+        }
+      } else s.atk = null;
+      if (this.pendingHit) {
+        this.pendingHit.t -= dt;
+        if (this.pendingHit.t <= 0) {
+          this.resolveMelee(ch, this.pendingHit.w, this.pendingHit.power, true);
+          this.pendingHit = null;
+        }
+      }
+    }
+  }
+
+  /** State for the HUD's crosshair, lock bracket, scope and hit marker. */
+  aimHud() {
+    if (!this.aiming) return null;
+    const L = this.lock;
+    let lock = null;
+    if (L) {
+      const hs = L.ch.look?.height || 1;
+      const hp = L.kind === 'cop' ? (L.ref.health ?? 100) / 100 : (L.ref.health ?? 100) / 100;
+      lock = { x: L.ch.x, y: L.ch.y + 1.15 * hs, z: L.ch.z, h: 1.9 * hs, hp: clamp(hp, 0, 1) };
+    }
+    return {
+      scope: this.aimScope,
+      lock,
+      enemy: !!this.crossActor,
+      spread: this.bloom,
+      hit: this.hitMarkT > 0,
+      head: this.headT > 0,
+      reloading: this.reloadT > 0,
+    };
+  }
+
+  /** Melee strike from `ch`: hits the nearest person in front (the bat can hit two). */
+  resolveMelee(ch, w, power, byPlayer) {
+    const g = this.game;
+    const fx = Math.sin(ch.heading);
+    const fz = Math.cos(ch.heading);
+    const reach = w.range + 0.25;
+    const hits = [];
+    for (const a of this.actors()) {
+      if (a.ch === ch) continue;
+      const dx = a.ch.x - ch.x;
+      const dz = a.ch.z - ch.z;
+      const d = Math.hypot(dx, dz);
+      if (d > reach + (a.down ? 0.5 : 0) || d < 0.01) continue;
+      if ((dx * fx + dz * fz) / d < 0.35) continue;
+      if (Math.abs(a.ch.y - ch.y) > 1.2) continue;
+      hits.push({ a, d, dx: dx / d, dz: dz / d });
+    }
+    hits.sort((p, q) => p.d - q.d);
+    const n = w.id === 'bat' ? 2 : 1;
+    for (let i = 0; i < Math.min(n, hits.length); i++) {
+      const h = hits[i];
+      const knock = this.rng.next() < w.knock * power || (power > 1.4 && w.id === 'fist');
+      this.damage(h.a, w.dmg * power, h.dx, h.dz, byPlayer, w.id === 'bat' ? 'bat' : 'melee', knock);
+      g.audio?.play(w.id === 'bat' ? 'bat' : 'punch', h.a.ch.x, h.a.ch.z);
+      if (byPlayer) g.camRig.shake(0.08);
+    }
+    if (!hits.length && w.id === 'bat') {
+      // Smack a car.
+      for (const v of g.vehicles.near(ch.x + fx * 1.2, ch.z + fz * 1.2, 3, [])) {
+        if (segmentVsObb(ch.x, ch.z, fx * reach, fz * reach, v.box) <= 1) {
+          v.damage(20);
+          g.audio?.play('metal', v.x, v.z);
+          g.fx?.burst('sparks', ch.x + fx * reach, ch.y + 1, ch.z + fz * reach, 3);
+          if (byPlayer && v.ai?.kind === 'traffic') v.ai.angry = 8;
+          break;
+        }
+      }
+    }
+    return hits.length > 0;
+  }
+
+  // ------------------------------------------------------------------ gun shop
+  context() {
+    const g = this.game;
+    const p = g.player;
+    if (p.state !== 'foot' || !p.alive) return null;
+    for (const s of SERVICES) {
+      if (s.kind !== 'arms') continue;
+      if (Math.hypot(p.x - s.x, p.z - s.z) > s.r) continue;
+      return { label: t('gunShopOpen'), prompt: t('gunShop'), run: () => g.openPanel('arms') };
+    }
+    return null;
+  }
+
+  shopHTML() {
+    const g = this.game;
+    const bar = (v) => `<i class="wbar"><b style="width:${Math.round(clamp(v, 0.05, 1) * 100)}%"></b></i>`;
+    const rows = ORDER.filter((id) => WEAPONS[id].price)
+      .map((id) => {
+        const w = WEAPONS[id];
+        const own = this.owned.has(id);
+        // Damage blends hit strength with rate of fire; range is on a log scale so the rifles stand apart.
+        const shot = w.dmg * (w.pellets || 1);
+        const power = Math.sqrt(shot * (shot / w.rate)) / 125;
+        const reach = Math.log((w.range || 2) / 2) / Math.log(100);
+        const stats = `<span class="wstats"><em>${t('damage')}</em>${bar(power)}<em>${t('rangeL')}</em>${bar(reach)}</span>`;
+        let btn;
+        if (!own) btn = `<button class="mbtn small primary" data-act="armsbuy" data-id="${id}" ${g.money < w.price ? 'disabled' : ''}>${t('buy')} ${formatMoney(w.price)}</button>`;
+        else if (w.kind === 'gun') {
+          const full = this.total(id) >= w.maxAmmo;
+          btn = `<button class="mbtn small" data-act="armsammo" data-id="${id}" ${full || g.money < w.ammoPrice ? 'disabled' : ''}>${full ? t('ammoFull') : `${t('ammo')} +${w.ammoPack} · ${formatMoney(w.ammoPrice)}`}</button>`;
+        } else btn = `<span class="wowned">${ICONS.check}${t('owned')}</span>`;
+        const ammo = own && w.kind === 'gun' ? `<span class="wammo">${this.clip[id]} / ${this.ammo[id]}</span>` : '';
+        return `<div class="wrow ${own ? 'own' : ''}"><div class="wico">${ICONS[id]}</div><div class="wtext"><b>${t('w_' + id)}</b>${stats}${ammo}</div>${btn}</div>`;
+      })
+      .join('');
+    return `
+      <div class="screen screen-mission">
+        <div class="panel shop-panel">
+          <div class="shop-head">
+            <div class="panel-title">${t('gunShop')}</div>
+            <div class="shop-money">${formatMoney(g.money)}</div>
+            <button class="mbtn small shop-x" data-act="armsclose" aria-label="${t('close')}">${ICONS.close}</button>
+          </div>
+          <p class="mission-desc shop-desc">${t('gunShopDesc')}</p>
+          <div class="wlist">${rows}</div>
+        </div>
+      </div>`;
+  }
+
+  onMenuAct(act, el) {
+    const g = this.game;
+    const id = el?.dataset?.id;
+    if (act === 'armsbuy' && id) {
+      const w = WEAPONS[id];
+      if (this.owned.has(id) || !g.spend(w.price)) return;
+      this.give(id, w.start || 0);
+      g.audio?.play('buy');
+      g.hud.toast(t('bought', { w: t('w_' + id) }), 'good', 1600);
+      g.save.saveNow('reward');
+      g.menus.rerender();
+    } else if (act === 'armsammo' && id) {
+      const w = WEAPONS[id];
+      if (this.total(id) >= w.maxAmmo || !g.spend(w.ammoPrice)) return;
+      this.addAmmo(id, w.ammoPack);
+      g.audio?.play('buy');
+      g.menus.rerender();
+    } else if (act === 'armsclose') {
+      g.resume();
+    }
+  }
+
+  // ------------------------------------------------------------------ HUD
+  hudInfo() {
+    const w = this.weapon;
+    return {
+      id: this.cur,
+      ammo: w.kind === 'gun' ? `${this.clip[this.cur]}<small>/${this.ammo[this.cur]}</small>` : '',
+      reloading: this.reloadT > 0,
+    };
+  }
+
+  // ------------------------------------------------------------------ system hooks
+  update(dt) {
+    this.updatePlayer(dt);
+    this.updatePickups(dt);
+    const cam = this.game.camera.position;
+    this.ejecta.update(dt, cam.x, cam.z);
+    this.gunfireT = Math.max(0, this.gunfireT - dt);
+  }
+
+  lateUpdate(dt) {
+    this.updateTracers(dt);
+  }
+
+  blips(list) {
+    const p = this.game.player;
+    for (const s of SERVICES) if (s.kind === 'arms') list.push({ x: s.x, z: s.z, type: 'square', color: '#ff3d8b', label: 'W', size: 6, edge: false });
+    for (const pk of this.pickups) {
+      if (pk.type === 'cash' || Math.hypot(pk.x - p.x, pk.z - p.z) > 40) continue;
+      list.push({ x: pk.x, z: pk.z, type: 'dot', color: '#ff7ab8', size: 3, edge: false });
+    }
+  }
+
+  onRespawn(kind) {
+    this.target = null;
+    this.aimT = 0;
+    this.aimToggle = false;
+    this.setAiming(false);
+    if (kind === 'hospital') {
+      // Lose half the ammunition when wasted.
+      for (const id of ORDER) {
+        if (WEAPONS[id].kind !== 'gun') continue;
+        this.ammo[id] = Math.floor(this.ammo[id] / 2);
+      }
+    }
+  }
+
+  reset() {
+    this.ejecta.clear();
+    this.prevReloadU = -1;
+    for (const pk of [...this.pickups]) this.removePickup(pk);
+    for (const s of this.spots) {
+      s.pickup = null;
+      s.respawnT = 0;
+    }
+    this.tracers.length = 0;
+    this.aimToggle = false;
+    this.setAiming(false);
+    this.resetArsenal();
+  }
+
+  serialize() {
+    return { arsenal: { owned: [...this.owned], ammo: { ...this.ammo }, clip: { ...this.clip }, cur: this.cur } };
+  }
+
+  load(data) {
+    const a = data?.arsenal;
+    if (!a) return;
+    this.owned = new Set(['fist', ...(a.owned || []).filter((id) => WEAPONS[id])]);
+    for (const id of ORDER) {
+      this.ammo[id] = Math.max(0, a.ammo?.[id] | 0);
+      this.clip[id] = Math.max(0, a.clip?.[id] | 0);
+    }
+    this.select(this.owned.has(a.cur) ? a.cur : 'fist');
+  }
+}

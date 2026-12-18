@@ -1,0 +1,259 @@
+import * as THREE from 'three';
+import {
+  createFacadeAtlas,
+  createSignAtlas,
+  createDetailTexture,
+  createPaverTexture,
+  createGlowTexture,
+  createSmokeTexture,
+} from './Textures.js';
+
+/**
+ * Shared materials for the whole game. A single uniform `uNight` (0 = day, 1 = night)
+ * drives window lights, neon, street lamps and signs so the day/night cycle costs nothing.
+ */
+export function createMaterials(displayFont = 'sans-serif', quality = null) {
+  const night = { value: 0 };
+  // Wet ground (rain): shared uniforms, driven by the weather.
+  const wet = quality?.wet ? { uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 } } : null;
+  const atlas = createFacadeAtlas();
+  const tex = {
+    facade: atlas.map,
+    facadeMask: atlas.emissive,
+    signs: createSignAtlas(displayFont),
+    detail: createDetailTexture(),
+    paver: createPaverTexture(),
+    glow: createGlowTexture(),
+    smoke: createSmokeTexture(),
+  };
+
+  // Buildings: atlas sampled with per-vertex tile rects so all facades share one material.
+  const buildings = new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    map: tex.facade,
+    emissiveMap: tex.facadeMask,
+    emissive: 0xffffff,
+  });
+  buildings.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = night;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute vec4 atlas;
+attribute float seed;
+varying vec4 vAtlas;
+varying vec2 vTile;
+varying float vSeed;`,
+      )
+      .replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+vAtlas = atlas;
+vTile = uv;
+vSeed = seed;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uNight;
+varying vec4 vAtlas;
+varying vec2 vTile;
+varying float vSeed;
+// Sin-free hash (stable at any precision) so every window gets one constant value.
+float nhash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `vec2 tUv = vAtlas.xy + fract(vTile) * vAtlas.zw;
+vec2 gdx = dFdx(vTile) * vAtlas.zw;
+vec2 gdy = dFdy(vTile) * vAtlas.zw;
+vec4 texelColor = textureGrad(map, tUv, gdx, gdy);
+diffuseColor *= texelColor;`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `float wmask = textureGrad(emissiveMap, tUv, gdx, gdy).r;
+// The seed is interpolated: quantise it so it is identical for every pixel of a facade.
+float qSeed = floor(vSeed * 97.0 + 0.5);
+vec2 cell = floor(vTile) + vec2(qSeed * 17.0, qSeed * 31.0);
+float r1 = nhash(cell);
+float r2 = nhash(cell + 7.31);
+float lit = step(0.45, r1) * uNight;
+vec3 wcol = mix(vec3(1.0, 0.74, 0.42), vec3(0.72, 0.86, 1.0), step(0.72, r2));
+totalEmissiveRadiance = wcol * wmask * lit * 1.5;`,
+      );
+  };
+  buildings.customProgramCacheKey = () => 'nc-buildings';
+
+  // Streets and pavements: physically based when they can get wet (glossy asphalt, puddles with
+  // rain ripples reflecting the sky), plain diffuse on the low preset.
+  const groundMat = (params, key) => {
+    if (!wet) return new THREE.MeshLambertMaterial(params);
+    const m = new THREE.MeshStandardMaterial({ ...params, roughness: 0.92, metalness: 0, envMapIntensity: 0.9 });
+    addWetness(m, wet, key);
+    return m;
+  };
+  const ground = groundMat({ vertexColors: true, map: tex.detail }, 'ground');
+  const paver = groundMat({ vertexColors: true, map: tex.paver }, 'paver');
+  const markings = groundMat(
+    {
+      vertexColors: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    },
+    'markings',
+  );
+  const props = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const neon = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const lamps = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const signs = new THREE.MeshLambertMaterial({
+    map: tex.signs,
+    emissiveMap: tex.signs,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.3,
+  });
+  const glowPoints = new THREE.PointsMaterial({
+    map: tex.glow,
+    size: 3,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexColors: true,
+    sizeAttenuation: true,
+    opacity: 0,
+  });
+  const lightPool = new THREE.MeshBasicMaterial({
+    map: tex.glow,
+    color: 0xffc27a,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -8,
+  });
+
+  function setNight(f) {
+    night.value = f;
+    neon.color.setScalar(0.7 + f * 1.6);
+    lamps.color.setScalar(0.55 + f * 1.8);
+    signs.emissiveIntensity = 0.25 + f * 1.45;
+    glowPoints.opacity = Math.max(0, f - 0.1) * 0.9;
+    lightPool.opacity = Math.max(0, f - 0.15) * 0.55 * (lightPool.userData.wetBoost || 1);
+  }
+  setNight(0);
+
+  /** Rain makes lamp glows bigger (mist) and their light pools on the wet street brighter. */
+  function setRainLook(rain, wetK) {
+    glowPoints.size = 3 * (1 + rain * 0.9);
+    lightPool.userData.wetBoost = 1 + wetK * 0.8;
+    // Dry stone reflects little of the sky; wet asphalt mirrors it.
+    if (wet) {
+      ground.envMapIntensity = 0.22 + wetK * 0.75;
+      paver.envMapIntensity = 0.2 + wetK * 0.7;
+      markings.envMapIntensity = 0.22 + wetK * 0.75;
+    }
+  }
+
+  /** The sky's reflection environment (for wet ground). */
+  function setEnvMap(t) {
+    if (!wet) return;
+    for (const m of [ground, paver, markings]) {
+      m.envMap = t;
+      if (!m.userData.hadEnv) m.needsUpdate = true;
+      m.userData.hadEnv = true;
+    }
+  }
+
+  return { tex, night, wet, buildings, ground, paver, markings, props, neon, lamps, signs, glowPoints, lightPool, setNight, setRainLook, setEnvMap };
+}
+
+const WET_COMMON = /* glsl */ `
+uniform float uWet;
+uniform float uRain;
+uniform float uTime;
+varying vec3 vWetPos;
+varying float vWetNY;
+float wetHash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float wetNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wetHash(i), wetHash(i + vec2(1.0, 0.0)), f.x), mix(wetHash(i + vec2(0.0, 1.0)), wetHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// Expanding rings where raindrops hit a puddle: a slope vector (world xz).
+vec2 wetRipple(vec2 p, float t) {
+  vec2 cell = floor(p);
+  vec2 f = fract(p) - 0.5;
+  float h = wetHash(cell);
+  vec2 c = (vec2(wetHash(cell + 3.1), wetHash(cell + 7.7)) - 0.5) * 0.6;
+  float ph = fract(t * 0.9 + h);
+  vec2 d = f - c;
+  float r = length(d);
+  float R = ph * 0.45;
+  float ring = sin((r - R) * 46.0) * (1.0 - ph) * (1.0 - smoothstep(0.0, 0.12, abs(r - R)));
+  return d / max(r, 0.001) * ring;
+}`;
+
+/**
+ * Wet look on a ground material: darker and glossier when wet, with puddles (from a world-space
+ * noise) that turn almost mirror-like and ripple in the rain. Only faces that point up get wet.
+ */
+function addWetness(m, U, key) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWetPos;\nvarying float vWetNY;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+vWetPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vWetNY = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${WET_COMMON}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float wetUp = smoothstep(0.6, 0.9, vWetNY);
+float wetK = uWet * wetUp;
+float pn = wetNoise(vWetPos.xz * 0.13) * 0.62 + wetNoise(vWetPos.xz * 0.41 + 17.0) * 0.38;
+float puddle = smoothstep(0.56, 0.66, pn) * wetK;
+diffuseColor.rgb *= (1.0 - 0.5 * wetK) * (1.0 - 0.5 * puddle);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.3, wetK);
+roughnessFactor = mix(roughnessFactor, 0.035, puddle);`,
+      )
+      .replace(
+        '#include <lights_fragment_maps>',
+        // The sky and city lights should show as reflections, not as extra fill light: the
+        // hemisphere light already provides the ambient.
+        `#include <lights_fragment_maps>
+iblIrradiance *= 0.3;`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+if (puddle * uRain > 0.01) {
+  vec2 rip = wetRipple(vWetPos.xz * 2.3, uTime) + wetRipple(vWetPos.xz * 3.1 + 5.0, uTime * 1.13 + 0.4);
+  normal = normalize(normal + mat3(viewMatrix) * vec3(rip.x, 0.0, rip.y) * 0.22 * puddle * uRain);
+}`,
+      );
+  };
+  m.customProgramCacheKey = () => `nc-wet-${key}`;
+}

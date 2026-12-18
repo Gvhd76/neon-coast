@@ -1,0 +1,388 @@
+import * as THREE from 'three';
+import { clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math.js';
+import { groundHeightAt } from '../world/CityLayout.js';
+import { segmentVsObb } from '../physics/Collision.js';
+import { B } from '../entities/CharacterModel.js';
+
+const _cm = new THREE.Matrix4();
+const _cv = new THREE.Vector3();
+const _cq = new THREE.Quaternion();
+const _ce = new THREE.Euler(0, 0, 0, 'YXZ');
+const TINY = new THREE.Vector3(0.001, 0.001, 0.001);
+const ONE = new THREE.Vector3(1, 1, 1);
+
+/**
+ * Third-person camera: orbit on foot (drag to look, auto-follow when walking),
+ * chase camera in vehicles (follows the velocity direction so drifts look great),
+ * collision with buildings, speed-based FOV and impact shake. Also a menu orbit.
+ */
+export class CameraRig {
+  constructor(camera, physics, settings) {
+    this.camera = camera;
+    this.physics = physics;
+    this.settings = settings;
+    this.yaw = Math.PI;
+    this.pitch = 0.32;
+    this.dist = 5.2;
+    this.target = new THREE.Vector3();
+    this.pos = new THREE.Vector3(0, 10, 10);
+    this.lookOffset = 0;
+    this.pitchOffset = 0;
+    this.idle = 0;
+    this.shakeAmt = 0;
+    this.fov = 62;
+    this.mode = 'foot';
+    this.far = false;
+    this.cockpit = false; // in-car view from the driver's seat (driving only)
+    this.cockpitOn = false; // the cockpit view is showing this frame
+    this.hiddenHead = null; // character whose head is hidden for the cockpit view
+    this.menuT = 0;
+    this.initialized = false;
+    // Aim mode (over the shoulder / through a scope).
+    this.aimMode = false;
+    this.aimScope = false;
+    this.aimFov = 50;
+    this.aimYaw = 0;
+    this.aimPitch = 0;
+    this.aimLock = null; // world point to track (lock-on)
+    this.aimManual = false; // the player dragged this frame
+    this.aimBlend = 1;
+    this.scopeIn = 0;
+    this.recoilDebt = 0;
+    this.blendT = 0; // smooth hand-over back to the orbit camera
+    this.smoothPos = new THREE.Vector3();
+  }
+
+  enterAim(scope, fov = 50) {
+    if (!this.aimMode) {
+      this.aimYaw = this.yaw;
+      this.aimPitch = clamp(-this.pitch * 0.45 + 0.08, -0.6, 0.5);
+      this.aimBlend = 0;
+    }
+    this.aimMode = true;
+    this.aimScope = scope;
+    this.aimFov = scope ? 13 : fov;
+    this.recoilDebt = 0;
+  }
+
+  exitAim() {
+    if (!this.aimMode) return;
+    this.aimMode = false;
+    this.aimLock = null;
+    this.yaw = this.aimYaw;
+    this.pitch = clamp(0.3 - this.aimPitch * 0.8, -0.3, 1.15);
+    this.idle = 0;
+    this.blendT = 0.3;
+    this.smoothPos.copy(this.camera.position);
+  }
+
+  /** Recoil: the view climbs and drifts a little, then mostly settles back. */
+  kick(a) {
+    this.aimPitch += a;
+    this.aimYaw += (Math.random() - 0.5) * a * 0.6;
+    this.recoilDebt += a * 0.7;
+  }
+
+  updateAim(dt, player, look, sens) {
+    const ch = player.ch;
+    const zoom = this.camera.fov / 62;
+    this.aimManual = Math.abs(look.x) + Math.abs(look.y) > 1.5;
+    this.aimYaw = wrapAngle(this.aimYaw - look.x * 0.0048 * sens * zoom);
+    this.aimPitch = clamp(this.aimPitch - look.y * 0.0042 * sens * zoom, -1.05, 1.0);
+    const hs = ch.look?.height || 1;
+    const ex = ch.x;
+    const ey = ch.visY + 1.56 * hs;
+    const ez = ch.z;
+    if (this.aimLock && !this.aimManual) {
+      const L = this.aimLock;
+      const dx = L.x - ex;
+      const dz = L.z - ez;
+      this.aimYaw = dampAngle(this.aimYaw, Math.atan2(dx, dz), 12, dt);
+      this.aimPitch = damp(this.aimPitch, Math.atan2(L.y - ey, Math.hypot(dx, dz)), 12, dt);
+    }
+    if (this.recoilDebt > 0) {
+      const r = this.recoilDebt * Math.min(1, dt * 6);
+      this.aimPitch -= r;
+      this.recoilDebt -= r;
+    }
+    this.yaw = this.aimYaw;
+    this.scopeIn = this.aimScope ? Math.min(1, this.scopeIn + dt * 6) : 0;
+    const cp = Math.cos(this.aimPitch);
+    const fx = Math.sin(this.aimYaw) * cp;
+    const fy = Math.sin(this.aimPitch);
+    const fz = Math.cos(this.aimYaw) * cp;
+    const rx = -Math.cos(this.aimYaw);
+    const rz = Math.sin(this.aimYaw);
+    let px;
+    let py;
+    let pz;
+    if (this.aimScope && this.scopeIn > 0.5) {
+      px = ex + fx * 0.25;
+      py = ey + 0.04 + fy * 0.25;
+      pz = ez + fz * 0.25;
+    } else {
+      const back = 1.75;
+      const side = 0.55;
+      px = ex + rx * side - fx * back;
+      py = ey + 0.14 - fy * back * 0.8;
+      pz = ez + rz * side - fz * back;
+      // Pull in against walls (from just over the shoulder).
+      const sx = ex + rx * 0.3;
+      const sz = ez + rz * 0.3;
+      const t = this.physics.raycast(sx, ey, sz, px, py, pz, 1.4);
+      if (t < 1) {
+        const k = Math.max(0.05, t - 0.12);
+        px = sx + (px - sx) * k;
+        py = ey + (py - ey) * k;
+        pz = sz + (pz - sz) * k;
+      }
+      py = Math.max(py, groundHeightAt(px, pz) + 0.3);
+    }
+    this.aimBlend = Math.min(1, this.aimBlend + dt * 5);
+    if (this.aimBlend < 1) {
+      const k = 1 - Math.exp(-18 * dt);
+      this.pos.x = lerp(this.pos.x, px, k);
+      this.pos.y = lerp(this.pos.y, py, k);
+      this.pos.z = lerp(this.pos.z, pz, k);
+    } else this.pos.set(px, py, pz);
+    if (this.shakeAmt > 0.001) {
+      const sh = this.shakeAmt * (this.aimScope ? 0.03 : 0.12);
+      this.pos.x += (Math.random() - 0.5) * sh;
+      this.pos.y += (Math.random() - 0.5) * sh;
+      this.shakeAmt = damp(this.shakeAmt, 0, 8, dt);
+    }
+    this.target.set(ex, ey, ez);
+    this.camera.position.copy(this.pos);
+    this.camera.lookAt(this.pos.x + fx * 20, this.pos.y + fy * 20, this.pos.z + fz * 20);
+    this.fov = damp(this.fov, this.aimScope && this.scopeIn > 0.5 ? this.aimFov : this.aimScope ? 40 : this.aimFov, 12, dt);
+    if (Math.abs(this.camera.fov - this.fov) > 0.05) {
+      this.camera.fov = this.fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  shake(a) {
+    this.shakeAmt = Math.min(1.2, this.shakeAmt + a);
+  }
+
+  snapBehind(heading) {
+    this.yaw = heading;
+    this.lookOffset = 0;
+    this.initialized = false;
+  }
+
+  /**
+   * Camera button. Driving: close chase -> far chase -> driver's seat -> close chase.
+   * On foot: close / far.
+   */
+  toggleFar() {
+    if (this.mode === 'vehicle') {
+      if (this.cockpit) this.cockpit = false;
+      else if (this.far) {
+        this.far = false;
+        this.cockpit = true;
+      } else this.far = true;
+    } else this.far = !this.far;
+    this.settings.set('cameraFar', this.far);
+    this.settings.set('cameraCockpit', this.cockpit);
+  }
+
+  /** Hide (or restore) a character's head: the camera sits inside it in the cockpit view. */
+  hideHead(ch) {
+    if (this.hiddenHead === ch) return;
+    if (this.hiddenHead) this.hiddenHead.mesh.skeleton.bones[B.head].scale.copy(ONE);
+    this.hiddenHead = ch;
+    if (ch) ch.mesh.skeleton.bones[B.head].scale.copy(TINY);
+  }
+
+  /**
+   * Driver's-seat view: at the hero's eyes, looking out through the windscreen, moving with the
+   * body as it pitches and rolls. Drag to look around; the view settles back ahead when idle.
+   */
+  updateCockpit(dt, player, v, look, sens, manual) {
+    this.mode = 'vehicle';
+    this.cockpitOn = true;
+    const ch = player.ch;
+    this.lookOffset = clamp(this.lookOffset - look.x * 0.006 * sens, -2.4, 2.4);
+    this.pitchOffset = clamp(this.pitchOffset + look.y * 0.004 * sens, -0.45, 0.6);
+    if (this.idle > 1.2) {
+      this.lookOffset = damp(this.lookOffset, 0, 3, dt);
+      this.pitchOffset = damp(this.pitchOffset, 0, 3, dt);
+    }
+    // Head position in the seat frame (both matrices from the same, last, render), then through
+    // this frame's car transform so the view never lags behind a fast car.
+    const head = ch.mesh.skeleton.bones[B.head];
+    _cm.copy(ch.group.matrixWorld).invert().multiply(head.matrixWorld);
+    _cv.setFromMatrixPosition(_cm);
+    if (!(_cv.y > 0.3 && _cv.y < 2)) _cv.set(0, 0.62, 0.02); // not rendered yet
+    const hs = ch.look?.height || 1;
+    const [sx, sy, sz] = v.info.seat;
+    _cv.x += sx;
+    _cv.y += sy + 0.13 * hs;
+    _cv.z += sz + 0.05 * hs;
+    v.bodyGroup.updateMatrixWorld();
+    _cv.applyMatrix4(v.bodyGroup.matrixWorld);
+    this.pos.copy(_cv);
+    if (this.shakeAmt > 0.001) {
+      const s = this.shakeAmt * 0.05;
+      this.pos.x += (Math.random() - 0.5) * s;
+      this.pos.y += (Math.random() - 0.5) * s;
+      this.pos.z += (Math.random() - 0.5) * s;
+      this.shakeAmt = damp(this.shakeAmt, 0, 6, dt);
+    }
+    // Look a little into the turn, as drivers do.
+    this.turnLook = damp(this.turnLook || 0, -v.steerCur * 0.16 * clamp(v.speed / 8, 0, 1), 4, dt);
+    v.bodyGroup.getWorldQuaternion(_cq);
+    _ce.set(-0.07 - this.pitchOffset, Math.PI + this.lookOffset + this.turnLook, 0, 'YXZ');
+    this.camera.quaternion.copy(_cq).multiply(new THREE.Quaternion().setFromEuler(_ce));
+    this.camera.position.copy(this.pos);
+    this.yaw = wrapAngle(v.h + this.lookOffset);
+    this.target.copy(this.pos);
+    this.dist = 0.5;
+    this.initialized = false; // the chase view snaps in place when it comes back
+    this.blendT = 0;
+    this.fov = damp(this.fov, 70 + clamp(v.speed * 0.22, 0, 12), 3, dt);
+    if (Math.abs(this.camera.fov - this.fov) > 0.05) {
+      this.camera.fov = this.fov;
+      this.camera.updateProjectionMatrix();
+    }
+    void manual;
+  }
+
+  updateMenu(dt, center) {
+    this.menuT += dt;
+    const a = this.menuT * 0.045 + 0.8;
+    const r = 85;
+    this.pos.set(center.x + Math.cos(a) * r, 34 + Math.sin(this.menuT * 0.1) * 6, center.z + Math.sin(a) * r);
+    this.camera.position.copy(this.pos);
+    this.camera.lookAt(center.x, 10, center.z);
+    this.camera.fov = 55;
+    this.camera.updateProjectionMatrix();
+    this.initialized = false;
+  }
+
+  update(dt, player, input) {
+    const sens = this.settings.get('sensitivity');
+    const look = input.consumeLook();
+    if (this.aimMode && player.state === 'foot') {
+      this.updateAim(dt, player, look, sens);
+      return;
+    }
+    this.aimManual = false;
+    const v = player.driving || (player.state === 'enter' && player.phase !== 'approach' ? player.target : null) || (player.state === 'exit' ? player.vehicle : null);
+    const manual = Math.abs(look.x) + Math.abs(look.y) > 0.5;
+    this.idle = manual ? 0 : this.idle + dt;
+    const inSeat = this.cockpit && player.state === 'drive' && v && v.steerPivot && !v.wrecked;
+    this.hideHead(inSeat ? player.ch : null);
+    // The seat view needs a close near plane (roof lining and pillars are a few cm away).
+    const near = inSeat ? 0.06 : 0.3;
+    if (this.camera.near !== near) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
+    if (inSeat) {
+      this.updateCockpit(dt, player, v, look, sens, manual);
+      return;
+    }
+    if (this.cockpitOn) {
+      // Leaving the seat view: start the chase view behind the car.
+      this.cockpitOn = false;
+      this.lookOffset = 0;
+      this.pitchOffset = 0;
+    }
+    let tx;
+    let ty;
+    let tz;
+    let desiredFov = 62;
+    if (v) {
+      this.mode = 'vehicle';
+      this.lookOffset = wrapAngle(this.lookOffset - look.x * 0.006 * sens);
+      this.pitchOffset = clamp(this.pitchOffset + look.y * 0.004 * sens, -0.15, 0.6);
+      if (this.idle > 1.2) {
+        this.lookOffset = dampAngle(this.lookOffset, 0, 3, dt);
+        this.pitchOffset = damp(this.pitchOffset, 0, 3, dt);
+      }
+      const sp = v.speed;
+      let base = v.h;
+      if (v.forward > 3) base = Math.atan2(v.vx, v.vz);
+      this.yaw = this.initialized ? dampAngle(this.yaw, base + this.lookOffset, manual ? 12 : 4.2, dt) : base;
+      const far = this.far;
+      // Low, close chase view (the far view sits higher and further back).
+      const baseDist = far ? (v.info.L * 0.95 + 3.6) * 1.5 : v.info.L * 0.72 + 2.5;
+      this.dist = damp(this.dist, baseDist + sp * (far ? 0.045 : 0.028), 3, dt);
+      this.pitch = damp(this.pitch, (far ? 0.3 : 0.13) + this.pitchOffset, 5, dt);
+      tx = v.x;
+      ty = v.y + v.height * (far ? 0.75 : 0.62) + (far ? 0.55 : 0.42);
+      tz = v.z;
+      desiredFov = 62 + clamp(sp * 0.33, 0, 17);
+    } else {
+      this.mode = 'foot';
+      this.yaw = wrapAngle(this.yaw - look.x * 0.006 * sens);
+      this.pitch = clamp(this.pitch + look.y * 0.0045 * sens, -0.3, 1.15);
+      const ch = player.ch;
+      const moving = ch.horizontalSpeed > 1.2;
+      if (moving && this.idle > 1.4) this.yaw = dampAngle(this.yaw, ch.heading, 1.3, dt);
+      this.dist = damp(this.dist, this.far ? 7.2 : 5.0, 4, dt);
+      tx = ch.x;
+      ty = ch.visY + 1.55;
+      tz = ch.z;
+      if (player.state === 'dead' || player.state === 'busted') {
+        this.yaw += dt * 0.25;
+        this.dist = damp(this.dist, 7.5, 1.5, dt);
+        this.pitch = damp(this.pitch, 0.55, 1.5, dt);
+      }
+    }
+    if (!this.initialized) {
+      this.target.set(tx, ty, tz);
+      this.initialized = true;
+    } else {
+      this.target.x = damp(this.target.x, tx, 18, dt);
+      this.target.y = damp(this.target.y, ty, 10, dt);
+      this.target.z = damp(this.target.z, tz, 18, dt);
+    }
+    const cp = Math.cos(this.pitch);
+    let dx = -Math.sin(this.yaw) * cp * this.dist;
+    let dz = -Math.cos(this.yaw) * cp * this.dist;
+    let dy = Math.sin(this.pitch) * this.dist;
+    // Pull in when a building is in the way.
+    const t = this.physics.raycast(this.target.x, this.target.y, this.target.z, this.target.x + dx, this.target.y + dy, this.target.z + dz, 1.4);
+    if (t < 1) {
+      const k = Math.max(0.18, t - 0.4 / this.dist);
+      dx *= k;
+      dy *= k;
+      dz *= k;
+    }
+    this.pos.set(this.target.x + dx, this.target.y + dy, this.target.z + dz);
+    // Cars between the player and the camera: lift the camera over their roofs instead of
+    // clipping through the bodywork.
+    let lift = 0;
+    for (const o of this.physics.vehicles) {
+      if (o === v || !o.active || Math.abs(o.x - this.target.x) > 12 || Math.abs(o.z - this.target.z) > 12) continue;
+      const tHit = segmentVsObb(this.target.x, this.target.z, dx, dz, o.box, 0.35);
+      if (tHit <= 1) lift = Math.max(lift, o.y + o.height + 0.45);
+    }
+    this.lift = damp(this.lift || 0, lift, lift > (this.lift || 0) ? 14 : 3, dt);
+    if (this.pos.y < this.lift) this.pos.y = this.lift;
+    const gy = groundHeightAt(this.pos.x, this.pos.z) + 0.35;
+    if (this.pos.y < gy) this.pos.y = gy;
+    if (this.shakeAmt > 0.001) {
+      const s = this.shakeAmt * 0.35;
+      this.pos.x += (Math.random() - 0.5) * s;
+      this.pos.y += (Math.random() - 0.5) * s;
+      this.pos.z += (Math.random() - 0.5) * s;
+      this.shakeAmt = damp(this.shakeAmt, 0, 6, dt);
+    }
+    if (this.blendT > 0) {
+      this.blendT -= dt;
+      this.smoothPos.lerp(this.pos, 1 - Math.exp(-14 * dt));
+      if (this.blendT <= 0) this.smoothPos.copy(this.pos);
+      this.camera.position.copy(this.smoothPos);
+    } else this.camera.position.copy(this.pos);
+    this.camera.lookAt(this.target.x, this.target.y + (v ? 0.2 : 0), this.target.z);
+    this.fov = damp(this.fov, desiredFov, 3, dt);
+    if (Math.abs(this.camera.fov - this.fov) > 0.05) {
+      this.camera.fov = this.fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+}

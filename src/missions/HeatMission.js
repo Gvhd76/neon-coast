@@ -1,0 +1,51 @@
+import { Mission } from './Mission.js';
+import { formatTime } from '../core/math.js';
+import { t } from '../core/i18n.js';
+
+const CAR_AT = { x: 89, z: -136, h: 0 };
+const LIMIT = 180;
+
+/** Hot Pursuit: start with three stars right outside Police HQ and shake them off. */
+export class HeatMission extends Mission {
+  start() {
+    const g = this.game;
+    this.car = this.spawnCar('brawler', CAR_AT.x, CAR_AT.z, CAR_AT.h, { color: '#e63946' });
+    const police = g.police;
+    police.heat = Math.max(police.heat, 3.05);
+    police.lastKnown.x = g.player.x;
+    police.lastKnown.z = g.player.z;
+    police.unseenT = 0;
+    police.searching = false;
+    police.spawnT = 2.5;
+    g.audio?.play('star');
+    g.bus.emit('wanted', { stars: police.stars });
+    this.escaped = false;
+    this.onWanted = ({ stars, reason }) => {
+      if (stars === 0 && (reason === 'lost' || reason === 'respray')) this.escaped = true;
+    };
+    g.bus.on('wanted', this.onWanted);
+    g.hud.setObjective(t('objHeat'));
+    this.clearTarget();
+  }
+
+  update(dt) {
+    const g = this.game;
+    this.t += dt;
+    const left = LIMIT - this.t;
+    if (this.escaped) return this.pass(1500, { best: this.t }, formatTime(this.t));
+    if (left <= 0) return this.fail('failTime');
+    g.hud.setMissionTimer(formatTime(left), left < 15);
+    g.hud.setMissionExtra(g.police.searching ? t('heatSearching') : t('heatChased'));
+    // Point the GPS at Coast Customs as a hint once the stars start flashing.
+    g.missionTarget = g.police.searching ? { x: 118, z: 1 } : null;
+  }
+
+  cleanup() {
+    this.game.bus.off?.('wanted', this.onWanted);
+    super.cleanup();
+  }
+
+  blips(list) {
+    if (this.car && this.car.active && this.game.player.vehicle !== this.car && this.t < 30) list.push({ x: this.car.x, z: this.car.z, type: 'square', color: '#59c3ff', size: 5, edge: false });
+  }
+}

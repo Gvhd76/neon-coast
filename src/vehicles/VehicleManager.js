@@ -1,0 +1,134 @@
+import { Vehicle } from './Vehicle.js';
+import { VEHICLES } from './VehicleCatalog.js';
+import { RNG } from '../core/math.js';
+
+const STEP = 1 / 60;
+
+/**
+ * Owns every vehicle in the world: spawning and removal, fixed-step physics, per-frame
+ * visual updates with distance culling / detail LOD, and queries used by the player and AI.
+ */
+export class VehicleManager {
+  constructor(game, system) {
+    this.game = game;
+    this.sys = system;
+    this.list = [];
+    this.rng = new RNG(77);
+    this.acc = 0;
+  }
+
+  spawn(model, x, z, heading, opts = {}) {
+    if (!VEHICLES[model]) throw new Error(`unknown vehicle ${model}`);
+    const v = new Vehicle(this.sys, model, opts.color, { x, z, heading, ...opts });
+    if (opts.parked !== false) {
+      v.handbrake = true;
+      v.brake = 1;
+    }
+    this.list.push(v);
+    this.game.physics.vehicles.push(v);
+    return v;
+  }
+
+  remove(v) {
+    const i = this.list.indexOf(v);
+    if (i >= 0) this.list.splice(i, 1);
+    const j = this.game.physics.vehicles.indexOf(v);
+    if (j >= 0) this.game.physics.vehicles.splice(j, 1);
+    v.dispose();
+  }
+
+  clear() {
+    for (const v of [...this.list]) this.remove(v);
+  }
+
+  /** Closest vehicle whose driver door the player can reach. */
+  nearestEnterable(x, z, radius = 6) {
+    let best = null;
+    let bd = radius * radius;
+    for (const v of this.list) {
+      if (!v.active || v.wrecked || v.speed > 4) continue;
+      if (v.reservedBy && v.reservedBy !== this.game.player) continue;
+      if (v.driver === 'player') continue;
+      const p = v.doorStandPoint();
+      const d1 = (p.x - x) ** 2 + (p.z - z) ** 2;
+      const d2 = (v.x - x) ** 2 + (v.z - z) ** 2 * 0.8;
+      const d = Math.min(d1, d2 + 2);
+      if (d < bd) {
+        bd = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  /** Vehicles inside a radius (used by AI, explosions, police). */
+  near(x, z, r, out = []) {
+    out.length = 0;
+    const r2 = r * r;
+    for (const v of this.list) if (v.active && (v.x - x) ** 2 + (v.z - z) ** 2 < r2) out.push(v);
+    return out;
+  }
+
+  /** Is a spawn point free of other vehicles? */
+  isClear(x, z, r = 5) {
+    const r2 = r * r;
+    for (const v of this.list) if (v.active && (v.x - x) ** 2 + (v.z - z) ** 2 < r2) return false;
+    return true;
+  }
+
+  /** Fixed-step physics with an accumulator (stable handling regardless of frame rate). */
+  step(dt) {
+    this.acc = Math.min(this.acc + dt, STEP * 5);
+    const physics = this.game.physics;
+    while (this.acc >= STEP) {
+      this.acc -= STEP;
+      for (const v of this.list) if (v.active) v.update(STEP);
+      physics.collideVehicles();
+    }
+  }
+
+  /** Visual update, culling and detail LOD. */
+  postUpdate(dt, night, time, camX, camZ, quality) {
+    const draw2 = (quality.drawDistance * 0.8) ** 2;
+    const det2 = quality.carDetailDistance ** 2;
+    const nightKey = night > 0.35;
+    for (const v of this.list) {
+      if (!v.active) continue;
+      const d2 = (v.x - camX) ** 2 + (v.z - camZ) ** 2;
+      const visible = d2 < draw2;
+      if (visible !== v.root.visible) v.setVisible(visible);
+      if (!visible) continue;
+      const near = d2 < det2;
+      if (near !== v._near) {
+        v._near = near;
+        v.setDetail(near);
+      }
+      // Parked, settled cars only need an update when something changes.
+      if (v.sleeping && v.settled > 30 && Math.abs(v.doorOpen - v.doorTarget) < 0.002 && v._nightKey === nightKey && !v.siren && !v.burning) continue;
+      v._nightKey = nightKey;
+      v.postUpdate(dt, night, time);
+      v.settled = v.sleeping ? (v.settled || 0) + 1 : 0;
+    }
+  }
+
+  /** Parked cars around the city plus the starter car. */
+  populateParked(city, POI) {
+    const rng = this.rng;
+    const starter = this.spawn('sable', POI.starterCar.x, POI.starterCar.z, POI.starterCar.heading, { color: '#4a5058', fuel: 1, persistent: true });
+    starter.starter = true;
+    const models = ['arya', 'pico', 'tidal', 'rakhsh', 'cab', 'sable', 'vanet', 'hauler', 'arya', 'vortex', 'brawler', 'rakhsh', 'parcel', 'pico', 'sable', 'tidal', 'vanet'];
+    const spots = [...(city.parkingSpots || [])];
+    // Shuffle and fill roughly 40 % of the stalls.
+    for (let i = spots.length - 1; i > 0; i--) {
+      const j = Math.floor(rng.next() * (i + 1));
+      [spots[i], spots[j]] = [spots[j], spots[i]];
+    }
+    const n = Math.floor(spots.length * 0.4);
+    for (let i = 0; i < n; i++) {
+      const s = spots[i];
+      this.spawn(models[i % models.length], s.x, s.z, s.heading + (rng.next() - 0.5) * 0.06);
+    }
+    for (const s of city.policeSpots || []) this.spawn('interceptor', s.x, s.z, s.heading);
+    return starter;
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "neon-coast",
+  "version": "1.5.1",
+  "description": "Neon Coast - a mobile-first open-world 3D web game (Three.js)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "icons": "node scripts/icons.mjs",
+    "test": "node --test tests/*.test.js",
+    "e2e": "node e2e/smoke.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "@fontsource/russo-one": "5.3.1",
+    "@fontsource/vazirmatn": "5.3.1"
+  }
+}
