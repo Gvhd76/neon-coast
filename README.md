@@ -75,7 +75,7 @@ The site is rebuilt and updated automatically on every push to `main`
 > زبری و AO با منافذ، موی سینه و ساعد و رگ)، موی آشفته با hair card، ریش پر با لایه‌های shell و
 > تارهای کوتاه، ابرو و مژهٔ تار به تار، و چشم‌های قهوه‌ای گود با پلک سنگین. جین سرمه‌ای با درز و
 > دوخت، کمربند چرمی با سگک فلزی و چکمهٔ چرم پنجه‌گرد، و همهٔ لباس‌های فروشگاه، از خود بدن ساخته
-> می‌شوند. برای همین با بدن خم می‌شوند و از آن بیرون نمی‌زنند. سه سطح جزئیات دارد: حدود ۵۷، ۲۲ و ۱۰
+> می‌شوند. برای همین با بدن خم می‌شوند و از آن بیرون نمی‌زنند. سه سطح جزئیات دارد: حدود ۵۱، ۲۳ و ۱۴
 > هزار مثلث (در کیفیت پایین مدل سبک‌تر استفاده می‌شود). انیمیشن همان سیستم رویه‌ای بازی است (راه
 > رفتن، دویدن، پرش، مشت، نشانه‌گیری، رانندگی) که روی اسکلت ۲۸ استخوانی مدل اجرا می‌شود. اندازهٔ
 > نشستن در ماشین برای مدل تازه دوباره گرفته شد. راهنمای ساخت مدل و ارتقای آن در Blender:
@@ -185,7 +185,7 @@ through its scope.
   and deep-set brown eyes. Jeans (seams, stitching, denim twill), belt and buckle, round-toed
   leather boots and every shop outfit are built as shells of the body itself
   (`src/entities/HeroClothes.js`), so they bend with it and never clip. Three levels of detail
-  (about 57k / 22k / 10k triangles; low quality uses the middle one). The game's own procedural
+  (about 51k / 23k / 14k triangles; low quality uses the middle one). The game's own procedural
   animator drives his 28 bones (gait blending, foot IK, aiming, steering), so every animation
   and the seat fitting carry over. `docs/HERO_PIPELINE.md` explains how the model is made,
   its limits, and how an artist can sculpt it further in Blender without code changes.
