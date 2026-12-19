@@ -81,7 +81,8 @@ export class Character {
     mesh.castShadow = old.castShadow;
     mesh.visible = old.visible;
     this.group.remove(old);
-    old.geometry.dispose();
+    // (The hero model keeps a few recent outfits cached and disposes them itself.)
+    if (!old.userData.keepGeometry) old.geometry.dispose();
     old.skeleton?.dispose?.();
     this.group.add(mesh);
     this.mesh = mesh;

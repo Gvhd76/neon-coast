@@ -21,13 +21,14 @@ export function seatPose(k) {
   };
 }
 
-// Measured on the skinned hero (height 1.03) at k = 0, 0.5 and 1, relative to the seat origin
-// (metres): the top of the hair and how far back of the seat it is, and the lowest point (heels).
+// Measured on the skinned GLB hero (height 1.03, boots) at k = 0, 0.5 and 1, relative to the seat
+// origin (metres): the top of the hair and how far back of the seat it is, and the lowest point
+// (heels). tools/hero/preview.mjs with measure=seat prints these.
 const PTS = [
   // k, top, top's z, lowest, lowest's z
-  [0, 1.471, -0.08, 0.089, 0.64],
-  [0.5, 1.455, -0.17, 0.214, 0.72],
-  [1, 1.426, -0.26, 0.358, 0.78],
+  [0, 1.4, -0.01, 0.03, 0.636],
+  [0.5, 1.396, -0.109, 0.168, 0.733],
+  [1, 1.378, -0.206, 0.327, 0.798],
 ];
 
 /** Extent of the seated hero above and below the seat origin (metres), for lowness k. */

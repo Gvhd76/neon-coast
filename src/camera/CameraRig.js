@@ -189,9 +189,11 @@ export class CameraRig {
 
   /** Hide (or restore) a character's head: the camera sits inside it in the cockpit view. */
   hideHead(ch) {
-    if (this.hiddenHead === ch) return;
+    // (The mesh can be rebuilt while hidden: a new outfit or model detail.)
+    if (this.hiddenHead === ch && (!ch || this.hiddenMesh === ch.mesh)) return;
     if (this.hiddenHead) this.hiddenHead.mesh.skeleton.bones[B.head].scale.copy(ONE);
     this.hiddenHead = ch;
+    this.hiddenMesh = ch ? ch.mesh : null;
     if (ch) ch.mesh.skeleton.bones[B.head].scale.copy(TINY);
   }
 

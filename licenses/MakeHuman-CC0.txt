@@ -1,0 +1,9 @@
+MakeHuman base mesh, targets, default skeleton and weights, and eye textures
+(makehumancommunity/makehuman, data/ folder)
+
+These assets are released under CC0 1.0 Universal (public domain dedication):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The MakeHuman team dedicated these files to the public domain; no attribution is required.
+Neon Coast credits them anyway with thanks. The hero model in assets/hero.glb was shaped,
+retargeted, textured and dressed from them by the scripts in tools/hero.

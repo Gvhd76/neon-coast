@@ -3,7 +3,9 @@
 A mobile-first open-world 3D game for the browser. Drive, run, fight and cause trouble in
 **Neon Coast**, a 400 × 400 m sun-bleached coastal city cut by a canal. Everything is built in code: the city, the cars, the
 characters, the textures, the sound effects and the radio music are all generated at runtime.
-No art or audio files are downloaded.
+The one exception since v1.7 is the hero himself: a skinned glTF model (`assets/hero.glb`,
+about 5 MB) built by the scripts in `tools/hero` from the CC0 MakeHuman base mesh. If it
+cannot load, the game falls back to the procedural hero.
 
 **▶ Play: https://gvhd76.github.io/neon-coast/** · offline single file:
 [neon-coast-offline.html](https://gvhd76.github.io/neon-coast/neon-coast-offline.html)
@@ -66,6 +68,18 @@ The site is rebuilt and updated automatically on every push to `main`
 > قهوه‌ای تیره که به بالا و عقب شانه شده (با خط موی طبیعی، خط ریش کنار گوش و چند تار ریخته روی
 > پیشانی) و مات است، نه براق؛ ابروهای پرپشت تار به تار، چشم‌های خاکستری‌سبز گود، ریش و سبیل پرتر،
 > گردن کلفت‌تر و سر کمی کوچک‌تر به نسبت بدن.
+>
+> **تازه‌های نسخهٔ ۱.۷:** قهرمان مرد کاملاً عوض شد. حالا یک مدل سه‌بعدی واقعی و پیوسته (فایل glTF
+> با SkinnedMesh) است، نه بدنی ساخته‌شده از شکل‌های ساده: مش انسانی با تناسبات واقعی (حدود ۷٫۷ سر
+> قد)، انگشت‌های جدا، چشم و پلک، بدون درز و مفصل‌های عروسکی. بافت پوست PBR دارد (رنگ، normal،
+> زبری و AO با منافذ، موی سینه و ساعد و رگ)، موی آشفته با hair card، ریش پر با لایه‌های shell و
+> تارهای کوتاه، ابرو و مژهٔ تار به تار، و چشم‌های قهوه‌ای گود با پلک سنگین. جین سرمه‌ای با درز و
+> دوخت، کمربند چرمی با سگک فلزی و چکمهٔ چرم پنجه‌گرد، و همهٔ لباس‌های فروشگاه، از خود بدن ساخته
+> می‌شوند. برای همین با بدن خم می‌شوند و از آن بیرون نمی‌زنند. سه سطح جزئیات دارد: حدود ۵۷، ۲۲ و ۱۰
+> هزار مثلث (در کیفیت پایین مدل سبک‌تر استفاده می‌شود). انیمیشن همان سیستم رویه‌ای بازی است (راه
+> رفتن، دویدن، پرش، مشت، نشانه‌گیری، رانندگی) که روی اسکلت ۲۸ استخوانی مدل اجرا می‌شود. اندازهٔ
+> نشستن در ماشین برای مدل تازه دوباره گرفته شد. راهنمای ساخت مدل و ارتقای آن در Blender:
+> `docs/HERO_PIPELINE.md`.
 
 ---
 
@@ -160,6 +174,21 @@ through its scope.
   pulls over for sirens and honks at you.
 - Pedestrians walk the sidewalks and use crosswalks when the walk signal is on. They also sit on
   benches, dodge cars, flinch at your horn, flee from danger and get knocked over.
+
+**Main character (v1.7)**
+- Since v1.7 the hero is a real skinned glTF character (`public/assets/hero.glb`, loaded with
+  `GLTFLoader`): one continuous human mesh from the CC0 MakeHuman base, morphed to the
+  reference (about 30, athletic, V-shaped, olive-tanned, 7.7 heads tall), with separate
+  fingers, eyes and lids. It has PBR skin (albedo, glTF normal map, roughness/AO with pores,
+  body hair and veins), messy swept hair made of alpha-tested hair cards over a short-hair
+  shell, a full beard of fur shells plus short strand cards, brows and lashes hair by hair,
+  and deep-set brown eyes. Jeans (seams, stitching, denim twill), belt and buckle, round-toed
+  leather boots and every shop outfit are built as shells of the body itself
+  (`src/entities/HeroClothes.js`), so they bend with it and never clip. Three levels of detail
+  (about 57k / 22k / 10k triangles; low quality uses the middle one). The game's own procedural
+  animator drives his 28 bones (gait blending, foot IK, aiming, steering), so every animation
+  and the seat fitting carry over. `docs/HERO_PIPELINE.md` explains how the model is made,
+  its limits, and how an artist can sculpt it further in Blender without code changes.
 
 **Main character (v1.4) and clothes (v1.5)**
 - The hero is modelled on the reference picture: tall and muscular, shirtless, with messy dark
@@ -423,7 +452,10 @@ src/
   input/               Input (keyboard + virtual axes)
   ui/                  HUD, Minimap, TouchControls, Menus, Viewport (landscape turn), icons, styles.css
   assets/fonts/        Russo One, Vazirmatn (woff2, OFL)
-public/                index.html, manifest, service worker template, icons
+public/                index.html, manifest, service worker template, icons, assets/hero.glb
+tools/hero/            Python pipeline that builds hero.glb (body, rig, textures, hair cards),
+                       preview.mjs for quick renders of the hero
+docs/                  HERO_PIPELINE.md (the hero model, its limits, the Blender workflow)
 scripts/               build.mjs, dev.mjs, icons.mjs
 tests/                 unit tests (node --test)
 e2e/                   smoke.mjs: plays the built game in headless Chromium with touch input
@@ -508,7 +540,9 @@ with Chromium installed (`npm i -D playwright && npx playwright install chromium
 ## Licences
 
 - Game code, 3D models, textures, sound effects and music are original work made for Neon Coast.
-  Everything is generated procedurally at runtime.
+  Everything is generated procedurally at runtime, except the hero model.
+- The hero model (`assets/hero.glb`) is derived from the [MakeHuman](http://www.makehumancommunity.org)
+  base mesh, targets, skeleton and eye proxy, released under **CC0 1.0** (`licenses/MakeHuman-CC0.txt`).
 - [three.js](https://threejs.org): MIT License, © 2010–2026 three.js authors.
 - [Russo One](https://fonts.google.com/specimen/Russo+One) (© Jovanny Lemonad) and
   [Vazirmatn](https://github.com/rastikerdar/vazirmatn) (© The Vazirmatn Project Authors): SIL Open Font License 1.1.

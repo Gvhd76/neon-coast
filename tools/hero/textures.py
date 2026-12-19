@@ -1,0 +1,717 @@
+"""Stage 3: the hero's skin textures, painted in the body's UV layout from each texel's 3D position on
+the rest-pose body: albedo (olive tan, colour zones, stubble base, brows, body hair, veins, moles),
+a tangent-space normal map (muscle definition, veins, creases, pores) and roughness."""
+import json
+import os
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+from raster import raster, dilate
+from rig import B
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, 'out')
+SIZE = 2048
+rng = np.random.default_rng(7)
+
+
+# ----------------------------------------------------------------------------------------- noise
+def _hash(ix, iy, iz, seed):
+    h = (ix * 374761393 + iy * 668265263 + iz * 1274126177 + seed * 2654435761) & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+    return (h & 0xFFFF) / 65535.0
+
+
+def vnoise(p, freq, seed=0):
+    """Smooth 3D value noise in [-1, 1] at points p (..., 3), frequency in cycles per metre."""
+    q = p * freq
+    i = np.floor(q).astype(np.int64)
+    f = q - i
+    u = f * f * (3 - 2 * f)
+    out = 0
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = (u[..., 0] if dx else 1 - u[..., 0]) * (u[..., 1] if dy else 1 - u[..., 1]) * (u[..., 2] if dz else 1 - u[..., 2])
+                out = out + w * _hash(i[..., 0] + dx, i[..., 1] + dy, i[..., 2] + dz, seed)
+    return out * 2 - 1
+
+
+def fbm(p, freq, oct=4, seed=0, gain=0.5):
+    s, a, n = 0, 1, 0
+    for o in range(oct):
+        s = s + a * vnoise(p, freq * 2 ** o, seed + o * 17)
+        n += a
+        a *= gain
+    return s / n
+
+
+def sstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def seg_dist(P, a, b):
+    """Distance from points P (..., 3) to segment ab, and the parameter along it."""
+    a = np.asarray(a, dtype=np.float64); b = np.asarray(b, dtype=np.float64)
+    ab = b - a
+    t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)
+    d = np.linalg.norm(P - (a + t[..., None] * ab), axis=-1)
+    return d, t
+
+
+def poly_dist(P, pts):
+    best = np.full(P.shape[:-1], 1e9)
+    along = np.zeros(P.shape[:-1])
+    L = 0
+    lens = [np.linalg.norm(np.subtract(pts[i + 1], pts[i])) for i in range(len(pts) - 1)]
+    tot = sum(lens)
+    for i in range(len(pts) - 1):
+        d, t = seg_dist(P, pts[i], pts[i + 1])
+        m = d < best
+        best = np.where(m, d, best)
+        along = np.where(m, (L + t * lens[i]) / tot, along)
+        L += lens[i]
+    return best, along
+
+
+def groove(P, pts, width, depth):
+    d, t = poly_dist(P, pts)
+    return -depth * np.exp(-(d / width) ** 2), t
+
+
+def mirror(pts):
+    return [[-p[0], p[1], p[2]] for p in pts]
+
+
+# ------------------------------------------------------------------------------------- raster maps
+def maps(ctx):
+    cache = os.path.join(OUT, f'maps{SIZE}.npz')
+    if os.path.exists(cache) and os.path.getmtime(cache) > os.path.getmtime(os.path.join(OUT, 'ctx.npz')):
+        z = np.load(cache)
+        return {k: z[k] for k in z.files}
+    pos, nrm, tris, ttris, vt, acc = (ctx[k] for k in ('pos', 'nrm', 'tris', 'ttris', 'vt', 'acc'))
+    px = np.stack([vt[ttris][..., 0] * SIZE, (1 - vt[ttris][..., 1]) * SIZE], axis=-1)
+    # Bone groups per vertex.
+    groups = {'head': ['head'], 'neck': ['neck'], 'torso': ['chest', 'spine3', 'spine2', 'spine', 'clavL', 'clavR'],
+              'hips': ['hips'], 'uarm': ['upperArmL', 'upperArmR'], 'farm': ['lowerArmL', 'lowerArmR'],
+              'hand': ['handL', 'handR', 'fingersL', 'fingersR', 'thumbL', 'thumbR'],
+              'leg': ['upperLegL', 'upperLegR', 'lowerLegL', 'lowerLegR'], 'foot': ['footL', 'footR', 'toeL', 'toeR']}
+    G = np.stack([acc[:, [B[n] for n in v]].sum(1) for v in groups.values()], axis=1)
+    vals = np.concatenate([pos, nrm, G], axis=1)[tris]
+    img, mask, tid = raster(px, vals, SIZE)
+    # Per-triangle world size of one texel step along u (columns) and v (rows).
+    p0, p1, p2 = pos[tris[:, 0]], pos[tris[:, 1]], pos[tris[:, 2]]
+    q0, q1, q2 = px[:, 0], px[:, 1], px[:, 2]
+    e1, e2 = p1 - p0, p2 - p0
+    d1, d2 = q1 - q0, q2 - q0
+    det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
+    det[np.abs(det) < 1e-12] = 1e-12
+    Tu = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) / det[:, None]  # dP per pixel along columns
+    Tv = (e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) / det[:, None]  # dP per pixel along rows
+    t = np.clip(tid, 0, None)
+    out = dict(P=img[..., :3], N=img[..., 3:6], G=img[..., 6:], mask=mask, tid=tid, Tu=Tu[t] * mask[..., None],
+               Tv=Tv[t] * mask[..., None], names=np.array(list(groups)))
+    np.savez_compressed(cache, **out)
+    return out
+
+
+# ---------------------------------------------------------------------------------------- the paint
+class Painter:
+    def __init__(self, ctx, M):
+        self.ctx = ctx
+        self.M = M
+        self.lm = json.loads(str(ctx['lm']))
+        self.P = M['P'].astype(np.float64)
+        self.N = M['N'].astype(np.float64)
+        n = np.linalg.norm(self.N, axis=-1, keepdims=True)
+        n[n == 0] = 1
+        self.N /= n
+        self.mask = M['mask']
+        self.g = {k: M['G'][..., i] for i, k in enumerate(M['names'])}
+        self.JT = ctx['JT']
+        L = lambda k: np.array(self.lm[k])
+        self.eyeL, self.eyeR = L('eye.L____head'), L('eye.R____head')
+        self.chin = L('jaw____tail')
+        self.mouth = (L('oris01____head') + L('oris05____head')) / 2
+        self.nose = (L('levator06.L____head') + L('levator06.R____head')) / 2
+        self.brow = (L('oculi01.L____head') + L('oculi01.R____head')) / 2
+
+    # -- masks -----------------------------------------------------------------------------------
+    def head_local(self):
+        """Face coordinates: x lateral, y up, z forward, relative to the point between the eyes."""
+        c = (self.eyeL + self.eyeR) / 2
+        return self.P - c
+
+    def beard_mask(self, wide=False):
+        P = self.P
+        x = P[..., 0]
+        y = P[..., 1] - (self.eyeL[1] + self.eyeR[1]) / 2
+        z = P[..., 2] - 0.035
+        th = np.degrees(np.arctan2(np.abs(x), z))
+        head = np.clip(self.g['head'] + self.g['neck'], 0, 1)
+        # Upper edge: under the nose, along the cheeks below the cheekbones, up the sideburns.
+        top = np.interp(th, [0, 10, 18, 30, 45, 62, 76, 84, 92, 100], [-0.046, -0.05, -0.048, -0.036, -0.03, -0.024, -0.01, 0.012, 0.04, 0.06])
+        top = top + 0.004 * vnoise(P, 160, 5)
+        # A soft, slightly irregular cheek line (beards thin out, they do not stop).
+        upper = 1 - sstep(top - 0.009, top + (0.03 if wide else 0.011), y + 0.003 * vnoise(P, 420, 6))
+        # Lower edge: down the throat to above the Adam's apple, up to the jaw angle at the sides.
+        low = np.interp(th, [0, 30, 55, 75, 95], [-0.168, -0.16, -0.14, -0.11, -0.07])
+        lower = sstep(low - 0.016, low + 0.012, y)
+        side = 1 - sstep(95, 104, th)
+        m = upper * lower * side * head
+        return np.clip(m * (1 - self.lip_mask() * 1.2), 0, 1)
+
+    def lip_mask(self):
+        q = self.P - self.mouth
+        x, y, z = q[..., 0], q[..., 1], q[..., 2]
+        e = (x / 0.026) ** 2 + (y / 0.0115) ** 2
+        return (1 - sstep(0.75, 1.0, e)) * sstep(-0.02, -0.005, z) * np.clip(self.g['head'], 0, 1)
+
+    def scalp_mask(self, wide=False):
+        q = self.head_local()
+        x, y, z = q[..., 0], q[..., 1], q[..., 2]
+        ax = np.abs(x)
+        # Hairline: forehead at +6.5 cm above the eyes, temples, above the ears, nape.
+        line = np.interp(z, [-0.2, -0.09, -0.06, 0.0, 0.04, 0.07, 0.1], [-0.115, -0.1, -0.05, 0.02, 0.045, 0.062, 0.07])
+        line = line + 0.012 * np.cos(ax * 40) * sstep(0.04, 0.09, z)
+        return sstep(line - (0.02 if wide else 0.004), line + 0.01, y) * np.clip(self.g['head'] + 0.5 * self.g['neck'], 0, 1)
+
+    def brow_mask(self):
+        out = 0
+        q = self.head_local()
+        for sg in (1, -1):
+            x = q[..., 0] * sg
+            y, z = q[..., 1], q[..., 2]
+            # Brow arch over each eye: inner end low, thicker, tail thinner and lower.
+            u = (x - 0.012) / 0.05
+            arch = 0.0215 + 0.006 * np.sin(np.clip(u, 0, 1) * np.pi * 0.9) - 0.006 * np.clip(u - 0.75, 0, 1) * 4
+            thick = 0.0065 - 0.003 * np.clip(u, 0, 1)
+            d = np.abs(y - arch) / thick
+            out = out + (1 - sstep(0.6, 1.1, d)) * sstep(-0.05, 0.03, u) * (1 - sstep(0.95, 1.08, u)) * sstep(0.0, 0.02, z + 0.01)
+        return np.clip(out, 0, 1) * np.clip(self.g['head'], 0, 1)
+
+    # -- albedo ----------------------------------------------------------------------------------
+    def albedo(self, ao, hair=None):
+        P, N = self.P, self.N
+        base = np.array([170, 116, 82], dtype=np.float64) / 255  # warm olive tan
+        col = np.broadcast_to(base, P.shape).copy()
+        # Large blotches, warm/cool shifts and small freckle-scale variation.
+        n1 = fbm(P, 9, 4, 1)
+        n2 = fbm(P, 30, 3, 5)
+        n3 = vnoise(P, 260, 9)
+        col *= (1 + 0.05 * n1 + 0.025 * n2 + 0.018 * n3)[..., None]
+        col[..., 0] *= 1 + 0.03 * fbm(P, 6, 3, 11)
+        col[..., 2] *= 1 - 0.03 * fbm(P, 7, 3, 13)
+        red = np.array([1.05, 0.93, 0.92])
+        head = np.clip(self.g['head'], 0, 1)
+        q = self.head_local()
+        # Cheeks, nose, ears and lids warmer/redder.
+        cheek = 0
+        for e in (self.eyeL, self.eyeR):
+            d = np.linalg.norm(P - (e + np.array([0, -0.028, 0.012]) + np.array([np.sign(e[0]) * 0.012, 0, 0])), axis=-1)
+            cheek = cheek + np.exp(-(d / 0.022) ** 2)
+        nose = np.exp(-(np.linalg.norm(P - (self.nose + [0, 0.012, 0.012]), axis=-1) / 0.016) ** 2)
+        ear = np.exp(-((np.abs(q[..., 0]) - 0.072) / 0.01) ** 2) * sstep(-0.05, -0.02, q[..., 1]) * (1 - sstep(0.01, 0.03, q[..., 1]))
+        flush = np.clip(0.5 * cheek + 0.55 * nose + 0.4 * ear, 0, 1) * head
+        col = col * (1 - flush[..., None] * 0.35) + col * red * flush[..., None] * 0.35
+        # Darker, cooler around the eye sockets; lighter forehead.
+        for e in (self.eyeL, self.eyeR):
+            d = np.linalg.norm((P - e) * [1, 1.3, 1], axis=-1)
+            k = np.exp(-(d / 0.024) ** 2) * head
+            col *= (1 - 0.12 * k)[..., None]
+            col[..., 2] *= 1 + 0.04 * k
+        # Lips.
+        lip = self.lip_mask()
+        lipc = np.array([136, 82, 68]) / 255 * (1 + 0.06 * fbm(P, 120, 2, 21))[..., None]
+        col = col * (1 - lip[..., None] * 0.55) + lipc * lip[..., None] * 0.55
+        # Knuckles, elbows and knees a touch darker and redder; palms and soles paler.
+        hand = np.clip(self.g['hand'], 0, 1)
+        knuck = hand * sstep(0.3, 0.9, vnoise(P, 90, 31) * 0.5 + 0.5) * 0.3
+        col *= (1 - 0.06 * knuck)[..., None]
+        palm = 0
+        for sg, side in ((1, 'L'), (-1, 'R')):
+            pd = np.array([-sg * 0.98, 0, 0.2])
+            palm = palm + sstep(0.15, 0.6, N @ pd) * (np.sign(P[..., 0]) == sg)
+        palm = palm * hand
+        col = col * (1 - palm[..., None] * 0.35) + np.array([200, 146, 116]) / 255 * palm[..., None] * 0.35
+        # Nipples and areolae.
+        for sg in (1, -1):
+            c = self.nipple(sg)
+            d = np.linalg.norm(P - c, axis=-1)
+            k = 1 - sstep(0.008, 0.014, d)
+            col = col * (1 - k[..., None] * 0.55) + np.array([140, 86, 70]) / 255 * k[..., None] * 0.55
+        # Stubble shadow under the beard and the scalp's dark base under the hair.
+        beard = self.beard_mask()
+        stub = beard * (0.75 + 0.25 * sstep(-0.3, 0.6, fbm(P, 400, 2, 41)))
+        col = col * (1 - stub[..., None] * 0.78) + np.array([46, 34, 28]) / 255 * stub[..., None] * 0.78
+        scalp = self.scalp_mask()
+        col = col * (1 - scalp[..., None] * 0.85) + np.array([40, 29, 22]) / 255 * scalp[..., None] * 0.85
+        # Soft fades beyond the hairline and the beard line (fine hairs and stubble thin out over a
+        # centimetre or two instead of ending at a hard edge).
+        fuzz = np.clip(self.scalp_mask(wide=True) - scalp, 0, 1) * 0.3 + np.clip(self.beard_mask(wide=True) - beard, 0, 1) * 0.32
+        fuzz = fuzz * (0.6 + 0.4 * sstep(-0.3, 0.6, fbm(P, 500, 2, 47)))
+        col = col * (1 - fuzz[..., None]) + np.array([60, 42, 32]) / 255 * fuzz[..., None]
+        brow = self.brow_mask()
+        brow = brow * (0.6 + 0.4 * sstep(-0.2, 0.5, vnoise(P, 700, 43)))
+        col = col * (1 - brow[..., None] * 0.72) + np.array([36, 26, 20]) / 255 * brow[..., None] * 0.72
+        # Moles.
+        for k in range(26):
+            vi = rng.integers(0, len(self.ctx['pos']))
+            c = self.ctx['pos'][vi]
+            if c[1] < 0.95:
+                continue
+            d = np.linalg.norm(P - c, axis=-1)
+            r = rng.uniform(0.0012, 0.0024)
+            m = (1 - sstep(r * 0.6, r, d)) * rng.uniform(0.35, 0.6)
+            col = col * (1 - m[..., None]) + np.array([92, 58, 42]) / 255 * m[..., None]
+        # Veins (subtle blue-green under the skin) on forearms, hands, biceps.
+        vein = self.veins()[0]
+        col = col * (1 - vein[..., None] * 0.18) + np.array([120, 120, 128]) / 255 * vein[..., None] * 0.18
+        # Body hair: chest, happy trail, forearms, shins.
+        if hair is not None:
+            hc = np.array([38, 27, 20]) / 255
+            col = col * (1 - hair[..., None] * 0.7) + hc * hair[..., None] * 0.7
+        # Ambient occlusion in the folds.
+        col *= (0.66 + 0.34 * ao)[..., None]
+        return np.clip(col, 0, 1)
+
+    def nipple(self, sg):
+        pos = self.ctx['pos']
+        m = (np.abs(pos[:, 0] - sg * 0.097) < 0.012) & (np.abs(pos[:, 1] - 1.296) < 0.012) & (pos[:, 2] > 0)
+        return pos[m][np.argmax(pos[m][:, 2])]
+
+    # -- relief ----------------------------------------------------------------------------------
+    def veins(self):
+        """A few branching superficial veins: forearm (cephalic/basilic), back of the hand, biceps."""
+        P = self.P
+        H = np.zeros(P.shape[:-1])
+        for sg, side in ((1, 'L'), (-1, 'R')):
+            el = self.JT[B['lowerArm' + side]]
+            wr = self.JT[B['hand' + side]]
+            sh = self.JT[B['upperArm' + side]]
+            arm = np.clip(self.g['farm'] + self.g['hand'] + self.g['uarm'], 0, 1) * (np.sign(P[..., 0]) == sg)
+            r = np.random.default_rng(3 if sg > 0 else 4)
+            paths = []
+            # Forearm, front and thumb side, wandering down to the wrist.
+            for k in range(4):
+                a0 = r.uniform(-0.6, 1.4)
+                pts = []
+                for i in range(7):
+                    t = i / 6
+                    ang = a0 + 0.5 * np.sin(t * 3 + k) + r.uniform(-0.12, 0.12)
+                    rad = 0.036 - 0.012 * t
+                    c = el + (wr - el) * (0.05 + 0.92 * t)
+                    pts.append(c + np.array([sg * np.sin(ang) * rad * 0.7, 0, np.cos(ang) * rad]))
+                paths.append(pts)
+            # Back of the hand.
+            for k in range(3):
+                pts = []
+                for i in range(5):
+                    t = i / 4
+                    c = wr + np.array([sg * 0.012, -0.075 * t, 0.006 + (k - 1) * 0.011 * (0.4 + t)])
+                    pts.append(c + np.array([sg * 0.008, 0, 0]))
+                paths.append(pts)
+            # Biceps vein.
+            pts = [sh + (el - sh) * t + np.array([sg * 0.012, 0, 0.042 - 0.008 * t]) for t in np.linspace(0.3, 1.0, 6)]
+            paths.append(pts)
+            for pts in paths:
+                d, _ = poly_dist(P, pts)
+                H += np.exp(-(d / 0.0024) ** 2) * arm
+        H = np.clip(H, 0, 1)
+        return H, H
+
+    def relief(self):
+        """Height field (metres) for the normal map."""
+        P, N = self.P, self.N
+        x, y, z = P[..., 0], P[..., 1], P[..., 2]
+        ax = np.abs(x)
+        torso = np.clip(self.g['torso'] + self.g['hips'], 0, 1)
+        front = sstep(0.0, 0.35, N[..., 2])
+        back = sstep(0.0, 0.35, -N[..., 2])
+        H = np.zeros(x.shape)
+        # Abs: soft rounded segments (staggered a little, as real ones are), lower belly, linea alba.
+        abz = torso * front
+        rows = [(1.247, 0.021, 0.031), (1.19, 0.023, 0.033), (1.134, 0.023, 0.034)]
+        for i, (yc, hh, hw) in enumerate(rows):
+            for sg in (1, -1):
+                yy = yc + (0.005 if sg < 0 else 0) + 0.002 * np.sin(i * 2.1 + sg)
+                xc = sg * (0.037 + 0.002 * i)
+                e = (np.abs(x - xc) / hw) ** 2.6 + (np.abs(y - yy - 0.006 * ((x - xc) / hw) ** 2) / hh) ** 2.6
+                H += 0.0021 * np.exp(-1.6 * e) * abz
+        e = (x / 0.075) ** 2 + ((y - 1.04) / 0.045) ** 2
+        H += 0.0016 * np.exp(-1.4 * e) * abz
+        H += -0.0009 * np.exp(-(x / 0.006) ** 2) * sstep(1.06, 1.1, y) * (1 - sstep(1.27, 1.3, y)) * abz
+        # Outer edge of the six-pack (linea semilunaris) as a gentle valley into the obliques.
+        semi = 0.083 + 0.01 * sstep(1.25, 1.06, y) - 0.015 * sstep(1.06, 0.97, y)
+        H += -0.0011 * np.exp(-((ax - semi) / 0.011) ** 2) * abz * sstep(0.98, 1.04, y) * (1 - sstep(1.26, 1.3, y))
+        # Pectoral lower edge and the sternum groove.
+        pec = torso * front
+        H += -0.0011 * np.exp(-(x / 0.008) ** 2) * sstep(1.27, 1.31, y) * (1 - sstep(1.40, 1.44, y)) * pec
+        # Serratus: finger-shaped swells along the ribs under the armpits.
+        for k in range(4):
+            yy = 1.3 - k * 0.026
+            for sg in (1, -1):
+                c = np.array([sg * (0.142 - 0.004 * k), yy, 0.055])
+                dd = (P - c)
+                u = dd[..., 1] + 0.45 * (ax - 0.142)
+                v = ax - (0.142 - 0.004 * k)
+                e = (u / 0.009) ** 2 + (v / 0.022) ** 2
+                H += 0.0008 * np.exp(-e) * torso * sstep(-0.3, 0.2, N[..., 2] + 0.1) * (np.sign(x) == sg)
+        # Iliac furrows (V lines) from the hip bones towards the pubis.
+        for sg in (1, -1):
+            g, _ = groove(P, [[sg * 0.125, 1.03, 0.07], [sg * 0.085, 0.97, 0.1], [sg * 0.04, 0.9, 0.11]], 0.006, 0.0022)
+            H += g * front
+        # Clavicles.
+        for sg in (1, -1):
+            c0 = self.JT[B['clavL' if sg > 0 else 'clavR']]
+            d, t = seg_dist(P, c0 + [sg * 0.018, 0.008, 0.035], c0 + [sg * 0.14, 0.02, 0.0])
+            H += 0.0012 * np.exp(-(d / 0.007) ** 2) * front
+            H += -0.0008 * np.exp(-((d - 0.012) / 0.005) ** 2) * front * (y < c0[1] + 0.01)
+        # Deltoid separation from the chest and arm; biceps/triceps groove.
+        for sg, side in ((1, 'L'), (-1, 'R')):
+            sh = self.JT[B['upperArm' + side]]
+            el = self.JT[B['lowerArm' + side]]
+            onside = (np.sign(x) == sg)
+            arm = np.clip(self.g['uarm'] + self.g['torso'] * 0.5, 0, 1) * onside
+            g, _ = groove(P, [sh + [sg * 0.01, 0.03, 0.06], sh + [sg * 0.04, -0.08, 0.05], sh + [sg * 0.05, -0.13, 0.01]], 0.007, 0.0016)
+            H += g * arm
+            g, _ = groove(P, [sh + [sg * 0.02, 0.02, -0.06], sh + [sg * 0.045, -0.09, -0.05], sh + [sg * 0.055, -0.13, -0.01]], 0.007, 0.0014)
+            H += g * arm
+            g, _ = groove(P, [sh + [sg * 0.058, -0.13, 0.0], el + [sg * 0.045, 0.03, 0.0]], 0.006, 0.0012)
+            H += g * arm
+            # Triceps horseshoe on the back of the arm.
+            g, _ = groove(P, [sh + [sg * 0.02, -0.17, -0.048], sh + [sg * 0.035, -0.2, -0.05], sh + [sg * 0.05, -0.17, -0.045]], 0.006, 0.0012)
+            H += g * arm
+            # Forearm: brachioradialis groove.
+            wr = self.JT[B['hand' + side]]
+            fa = np.clip(self.g['farm'], 0, 1) * onside
+            g, _ = groove(P, [el + [sg * 0.01, -0.02, 0.035], el + (wr - el) * 0.55 + [sg * 0.0, 0, 0.03]], 0.006, 0.0012)
+            H += g * fa
+        # Back: spine furrow between the erectors, scapula edges, lats.
+        bk = torso * back
+        H += -0.0022 * np.exp(-(x / 0.008) ** 2) * sstep(0.98, 1.05, y) * (1 - sstep(1.42, 1.48, y)) * bk
+        H += 0.0012 * np.exp(-((ax - 0.03) / 0.01) ** 2) * sstep(0.98, 1.05, y) * (1 - sstep(1.3, 1.4, y)) * bk
+        for sg in (1, -1):
+            g, _ = groove(P, [[sg * 0.06, 1.42, -0.1], [sg * 0.07, 1.33, -0.11], [sg * 0.1, 1.27, -0.1], [sg * 0.14, 1.3, -0.08]], 0.007, 0.0016)
+            H += g * bk
+            g, _ = groove(P, [[sg * 0.15, 1.3, -0.06], [sg * 0.13, 1.18, -0.06], [sg * 0.1, 1.08, -0.06]], 0.008, 0.0012)
+            H += g * bk
+        # Neck: sternocleidomastoid ridges and the Adam's apple.
+        neck = np.clip(self.g['neck'] + self.g['head'] * 0.3, 0, 1)
+        for sg in (1, -1):
+            d, _ = seg_dist(P, [sg * 0.05, 1.6, 0.0], [sg * 0.018, 1.475, 0.07])
+            H += 0.0016 * np.exp(-(d / 0.008) ** 2) * neck
+        d = np.linalg.norm((P - [0, 1.535, 0.085]) * [1, 0.6, 1], axis=-1)
+        H += 0.0015 * np.exp(-(d / 0.009) ** 2) * neck
+        # Face: nasolabial folds, forehead lines, crow's feet, under-eye crease.
+        head = np.clip(self.g['head'], 0, 1)
+        for sg in (1, -1):
+            g, _ = groove(P, [self.nose + [sg * 0.017, 0.002, -0.012], self.mouth + [sg * 0.03, 0.004, -0.012], self.mouth + [sg * 0.034, -0.014, -0.018]], 0.003, 0.0011)
+            H += g * head
+            e = self.eyeL if sg > 0 else self.eyeR
+            for k in range(3):
+                a = 0.3 * (k - 1)
+                g, _ = groove(P, [e + [sg * 0.036, 0.004 + 0.008 * (k - 1), -0.01], e + [sg * (0.05), 0.006 + 0.012 * (k - 1) + a * 0.01, -0.022]], 0.0015, 0.00045)
+                H += g * head
+            g, _ = groove(P, [e + [-sg * 0.012, -0.016, 0.012], e + [sg * 0.006, -0.02, 0.013], e + [sg * 0.022, -0.016, 0.006]], 0.0018, 0.0006)
+            H += g * head
+        q = self.head_local()
+        for k in range(3):
+            yy = 0.042 + 0.011 * k
+            fl = np.exp(-((q[..., 1] - yy - 0.004 * np.sin(q[..., 0] * 60 + k)) / 0.0018) ** 2) * (1 - sstep(0.03, 0.05, np.abs(q[..., 0])))
+            H += -0.00035 * fl * head * sstep(0.05, 0.08, q[..., 2])
+        # Knuckle creases and finger joint lines.
+        hand = np.clip(self.g['hand'], 0, 1)
+        H += -0.0004 * np.clip(np.abs(vnoise(P, 220, 51)) < 0.08, 0, 1) * hand
+        # Veins raised.
+        H += 0.0009 * self.veins()[0]
+        # Pores and fine skin texture everywhere; finer, denser on the face.
+        pore = vnoise(P, 1400, 61)
+        H += -0.00012 * sstep(0.35, 0.8, pore) * (1 + 0.6 * head)
+        H += 0.00006 * fbm(P, 600, 2, 71)
+        # Lip vertical lines.
+        lip = self.lip_mask()
+        H += -0.00015 * (np.abs(np.sin(P[..., 0] * 900)) < 0.25) * lip
+        return H
+
+
+def body_hair(pt, M, scale=2):
+    """Short dark body hairs drawn as strokes in UV space (supersampled), returned as coverage."""
+    P, N, mask = pt.P, pt.N, M['mask']
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    ax = np.abs(x)
+    torso = np.clip(pt.g['torso'] + pt.g['hips'], 0, 1)
+    front = sstep(0.05, 0.4, N[..., 2])
+    # Density per texel (hairs per texel-ish) and length (m).
+    chest = np.exp(-((x / 0.06) ** 2 + ((y - 1.33) / 0.06) ** 2)) ** 1.3 * front * torso * (1 - sstep(1.4, 1.44, y))
+    chest += 0.4 * np.exp(-((ax - 0.09) ** 2 / 0.025 ** 2 + ((y - 1.295) / 0.03) ** 2)) * front * torso
+    trail = np.exp(-(x / (0.012 + 0.012 * sstep(1.0, 0.92, y))) ** 2) * sstep(0.9, 0.96, y) * (1 - sstep(1.24, 1.28, y)) * front * torso
+    belly = 0.06 * front * torso * sstep(0.93, 1.0, y) * (1 - sstep(1.1, 1.2, y))
+    lat = sstep(0.0, 0.5, N[..., 0] * np.sign(x))
+    farm = np.clip(pt.g['farm'], 0, 1) * (0.35 + 0.65 * lat)
+    hand = np.clip(pt.g['hand'], 0, 1) * lat * sstep(0.84, 0.88, y) * 0.5
+    uarm = np.clip(pt.g['uarm'], 0, 1) * 0.0
+    leg = np.clip(pt.g['leg'], 0, 1) * sstep(0.08, 0.15, y) * (1 - sstep(0.55, 0.62, y)) * 0.7
+    dens = 1.4 * chest + 0.9 * trail + belly + 0.55 * farm + 0.3 * hand + uarm + 0.5 * leg
+    dens = dens * mask * (0.6 + 0.4 * sstep(-0.3, 0.6, fbm(P, 25, 2, 91)))
+    S = mask.shape[0]
+    cand = np.argwhere(mask)
+    r = np.random.default_rng(11)
+    pick = cand[r.random(len(cand)) < np.clip(dens[mask] * 0.11, 0, 1)]
+    img = Image.new('L', (S * scale, S * scale), 0)
+    d = ImageDraw.Draw(img)
+    Tu, Tv = M['Tu'], M['Tv']
+    for (row, col) in pick:
+        p = P[row, col]
+        if pt.g['farm'][row, col] + pt.g['leg'][row, col] + pt.g['hand'][row, col] > 0.5:
+            f = np.array([0.0, -1.0, 0.0]); L = r.uniform(0.003, 0.006)
+        elif trail[row, col] > 0.3:
+            f = np.array([-p[0] * 20, -1.0, 0.0]); L = r.uniform(0.005, 0.009)
+        else:
+            f = np.array([np.sign(p[0]) * 0.55 + r.normal(0, 0.35), -1.0, 0.0]); L = r.uniform(0.005, 0.01)
+        f = f + r.normal(0, 0.18, 3)
+        n = N[row, col]
+        f = f - n * (f @ n)
+        nf = np.linalg.norm(f)
+        if nf < 1e-6:
+            continue
+        f = f / nf * L
+        A = np.stack([Tu[row, col], Tv[row, col]], axis=1)
+        duv, *_ = np.linalg.lstsq(A, f, rcond=None)
+        if not np.all(np.isfinite(duv)) or np.hypot(*duv) > 40:
+            continue
+        x0, y0 = (col + 0.5) * scale, (row + 0.5) * scale
+        bend = r.normal(0, 0.18)
+        mx = x0 + duv[0] * scale * 0.5 - duv[1] * scale * bend
+        my = y0 + duv[1] * scale * 0.5 + duv[0] * scale * bend
+        x1, y1 = x0 + duv[0] * scale, y0 + duv[1] * scale
+        v = int(r.uniform(90, 200))
+        d.line([(x0, y0), (mx, my), (x1, y1)], fill=v, width=1)
+    a = np.asarray(img.resize((S, S), Image.LANCZOS), dtype=np.float32) / 255
+    return np.clip(a * 1.25, 0, 1)
+
+
+def height_to_normal(H, M, strength=1.0):
+    """Tangent-space normal map from a height field in metres, using each texel's world size."""
+    dx = np.gradient(H, axis=1)
+    dy = np.gradient(H, axis=0)
+    lu = np.linalg.norm(M['Tu'], axis=-1)
+    lv = np.linalg.norm(M['Tv'], axis=-1)
+    lu[lu < 1e-6] = 1; lv[lv < 1e-6] = 1
+    nx = -dx / lu * strength
+    ny = -dy / lv * strength
+    nz = np.ones_like(H)
+    n = np.stack([nx, ny, nz], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    return n
+
+
+def vertex_ao(pos, nrm, tris, rays=64, voxel=0.008, reach=0.22):
+    """Ambient occlusion per vertex by marching rays through a voxelised copy of the body."""
+    lo = pos.min(0) - 0.05
+    dims = np.ceil((pos.max(0) + 0.05 - lo) / voxel).astype(int)
+    occ = np.zeros(dims, dtype=bool)
+    # Fill the surface by sampling each triangle.
+    a, b, c = pos[tris[:, 0]], pos[tris[:, 1]], pos[tris[:, 2]]
+    for u, v in [(i / 6, j / 6) for i in range(7) for j in range(7 - i)]:
+        p = a + (b - a) * u + (c - a) * v
+        ix = ((p - lo) / voxel).astype(int)
+        occ[ix[:, 0], ix[:, 1], ix[:, 2]] = True
+    r = np.random.default_rng(1)
+    d = r.normal(size=(rays, 3))
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    ao = np.zeros(len(pos))
+    wsum = np.zeros(len(pos))
+    steps = np.arange(2.5, reach / voxel)
+    for k in range(rays):
+        dd = d[k]
+        cos = nrm @ dd
+        dirv = np.where(cos[:, None] < 0, dd - 2 * cos[:, None] * nrm, dd)  # reflect into the hemisphere
+        w = np.abs(cos)
+        hit = np.zeros(len(pos), dtype=bool)
+        for s in steps:
+            p = pos + nrm * voxel * 1.5 + dirv * s * voxel
+            ix = ((p - lo) / voxel).astype(int)
+            ok = np.all((ix >= 0) & (ix < dims), axis=1)
+            h = np.zeros(len(pos), dtype=bool)
+            h[ok] = occ[ix[ok, 0], ix[ok, 1], ix[ok, 2]]
+            hit |= h
+        ao += w * hit
+        wsum += w
+    ao = 1 - ao / wsum
+    return np.clip(ao, 0, 1)
+
+
+def main():
+    z = np.load(os.path.join(OUT, 'ctx.npz'))
+    ctx = {k: z[k] for k in z.files}
+    M = maps(ctx)
+    pt = Painter(ctx, M)
+    mask = M['mask']
+    os.makedirs(os.path.join(OUT, 'tex'), exist_ok=True)
+    # AO per vertex, interpolated into the texture.
+    ao_v = vertex_ao(ctx['pos'], ctx['nrm'], ctx['tris'])
+    np.save(os.path.join(OUT, 'ao_v.npy'), ao_v)
+    vt, ttris, tris = ctx['vt'], ctx['ttris'], ctx['tris']
+    px = np.stack([vt[ttris][..., 0] * SIZE, (1 - vt[ttris][..., 1]) * SIZE], axis=-1)
+    ao, _, _ = raster(px, ao_v[tris][..., None], SIZE)
+    ao = ao[..., 0]
+    ao[~mask] = 1
+    hair = body_hair(pt, M)
+    Image.fromarray((hair * 255).astype(np.uint8)).save(os.path.join(OUT, 'tex', 'body_hair.png'))
+    col = pt.albedo(ao, hair)
+    col, _ = dilate(col.astype(np.float32), mask, 12)
+    Image.fromarray((col * 255).astype(np.uint8)).save(os.path.join(OUT, 'tex', 'skin_albedo.png'))
+    H = pt.relief()
+    H[~mask] = 0
+    n = height_to_normal(H, M)
+    n[~mask] = [0, 0, 1]
+    n, _ = dilate(n.astype(np.float32), mask, 12)
+    Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)).save(os.path.join(OUT, 'tex', 'skin_normal.png'))
+    # Roughness: oilier T-zone and lips, drier palms and elbows.
+    rough = 0.58 + 0.04 * fbm(pt.P, 40, 2, 81)
+    q = pt.head_local()
+    tz = np.clip(pt.g['head'], 0, 1) * (np.exp(-(q[..., 0] / 0.02) ** 2) * sstep(-0.04, 0.0, q[..., 1]) + np.exp(-(np.linalg.norm(pt.P - pt.nose - [0, 0.015, 0.01], axis=-1) / 0.015) ** 2))
+    rough -= 0.12 * np.clip(tz, 0, 1)
+    rough -= 0.15 * pt.lip_mask()
+    rough += 0.15 * pt.beard_mask() + 0.2 * pt.scalp_mask()
+    rough = np.clip(rough, 0.3, 0.9)
+    rough[~mask] = 0.6
+    r3 = np.stack([ao, rough, np.zeros_like(rough)], axis=-1).astype(np.float32)
+    r3, _ = dilate(r3, mask, 12)
+    Image.fromarray((r3 * 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, 'tex', 'skin_orm.png'))
+    print('textures written')
+
+
+if __name__ == '__main__' and not os.environ.get('CLOTH'):
+    main()
+
+
+# ------------------------------------------------------------------------------------------ cloth
+def cloth(size=1024):
+    """Clothing detail in the body's UV layout (garments are shells of the body and share its UVs):
+    cloth_detail.jpg  R: shading (denim fades on the legs x fold occlusion), G: trouser seams and
+                      stitching, B: top seams; cloth_normal.jpg: folds, creases and weave."""
+    global SIZE
+    z = np.load(os.path.join(OUT, 'ctx.npz'))
+    ctx = {k: z[k] for k in z.files}
+    M = maps(ctx)
+    pt = Painter(ctx, M)
+    P, N = pt.P, pt.N
+    x, y, zz = P[..., 0], P[..., 1], P[..., 2]
+    ax = np.abs(x)
+    sg = np.sign(x)
+    g = pt.g
+    leg = np.clip(g['leg'] + g['hips'] * 0.7, 0, 1)
+    front = sstep(-0.1, 0.4, N[..., 2])
+    backs = sstep(-0.1, 0.4, -N[..., 2])
+    lat = sstep(0.1, 0.6, N[..., 0] * sg)
+    med = sstep(0.1, 0.6, -N[..., 0] * sg)
+    JT = pt.JT
+    kneeY = JT[B['lowerLegL']][1]
+    H = np.zeros(x.shape)
+    # Ankle stacking: wavy rings bunched above the shoe.
+    ph = np.arctan2(x - sg * 0.096, zz)
+    for k in range(5):
+        yy = 0.105 + k * 0.028 + 0.008 * np.sin(ph * 2 + k * 1.7)
+        H += 0.0022 * np.exp(-((y - yy) / 0.0065) ** 2) * leg * (y < 0.27)
+    # Knee: soft horizontal folds at the front, sharp creases behind.
+    for k in range(4):
+        yy = kneeY + (k - 1.5) * 0.035 + 0.01 * np.sin(ph * 3 + k)
+        H += 0.0012 * np.exp(-((y - yy) / 0.009) ** 2) * leg * front
+        H += -0.0016 * np.exp(-((y - yy - 0.01) / 0.005) ** 2) * leg * backs * (np.abs(y - kneeY) < 0.08)
+    # Crotch whiskers: diagonal creases from the crotch out across the upper thighs.
+    for k in range(5):
+        for s2 in (1, -1):
+            a = np.array([s2 * 0.02, 0.86 - k * 0.012, 0.1])
+            b2 = np.array([s2 * (0.1 + 0.012 * k), 0.84 + 0.035 * (k - 2) * 0.4 + 0.03, 0.11])
+            d, t = seg_dist(P, a, b2)
+            H += -0.0012 * np.exp(-(d / 0.0035) ** 2) * leg * front * (1 - t * 0.6)
+    # Seat and behind the knee: a few long diagonal folds.
+    for k in range(3):
+        for s2 in (1, -1):
+            d, t = seg_dist(P, [s2 * 0.05, 0.84 - k * 0.04, -0.08], [s2 * 0.14, 0.7 - k * 0.05, -0.06])
+            H += -0.0008 * np.exp(-(d / 0.005) ** 2) * leg * backs
+    # Arms: elbow rings and wrist bunching (sleeves); armpit radiating folds; waist folds.
+    arm = np.clip(g['uarm'] + g['farm'], 0, 1)
+    for side in ('L', 'R'):
+        el = JT[B['lowerArm' + side]]
+        wr = JT[B['hand' + side]]
+        on = (np.sign(x) == (1 if side == 'L' else -1))
+        a2 = np.arctan2(x - el[0], zz - el[2])
+        for k in range(4):
+            yy = el[1] + (k - 1.5) * 0.028 + 0.008 * np.sin(a2 * 2 + k)
+            H += 0.0012 * np.exp(-((y - yy) / 0.006) ** 2) * arm * on
+        for k in range(4):
+            yy = wr[1] + 0.03 + k * 0.022 + 0.006 * np.sin(a2 * 2 + k * 2)
+            H += 0.0011 * np.exp(-((y - yy) / 0.006) ** 2) * arm * on * (y < wr[1] + 0.12)
+        ap = JT[B['upperArm' + side]] + np.array([0, -0.07, 0])
+        for k in range(5):
+            ang = -0.9 + k * 0.45
+            dirv = np.array([-np.sign(ap[0]) * np.cos(ang) * 0.12, -np.abs(np.sin(ang)) * 0.12 - 0.02, 0])
+            d, t = seg_dist(P * [1, 1, 0.4], ap * [1, 1, 0.4], (ap + dirv) * [1, 1, 0.4])
+            H += -0.0009 * np.exp(-(d / 0.004) ** 2) * (1 - t) * np.clip(g['torso'] + g['uarm'], 0, 1) * on
+    torso = np.clip(g['torso'] + g['hips'] * 0.5, 0, 1)
+    for k in range(4):
+        yy = 1.0 + k * 0.03 + 0.008 * np.sin(x * 40 + k)
+        H += 0.0009 * np.exp(-((y - yy) / 0.007) ** 2) * torso * (y < 1.12)
+    # Fine weave everywhere.
+    H += 0.00006 * vnoise(P, 2500, 3) + 0.00004 * fbm(P, 900, 2, 4)
+    # Shading: fold occlusion from the height, denim fades on the thighs, knees and seat.
+    Hs = np.clip(-H / 0.002, 0, 1)
+    fade = 0.5 + 0.18 * leg * front * np.exp(-((y - 0.72) / 0.12) ** 2) * np.exp(-((ax - 0.1) / 0.06) ** 2)
+    fade += 0.12 * leg * front * np.exp(-((y - kneeY) / 0.05) ** 2) + 0.1 * leg * backs * np.exp(-((y - 0.86) / 0.06) ** 2)
+    fade += 0.05 * fbm(P, 30, 3, 5) * leg + 0.025 * fbm(P, 300, 2, 6)
+    shade = np.clip(fade - 0.28 * Hs, 0, 1)
+    # Trouser seams: outseam, inseam, front pockets, coin pocket, fly, yoke, back pockets, waistband.
+    seams = np.zeros(x.shape)
+
+    def stitch(pts, w=0.0012, dash=True, double=0.0):
+        d, t = poly_dist(P, pts)
+        L = sum(np.linalg.norm(np.subtract(pts[i + 1], pts[i])) for i in range(len(pts) - 1))
+        line = np.exp(-(d / w) ** 2)
+        if double:
+            line = np.maximum(line, np.exp(-((d - double) / w) ** 2))
+        if dash:
+            line *= (np.sin(t * L / 0.003 * np.pi) > -0.2)
+        return line
+
+    for s2 in (1, -1):
+        leg_s = leg * (np.sign(x) == s2)
+        # Outseam along the side of the leg, inseam on the inside.
+        hipx = 0.155
+        seams = np.maximum(seams, np.exp(-((ph * s2 - 1.57) / 0.04) ** 2) * leg_s * lat * (y < 0.98) * 0.25)
+        seams = np.maximum(seams, np.exp(-((ph * s2 + 1.57) / 0.05) ** 2) * leg_s * med * (y < 0.84) * 0.45)
+        seams = np.maximum(seams, stitch([[s2 * 0.05, 0.985, 0.12], [s2 * 0.085, 0.93, 0.115], [s2 * 0.13, 0.91, 0.095]], double=0.003) * leg_s * front)
+        seams = np.maximum(seams, stitch([[s2 * 0.075, 0.975, 0.12], [s2 * 0.08, 0.955, 0.12], [s2 * 0.105, 0.95, 0.11]]) * leg_s * front * 0.8)
+        seams = np.maximum(seams, stitch([[s2 * 0.0, 0.9, -0.11], [s2 * 0.15, 0.94, -0.07]], double=0.003) * leg_s * backs)
+        for (a, b2) in (([s2 * 0.03, 0.89, -0.12], [s2 * 0.03, 0.8, -0.12]), ([s2 * 0.13, 0.9, -0.09], [s2 * 0.12, 0.8, -0.1]),
+                        ([s2 * 0.03, 0.8, -0.12], [s2 * 0.08, 0.78, -0.12]), ([s2 * 0.08, 0.78, -0.12], [s2 * 0.12, 0.8, -0.1])):
+            seams = np.maximum(seams, stitch([a, b2], double=0.003) * leg_s * backs)
+    seams = np.maximum(seams, stitch([[0.012, 0.985, 0.125], [0.014, 0.9, 0.12], [0.0, 0.875, 0.115]], double=0.003) * leg * front)
+    # (The waistband's stitching follows the garment's own edge, drawn in the game's shader.)
+    # Top seams: shoulder, side seams, armholes, sleeve hems, collar line, placket.
+    tops = np.zeros(x.shape)
+    for side, s2 in (('L', 1), ('R', -1)):
+        sh = JT[B['upperArm' + side]]
+        tops = np.maximum(tops, stitch([[s2 * 0.06, 1.505, 0.0], [sh[0] + s2 * 0.03, sh[1] + 0.06, 0.0]], dash=False) * 0.8)
+        d = np.linalg.norm((P - (sh + [s2 * 0.0, -0.02, 0])) * [1.4, 1, 1], axis=-1)
+        tops = np.maximum(tops, np.exp(-((d - 0.075) / 0.0015) ** 2) * 0.7 * (np.sign(x) == s2))
+        tops = np.maximum(tops, np.exp(-((ph * s2 - 1.57) / 0.05) ** 2) * torso * lat * 0.6)
+    tops = np.maximum(tops, stitch([[0, 1.43, 0.12], [0.0, 1.05, 0.13]], dash=False, double=0.016) * torso * front * 0.6)
+    os.makedirs(os.path.join(OUT, 'tex'), exist_ok=True)
+    mask = M['mask']
+    det = np.stack([shade, np.clip(seams, 0, 1), np.clip(tops, 0, 1)], -1).astype(np.float32)
+    det[~mask] = [0.5, 0, 0]
+    det, _ = dilate(det, mask, 10)
+    Image.fromarray((det * 255).astype(np.uint8)).resize((size, size), Image.LANCZOS).save(os.path.join(OUT, 'tex', 'cloth_detail.png'))
+    H[~mask] = 0
+    n = height_to_normal(H, M)
+    n[~mask] = [0, 0, 1]
+    n, _ = dilate(n.astype(np.float32), mask, 10)
+    Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)).resize((size, size), Image.LANCZOS).save(os.path.join(OUT, 'tex', 'cloth_normal.png'))
+    print('cloth textures written')
+
+
+if __name__ == '__main__' and os.environ.get('CLOTH'):
+    cloth()

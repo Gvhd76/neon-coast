@@ -18,6 +18,7 @@ import { TouchControls } from '../ui/TouchControls.js';
 import { viewport } from '../ui/Viewport.js';
 import { Character } from '../entities/Character.js';
 import * as CharacterModel from '../entities/CharacterModel.js';
+import { loadHeroAsset, heroMaterials, HERO_WET } from '../entities/HeroModel.js';
 import { WEAPONS, holdWeapon, setWeaponEnvMap } from '../combat/Weapons.js';
 import { MapRenderer } from '../ui/Minimap.js';
 import { AudioSystem } from '../audio/Audio.js';
@@ -93,6 +94,8 @@ export class Game {
     this.menus = new Menus(this.uiRoot, this);
     this.menus.showLoading();
     try {
+      // The hero's high-detail model downloads while the city is built.
+      const heroAsset = loadHeroAsset();
       await this.loadFonts();
       this.engine = new Engine(this.glRoot, this.settings);
       this.engine.onShed = () => this.applyQuality(true);
@@ -114,11 +117,14 @@ export class Game {
         setWeaponEnvMap(tex);
         this.combat?.ejecta?.setEnvMap(tex);
         this.world.mats.setEnvMap(tex);
-        const hm = CharacterModel.heroMaterial();
-        if (!hm.envMap) hm.needsUpdate = true;
-        hm.envMap = tex;
+        for (const hm of [CharacterModel.heroMaterial(), ...heroMaterials()]) {
+          if (!hm.envMap) hm.needsUpdate = true;
+          hm.envMap = tex;
+        }
       };
       this.vehicles = new VehicleManager(this, this.vehicleSystem);
+      await heroAsset;
+      if (this.world.sky.envMap) this.world.sky.onEnvChange(this.world.sky.envMap);
       this.player = new Player(this);
       this.camRig = new CameraRig(this.camera, this.physics, this.settings);
       this.camRig.far = !!this.settings.get('cameraFar');
@@ -228,6 +234,13 @@ export class Game {
       this.engine.applyPixelRatio();
     }
     this.world.applyQuality();
+    // The player's model detail follows the preset (rebuilt in the same outfit).
+    const ch = this.player?.ch;
+    const lod = this.settings.preset.heroLod || 0;
+    if (ch?.mesh?.userData.hero && (ch.mesh.userData.lod || 0) !== lod) {
+      ch.mesh.userData.lod = lod;
+      ch.setLook(ch.look);
+    }
     this.weather?.setQuality(this.settings.preset);
     this.bus.emit('quality', this.settings.preset);
   }
@@ -610,6 +623,7 @@ export class Game {
     CharacterModel.HERO_RIM.strength.value = 0.12 + night * 0.4;
     const hm = CharacterModel.heroMaterial();
     hm.roughness = 0.58 - w.wet * 0.26;
+    HERO_WET.value = w.wet;
   }
 
   /** Head and tail lights of cars near the camera, for their reflections on the wet street. */

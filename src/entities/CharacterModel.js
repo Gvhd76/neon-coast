@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createHeroMesh, heroAssetReady, HERO_RIM } from './HeroModel.js';
 import { SKIN_TONES, FACE_TYPES, faceUV, torsoUV, armUV, skinRow, WHITE_UV, FACE_V0, HERO_SKIN, HERO_HAIR, faceAtlas } from './FacePainter.js';
 
 // Humanoid built from rounded primitives (prisms, ellipsoids, lofts), skinned to a 28-bone
@@ -2296,7 +2297,7 @@ export function characterMaterial() {
 
 let HERO_MAT = null;
 /** Uniforms of the main character's material: rim light (backlight from lamps and neon). */
-export const HERO_RIM = { color: { value: new THREE.Color(1, 0.78, 0.55) }, strength: { value: 0.35 } };
+export { HERO_RIM };
 /**
  * The main character's own material: physically based, so skin and hair pick up highlights and
  * a sheen (wet in the rain), plus a rim light like a cinematic backlight.
@@ -2334,8 +2335,12 @@ export function applyLook(mesh, look, lod = 0) {
   fitSkeleton(mesh, look);
 }
 
-/** Creates a SkinnedMesh with its own skeleton (bones in rest pose). */
+/**
+ * Creates a SkinnedMesh with its own skeleton (bones in rest pose). The hero uses his
+ * high-detail model once its asset has loaded (HeroModel.js).
+ */
 export function createCharacterMesh(look, lod = 0) {
+  if (look.hero && heroAssetReady()) return createHeroMesh(look, lod);
   const geo = buildCharacterGeometry(look, lod);
   const bones = BONES.map((name) => {
     const b = new THREE.Bone();

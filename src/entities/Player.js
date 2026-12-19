@@ -18,7 +18,7 @@ const JUMP_PREP = 0.1; // seconds of crouch before leaving the ground
 export class Player {
   constructor(game) {
     this.game = game;
-    this.ch = new Character(game.scene, PLAYER_LOOK, { shadow: true });
+    this.ch = new Character(game.scene, PLAYER_LOOK, { shadow: true, lod: game.settings?.preset?.heroLod || 0 });
     this.ch.anim.footstep = (speed) => game.audio?.footstep(speed, this.ch.x, this.ch.z);
     this.state = 'foot';
     this.phase = '';

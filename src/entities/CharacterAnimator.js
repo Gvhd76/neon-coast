@@ -20,6 +20,8 @@ import { seatPose, SIT_HIP_Y } from './SeatPose.js';
 const N = BONE_COUNT;
 /** Centre of the palm in the forearm bone's frame (the elbow is the origin). */
 export const HAND_Y = -0.325;
+/** Seated hip height (body units) the cars are built around: standing hips 0.95 + SIT_HIP_Y. */
+const SIT_HIP_ABS = 0.95 + SIT_HIP_Y;
 
 // Foot geometry in the bind pose (metres): the ankle above the ground, the heel behind it and
 // the ball of the foot in front of it.
@@ -102,6 +104,10 @@ export class CharacterAnimator {
     this.mesh = mesh;
     this.bones = mesh.skeleton.bones;
     this.rest = mesh.userData.rest;
+    // The palm's grip point below the elbow, and the hip drop when seated: the hero model has
+    // its own proportions (seated, the hips land at the same height as everyone else's).
+    this.handY = mesh.userData.handY ?? HAND_Y;
+    this.sitHipY = mesh.userData.hero ? SIT_HIP_ABS - this.rest[B.hips].y : SIT_HIP_Y;
     this.cur = new Float32Array(N * 3);
     this.tgt = new Float32Array(N * 3);
     this.ik = new Float32Array(N * 3);
@@ -632,7 +638,7 @@ export class CharacterAnimator {
     this.set(B.spine, 0.1 * a);
     this.set(B.neck, r * 0.45);
     this.set(B.head, r * 0.4, -steer * 0.25);
-    this.hipY = SIT_HIP_Y * a;
+    this.hipY = this.sitHipY * a;
   }
 
   /**
@@ -658,7 +664,7 @@ export class CharacterAnimator {
     this.set(B.upperLegR, -1.45, -0.08);
     this.set(B.lowerLegL, 1.35);
     this.set(B.lowerLegR, 1.35);
-    this.hipY = SIT_HIP_Y;
+    this.hipY = this.sitHipY;
     this.set(B.upperArmL, -0.35, 0, 0.12);
     this.set(B.upperArmR, -0.35, 0, -0.12);
     this.set(B.lowerArmL, -0.75);
@@ -763,7 +769,7 @@ export class CharacterAnimator {
     const hand = this.bones[B.lowerArmR];
     if (wp.pivot.parent !== hand) hand.add(wp.pivot);
     this.weaponAim = false;
-    wp.pivot.position.set(0, HAND_Y, 0.004);
+    wp.pivot.position.set(0, this.handY, 0.004);
     const w = wp.w;
     const down = w.kind === 'melee' ? Math.PI / 2 : w.cls === 'pistol' ? 1.25 : 0.62;
     wp.pivot.rotation.set(down, w.kind === 'melee' ? 0 : 0.08, 0);
@@ -1066,12 +1072,13 @@ export class CharacterAnimator {
     _D.copy(_ct).sub(S);
     const d = _D.length();
     const L1sq = e0.lengthSq();
-    const k = 2 * e0.y * HAND_Y;
-    const cosT = clamp((d * d - L1sq - HAND_Y * HAND_Y) / k, -1, 1);
+    const hy = this.handY;
+    const k = 2 * e0.y * hy;
+    const cosT = clamp((d * d - L1sq - hy * hy) / k, -1, 1);
     // Elbows only bend forwards.
     const th = Math.max(0.08, Math.acos(cosT));
     // Palm in the upper arm's frame with the elbow bent by th.
-    _H.set(e0.x, e0.y + HAND_Y * Math.cos(th), e0.z - HAND_Y * Math.sin(th));
+    _H.set(e0.x, e0.y + hy * Math.cos(th), e0.z - hy * Math.sin(th));
     _u0.copy(_H).normalize();
     _w0.copy(e0).addScaledVector(_u0, -e0.dot(_u0)).normalize();
     _v0.crossVectors(_u0, _w0);

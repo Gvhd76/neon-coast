@@ -27,6 +27,7 @@ export const QUALITY = {
     bloomLevels: 0,
     rainDrops: 700,
     wet: false,
+    heroLod: 1, // the player's model: ~22k triangles instead of ~57k
   },
   medium: {
     maxPixelRatio: 1.5,

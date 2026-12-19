@@ -28,7 +28,7 @@ function thirdPartyNotices() {
     .filter((f) => f.endsWith('.txt'))
     .sort()
     .map((f) => `==== ${f.replace(/\.txt$/, '')} ====\n\n${readFileSync(join(dir, f), 'utf8').trim()}\n`);
-  return `Neon Coast includes the following third-party software and fonts.\nAll game code, models, textures, sounds and music are original and generated at runtime.\n\n${parts.join('\n')}`;
+  return `Neon Coast includes the following third-party software, fonts and assets.\nAll other game code, models, textures, sounds and music are original and generated at runtime.\nThe hero model (assets/hero.glb) was built by tools/hero from the CC0 MakeHuman base mesh, targets, rig and eye texture.\n\n${parts.join('\n')}`;
 }
 
 function listFiles(dir) {
@@ -74,6 +74,11 @@ export async function buildDist({ minify = true } = {}) {
   console.log(`dist: ${n} files`);
 }
 
+function heroInline() {
+  const p = join(root, 'public/assets/hero.glb');
+  return existsSync(p) ? `<script>window.__NC_HERO='${readFileSync(p).toString('base64')}';</script>\n` : '';
+}
+
 export async function buildStandalone() {
   rmSync(single, { recursive: true, force: true });
   mkdirSync(single, { recursive: true });
@@ -94,7 +99,8 @@ export async function buildStandalone() {
     .replace(/<link rel="icon"[^>]*>/, icon ? `<link rel="icon" href="${icon}" type="image/png">` : '')
     .replace(/<link rel="apple-touch-icon"[^>]*>\n?/, icon ? `<link rel="apple-touch-icon" href="${icon}">\n` : '')
     .replace('<link rel="stylesheet" href="game.css">', () => `<style>${css}</style>`)
-    .replace('<script src="game.js"></script>', () => `<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`)
+    // The hero model travels inline too (base64, read by HeroModel.loadHeroAsset).
+    .replace('<script src="game.js"></script>', () => `${heroInline()}<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`)
     .replace('</body>', () => `<script type="text/plain" id="third-party-licenses">\n${thirdPartyNotices().replace(/<\/script/gi, '<\\/script')}</script>\n</body>`);
   writeFileSync(join(single, 'neon-coast.html'), html);
   console.log(`standalone: ${(html.length / 1024 / 1024).toFixed(2)} MB`);
