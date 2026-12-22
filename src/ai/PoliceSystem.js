@@ -607,7 +607,7 @@ export class PoliceSystem {
       const la = u.follower.lookahead(v, 5 + v.speed * 0.5, TMP);
       ax = la.x;
       az = la.z;
-      const far = u.follower.lookahead(v, 14 + v.speed * 0.9, TMP2);
+      const far = u.follower.lookahead(v, 14 + v.speed * 1.25, TMP2);
       const turn = Math.abs(wrapAngle(Math.atan2(far.x - v.x, far.z - v.z) - v.h));
       const top = u.state === 'leave' ? 13 : 30 + stars * 2;
       desired = lerp(top, 8.5, clamp(turn / 1.0, 0, 1)) * u.aggro;

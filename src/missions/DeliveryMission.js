@@ -1,6 +1,7 @@
 import { Mission } from './Mission.js';
 import { formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
+import { MISSIONS, REWARDS } from '../config/tuning.js';
 
 /** Curbside drop-off points (on the right-hand lane of quiet streets). */
 const DROPS = [
@@ -39,11 +40,11 @@ export class DeliveryMission extends Mission {
     }
     this.index = 0;
     this.condition = 100;
-    this.timeLeft = this.legTime(VAN_AT, this.drops[0]) + 12;
+    this.timeLeft = this.legTime(VAN_AT, this.drops[0]) + MISSIONS.delivery.startBonus;
     this.outT = 0;
     this.onImpact = ({ v, speed }) => {
       if (v !== this.van || this.over) return;
-      const dmg = Math.max(0, speed - 2.5) * 4.5;
+      const dmg = Math.max(0, speed - MISSIONS.delivery.softHit) * MISSIONS.delivery.damage;
       if (dmg <= 0) return;
       this.condition = Math.max(0, this.condition - dmg);
       if (dmg > 6) g.hud.toast(`${t('packageHit')} ${Math.round(this.condition)}%`, 'bad', 1200);
@@ -53,7 +54,7 @@ export class DeliveryMission extends Mission {
   }
 
   legTime(a, b) {
-    return Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 9 + 18);
+    return Math.round(Math.hypot(b.x - a.x, b.z - a.z) / MISSIONS.delivery.legSpeed + MISSIONS.delivery.legBase);
   }
 
   showTarget() {
@@ -103,7 +104,7 @@ export class DeliveryMission extends Mission {
   }
 
   finish() {
-    const pay = Math.round(450 + 450 * (this.condition / 100) + this.timeLeft * 6);
+    const pay = Math.round(REWARDS.delivery.base + REWARDS.delivery.condition * (this.condition / 100) + this.timeLeft * REWARDS.delivery.perSecond);
     this.pass(pay, { best: this.t }, `${t('package')} ${Math.round(this.condition)}% · ${formatTime(this.t)}`);
   }
 

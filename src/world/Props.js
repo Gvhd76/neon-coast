@@ -51,8 +51,8 @@ function vnoise(x, y, z) {
   return L(L(L(h(0, 0, 0), h(1, 0, 0), u), L(h(0, 1, 0), h(1, 1, 0), u), v), L(L(h(0, 0, 1), h(1, 0, 1), u), L(h(0, 1, 1), h(1, 1, 1), u), v), w);
 }
 
-const LUMP = new THREE.IcosahedronGeometry(1, 1).toNonIndexed();
-const LUMP_LO = new THREE.IcosahedronGeometry(1, 0).toNonIndexed();
+const LUMP = new THREE.IcosahedronGeometry(1, 1);
+const LUMP_LO = new THREE.IcosahedronGeometry(1, 0);
 const _fc = new THREE.Color();
 
 /**

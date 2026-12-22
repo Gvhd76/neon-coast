@@ -29,7 +29,7 @@ export class Engine {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = true;
     renderer.domElement.className = 'gl';
     container.appendChild(renderer.domElement);
@@ -66,7 +66,6 @@ export class Engine {
     this.dynScale = 1;
     this.dynTimer = 0;
     this.applyPixelRatio();
-    this.renderer.shadowMap.type = this.settings.get('quality') === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.camera.far = Math.max(600, p.drawDistance * 3.2);
     this.post.setQuality(p);
     this.resize();

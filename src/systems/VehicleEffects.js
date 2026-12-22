@@ -94,13 +94,20 @@ export class VehicleEffects {
         if (!near) this.skids.forget(v);
         continue;
       }
-      const sliding = this.skids.track(v);
+      const burn = this.skids.track(v);
       const surf = v.surface;
-      if (sliding && v.speed > 6 && Math.random() < dt * 22) {
-        const c = Math.cos(v.h);
-        const s = Math.sin(v.h);
-        const r = v.info.rear;
-        this.fx.emit('tire', v.x + s * r, v.y + 0.35, v.z + c * r, -v.vx * 0.15, 0.5, -v.vz * 0.15);
+      const wet = g.weather?.wet || 0;
+      // Smoke from each rear tyre that slides, locks or spins (little on wet roads).
+      if (burn > 0.15 && (v.speed > 4 || v.spin > 0.2)) {
+        const rate = (v === p.vehicle ? 60 : 20) * burn * (1 - 0.8 * wet) * this.fx.scale;
+        const wd = v.info.wheels;
+        for (let i = 0; i < 4; i++) {
+          if (wd[i].front) continue;
+          for (let n = dt * rate; n > 0 && (n >= 1 || Math.random() < n); n--) {
+            v.localToWorld(wd[i].x, 0.18, wd[i].z - v.info.wheelR * 0.5, _sp);
+            this.fx.emit('tire', _sp.x, _sp.y, _sp.z, v.vx * 0.32 + (Math.random() - 0.5) * 1.1, 0.35 + Math.random() * 0.4, v.vz * 0.32 + (Math.random() - 0.5) * 1.1);
+          }
+        }
       }
       if ((surf === 'sand' || surf === 'grass') && v.speed > 4 && Math.random() < dt * (surf === 'sand' ? 26 : 10)) {
         const c = Math.cos(v.h);
@@ -110,7 +117,6 @@ export class VehicleEffects {
       }
       if (surf === 'water' && v.speed > 2 && Math.random() < dt * 30) this.fx.burst('splash', v.x, v.y + 0.2, v.z, 2);
       // Wet roads: the rear tyres throw up a fine spray behind fast cars.
-      const wet = g.weather?.wet || 0;
       if (wet > 0.25 && v.speed > 7 && surf !== 'sand' && surf !== 'grass' && surf !== 'water') {
         const rate = Math.min(34, v.speed * 1.1) * (wet - 0.15);
         const wd = v.info.wheels;
@@ -122,9 +128,9 @@ export class VehicleEffects {
           }
         }
       }
-      if (v === p.vehicle) v.screech = sliding ? Math.min(1, v.slip * 1.6 + (v.handbrake ? 0.3 : 0)) : 0;
+      if (v === p.vehicle) v.screech = Math.min(1, Math.max(burn, v.brk > 0.9 && v.forward > 9 && surf === 'asphalt' ? 0.35 : 0)) * (1 - 0.6 * wet);
     }
-    this.skids.update();
+    this.skids.update(dt);
     this.fx.update(dt, g.camera, g.engine.renderer, g.world.sky);
     // Remove old wrecks that are out of sight.
     this.wreckTimer = (this.wreckTimer || 0) - dt;

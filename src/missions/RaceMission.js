@@ -2,6 +2,7 @@ import { Mission } from './Mission.js';
 import { PathFollower, steerTo, speedControl, obstacleAhead } from '../ai/Driver.js';
 import { clamp, lerp, wrapAngle, formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
+import { MISSIONS, REWARDS } from '../config/tuning.js';
 
 const TMP = { x: 0, z: 0 };
 const TMP2 = { x: 0, z: 0 };
@@ -44,7 +45,7 @@ const RACERS = [
   { model: 'brawler', color: '#3a86ff', skill: 0.92, off: 2.2 },
   { model: 'vortex', color: '#8ac926', skill: 0.88, off: 0 },
 ];
-const PRIZES = [1200, 600, 300];
+const PRIZES = REWARDS.race;
 const CP_R = 9.5;
 
 /** City race against three AI drivers. */
@@ -137,7 +138,7 @@ export class RaceMission extends Mission {
       if (this.outT > 12) return this.fail('failLeftCar');
     }
     if (this.car.wrecked) return this.fail('failWrecked');
-    if (this.t > 240) return this.fail('failTime');
+    if (this.t > MISSIONS.race.limit) return this.fail('failTime');
     // AI racers.
     const pp = this.progressOf(this.cpIndex, this.car.x, this.car.z);
     for (const r of this.racers) this.driveRacer(r, dt, pp);
@@ -173,9 +174,9 @@ export class RaceMission extends Mission {
     // Racing line offset.
     let ax = la.x - Math.cos(v.h) * r.off;
     let az = la.z + Math.sin(v.h) * r.off;
-    const far = r.f.lookahead(v, 16 + v.speed * 1.1, TMP2);
+    const far = r.f.lookahead(v, 16 + v.speed * 1.45, TMP2);
     const turn = Math.abs(wrapAngle(Math.atan2(far.x - v.x, far.z - v.z) - v.h));
-    const top = v.spec.maxSpeed * 0.56 * r.skill;
+    const top = v.spec.maxSpeed * MISSIONS.race.aiPace * r.skill;
     let desired = lerp(top, 10, clamp(turn / 0.95, 0, 1));
     // Rubber band: ease off when far ahead of the player, push when far behind.
     const gap = this.progressOf(r.cp, v.x, v.z) - playerProgress;

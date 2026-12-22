@@ -3,6 +3,7 @@ import { clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math.js';
 import { groundHeightAt } from '../world/CityLayout.js';
 import { segmentVsObb } from '../physics/Collision.js';
 import { B } from '../entities/CharacterModel.js';
+import { CAMERA as C } from '../config/tuning.js';
 
 const _cm = new THREE.Matrix4();
 const _cv = new THREE.Vector3();
@@ -51,6 +52,10 @@ export class CameraRig {
     this.recoilDebt = 0;
     this.blendT = 0; // smooth hand-over back to the orbit camera
     this.smoothPos = new THREE.Vector3();
+    this.pull = 1; // share of the wanted distance left free by walls (eased)
+    this.lag = 0; // the car gets away a little under power and closes in under braking
+    this.off = new THREE.Vector3(); // eases the look-at point between the hero and a car
+    this.subject = null;
   }
 
   enterAim(scope, fov = 50) {
@@ -251,6 +256,26 @@ export class CameraRig {
     void manual;
   }
 
+  /**
+   * Share (0..1) of the way from the look-at point to the wanted camera position that is clear
+   * of walls for the whole near plane, not just the line down the middle.
+   */
+  freeShare(dx, dy, dz, reach) {
+    const T = this.target;
+    const h = Math.hypot(dx, dz) || 1;
+    const sx = (-dz / h) * C.wallMargin;
+    const sz = (dx / h) * C.wallMargin;
+    let t = 1;
+    // Cast a little beyond the camera, so it stops short of the wall.
+    const ext = 1 + C.wallMargin / reach;
+    for (let k = -1; k <= 1; k++) {
+      // The side rays fan out from the subject: a wall right beside it does not count.
+      const hit = this.physics.raycast(T.x, T.y, T.z, T.x + dx * ext + sx * k, T.y + dy * ext, T.z + dz * ext + sz * k, 1.4);
+      if (hit < 1) t = Math.min(t, hit * ext - C.wallMargin / reach);
+    }
+    return clamp(t, 0.06, 1);
+  }
+
   updateMenu(dt, center) {
     this.menuT += dt;
     const a = this.menuT * 0.045 + 0.8;
@@ -295,7 +320,7 @@ export class CameraRig {
     let tx;
     let ty;
     let tz;
-    let desiredFov = 62;
+    let desiredFov = C.fovFoot;
     if (v) {
       this.mode = 'vehicle';
       this.lookOffset = wrapAngle(this.lookOffset - look.x * 0.006 * sens);
@@ -306,17 +331,20 @@ export class CameraRig {
       }
       const sp = v.speed;
       let base = v.h;
-      if (v.forward > 3) base = Math.atan2(v.vx, v.vz);
-      this.yaw = this.initialized ? dampAngle(this.yaw, base + this.lookOffset, manual ? 12 : 4.2, dt) : base;
+      // Follow the direction of travel (most of the way), so drifts are seen from the side.
+      if (v.forward > 3) base = v.h + wrapAngle(Math.atan2(v.vx, v.vz) - v.h) * 0.8 * clamp((v.forward - 3) / 4, 0, 1);
+      this.yaw = this.initialized ? dampAngle(this.yaw, base + this.lookOffset, manual ? 12 : C.yawFollow, dt) : base;
       const far = this.far;
       // Low, close chase view (the far view sits higher and further back).
       const baseDist = far ? (v.info.L * 0.95 + 3.6) * 1.5 : v.info.L * 0.72 + 2.5;
-      this.dist = damp(this.dist, baseDist + sp * (far ? 0.045 : 0.028), 3, dt);
+      this.lag = damp(this.lag, clamp(v.aLong * C.accelBack, -0.45, 0.55), 3.5, dt);
+      this.dist = damp(this.dist, baseDist + sp * C.speedBack * (far ? 1.6 : 1), 3, dt);
       this.pitch = damp(this.pitch, (far ? 0.3 : 0.13) + this.pitchOffset, 5, dt);
-      tx = v.x;
+      tx = v.rx;
       ty = v.y + v.height * (far ? 0.75 : 0.62) + (far ? 0.55 : 0.42);
-      tz = v.z;
-      desiredFov = 62 + clamp(sp * 0.33, 0, 17);
+      tz = v.rz;
+      const fk = clamp(sp / C.fovSpeedAt, 0, 1);
+      desiredFov = C.fovDrive + C.fovSpeed * fk * (1.35 - 0.35 * fk);
     } else {
       this.mode = 'foot';
       this.yaw = wrapAngle(this.yaw - look.x * 0.006 * sens);
@@ -334,26 +362,39 @@ export class CameraRig {
         this.pitch = damp(this.pitch, 0.55, 1.5, dt);
       }
     }
+    const subject = v || player;
     if (!this.initialized) {
       this.target.set(tx, ty, tz);
-      this.initialized = true;
+      this.off.set(0, 0, 0);
+      this.subject = subject;
+      this.pull = 1;
+      this.lag = 0;
+    } else if (v) {
+      // Locked to the car, so it sits rock steady on screen; getting in or out eases across.
+      if (this.subject !== subject) this.off.set(this.target.x - tx, 0, this.target.z - tz);
+      this.off.multiplyScalar(Math.exp(-5 * dt));
+      this.target.x = tx + this.off.x;
+      this.target.y = damp(this.target.y, ty, 10, dt);
+      this.target.z = tz + this.off.z;
     } else {
       this.target.x = damp(this.target.x, tx, 18, dt);
       this.target.y = damp(this.target.y, ty, 10, dt);
       this.target.z = damp(this.target.z, tz, 18, dt);
     }
+    this.subject = subject;
     const cp = Math.cos(this.pitch);
-    let dx = -Math.sin(this.yaw) * cp * this.dist;
-    let dz = -Math.cos(this.yaw) * cp * this.dist;
-    let dy = Math.sin(this.pitch) * this.dist;
-    // Pull in when a building is in the way.
-    const t = this.physics.raycast(this.target.x, this.target.y, this.target.z, this.target.x + dx, this.target.y + dy, this.target.z + dz, 1.4);
-    if (t < 1) {
-      const k = Math.max(0.18, t - 0.4 / this.dist);
-      dx *= k;
-      dy *= k;
-      dz *= k;
-    }
+    const reach = this.dist + (v ? this.lag : 0);
+    let dx = -Math.sin(this.yaw) * cp * reach;
+    let dz = -Math.cos(this.yaw) * cp * reach;
+    let dy = Math.sin(this.pitch) * reach;
+    // Pull in when a building is in the way: at once when needed, easing out again afterwards.
+    const free = this.freeShare(dx, dy, dz, reach);
+    if (!this.initialized || free < this.pull) this.pull = free;
+    else this.pull = Math.min(free, damp(this.pull, 1, C.wallEaseOut, dt) + 0.02 * dt);
+    this.initialized = true;
+    dx *= this.pull;
+    dy *= this.pull;
+    dz *= this.pull;
     this.pos.set(this.target.x + dx, this.target.y + dy, this.target.z + dz);
     // Cars between the player and the camera: lift the camera over their roofs instead of
     // clipping through the bodywork.

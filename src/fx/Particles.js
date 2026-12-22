@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Particle presets. Sizes in metres, life in seconds.
 const TYPES = {
   smoke: { life: [1.6, 2.6], size: [1.0, 4.2], alpha: 0.5, color: [0.32, 0.32, 0.34], up: [0.8, 1.8], spread: 0.6, gravity: -0.3, drag: 0.6, add: false },
-  tire: { life: [0.9, 1.5], size: [0.7, 3.2], alpha: 0.32, color: [0.92, 0.92, 0.94], up: [0.2, 0.7], spread: 0.6, gravity: -0.2, drag: 1.4, add: false },
+  tire: { life: [0.7, 1.3], size: [0.6, 3.0], alpha: 0.26, color: [0.92, 0.92, 0.94], up: [0.2, 0.7], spread: 0.6, gravity: -0.2, drag: 1.4, add: false },
   dust: { life: [0.6, 1.0], size: [0.5, 2.2], alpha: 0.4, color: [0.78, 0.68, 0.52], up: [0.3, 0.9], spread: 1.2, gravity: 0, drag: 2, add: false },
   debris: { life: [0.8, 1.4], size: [0.22, 0.18], alpha: 1, color: [0.22, 0.22, 0.24], up: [2, 5], spread: 3, gravity: 16, drag: 0.3, add: false },
   water: { life: [0.7, 1.1], size: [0.25, 0.7], alpha: 0.75, color: [0.82, 0.9, 1.0], up: [4, 7], spread: 0.8, gravity: 12, drag: 0.2, add: false },

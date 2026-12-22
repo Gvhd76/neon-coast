@@ -173,7 +173,7 @@ export class TrafficSystem {
     const ob = obstacleAhead(v, this.game.vehicles.list, people, 30, 2.1);
     let blockedByPlayer = false;
     if (ob) {
-      desired = Math.min(desired, Math.max(0, (ob.gap - 2.2) * 0.85));
+      desired = Math.min(desired, Math.max(0, (ob.gap - 2.2) * 0.85), Math.sqrt(2 * 4.5 * Math.max(0, ob.gap - 2)));
       if (ob.gap < 1.2) desired = 0;
       blockedByPlayer = ob.other === this.game.player.vehicle || ob.other === this.game.player.ch;
     }

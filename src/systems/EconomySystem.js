@@ -4,6 +4,7 @@ import { pointInCollider } from '../physics/Collision.js';
 import { t, addStrings } from '../core/i18n.js';
 import { formatMoney } from '../core/math.js';
 import { VEHICLES } from '../vehicles/VehicleCatalog.js';
+import { PRICES, REWARDS } from '../config/tuning.js';
 
 addStrings('en', {
   svcRefuel: 'Refuel',
@@ -58,8 +59,6 @@ const STASH_SPOTS = [
   [124, 192, 300],
 ];
 const PAINTS = ['#ff4f9a', '#13c4b5', '#ffd23f', '#6a4cff', '#f4f1e8', '#1d1f24', '#e63946', '#2ec4b6', '#ff9f1c', '#3a86ff', '#8ac926', '#c0c6cf'];
-const ESCAPE_BONUS = [0, 50, 120, 250, 500, 900];
-const PRICES = { snack: 15, heal: 60 };
 
 /**
  * Money sinks and sources: the gas station, Coast Customs (repair, respray, clears the wanted
@@ -76,7 +75,7 @@ export class EconomySystem {
     game.bus.on('wanted', ({ stars, reason }) => {
       if (stars > 0) this.lastStars = stars;
       else if (reason === 'lost' && this.lastStars > 0) {
-        const bonus = ESCAPE_BONUS[this.lastStars];
+        const bonus = REWARDS.escape[this.lastStars];
         game.addMoney(bonus, 'escape');
         game.hud.toast(`${t('escapeBonus')} +${formatMoney(bonus)}`, 'money', 2600);
         this.lastStars = 0;
@@ -187,18 +186,18 @@ export class EconomySystem {
       switch (s.kind) {
         case 'fuel': {
           if (v.fuel > 0.98) return { label: '', prompt: t('tankFull') };
-          const cost = Math.max(2, Math.ceil((1 - v.fuel) * 80));
+          const cost = Math.max(2, Math.ceil((1 - v.fuel) * PRICES.fuelFull));
           return this.offer(`${t('svcRefuel')} — ${formatMoney(cost)}`, cost, () => this.refuel(v, cost), v);
         }
         case 'repair': {
           const stars = g.police?.stars || 0;
-          const cost = 40 + Math.round((1000 - v.health) * 0.35) + stars * 60;
+          const cost = PRICES.repairBase + Math.round((1000 - v.health) * PRICES.repairPerDamage) + stars * PRICES.repairPerStar;
           return this.offer(`${t('svcRepair')} — ${formatMoney(cost)}`, cost, () => this.repair(v, cost), v);
         }
         case 'shop':
-          return this.offer(`${t('svcSnack')} — ${formatMoney(PRICES.snack)}`, PRICES.snack, () => this.heal(35, PRICES.snack));
+          return this.offer(`${t('svcSnack')} — ${formatMoney(PRICES.snack)}`, PRICES.snack, () => this.heal(PRICES.snackHeal, PRICES.snack));
         case 'heal':
-          return this.offer(`${t('svcHeal')} — ${formatMoney(PRICES.heal)}`, PRICES.heal, () => this.heal(100, PRICES.heal));
+          return this.offer(`${t('svcHeal')} — ${formatMoney(PRICES.hospital)}`, PRICES.hospital, () => this.heal(100, PRICES.hospital));
         default:
           break;
       }
@@ -225,7 +224,7 @@ export class EconomySystem {
     if (g.money <= 0) return g.hud.toast(t('noMoney'), 'bad');
     const pay = Math.min(cost, g.money);
     g.addMoney(-pay, 'fuel');
-    v.fuel = Math.min(1, v.fuel + pay / 80);
+    v.fuel = Math.min(1, v.fuel + pay / PRICES.fuelFull);
     g.audio?.play('refuel', v.x, v.z);
     g.hud.toast(`${t('refueled')}  -${formatMoney(pay)}`, 'fuel', 1800);
     g.bus.emit('service', { kind: 'fuel' });
@@ -293,7 +292,7 @@ export class EconomySystem {
     const d = this.drift;
     const pts = Math.round(d.points);
     if (pts >= 150) {
-      const cash = Math.round(pts / 40);
+      const cash = Math.round(pts / REWARDS.driftPointsPerDollar);
       g.addMoney(cash, 'drift');
       g.hud.toast(`${t('driftBank')} ${pts.toLocaleString('en-US')}  +${formatMoney(cash)}`, 'money', 2000);
       g.audio?.play('cash');

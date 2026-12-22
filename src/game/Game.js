@@ -34,8 +34,9 @@ import { CombatSystem } from '../combat/CombatSystem.js';
 import { Weather } from '../fx/Weather.js';
 import { MODEL_DEFS } from '../vehicles/VehicleModels.js';
 import { POI, SERVICES, MISSION_STARTS, districtAt, streetNameAt } from '../world/CityLayout.js';
+import { PRICES } from '../config/tuning.js';
 
-const START_MONEY = 500;
+const START_MONEY = PRICES.startMoney;
 
 const SERVICE_BLIPS = {
   fuel: { type: 'square', color: '#ffb02e', label: 'F' },
@@ -514,7 +515,7 @@ export class Game {
   respawn() {
     const kind = this.respawnKind;
     const p = this.player;
-    const fee = Math.min(this.money, kind === 'hospital' ? 150 : Math.min(1000, 100 + this.wanted * 150));
+    const fee = Math.min(this.money, kind === 'hospital' ? PRICES.respawn : Math.min(1000, PRICES.bailBase + this.wanted * PRICES.bailPerStar));
     this.addMoney(-fee, kind);
     this.wanted = 0;
     for (const s of this.systems) s.onRespawn?.(kind);

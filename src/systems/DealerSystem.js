@@ -3,6 +3,7 @@ import { VEHICLES } from '../vehicles/VehicleCatalog.js';
 import { t, addStrings, carName } from '../core/i18n.js';
 import { formatMoney, clamp } from '../core/math.js';
 import { ICONS } from '../ui/icons.js';
+import { PRICES } from '../config/tuning.js';
 
 addStrings('en', {
   dealerName: 'Coast Motors',
@@ -51,17 +52,17 @@ addStrings('fa', {
 
 /** Cars on sale, cheapest first. Prices are a multiple of each car's street value. */
 export const FOR_SALE = ['nasim', 'vanet', 'arya', 'pico', 'rakhsh', 'taxi', 'cab', 'tidal', 'hauler', 'sable', 'brawler', 'vortex'];
-export const carPrice = (id) => VEHICLES[id].value * 4;
+export const carPrice = (id) => VEHICLES[id].value * PRICES.carMultiplier;
 
 /** Stat bars (0..1) from a car's handling numbers, scaled across the cars on sale. */
 export function carStats(id) {
   const s = VEHICLES[id];
   const f = (x, a, b) => clamp((x - a) / (b - a), 0.06, 1);
   return {
-    top: f(s.maxSpeed, 34, 69),
-    accel: f(s.accel, 6, 14),
-    handling: f(s.turnRate * s.maxLat, 17, 50),
-    brakes: f(s.brake, 17, 31),
+    top: f(s.maxSpeed, 30, 71),
+    accel: f(s.accel, 4, 11),
+    handling: f(s.turnRate * s.maxLat, 10, 41),
+    brakes: f(s.brake, 6.5, 15.8),
   };
 }
 

@@ -21,8 +21,8 @@ function hullGeometry() {
 }
 
 function mergeTwo(a, b, ca, cb) {
-  const pa = a.toNonIndexed();
-  const pb = b.toNonIndexed();
+  const pa = a.index ? a.toNonIndexed() : a;
+  const pb = b.index ? b.toNonIndexed() : b;
   const n = pa.attributes.position.count + pb.attributes.position.count;
   const pos = new Float32Array(n * 3);
   const nrm = new Float32Array(n * 3);

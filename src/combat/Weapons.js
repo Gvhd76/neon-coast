@@ -516,12 +516,12 @@ function flashParts() {
   const front = new THREE.CircleGeometry(0.06, 7);
   geos.push(front);
   let n = 0;
-  for (const p of geos) n += p.toNonIndexed().attributes.position.count;
+  for (const p of geos) n += (p.index ? p.toNonIndexed() : p).attributes.position.count;
   const pos = new Float32Array(n * 3);
   const uv = new Float32Array(n * 2);
   let o = 0;
   for (const p0 of geos) {
-    const p = p0.toNonIndexed();
+    const p = p0.index ? p0.toNonIndexed() : p0;
     pos.set(p.attributes.position.array, o * 3);
     uv.set(p.attributes.uv.array, o * 2);
     o += p.attributes.position.count;

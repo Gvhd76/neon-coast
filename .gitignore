@@ -7,3 +7,4 @@ e2e/shots/
 standalone.png
 __pycache__/
 tools/hero/out/
+dist-test/

@@ -1,6 +1,7 @@
 import { Mission } from './Mission.js';
 import { formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
+import { MISSIONS, REWARDS } from '../config/tuning.js';
 
 /** Down Ocean Drive over the canal, back over the Palm St bridge and round the Neon Circle. */
 const ROUTE = [
@@ -23,9 +24,9 @@ const ROUTE = [
 const START = { x: -33, z: -80, h: Math.PI };
 const CP_R = 9;
 const MEDALS = [
-  { key: 'gold', time: 64, prize: 1000 },
-  { key: 'silver', time: 76, prize: 650 },
-  { key: 'bronze', time: Infinity, prize: 350 },
+  { key: 'gold', time: MISSIONS.timed.gold, prize: REWARDS.timed.gold },
+  { key: 'silver', time: MISSIONS.timed.silver, prize: REWARDS.timed.silver },
+  { key: 'bronze', time: Infinity, prize: REWARDS.timed.bronze },
 ];
 
 /** Sunset Rush: a checkpoint sprint where every gate adds a little time. */
@@ -36,7 +37,7 @@ export class TimedMission extends Mission {
     g.player.warpInto(this.car);
     g.camRig.snapBehind?.(START.h);
     this.index = 0;
-    this.timeLeft = 14;
+    this.timeLeft = MISSIONS.timed.start;
     this.outT = 0;
     this.showTarget();
     g.hud.setObjective(t('objTimed'));
@@ -71,7 +72,7 @@ export class TimedMission extends Mission {
         if (this.index >= ROUTE.length) return this.finish();
         // Bonus time for the next leg.
         const [nx, nz] = ROUTE[this.index];
-        const bonus = Math.round(Math.hypot(nx - cx, nz - cz) / 17 + 1.5);
+        const bonus = Math.round(Math.hypot(nx - cx, nz - cz) / MISSIONS.timed.legSpeed + MISSIONS.timed.legBase);
         this.timeLeft += bonus;
         g.audio?.play('checkpoint');
         g.hud.toast(`+${bonus}s`, 'good', 900);

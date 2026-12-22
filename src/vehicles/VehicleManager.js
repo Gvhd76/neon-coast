@@ -82,9 +82,19 @@ export class VehicleManager {
     const physics = this.game.physics;
     while (this.acc >= STEP) {
       this.acc -= STEP;
-      for (const v of this.list) if (v.active) v.update(STEP);
+      for (const v of this.list) {
+        if (!v.active) continue;
+        v.keepPose();
+        v.update(STEP);
+      }
       physics.collideVehicles();
     }
+  }
+
+  /** Pose every moving car for this frame (between the last two physics steps). */
+  blend() {
+    const a = this.acc / STEP;
+    for (const v of this.list) if (v.active) v.blendPose(a);
   }
 
   /** Visual update, culling and detail LOD. */
@@ -92,6 +102,7 @@ export class VehicleManager {
     const draw2 = (quality.drawDistance * 0.8) ** 2;
     const det2 = quality.carDetailDistance ** 2;
     const nightKey = night > 0.35;
+    this.blend();
     for (const v of this.list) {
       if (!v.active) continue;
       const d2 = (v.x - camX) ** 2 + (v.z - camZ) ** 2;

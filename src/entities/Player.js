@@ -3,12 +3,9 @@ import { Character } from './Character.js';
 import { PLAYER_LOOK } from './CharacterModel.js';
 import { clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math.js';
 import { waterDepthAt } from '../world/CityLayout.js';
+import { FOOT } from '../config/tuning.js';
 
-const WALK = 1.7;
-const JOG = 4.4;
-const SPRINT = 7.2;
-const JUMP_V = 6.4;
-const JUMP_PREP = 0.1; // seconds of crouch before leaving the ground
+const { walk: WALK, jog: JOG, sprint: SPRINT, jump: JUMP_V, jumpPrep: JUMP_PREP } = FOOT;
 
 /**
  * Player controller: on-foot movement, the enter/exit vehicle sequence (walk to the door,
@@ -173,7 +170,7 @@ export class Player {
     const aiming = this.aimHeading !== null && this.aimHeading !== undefined;
     const sprinting = !aiming && input.held('sprint') && mag > 0.2 && this.stamina > 0.05;
     let speed = mag < 0.08 ? 0 : sprinting ? SPRINT : mag > 0.68 ? JOG : WALK + (mag / 0.68) * (JOG - WALK) * 0.5;
-    if (aiming) speed = Math.min(speed, 2.1); // strafe while aiming
+    if (aiming) speed = Math.min(speed, FOOT.aim); // strafe while aiming
     this.stamina = clamp(this.stamina + (sprinting ? -dt * 0.09 : dt * 0.2), 0, 1);
     const depth = waterDepthAt(ch.x, ch.z);
     if (depth > 0.25) speed *= 0.5;
