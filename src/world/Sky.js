@@ -6,20 +6,21 @@ import { RNG } from '../core/math.js';
 // Lighting keyframes over a 24h day. Sun rises over the hills (east) and sets over the ocean (west).
 const KEYS = [
   // Nights are moonlit and readable: a bright blue moon light and a strong ambient fill.
-  { t: 0, top: '#0a1430', hor: '#22305e', gnd: '#10142a', sun: '#a8bcf4', sunI: 0.95, hs: '#6c84bc', hg: '#4a3c3a', hI: 1.05, fog: '#24305a', night: 1 },
+  { t: 0, top: '#0a1430', hor: '#33306e', gnd: '#10142a', sun: '#a8bcf4', sunI: 0.95, hs: '#6c84bc', hg: '#4a3c3a', hI: 1.05, fog: '#2b2c62', night: 1 },
   { t: 5.3, top: '#0e1a3c', hor: '#323866', gnd: '#141830', sun: '#b0c0f0', sunI: 0.9, hs: '#6e86ba', hg: '#4a3c3a', hI: 1.0, fog: '#2a3260', night: 1 },
   { t: 6.4, top: '#3a5a9e', hor: '#f4a07c', gnd: '#5a4a4a', sun: '#ffb07a', sunI: 1.3, hs: '#a7b8e0', hg: '#6b5040', hI: 0.8, fog: '#d9a08c', night: 0.45 },
   { t: 8, top: '#3f86de', hor: '#bfe0f2', gnd: '#7a8a8a', sun: '#fff0d8', sunI: 2.6, hs: '#b9d6f2', hg: '#7a6a55', hI: 1.05, fog: '#b6d6ea', night: 0 },
   { t: 12, top: '#2a78e4', hor: '#a8d6f4', gnd: '#7a8a8a', sun: '#ffffff', sunI: 3.0, hs: '#bfdcf7', hg: '#7d6e58', hI: 1.15, fog: '#acd2ec', night: 0 },
   { t: 16.3, top: '#3579d2', hor: '#cfe1ea', gnd: '#7a8080', sun: '#fff1d2', sunI: 2.7, hs: '#bcd5ea', hg: '#806a52', hI: 1.05, fog: '#c4dae6', night: 0 },
-  { t: 18.2, top: '#4a62ad', hor: '#ffa25e', gnd: '#6a5048', sun: '#ffa055', sunI: 2.2, hs: '#c494a6', hg: '#6a4a3a', hI: 0.95, fog: '#eaa077', night: 0.1 },
-  { t: 19.1, top: '#2b2c6e', hor: '#ff5c6c', gnd: '#3a2840', sun: '#ff6a4a', sunI: 1.0, hs: '#8a6aa0', hg: '#3a2a3a', hI: 0.75, fog: '#a15a78', night: 0.55 },
+  { t: 18.2, top: '#4a62ad', hor: '#ffa25e', gnd: '#6a5048', sun: '#ffa055', sunI: 2.2, hs: '#c494a6', hg: '#6a4a3a', hI: 1.35, fog: '#eaa077', night: 0.1 },
+  { t: 19.1, top: '#2b2c6e', hor: '#ff5c6c', gnd: '#3a2840', sun: '#ff6a4a', sunI: 1.25, hs: '#a884bc', hg: '#5a4454', hI: 2.3, fog: '#a15a78', night: 0.55 },
   { t: 20.1, top: '#141a4a', hor: '#4a3c84', gnd: '#1a1830', sun: '#9aaaf2', sunI: 0.8, hs: '#6a6aac', hg: '#36304a', hI: 0.95, fog: '#323066', night: 0.95 },
-  { t: 21.5, top: '#0a1430', hor: '#22305e', gnd: '#10142a', sun: '#a8bcf4', sunI: 0.95, hs: '#6c84bc', hg: '#4a3c3a', hI: 1.05, fog: '#24305a', night: 1 },
+  { t: 21.5, top: '#0a1430', hor: '#33306e', gnd: '#10142a', sun: '#a8bcf4', sunI: 0.95, hs: '#6c84bc', hg: '#4a3c3a', hI: 1.05, fog: '#2b2c62', night: 1 },
 ];
 const COLOR_KEYS = ['top', 'hor', 'gnd', 'sun', 'hs', 'hg', 'fog'];
 const _grey = new THREE.Color();
 const _grey2 = new THREE.Color();
+const _cloud = new THREE.Color();
 for (const k of KEYS) for (const c of COLOR_KEYS) k[c] = new THREE.Color(k[c]);
 
 function sampleKeys(hours) {
@@ -253,10 +254,10 @@ export class Sky {
     U.uCloud.value = oc;
     if (oc > 0.001) {
       const n = this.night;
-      // Rain clouds: grey by day; at night they glow with the city's warm sodium light.
-      _grey.setRGB(0.42 - n * 0.35, 0.46 - n * 0.39, 0.52 - n * 0.44);
+      // Rain clouds: grey by day; at night they glow violet with the city's neon.
+      _grey.setRGB(0.42 - n * 0.36, 0.46 - n * 0.41, 0.52 - n * 0.39);
       U.uTop.value.lerp(_grey, oc * 0.75);
-      _grey2.setRGB(0.6 - n * 0.36, 0.64 - n * 0.47, 0.7 - n * 0.56);
+      _grey2.setRGB(0.6 - n * 0.4, 0.64 - n * 0.52, 0.7 - n * 0.41);
       U.uHorizon.value.lerp(_grey2, oc * 0.6);
       this.fogColor.lerp(_grey2, oc * 0.55);
       this.sun.intensity *= 1 - 0.6 * oc;
@@ -290,7 +291,7 @@ export class Sky {
     this.dome.position.copy(focus);
     this.clouds.position.set(focus.x * 0.5, 0, focus.z * 0.5);
     this.clouds.rotation.y += dt * 0.004;
-    const cloudTint = new THREE.Color(1, 1, 1).lerp(U.uSunColor.value, 0.35).lerp(U.uHorizon.value, this.night * 0.6);
+    const cloudTint = _cloud.setRGB(1, 1, 1).lerp(U.uSunColor.value, 0.35).lerp(U.uHorizon.value, this.night * 0.6);
     this.cloudMat.color.copy(cloudTint).multiplyScalar((1 - this.night * 0.75) * (1 - this.overcast * 0.45));
 
     // Re-render the reflection environment when the light has changed noticeably.

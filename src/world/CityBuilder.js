@@ -29,7 +29,8 @@ import { CROSSWALK_GAP, CROSSWALK_W, STOP_LINE } from './RoadNetwork.js';
 import { buildRoundabout, buildCanal } from './Landmarks.js';
 
 const PASTELS = ['#ffc9d6', '#b8f2e6', '#ffe1b8', '#d9c9ff', '#fff1bd', '#c3e3ff', '#ffd6a5', '#cdeac0', '#fcd5ce'];
-const NEONS = ['#ff3c8e', '#25f4ee', '#b44dff', '#ffd23f', '#3dff8a', '#ff7a2f'];
+// One family of colours for every neon in town: pink, aqua and violet, with a little blue.
+const NEONS = ['#ff3c8e', '#25f4ee', '#b44dff', '#ff3c8e', '#25f4ee', '#4d7dff'];
 const CHUNK = 100;
 
 const rectPoly = (x0, z0, x1, z1) => [
@@ -230,6 +231,31 @@ export class CityBuilder {
       const b = poly[(i + 1) % poly.length];
       this.edgeBox(C.neon, a, b, y, 0.14, 0.14, out, c);
       if (y < 13) this.lightSpots.push([(a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, Math.min(3, Math.hypot(b[0] - a[0], b[1] - a[1]) / 4), c.r * 1.3, c.g * 1.3, c.b * 1.3]);
+    }
+  }
+
+  /**
+   * Neon on the street faces of an ordinary building: a line over the ground floor and one along
+   * the roof edge in a second colour, some with tubes up the corners.
+   */
+  neonFront(block, C, poly, y0, top, ground) {
+    const front = this.frontFn(block);
+    const k = Math.abs(Math.round(poly[0][0] * 7 + poly[0][1] * 13));
+    const a = NEONS[k % NEONS.length];
+    const b = NEONS[(k + 1 + (k % 2)) % NEONS.length];
+    const edges = poly.map((_, i) => i).filter((i) => front(i, poly[i], poly[(i + 1) % poly.length]));
+    if (!edges.length) return;
+    this.neonOutline(C, poly, y0 + ground, a, edges, 0.05);
+    this.neonOutline(C, poly, top + 0.35, b, edges, 0.05);
+    if (k % 3) return;
+    const c = col(a);
+    for (const i of edges) {
+      const p0 = poly[i];
+      const p1 = poly[(i + 1) % poly.length];
+      const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+      const nx = -(p1[1] - p0[1]) / L;
+      const nz = (p1[0] - p0[0]) / L;
+      for (const t of [0.03, 0.97]) C.neon.box(p0[0] + (p1[0] - p0[0]) * t + nx * 0.08, (y0 + ground + top) / 2, p0[1] + (p1[1] - p0[1]) * t + nz * 0.08, 0.12, top - y0 - ground - 0.6, 0.12, c);
     }
   }
 
@@ -878,6 +904,7 @@ export class CityBuilder {
     const pod = rectPoly(x0, z0, x1, z1);
     const C = this.facade(pod, CURB, CURB + podH, { tint, groundH: 4.4, groundTile: TILE.STORE, upperTile: TILE.OFFICE, sideTile: TILE.SIDE, sideGround: TILE.SIDE, floorH: 3.2, front });
     this.parapet(C, pod, CURB + podH, tint, 0.6);
+    this.neonFront(block, C, pod, CURB, CURB + podH, 4.4);
     const inset = 2;
     const tx0 = x0 + inset;
     const tz0 = z0 + inset;
@@ -937,6 +964,7 @@ export class CityBuilder {
     });
     this.collideRect(x0, z0, x1, z1, top - CURB);
     this.parapet(C, poly, top, tint, 0.8);
+    this.neonFront(block, C, poly, CURB, top, shopGround ? 4.35 : 4);
     // Water tank on legs.
     const wx = x0 + (x1 - x0) * r.range(0.25, 0.75);
     const wz = z0 + (z1 - z0) * r.range(0.25, 0.75);
@@ -1007,6 +1035,7 @@ export class CityBuilder {
     });
     this.collideRect(x0, z0, x1, z1, top - CURB);
     this.parapet(C, poly, top, tint, 1.1);
+    this.neonFront(block, C, poly, CURB, top, floors > 1 ? 4.5 : 4.35);
     this.storeFront(block, poly, CURB, signId, signFace);
     C.details.box((x0 + x1) / 2, top + 0.6, (z0 + z1) / 2, 2, 1.2, 1.5, col('#bdbdbd'));
     return top;

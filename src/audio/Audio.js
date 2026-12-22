@@ -114,12 +114,27 @@ export class AudioSystem {
       curve[i] = Math.tanh(x * 2.2);
     }
     e.shaper.curve = curve;
+    // One wave per crankshaft cycle (two turns): the firing order is strongest, the orders between
+    // cylinders give each engine its unevenness. Rebuilt for 4, 6 and 8 cylinders.
+    e.waves = {};
+    for (const cyl of [3, 4, 6, 8]) {
+      const n = 40;
+      const re = new Float32Array(n);
+      const im = new Float32Array(n);
+      for (let k = 1; k < n; k++) {
+        const firing = k % cyl === 0;
+        const half = cyl === 8 ? k % 4 === 0 : k % (cyl / 2) === 0; // a V8's lope
+        const amp = firing ? 1 : half ? (cyl === 8 ? 0.55 : 0.28) : 0.07;
+        im[k] = (amp / Math.pow(k / cyl + 0.35, 1.05)) * (k % 2 ? 1 : -1);
+        re[k] = im[k] * 0.4 * Math.sin(k * 2.3);
+      }
+      e.waves[cyl] = ctx.createPeriodicWave(re, im);
+    }
+    e.cyl = 0;
     e.osc = [];
-    const types = ['sawtooth', 'square', 'sawtooth'];
-    const gains = [0.5, 0.35, 0.18];
-    for (let i = 0; i < 3; i++) {
+    const gains = [0.75, 0.3];
+    for (let i = 0; i < 2; i++) {
       const o = ctx.createOscillator();
-      o.type = types[i];
       const g = ctx.createGain();
       g.gain.value = gains[i];
       o.connect(g).connect(e.shaper);
@@ -130,7 +145,26 @@ export class AudioSystem {
     // Intake / exhaust noise layer.
     e.rumble = this.loopNoise(this.brown, 'lowpass', 220, 1);
     e.rumble.g.connect(this.sfx);
+    // Air through the intake, pulsed by the cylinders: opens up with the throttle.
+    e.intake = this.loopNoise(this.noise, 'bandpass', 900, 0.8);
+    const pulse = ctx.createGain();
+    pulse.gain.value = 0.5;
+    e.pulse = ctx.createOscillator();
+    const pd = ctx.createGain();
+    pd.gain.value = 0.5;
+    e.pulse.connect(pd).connect(pulse.gain);
+    e.pulse.start();
+    e.intake.g.connect(pulse).connect(this.sfx);
+    e.popT = 0;
     this.engine = e;
+    // The road: tyres on the surface, spray when wet, and the wind.
+    this.roll = this.loopNoise(this.brown, 'bandpass', 420, 0.6);
+    this.roll.g.connect(this.sfx);
+    this.wind = this.loopNoise(this.noise, 'bandpass', 700, 0.5);
+    this.wind.g.connect(this.sfx);
+    // Brake pads on the discs.
+    this.pads = this.loopNoise(this.noise, 'bandpass', 3100, 5);
+    this.pads.g.connect(this.sfx);
     // Tyre screech.
     this.screech = this.loopNoise(this.noise, 'bandpass', 1900, 7);
     const s2 = this.ctx.createBiquadFilter();
@@ -237,23 +271,54 @@ export class AudioSystem {
     if (v && playing) {
       const eng = v.spec.engine;
       const rpm = Math.max(v.rpm, 1);
-      const f = (rpm / 60) * (eng.cyl / 2) * 0.5 * eng.tone;
-      e.osc[0].frequency.setTargetAtTime(f, t, 0.03);
-      e.osc[1].frequency.setTargetAtTime(f * 0.5, t, 0.03);
-      e.osc[2].frequency.setTargetAtTime(f * 2.01, t, 0.03);
+      const cyl = e.waves[eng.cyl] ? eng.cyl : eng.cyl > 6 ? 8 : 4;
+      if (e.cyl !== cyl) {
+        e.cyl = cyl;
+        for (const o of e.osc) o.setPeriodicWave(e.waves[cyl]);
+      }
+      // A cylinder fires every other turn, so the wave repeats at half the crank speed.
+      const cycle = (rpm / 120) * (eng.tone || 1);
+      e.osc[0].frequency.setTargetAtTime(cycle, t, 0.025);
+      e.osc[1].frequency.setTargetAtTime(cycle * 1.006, t, 0.025);
+      e.pulse.frequency.setTargetAtTime(cycle * cyl, t, 0.025);
       const frac = clamp((rpm - eng.idle) / (eng.redline - eng.idle), 0, 1);
-      const load = Math.max(v.throttle, v.brake * 0.3);
-      e.filter.frequency.setTargetAtTime(260 + load * 1500 + frac * 900, t, 0.05);
+      const load = Math.max(v.gas, v.throttle * 0.4);
+      const inside = g.camRig.cockpitOn ? 0.55 : 1;
+      e.filter.frequency.setTargetAtTime((300 + load * 1700 + frac * 1500) * inside, t, 0.05);
       const on = v.rpm > 50 ? 1 : 0;
-      e.out.gain.setTargetAtTime(on * (0.09 + load * 0.16 + frac * 0.06), t, 0.06);
+      e.out.gain.setTargetAtTime(on * (0.1 + load * 0.15 + frac * 0.07), t, 0.05);
       e.rumble.g.gain.setTargetAtTime(on * (0.05 + load * 0.08), t, 0.08);
-      e.rumble.f.frequency.setTargetAtTime(120 + frac * 300, t, 0.1);
+      e.rumble.f.frequency.setTargetAtTime(110 + frac * 300, t, 0.1);
+      e.intake.g.gain.setTargetAtTime(on * load * (0.02 + frac * 0.06) * inside, t, 0.06);
+      e.intake.f.frequency.setTargetAtTime(500 + frac * 1500, t, 0.08);
+      // Lifting off at high revs: a few pops from the exhaust of the powerful cars.
+      e.popT -= dt;
+      if (e.lastLoad > 0.7 && load < 0.35 && frac > 0.55 && eng.cyl >= 6) e.pops = 2 + Math.floor(Math.random() * 3);
+      if (load < 0.35 || e.lastLoad < load) e.lastLoad = load;
+      if (e.pops > 0 && e.popT <= 0) {
+        e.pops--;
+        e.popT = 0.07 + Math.random() * 0.12;
+        this.noiseBurst(this.spatial(undefined, undefined, 0.3), t, 0.09, 'lowpass', 500 + Math.random() * 500, 1.5, 0.8, 0.002);
+      }
+      // Road, wind and brakes.
+      const sp = v.speed;
+      const wet = g.weather?.wet || 0;
+      const soft = v.surface === 'grass' || v.surface === 'sand' ? 1.6 : 1;
+      this.roll.g.gain.setTargetAtTime(clamp(sp / 45, 0, 1) * 0.16 * soft, t, 0.1);
+      this.roll.f.frequency.setTargetAtTime(260 + sp * 9 + wet * 900, t, 0.1);
+      this.wind.g.gain.setTargetAtTime(clamp((sp - 12) / 50, 0, 1) ** 1.6 * 0.15 * inside, t, 0.15);
+      this.wind.f.frequency.setTargetAtTime(500 + sp * 14, t, 0.15);
+      this.pads.g.gain.setTargetAtTime(v.forward > 3 ? v.brk * clamp(sp / 18, 0.2, 1) * 0.035 : 0, t, 0.05);
       this.screech.g.gain.setTargetAtTime(clamp(v.screech || 0, 0, 1) * 0.22, t, 0.05);
+      // Higher and thinner the faster the tyres slide.
+      this.screech.f.frequency.setTargetAtTime(1350 + clamp(sp / 40, 0, 1) * 900, t, 0.08);
       const hornOn = v.horn && !v.police;
       this.horn.g.gain.setTargetAtTime(hornOn ? 0.12 : 0, t, 0.015);
     } else {
       e.out.gain.setTargetAtTime(0, t, 0.15);
       e.rumble.g.gain.setTargetAtTime(0, t, 0.15);
+      for (const n of [e.intake, this.roll, this.wind, this.pads]) n.g.gain.setTargetAtTime(0, t, 0.12);
+      e.lastLoad = e.pops = 0;
       this.screech.g.gain.setTargetAtTime(0, t, 0.05);
       this.horn.g.gain.setTargetAtTime(0, t, 0.02);
     }
@@ -290,12 +355,41 @@ export class AudioSystem {
         else this.cricket();
       }
     }
+    // The city further off: a horn, a car passing a block away, a distant siren at night.
+    if (playing) {
+      this.lifeT = (this.lifeT ?? 4) - dt;
+      if (this.lifeT <= 0 && beach < 0.8) {
+        this.lifeT = 5 + Math.random() * 11;
+        this.cityLife(night);
+      }
+    }
     // Radio: plays inside vehicles (and quietly in the pause menu).
     const radioOn = this.stationIndex < STATIONS.length;
     const audible = radioOn && (v || (g.state === 'paused' && p.vehicle));
     this.radio.out.gain.setTargetAtTime(audible ? 0.9 : 0, t, 0.4);
     this.radio.tone.frequency.setTargetAtTime(g.state === 'paused' ? 900 : 20000, t, 0.2);
     this.radio.update(audible);
+  }
+
+  /** One faint sound from somewhere else in town. */
+  cityLife(night) {
+    const a = Math.random() * Math.PI * 2;
+    const d = 45 + Math.random() * 20;
+    const out = this.spatial(this.listener.x + Math.sin(a) * d, this.listener.z + Math.cos(a) * d, 1.1, 100);
+    if (!out) return;
+    const t = this.ctx.currentTime;
+    const k = Math.random();
+    if (k < 0.4) {
+      const f = 330 + Math.random() * 120;
+      const n = Math.random() < 0.4 ? 2 : 1;
+      for (let i = 0; i < n; i++) for (const m of [1, 1.26]) this.tone(out, t + i * 0.28, f * m, 0.2 + Math.random() * 0.15, 'triangle', 0.16, 0.02);
+    } else if (k < 0.8) {
+      // A car going by: noise that swells and drops in pitch.
+      const f = this.noiseBurst(out, t, 3.2, 'bandpass', 520, 0.7, 0.4, 1.3);
+      f.frequency.linearRampToValueAtTime(300, t + 3);
+    } else if (night > 0.5) {
+      for (let i = 0; i < 4; i++) this.tone(out, t + i * 0.7, i % 2 ? 620 : 820, 0.68, 'sine', 0.05, 0.12, i % 2 ? 820 : 620);
+    } else this.noiseBurst(out, t, 0.7, 'lowpass', 180, 0.8, 0.6, 0.02);
   }
 
   panFor(x, z) {
@@ -624,6 +718,9 @@ export class AudioSystem {
     if (!out) return;
     this.noiseBurst(out, now, 0.25 + v * 0.3, 'lowpass', 1200 + v * 2500, 0.8, 0.9);
     this.tone(out, now, 85, 0.3, 'sine', 0.6 * v, 0.002, 45);
+    // Panels folding, and glass in the hard ones.
+    this.noiseBurst(out, now + 0.03, 0.18 + v * 0.35, 'bandpass', 420 + Math.random() * 260, 1.6, 0.6 * v, 0.01);
+    if (speed > 13) for (let i = 0; i < 6; i++) this.tone(out, now + 0.05 + Math.random() * 0.45, 3200 + Math.random() * 3600, 0.09 + Math.random() * 0.1, 'sine', 0.05 * v, 0.001);
     if (speed > 8) for (const f of [740, 1530, 2610]) this.tone(out, now + 0.01, f * (0.9 + Math.random() * 0.2), 0.35, 'triangle', 0.05 * v, 0.002);
   }
 

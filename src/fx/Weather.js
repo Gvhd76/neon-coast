@@ -103,6 +103,8 @@ attribute vec3 aColor;
 attribute float aGround;
 varying vec3 vCol;
 varying vec2 vUv;
+varying vec2 vW;
+varying float vDist;
 void main() {
   vec3 L = aLight.xyz;
   float h = max(L.y - aGround, 0.25);
@@ -115,23 +117,38 @@ void main() {
   vec2 dir = toCam / max(dc, 0.001);
   vec2 side = vec2(-dir.y, dir.x);
   float far = 0.25 + h * 0.12;
-  float near = min(dc * 0.7, 1.2 + h * 0.55 + dc * 0.22);
-  float w = (0.16 + aLight.w * 0.1) * (1.0 + dc * 0.015);
+  float near = min(dc * 0.8, 1.6 + h * 0.75 + dc * 0.3);
+  float w = (0.24 + aLight.w * 0.16) * (1.0 + dc * 0.02);
   vec2 p = R + side * position.x * w + dir * mix(-far, near, position.y);
   vCol = aColor;
   vUv = vec2(position.x, position.y);
+  vW = p;
+  vDist = dc;
   gl_Position = projectionMatrix * viewMatrix * vec4(p.x, aGround + 0.014, p.y, 1.0);
 }`;
 
 const STREAK_FRAG = /* glsl */ `
+uniform float uTime;
 varying vec3 vCol;
 varying vec2 vUv;
+varying vec2 vW;
+varying float vDist;
+float hash(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
-  float across = 1.0 - abs(vUv.x);
-  across *= across;
-  float along = smoothstep(0.0, 0.18, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y));
-  // Broken up a little, like light on rough wet asphalt.
-  float rip = 0.72 + 0.28 * sin(vUv.y * 46.0 + vUv.x * 3.0);
+  // Broken up by the grain of the asphalt and small moving ripples, and wandering a little from
+  // side to side, as light on a rough wet street is.
+  float n = noise(vW * vec2(3.1, 3.1) + vec2(0.0, uTime * 0.35));
+  float fine = noise(vW * 13.0 - uTime * 0.6);
+  float x = abs(vUv.x + (n - 0.5) * 0.5);
+  float across = exp(-x * x * 5.5) * smoothstep(1.0, 0.7, abs(vUv.x));
+  float along = smoothstep(0.0, 0.12, vUv.y) * pow(1.0 - vUv.y, 1.6);
+  float rip = mix(0.45 + 0.8 * n * (0.55 + 0.9 * fine), 0.8, smoothstep(12.0, 40.0, vDist));
   vec3 c = vCol * across * along * rip;
   if (max(c.r, max(c.g, c.b)) < 0.002) discard;
   gl_FragColor = vec4(c, 1.0);
@@ -216,7 +233,7 @@ export class Weather {
       uColor: { value: new THREE.Color(0.8, 0.85, 0.9) },
       uAlpha: { value: 0.35 },
     };
-    this.streakU = { uCam: this.rainU.uCam };
+    this.streakU = { uCam: this.rainU.uCam, uTime: this.rainU.uTime };
     this.lampGain = 0;
     this.carGain = 0;
   }
@@ -323,7 +340,20 @@ export class Weather {
       n++;
     };
     if (this.carGain > 0.003) for (const l of carLights) if (n < MAX_STREAKS) add(l, this.carGain);
-    if (this.lampGain > 0.003) for (const l of this.staticLights) if (n < MAX_STREAKS) add(l, this.lampGain);
+    if (this.lampGain > 0.003) {
+      // Only the lamps and neon around the camera, picked again when it has moved a few metres.
+      const N = this.nearLights || (this.nearLights = { list: [], x: 1e9, z: 0, of: null });
+      if (N.of !== this.staticLights || Math.abs(N.x - cam.x) + Math.abs(N.z - cam.z) > 8) {
+        N.of = this.staticLights;
+        N.x = cam.x;
+        N.z = cam.z;
+        const r2 = (STREAK_RANGE + 9) ** 2;
+        N.list = this.staticLights.filter((l) => (l[0] - cam.x) ** 2 + (l[2] - cam.z) ** 2 < r2);
+        // When there are more than fit, the closest win.
+        if (N.list.length > MAX_STREAKS - 60) N.list.sort((a, b) => (a[0] - cam.x) ** 2 + (a[2] - cam.z) ** 2 - (b[0] - cam.x) ** 2 - (b[2] - cam.z) ** 2);
+      }
+      for (const l of N.list) if (n < MAX_STREAKS) add(l, this.lampGain);
+    }
     g.instanceCount = n;
     A.needsUpdate = C.needsUpdate = G.needsUpdate = true;
     if (!n) m.visible = false;
