@@ -33,6 +33,25 @@ export class Mission {
     return v;
   }
 
+  /**
+   * The car to compete in: the player's own if they arrived in one they bought (upgrades and
+   * all), else one is lent to them.
+   */
+  playerCar(model, x, z, h, opts = {}) {
+    const g = this.game;
+    const own = g.player.driving;
+    if (!own?.ownedCar || own.wrecked) {
+      const v = this.spawnCar(model, x, z, h, opts);
+      g.player.warpInto(v);
+      return v;
+    }
+    g.traffic?.clearArea(x, z, 14);
+    for (const v of [...g.vehicles.list]) if (v !== own && !v.driver && Math.hypot(v.x - x, v.z - z) < 7) g.vehicles.remove(v);
+    own.place(x, z, h);
+    own.fuel = Math.max(own.fuel, 0.5);
+    return own;
+  }
+
   /** Mark a point as the current objective (checkpoint marker + GPS). */
   target(x, z, r, next = null, kind = 'checkpoint') {
     this.cp.place(x, z, r, next, kind);

@@ -37,6 +37,24 @@ export class VehicleManager {
     v.dispose();
   }
 
+  /**
+   * Cars the player took and left behind go once they are far away and out of sight, so a long
+   * session does not fill the city with them. The last one driven stays.
+   */
+  sweep(dt) {
+    this.sweepT = (this.sweepT || 0) + dt;
+    if (this.sweepT < 2) return;
+    this.sweepT = 0;
+    const g = this.game;
+    const p = g.player;
+    for (const v of this.list) {
+      if (!v.stray || v.driver || v.reservedBy || v.showroom || v === g.lastCar) continue;
+      if (Math.hypot(v.x - p.x, v.z - p.z) < 110 || g.isVisible(v.x, 1, v.z, 4)) continue;
+      this.remove(v);
+      return;
+    }
+  }
+
   clear() {
     for (const v of [...this.list]) this.remove(v);
   }

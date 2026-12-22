@@ -7,30 +7,13 @@ import { DIRS } from '../world/RoadNetwork.js';
 import { roadDistance } from '../world/CityLayout.js';
 import { t } from '../core/i18n.js';
 import { WEAPONS, holdWeapon } from '../combat/Weapons.js';
+import { POLICE } from '../config/tuning.js';
 
 const TMP = { x: 0, z: 0 };
 const TMP2 = { x: 0, z: 0 };
 const NEAR = [];
 
-/** Pursuit cars wanted at each star level, and how hard they push. */
-const UNITS = [0, 2, 3, 4, 5, 6];
-/** Crime -> [minimum stars, heat added, chance of being reported when no cop sees it]. */
-const CRIMES = {
-  carjack: [1, 0.5, 0.35],
-  assault: [1, 0.6, 0.55],
-  kill: [2, 1.0, 0.85],
-  'ram-police': [1, 0.35, 1],
-  'steal-police': [1, 0.6, 1],
-  'jack-police': [2, 1.0, 1],
-  'assault-cop': [2, 1.0, 1],
-  'kill-cop': [3, 1.2, 1],
-  'destroy-police': [3, 1.3, 1],
-  explosion: [2, 0.8, 0.9],
-  gunfire: [1, 0.4, 0.6],
-};
-/** Officer accuracy by wanted level. */
-const ACCURACY = [0, 0, 0.3, 0.36, 0.42, 0.48];
-const OFFICER_RUN = 6.1;
+const { units: UNITS, crimes: CRIMES, accuracy: ACCURACY, officerRun: OFFICER_RUN } = POLICE;
 
 /**
  * Wanted level (1-5 stars) and the arcade police response: pursuit cars that route through the
@@ -49,6 +32,7 @@ export class PoliceSystem {
     this.officerPool = [];
     this.lastKnown = { x: 0, z: 0 };
     this.unseenT = 0;
+    this.escape = 0; // 0..1: how far they are from giving up
     this.searching = false;
     this.spawnT = 0;
     this.blockT = 12;
@@ -128,6 +112,7 @@ export class PoliceSystem {
   clear(reason = '') {
     if (this.heat <= 0) return;
     this.heat = 0;
+    this.escape = 0;
     this.searching = false;
     this.bust = 0;
     for (const u of this.units) this.dismiss(u);
@@ -466,11 +451,15 @@ export class PoliceSystem {
         this.lastKnown.x = p.x;
         this.lastKnown.z = p.z;
         this.unseenT = 0;
+        this.escape = 0;
         this.searching = false;
       } else {
         this.unseenT += dt;
-        if (this.unseenT > 4 + stars) this.searching = true;
-        if (this.unseenT > 4 + stars + 10 + stars * 4) this.clear('lost');
+        const lose = POLICE.loseSight + stars;
+        const total = lose + POLICE.search + stars * POLICE.searchPerStar;
+        if (this.unseenT > lose) this.searching = true;
+        this.escape = Math.min(1, this.unseenT / total); // shown under the stars
+        if (this.unseenT > total) this.clear('lost');
       }
       // Reinforcements.
       this.spawnT -= dt;
@@ -489,8 +478,8 @@ export class PoliceSystem {
           this.spawnRoadblock();
         }
       }
-      if (stars >= 4 && !this.heli.active) this.heli.launch(p.x, p.z);
-      else if (stars < 4 && this.heli.active && !this.heli.leaving) this.heli.leave();
+      if (stars >= POLICE.heliStars && !this.heli.active) this.heli.launch(p.x, p.z);
+      else if (stars < POLICE.heliStars && this.heli.active && !this.heli.leaving) this.heli.leave();
     } else if (!alive && stars > 0) {
       for (const u of this.units) if (u.state === 'pursue') u.state = 'stopped';
     }

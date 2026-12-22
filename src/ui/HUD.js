@@ -26,14 +26,14 @@ export class HUD {
       </div>
       <div class="hud-tr">
         <div class="tr-row">
-          <div class="clock">--:--</div>
           <button class="hb hb-radio" aria-label="Radio">${ICONS.radio}</button>
           <button class="hb hb-cam" aria-label="Camera view">${ICONS.camera}</button>
           <button class="hb hb-map" aria-label="Map">${ICONS.map}</button>
           <button class="hb hb-pause" aria-label="Pause">${ICONS.pause}</button>
         </div>
-        <div class="money">$0</div>
+        <div class="cash-row"><div class="clock">--:--</div><div class="money">$0</div></div>
         <div class="stars">${('<span class="star">' + ICONS.star + '</span>').repeat(5)}</div>
+        <div class="escape" aria-hidden="true"><i></i></div>
         <button class="wpn" aria-label="Switch weapon"><span class="wpn-ico">${ICONS.fist}</span><span class="wpn-ammo"></span></button>
         <div class="radio-name"></div>
       </div>
@@ -41,9 +41,9 @@ export class HUD {
         <div class="objective"></div>
         <div class="mtimer"></div>
         <div class="mextra"></div>
+        <div class="area"><b></b><span></span></div>
       </div>
       <div class="toasts"></div>
-      <div class="area"><b></b><span></span></div>
       <div class="bigmsg"><div class="bm-title"></div><div class="bm-sub"></div></div>
       <div class="prompt"></div>
       <div class="drift"><b></b><span></span></div>
@@ -89,6 +89,8 @@ export class HUD {
       money: q('.money'),
       stars: [...this.el.querySelectorAll('.star')],
       starsBox: q('.stars'),
+      escape: q('.escape'),
+      escapeBar: q('.escape i'),
       health: q('.bar-health i'),
       healthBar: q('.bar-health'),
       fuel: q('.bar-fuel i'),
@@ -260,6 +262,13 @@ export class HUD {
       $.stars.forEach((el, i) => el.classList.toggle('on', i < wl));
       $.starsBox.classList.toggle('flash', !!flash);
       $.starsBox.classList.toggle('active', wl > 0);
+    }
+    // How close they are to losing the police (fills while out of sight).
+    const esc = wl > 0 ? Math.round((s.escape || 0) * 50) / 50 : 0;
+    if (this.cache.escape !== esc) {
+      this.cache.escape = esc;
+      $.escape.classList.toggle('on', esc > 0);
+      $.escapeBar.style.transform = `scaleX(${esc})`;
     }
     // Bars.
     const hp = Math.max(0, s.health / 100);

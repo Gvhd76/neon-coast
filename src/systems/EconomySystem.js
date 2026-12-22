@@ -4,7 +4,7 @@ import { pointInCollider } from '../physics/Collision.js';
 import { t, addStrings } from '../core/i18n.js';
 import { formatMoney } from '../core/math.js';
 import { VEHICLES } from '../vehicles/VehicleCatalog.js';
-import { PRICES, REWARDS } from '../config/tuning.js';
+import { PAINTS, PRICES, REWARDS } from '../config/tuning.js';
 
 addStrings('en', {
   svcRefuel: 'Refuel',
@@ -58,7 +58,6 @@ const STASH_SPOTS = [
   [-40, 192, 250],
   [124, 192, 300],
 ];
-const PAINTS = ['#ff4f9a', '#13c4b5', '#ffd23f', '#6a4cff', '#f4f1e8', '#1d1f24', '#e63946', '#2ec4b6', '#ff9f1c', '#3a86ff', '#8ac926', '#c0c6cf'];
 
 /**
  * Money sinks and sources: the gas station, Coast Customs (repair, respray, clears the wanted
@@ -238,6 +237,7 @@ export class EconomySystem {
     const spec = VEHICLES[v.model];
     const choices = (v.police ? spec.colors : PAINTS).filter((c) => c !== v.color);
     if (choices.length) v.setPaint(choices[Math.floor(Math.random() * choices.length)]);
+    if (v.ownedCar) g.dealer.owned[v.ownedCar] = v.color;
     g.fx?.burst('smoke', v.x, v.y + 1, v.z, 16, { spread: 2 });
     g.audio?.play('repair', v.x, v.z);
     const police = g.police;

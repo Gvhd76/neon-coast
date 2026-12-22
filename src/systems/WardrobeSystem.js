@@ -1,3 +1,4 @@
+import { PRICES } from '../config/tuning.js';
 import { SERVICES } from '../world/CityLayout.js';
 import { PLAYER_LOOK } from '../entities/CharacterModel.js';
 import { t, addStrings } from '../core/i18n.js';
@@ -114,53 +115,53 @@ addStrings('fa', {
  */
 export const SLOTS = ['top', 'jacket', 'bottom', 'shoes', 'hat', 'glasses', 'acc'];
 
-const item = (id, slot, price, color, set) => ({ id, slot, price, color, set });
+const item = (id, slot, color, set) => ({ id, slot, price: PRICES.clothes[id] ?? 0, color, set });
 
 export const CLOTHES = [
   // Tops (worn under a jacket).
-  item('bare', 'top', 0, '#c98f6a', { top: 'bare', sleeves: 'short' }),
-  item('teeWhite', 'top', 60, '#f1efe8', { top: 'tee', topColor: '#f1efe8', sleeves: 'short' }),
-  item('teeBlack', 'top', 60, '#1d1e22', { top: 'tee', topColor: '#1d1e22', sleeves: 'short' }),
-  item('tankGrey', 'top', 45, '#8d9096', { top: 'tank', topColor: '#8d9096', sleeves: 'short' }),
-  item('poloNavy', 'top', 90, '#22324f', { top: 'polo', topColor: '#22324f', sleeves: 'short' }),
-  item('hawaiian', 'top', 120, '#e0614a', { top: 'hawaiian', topColor: '#e0614a', sleeves: 'short' }),
-  item('flannel', 'top', 130, '#9b2b2b', { top: 'flannel', topColor: '#9b2b2b', sleeves: 'long' }),
-  item('hoodie', 'top', 160, '#5d6168', { top: 'hoodie', topColor: '#5d6168', sleeves: 'long' }),
-  item('shirtWhite', 'top', 180, '#e9edf2', { top: 'shirt', topColor: '#e9edf2', sleeves: 'long' }),
-  item('suit', 'top', 650, '#1b1c20', { top: 'suit', topColor: '#1b1c20', sleeves: 'long' }),
+  item('bare', 'top', '#c98f6a', { top: 'bare', sleeves: 'short' }),
+  item('teeWhite', 'top', '#f1efe8', { top: 'tee', topColor: '#f1efe8', sleeves: 'short' }),
+  item('teeBlack', 'top', '#1d1e22', { top: 'tee', topColor: '#1d1e22', sleeves: 'short' }),
+  item('tankGrey', 'top', '#8d9096', { top: 'tank', topColor: '#8d9096', sleeves: 'short' }),
+  item('poloNavy', 'top', '#22324f', { top: 'polo', topColor: '#22324f', sleeves: 'short' }),
+  item('hawaiian', 'top', '#e0614a', { top: 'hawaiian', topColor: '#e0614a', sleeves: 'short' }),
+  item('flannel', 'top', '#9b2b2b', { top: 'flannel', topColor: '#9b2b2b', sleeves: 'long' }),
+  item('hoodie', 'top', '#5d6168', { top: 'hoodie', topColor: '#5d6168', sleeves: 'long' }),
+  item('shirtWhite', 'top', '#e9edf2', { top: 'shirt', topColor: '#e9edf2', sleeves: 'long' }),
+  item('suit', 'top', '#1b1c20', { top: 'suit', topColor: '#1b1c20', sleeves: 'long' }),
   // Jackets.
-  item('noJacket', 'jacket', 0, null, { jacket: null }),
-  item('leather', 'jacket', 450, '#1d1d1f', { jacket: '#1d1d1f' }),
-  item('suede', 'jacket', 380, '#5a3a22', { jacket: '#5a3a22' }),
-  item('denim', 'jacket', 300, '#2b4c7e', { jacket: '#2b4c7e' }),
-  item('bomber', 'jacket', 340, '#4b5320', { jacket: '#4b5320' }),
+  item('noJacket', 'jacket', null, { jacket: null }),
+  item('leather', 'jacket', '#1d1d1f', { jacket: '#1d1d1f' }),
+  item('suede', 'jacket', '#5a3a22', { jacket: '#5a3a22' }),
+  item('denim', 'jacket', '#2b4c7e', { jacket: '#2b4c7e' }),
+  item('bomber', 'jacket', '#4b5320', { jacket: '#4b5320' }),
   // Bottoms.
-  item('jeans', 'bottom', 0, '#1e2b45', { bottom: 'jeans', bottomColor: '#1e2b45' }),
-  item('jeansBlack', 'bottom', 120, '#1d1f24', { bottom: 'jeans', bottomColor: '#1d1f24' }),
-  item('chinos', 'bottom', 110, '#b59f7b', { bottom: 'chinos', bottomColor: '#b59f7b' }),
-  item('cargoShorts', 'bottom', 70, '#6b6a4b', { bottom: 'shorts', bottomColor: '#6b6a4b' }),
-  item('slacks', 'bottom', 200, '#18191c', { bottom: 'pants', bottomColor: '#18191c' }),
+  item('jeans', 'bottom', '#1e2b45', { bottom: 'jeans', bottomColor: '#1e2b45' }),
+  item('jeansBlack', 'bottom', '#1d1f24', { bottom: 'jeans', bottomColor: '#1d1f24' }),
+  item('chinos', 'bottom', '#b59f7b', { bottom: 'chinos', bottomColor: '#b59f7b' }),
+  item('cargoShorts', 'bottom', '#6b6a4b', { bottom: 'shorts', bottomColor: '#6b6a4b' }),
+  item('slacks', 'bottom', '#18191c', { bottom: 'pants', bottomColor: '#18191c' }),
   // Shoes.
-  item('boots', 'shoes', 0, '#3a2618', { shoes: 'boots', shoeColor: '#3a2618' }),
-  item('sneakersWhite', 'shoes', 140, '#f2f2f2', { shoes: 'sneakers', shoeColor: '#f2f2f2' }),
-  item('sneakersBlack', 'shoes', 140, '#1b1b1e', { shoes: 'sneakers', shoeColor: '#1b1b1e' }),
-  item('oxfords', 'shoes', 240, '#121214', { shoes: 'dress', shoeColor: '#121214' }),
-  item('sandals', 'shoes', 40, '#6b4a2e', { shoes: 'sandals', shoeColor: '#6b4a2e' }),
+  item('boots', 'shoes', '#3a2618', { shoes: 'boots', shoeColor: '#3a2618' }),
+  item('sneakersWhite', 'shoes', '#f2f2f2', { shoes: 'sneakers', shoeColor: '#f2f2f2' }),
+  item('sneakersBlack', 'shoes', '#1b1b1e', { shoes: 'sneakers', shoeColor: '#1b1b1e' }),
+  item('oxfords', 'shoes', '#121214', { shoes: 'dress', shoeColor: '#121214' }),
+  item('sandals', 'shoes', '#6b4a2e', { shoes: 'sandals', shoeColor: '#6b4a2e' }),
   // Hats.
-  item('noHat', 'hat', 0, null, { hat: null }),
-  item('capBlack', 'hat', 50, '#141416', { hat: 'cap', hatColor: '#141416' }),
-  item('capRed', 'hat', 50, '#b3122e', { hat: 'cap', hatColor: '#b3122e' }),
-  item('beanie', 'hat', 45, '#2b2d42', { hat: 'beanie', hatColor: '#2b2d42' }),
-  item('fedora', 'hat', 160, '#3a3226', { hat: 'fedora', hatColor: '#3a3226' }),
+  item('noHat', 'hat', null, { hat: null }),
+  item('capBlack', 'hat', '#141416', { hat: 'cap', hatColor: '#141416' }),
+  item('capRed', 'hat', '#b3122e', { hat: 'cap', hatColor: '#b3122e' }),
+  item('beanie', 'hat', '#2b2d42', { hat: 'beanie', hatColor: '#2b2d42' }),
+  item('fedora', 'hat', '#3a3226', { hat: 'fedora', hatColor: '#3a3226' }),
   // Glasses.
-  item('noGlasses', 'glasses', 0, null, { glasses: null }),
-  item('sunglasses', 'glasses', 90, '#111111', { glasses: 'sun' }),
-  item('roundGlasses', 'glasses', 70, '#8a6a3a', { glasses: 'round' }),
+  item('noGlasses', 'glasses', null, { glasses: null }),
+  item('sunglasses', 'glasses', '#111111', { glasses: 'sun' }),
+  item('roundGlasses', 'glasses', '#8a6a3a', { glasses: 'round' }),
   // Accessories.
-  item('noAcc', 'acc', 0, null, { acc: [] }),
-  item('watch', 'acc', 150, '#c2c7cc', { acc: ['watch'] }),
-  item('chain', 'acc', 400, '#d4af37', { acc: ['chain'] }),
-  item('chainWatch', 'acc', 520, '#e0c35a', { acc: ['chain', 'watch'] }),
+  item('noAcc', 'acc', null, { acc: [] }),
+  item('watch', 'acc', '#c2c7cc', { acc: ['watch'] }),
+  item('chain', 'acc', '#d4af37', { acc: ['chain'] }),
+  item('chainWatch', 'acc', '#e0c35a', { acc: ['chain', 'watch'] }),
 ];
 
 const BY_ID = new Map(CLOTHES.map((c) => [c.id, c]));

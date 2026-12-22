@@ -450,6 +450,41 @@ try {
   const w1 = await game(() => __game.combat.cur);
   check('weapon button switches weapons', w0 !== w1, `${w0} -> ${w1}`);
 
+  // Garage: buy a car, upgrade it, paint it, drive it out; all of it saved.
+  await game(() => {
+    const g = __game;
+    g.police.reset();
+    g.money = 9000;
+    const l = [];
+    g.dealer.blips(l);
+    g.player.spawn(l[0].x - 1.2, l[0].z + 7.2, 0);
+  });
+  await gameSleep(0.6);
+  await tapEl('.tb-action');
+  const garage = await waitFor(() => __game.menus.current === 'dealer', 3000, 'garage');
+  await sleep(300);
+  const act = async (sel) => {
+    await page.locator(sel).first().click();
+    await sleep(200);
+  };
+  const model = await game(() => __game.dealer.model);
+  await act('[data-act="dealerbuy"]');
+  await act('[data-act="dealertab"][data-id="up"]');
+  await act('[data-act="dealerup"][data-id="engine"]');
+  await act('[data-act="dealertab"][data-id="paint"]');
+  await act('.dl-colors .dl-sw:not(.on)');
+  await act('[data-act="dealerpaint"]');
+  await page.screenshot({ path: join(shots, '18-garage.png') });
+  await act('[data-act="dealerdrive"]');
+  await waitFor(() => __game.state === 'playing', 3000, 'garage closed');
+  const own = await game((id) => {
+    const g = __game;
+    const v = g.player.vehicle;
+    const saved = JSON.parse(localStorage.getItem('neoncoast.save.v1')).dealer;
+    return { model: v?.model, own: v?.ownedCar, color: v?.color, faster: v ? v.spec.maxSpeed / v.gearTops.at(-1) : 0, saved: saved.owned[id], up: saved.up[id]?.engine };
+  }, model);
+  check('garage sells, upgrades and paints a car', garage && own.own === model && own.up === 1 && own.saved === own.color, JSON.stringify(own));
+
   // Software rendering runs at ~20 FPS, so adaptive resolution should have stepped down.
   const dyn = await game(() => ({ scale: __game.engine.dynScale, pr: __game.engine.renderer.getPixelRatio() }));
   check('adaptive resolution reacts to a low frame rate', dyn.scale < 1, `scale ${dyn.scale}, pixel ratio ${dyn.pr.toFixed(2)}`);

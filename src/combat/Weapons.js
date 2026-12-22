@@ -1,3 +1,4 @@
+import { PRICES } from '../config/tuning.js';
 import * as THREE from 'three';
 
 /**
@@ -8,12 +9,12 @@ import * as THREE from 'three';
  */
 export const WEAPONS = {
   fist: { id: 'fist', kind: 'melee', dmg: 11, range: 1.35, rate: 0.4, knock: 0.18, hands: 0 },
-  bat: { id: 'bat', kind: 'melee', dmg: 30, range: 1.85, rate: 0.72, knock: 0.65, hands: 1, price: 150 },
-  pistol: { id: 'pistol', kind: 'gun', cls: 'pistol', dmg: 25, range: 55, rate: 0.3, clip: 12, spread: 0.012, hip: 2, pellets: 1, reload: 1.1, hands: 1, kick: 0.035, price: 400, ammoPrice: 60, ammoPack: 36, maxAmmo: 240, start: 48 },
-  smg: { id: 'smg', kind: 'gun', cls: 'rifle', dmg: 14, range: 45, rate: 0.085, clip: 30, spread: 0.03, hip: 1.8, pellets: 1, reload: 1.5, hands: 2, kick: 0.018, price: 1500, ammoPrice: 120, ammoPack: 90, maxAmmo: 480, start: 120 },
-  shotgun: { id: 'shotgun', kind: 'gun', cls: 'rifle', dmg: 14, range: 26, rate: 0.85, clip: 6, spread: 0.085, hip: 1.25, pellets: 8, reload: 1.9, hands: 2, kick: 0.11, price: 2200, ammoPrice: 100, ammoPack: 18, maxAmmo: 96, start: 24 },
-  m4: { id: 'm4', kind: 'gun', cls: 'rifle', dmg: 22, range: 80, rate: 0.105, clip: 30, spread: 0.014, hip: 2.4, pellets: 1, reload: 1.7, hands: 2, kick: 0.022, price: 3200, ammoPrice: 150, ammoPack: 90, maxAmmo: 360, start: 90 },
-  sniper: { id: 'sniper', kind: 'gun', cls: 'rifle', scope: true, dmg: 110, range: 200, rate: 1.3, clip: 5, spread: 0.0015, hip: 30, pellets: 1, reload: 2.4, hands: 2, kick: 0.09, price: 5000, ammoPrice: 200, ammoPack: 10, maxAmmo: 50, start: 15 },
+  bat: { id: 'bat', kind: 'melee', dmg: 30, range: 1.85, rate: 0.72, knock: 0.65, hands: 1, price: PRICES.weapons.bat },
+  pistol: { id: 'pistol', kind: 'gun', cls: 'pistol', dmg: 25, range: 55, rate: 0.3, clip: 12, spread: 0.012, hip: 2, pellets: 1, reload: 1.1, hands: 1, kick: 0.035, price: PRICES.weapons.pistol, ammoPrice: PRICES.ammo.pistol, ammoPack: 36, maxAmmo: 240, start: 48 },
+  smg: { id: 'smg', kind: 'gun', cls: 'rifle', dmg: 14, range: 45, rate: 0.085, clip: 30, spread: 0.03, hip: 1.8, pellets: 1, reload: 1.5, hands: 2, kick: 0.018, price: PRICES.weapons.smg, ammoPrice: PRICES.ammo.smg, ammoPack: 90, maxAmmo: 480, start: 120 },
+  shotgun: { id: 'shotgun', kind: 'gun', cls: 'rifle', dmg: 14, range: 26, rate: 0.85, clip: 6, spread: 0.085, hip: 1.25, pellets: 8, reload: 1.9, hands: 2, kick: 0.11, price: PRICES.weapons.shotgun, ammoPrice: PRICES.ammo.shotgun, ammoPack: 18, maxAmmo: 96, start: 24 },
+  m4: { id: 'm4', kind: 'gun', cls: 'rifle', dmg: 22, range: 80, rate: 0.105, clip: 30, spread: 0.014, hip: 2.4, pellets: 1, reload: 1.7, hands: 2, kick: 0.022, price: PRICES.weapons.m4, ammoPrice: PRICES.ammo.m4, ammoPack: 90, maxAmmo: 360, start: 90 },
+  sniper: { id: 'sniper', kind: 'gun', cls: 'rifle', scope: true, dmg: 110, range: 200, rate: 1.3, clip: 5, spread: 0.0015, hip: 30, pellets: 1, reload: 2.4, hands: 2, kick: 0.09, price: PRICES.weapons.sniper, ammoPrice: PRICES.ammo.sniper, ammoPack: 10, maxAmmo: 50, start: 15 },
 };
 
 export const ORDER = ['fist', 'bat', 'pistol', 'smg', 'shotgun', 'm4', 'sniper'];

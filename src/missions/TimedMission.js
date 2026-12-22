@@ -33,8 +33,7 @@ const MEDALS = [
 export class TimedMission extends Mission {
   start() {
     const g = this.game;
-    this.car = this.spawnCar('vortex', START.x, START.z, START.h, { color: '#ff9f1c' });
-    g.player.warpInto(this.car);
+    this.car = this.playerCar('vortex', START.x, START.z, START.h, { color: '#ff9f1c' });
     g.camRig.snapBehind?.(START.h);
     this.index = 0;
     this.timeLeft = MISSIONS.timed.start;

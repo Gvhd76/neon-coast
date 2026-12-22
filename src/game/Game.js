@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VEHICLES } from '../vehicles/VehicleCatalog.js';
 import { EventBus } from '../core/EventBus.js';
 import { Settings } from '../core/Settings.js';
 import { SaveSystem } from '../core/SaveSystem.js';
@@ -300,16 +301,18 @@ export class Game {
     this.world.hours = data?.hours ?? 20.4;
     if (!data) this.weather?.setNow(this.settings.get('weather') === 'rain' ? 1 : 0);
     p.health = data?.health ?? 100;
+    this.lastCar = null;
+    for (const v of [...this.vehicles.list]) if (v.stray || v.ownedCar) this.vehicles.remove(v);
     const pos = data?.pos || POI.spawn;
     p.spawn(pos.x, pos.z, pos.heading ?? Math.PI);
     if (data?.car) {
       // Bring the player's last car back, parked next to them.
       const c = data.car;
       const h = pos.heading ?? 0;
-      const cx = pos.x + Math.cos(h) * 3.5;
-      const cz = pos.z - Math.sin(h) * 3.5;
-      if (this.vehicles.isClear(cx, cz, 3)) {
-        const v = this.vehicles.spawn(c.model, cx, cz, h, { color: c.color, fuel: c.fuel ?? 1, persistent: true });
+      // (Beside them, else the nearest free spot around.)
+      const spot = [[3.5, 0], [-3.5, 0], [0, 6.5], [0, -6.5], [7, 0], [-7, 0], [4, 8], [-4, -8]].map(([a, b]) => [pos.x + a * Math.cos(h) + b * Math.sin(h), pos.z - a * Math.sin(h) + b * Math.cos(h)]).find(([x, z]) => this.vehicles.isClear(x, z, 3));
+      if (spot && VEHICLES[c.model]) {
+        const v = this.vehicles.spawn(c.model, spot[0], spot[1], h, { color: c.color, fuel: c.fuel ?? 1, persistent: true });
         v.health = c.health ?? 1000;
         this.lastCar = v;
       }
@@ -333,7 +336,7 @@ export class Game {
       hours: this.world.hours,
       pos: safe ? pos : POI.spawn,
       stats: { ...this.statsData },
-      car: v && !v.wrecked && v.active ? { model: v.model, color: v.color, fuel: v.fuel, health: v.health } : null,
+      car: v && !v.wrecked && v.active ? { model: v.model, color: v.color, fuel: v.fuel, health: v.health, own: !!v.ownedCar } : null,
     };
     for (const s of this.systems) if (s.serialize) Object.assign(data, s.serialize());
     if (this.audio) Object.assign(data, this.audio.serialize());
@@ -484,6 +487,7 @@ export class Game {
     v.reservedBy = null;
     this.lastCar = v;
     v.persistent = true;
+    v.stray = true;
     this.touch.setMode('drive');
     this.hud.toast(carName(v.spec), 'car', 1600);
     this.audio?.announce();
@@ -667,7 +671,8 @@ export class Game {
 
   updatePaused(dt) {
     // Keep animating gently in the background without advancing gameplay.
-    this.world.sky.update(0, this.world.hours, this.focus, this.world.time);
+    // (The showroom is always seen in daylight, to judge the paint by.)
+    this.world.sky.update(0, this.menus.current === 'dealer' ? 15 : this.world.hours, this.focus, this.world.time);
     this.audio?.update(dt);
     if (this.menus.current === 'clothes') this.wardrobe.updateFitting(dt);
     else if (this.menus.current === 'dealer') this.dealer.updateShowroom(dt);
@@ -702,6 +707,7 @@ export class Game {
     }
     for (const s of this.systems) s.update?.(dt);
     this.vehicles.step(dt);
+    this.vehicles.sweep(dt);
     if (this.player.state === 'drive') {
       const pv = this.player.vehicle;
       if (pv.health < 120 && !pv.warnedFire) {
@@ -740,6 +746,7 @@ export class Game {
       hours: this.world.hours,
       wanted: this.wanted,
       wantedFlash: this.wantedFlash,
+      escape: this.police.escape,
       health: p.health,
       weapon: this.combat.hudInfo(),
       vehicle: p.state === 'drive' ? p.vehicle : null,

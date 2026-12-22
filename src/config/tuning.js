@@ -118,7 +118,20 @@ export const PRICES = {
   respawn: 150, // after being knocked out
   bailBase: 100, // after an arrest...
   bailPerStar: 150, // ...plus this for each star
+  paint: 90, // a new colour in the garage                      رنگ
+  weapons: { bat: 150, pistol: 400, smg: 1500, shotgun: 2200, m4: 3200, sniper: 5000 },
+  ammo: { pistol: 60, smg: 120, shotgun: 100, m4: 150, sniper: 200 }, // per pack
+  clothes: {
+    teeWhite: 60, teeBlack: 60, tankGrey: 45, poloNavy: 90, hawaiian: 120, flannel: 130, hoodie: 160,
+    shirtWhite: 180, suit: 650, leather: 450, suede: 380, denim: 300, bomber: 340, jeansBlack: 120,
+    chinos: 110, cargoShorts: 70, slacks: 200, sneakersWhite: 140, sneakersBlack: 140, oxfords: 240, sandals: 40,
+    capBlack: 50, capRed: 50, beanie: 45, fedora: 160, sunglasses: 90, roundGlasses: 70, watch: 150,
+    chain: 400, chainWatch: 520,
+  },
 };
+
+// Paint colours offered in the garage (any other can be picked there too)      رنگ‌ها
+export const PAINTS = ['#f4f1e8', '#c0c6cf', '#1d1f24', '#e63946', '#ff9f1c', '#ffd23f', '#8ac926', '#13c4b5', '#3a86ff', '#6a4cff', '#ff4f9a', '#7a4a2b'];
 
 export const REWARDS = {
   race: [1200, 600, 300], // 1st, 2nd, 3rd                            مسابقه
@@ -127,6 +140,42 @@ export const REWARDS = {
   delivery: { base: 450, condition: 450, perSecond: 6 }, //           تحویل بار
   escape: [0, 50, 120, 250, 500, 900], // shaking off 1..5 stars
   driftPointsPerDollar: 40,
+};
+
+// ------------------------------------------------------------------ ارتقای ماشین / car upgrades
+//  cost: price of levels 1, 2, 3 as a share of the car's street value
+//  the other numbers are what each level adds (0.09 = 9 %)
+export const UPGRADES = {
+  engine: { cost: [0.7, 1.2, 2], accel: 0.09, punch: 0.06, maxSpeed: 0.035 }, //   موتور
+  brakes: { cost: [0.4, 0.7, 1.1], brake: 0.1 }, //                                ترمز
+  tyres: { cost: [0.5, 0.9, 1.4], grip: 0.07, maxLat: 0.06, brake: 0.02, accel: 0.015 }, // لاستیک
+};
+
+// ------------------------------------------------------------------ پلیس / police
+export const POLICE = {
+  units: [0, 2, 3, 4, 5, 6], // pursuit cars at 0..5 stars
+  // crime: [minimum stars, heat added, chance of being reported when no officer sees it]
+  crimes: {
+    carjack: [1, 0.5, 0.35],
+    assault: [1, 0.6, 0.55],
+    kill: [2, 1.0, 0.85],
+    'ram-police': [1, 0.35, 1],
+    'steal-police': [1, 0.6, 1],
+    'jack-police': [2, 1.0, 1],
+    'assault-cop': [2, 1.0, 1],
+    'kill-cop': [3, 1.2, 1],
+    'destroy-police': [3, 1.3, 1],
+    explosion: [2, 0.8, 0.9],
+    gunfire: [1, 0.4, 0.6],
+  },
+  accuracy: [0, 0, 0.3, 0.36, 0.42, 0.48], // officers' aim by star level
+  officerRun: 6.1, // m/s
+  roadblockStars: 3,
+  heliStars: 4,
+  // Getting away: seconds out of sight before they start searching, then until they give up.
+  loseSight: 4, // + 1 per star                                    فرار: گم شدن از دید
+  search: 10,
+  searchPerStar: 4,
 };
 
 // ------------------------------------------------------------------ مأموریت‌ها / missions

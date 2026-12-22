@@ -1,3 +1,4 @@
+import { upgradedSpec } from './Upgrades.js';
 import * as THREE from 'three';
 import { VEHICLES } from './VehicleCatalog.js';
 import { getVehicleGeometry, addCarSurfaces, carGlassMaterial, CAR_FX, STEER_R, STEER_TILT } from './VehicleModels.js';
@@ -79,8 +80,7 @@ export class Vehicle {
     this.shiftT = 0;
     this.shiftUp = false;
     // Road speed at the redline in each forward gear: short low gears, longer high ones.
-    const nG = this.spec.engine.gears;
-    this.gearTops = Array.from({ length: nG }, (_, i) => this.spec.maxSpeed * Math.pow((i + 1) / nG, 0.75));
+    this.setGears();
     this.health = 1000;
     this.fuel = opts.fuel ?? 0.6 + Math.random() * 0.4;
     this.burning = 0;
@@ -175,6 +175,28 @@ export class Vehicle {
   }
 
   /** New paint job (respray): swap to the geometry set of that colour. */
+  /** Put the car somewhere else, standing still. */
+  place(x, z, h) {
+    this.x = this.px = this.rx = x;
+    this.z = this.pz = this.rz = z;
+    this.h = this.ph = this.rh = h;
+    this.y = groundHeightAt(x, z);
+    this.vx = this.vz = this.w = 0;
+    this.speed = this.forward = this.drift = 0;
+    this.syncBox();
+  }
+
+  setGears() {
+    const nG = this.spec.engine.gears;
+    this.gearTops = Array.from({ length: nG }, (_, i) => this.spec.maxSpeed * Math.pow((i + 1) / nG, 0.75));
+  }
+
+  /** Fit engine, brake and tyre upgrades ({ engine, brakes, tyres } levels, see Upgrades.js). */
+  setUpgrades(levels) {
+    this.spec = upgradedSpec(this.model, levels);
+    this.setGears();
+  }
+
   setPaint(color) {
     this.color = color;
     this.geo = getVehicleGeometry(this.model, color);

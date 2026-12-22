@@ -7,20 +7,21 @@ import { RaceMission } from './RaceMission.js';
 import { DeliveryMission } from './DeliveryMission.js';
 import { TimedMission, TIMED_MEDALS } from './TimedMission.js';
 import { HeatMission } from './HeatMission.js';
+import { REWARDS } from '../config/tuning.js';
 
 addStrings('en', {
   m_race: 'Neon Sprint',
   m_race_d: 'Street race around the city against three local drivers, through the Neon Circle. Hit every checkpoint and finish in the top three.',
-  m_race_r: '1st $1,200 · 2nd $600 · 3rd $300',
+  m_race_r: '1st {a} · 2nd {b} · 3rd {c}',
   m_delivery: 'Coastal Courier',
   m_delivery_d: 'Take the parcel van and deliver three packages across town before time runs out. Every bump damages the cargo and cuts your pay.',
-  m_delivery_r: 'Up to $900 + time bonus',
+  m_delivery_r: 'Up to {a} + time bonus',
   m_timed: 'Sunset Rush',
   m_timed_d: 'Checkpoint sprint down Ocean Drive, over the canal bridges and round the Neon Circle. Each gate adds a few seconds — keep the clock alive.',
-  m_timed_r: 'Gold $1,000 · Silver $650 · Bronze $350',
+  m_timed_r: 'Gold {a} · Silver {b} · Bronze {c}',
   m_heat: 'Hot Pursuit',
   m_heat_d: 'Start with three wanted stars outside Police HQ. Grab the car and lose the cops within three minutes.',
-  m_heat_r: '$1,500 + escape bonus',
+  m_heat_r: '{a} + escape bonus',
   missionStart: 'Start mission',
   missionsTitle: 'Missions',
   bestRecord: 'Best',
@@ -63,16 +64,16 @@ addStrings('en', {
 addStrings('fa', {
   m_race: 'مسابقه نئون',
   m_race_d: 'مسابقه خیابانی دور شهر با سه راننده محلی، از میان میدان نئون. از همه چک‌پوینت‌ها رد شو و جزو سه نفر اول باش.',
-  m_race_r: 'اول ۱۲۰۰$ · دوم ۶۰۰$ · سوم ۳۰۰$',
+  m_race_r: 'اول {a} · دوم {b} · سوم {c}',
   m_delivery: 'پیک ساحلی',
   m_delivery_d: 'با ون پست سه بسته را قبل از تمام شدن وقت در شهر تحویل بده. هر ضربه به بار آسیب می‌زند و دستمزد را کم می‌کند.',
-  m_delivery_r: 'تا ۹۰۰$ + جایزه زمان',
+  m_delivery_r: 'تا {a} + جایزه زمان',
   m_timed: 'شتاب غروب',
   m_timed_d: 'مسابقه چک‌پوینت در جاده ساحلی، از روی پل‌های کانال و دور میدان نئون. هر دروازه چند ثانیه وقت اضافه می‌دهد.',
-  m_timed_r: 'طلا ۱۰۰۰$ · نقره ۶۵۰$ · برنز ۳۵۰$',
+  m_timed_r: 'طلا {a} · نقره {b} · برنز {c}',
   m_heat: 'تعقیب داغ',
   m_heat_d: 'با سه ستاره تحت تعقیب جلوی اداره پلیس شروع کن. ماشین را بردار و ظرف سه دقیقه پلیس را گم کن.',
-  m_heat_r: '۱۵۰۰$ + جایزه فرار',
+  m_heat_r: '{a} + جایزه فرار',
   missionStart: 'شروع مأموریت',
   missionsTitle: 'مأموریت‌ها',
   bestRecord: 'بهترین',
@@ -119,6 +120,13 @@ export const MISSIONS = {
   timed: { cls: TimedMission, color: '#ff9f1c', icon: 'timer' },
   heat: { cls: HeatMission, color: '#ff3b4f', icon: 'siren' },
 };
+
+/** What a mission pays, in words, from the amounts in config/tuning.js. */
+export function rewardText(id) {
+  const R = REWARDS;
+  const pay = { race: R.race, delivery: [R.delivery.base + R.delivery.condition], timed: [R.timed.gold, R.timed.silver, R.timed.bronze], heat: [R.heat] }[id].map((x) => formatMoney(x));
+  return t(`m_${id}_r`, { a: pay[0], b: pay[1], c: pay[2] });
+}
 
 /**
  * Mission start markers, the intro panel, the active mission's lifecycle, rewards and best
@@ -182,7 +190,7 @@ export class MissionSystem {
           <div class="panel-title">${t('m_' + id)}</div>
           <p class="mission-desc">${t('m_' + id + '_d')}</p>
           <div class="mission-meta">
-            <div><span>${t('reward')}</span><b>${t('m_' + id + '_r')}</b></div>
+            <div><span>${t('reward')}</span><b>${rewardText(id)}</b></div>
             <div><span>${t('bestRecord')}</span><b>${best}</b></div>
           </div>
           <div class="panel-foot">
@@ -244,7 +252,7 @@ export class MissionSystem {
     this.active = new M.cls(this);
     this.active.id = id;
     for (const k in this.markers) this.markers[k].setVisible(false);
-    g.hud.bigMessage(t('m_' + id), t('m_' + id + '_r'), 'mission', 2.4);
+    g.hud.bigMessage(t('m_' + id), rewardText(id), 'mission', 2.4);
     g.audio?.play('mission-start');
     this.active.start();
     g.bus.emit('mission-start', { id });
@@ -276,6 +284,7 @@ export class MissionSystem {
     g.audio?.play('mission-fail');
     this.end();
     g.bus.emit('mission-fail', { id: m.id, reason: reasonKey });
+    g.save.saveNow('mission');
   }
 
   end() {

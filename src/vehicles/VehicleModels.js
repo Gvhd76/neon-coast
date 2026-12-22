@@ -2020,6 +2020,15 @@ export function getVehicleGeometry(model, paint) {
   return out;
 }
 
+/** Forget a colour nobody drives any more (colours tried out in the garage). */
+export function dropVehicleGeometry(model, paint) {
+  const key = `${model}|${paint}`;
+  const g = GEO_CACHE.get(key);
+  if (!g) return;
+  GEO_CACHE.delete(key);
+  for (const part of [g.body, g.driver, g.door, g.far, g.farDriver]) part?.dispose?.();
+}
+
 /** Build every model's template up front (avoids a hitch when a model first appears). */
 export function warmVehicleModels() {
   for (const m of Object.keys(DEFS)) template(m);

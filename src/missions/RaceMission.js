@@ -55,8 +55,7 @@ export class RaceMission extends Mission {
     g.traffic?.clearArea(58, -96, 45);
     // Nothing parked on the starting grid.
     for (const v of [...g.vehicles.list]) if (v !== g.player.vehicle && !v.driver && Math.abs(v.z + 96) < 7 && Math.abs(v.x - 58) < 16) g.vehicles.remove(v);
-    this.car = this.spawnCar('vortex', GRID[3][0], GRID[3][1], H_EAST, { color: '#ff4f9a', parked: false });
-    g.player.warpInto(this.car);
+    this.car = this.playerCar('vortex', GRID[3][0], GRID[3][1], H_EAST, { color: '#ff4f9a', parked: false });
     g.player.locked = true;
     g.camRig.snapBehind?.(H_EAST);
     // AI line: from just ahead of the grid, round the Harbor St corner, then the checkpoints.
