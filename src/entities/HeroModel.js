@@ -576,7 +576,7 @@ export function heroGeometry(look, lod = 0) {
   const geo = merge(chunks);
   geo.userData.heroKey = key;
   cache.set(key, geo);
-  while (cache.size > 4) {
+  while (cache.size > 8) {
     const [k, g] = cache.entries().next().value;
     cache.delete(k);
     g.dispose();
@@ -614,10 +614,56 @@ export function createHeroMesh(look, lod = 0) {
   mesh.scale.setScalar(look.height || 1);
   mesh.userData.rest = bones.map((b) => b.position.clone());
   mesh.userData.lod = lod;
+  mesh.userData.shown = lod;
   mesh.userData.hero = true;
   mesh.userData.handY = ASSET.lm.handY ?? -0.34;
   mesh.userData.keepGeometry = true;
+  addShadowBody(mesh, look);
   return mesh;
+}
+
+let SHADOW_MAT = null;
+/** The coarse body as one piece, for the shadow pass. */
+function shadowGeometry(look) {
+  const g = heroGeometry(look, 2);
+  if (!g.userData.solid) {
+    const s = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) if (g.attributes[k]) s.setAttribute(k, g.attributes[k]);
+    s.setIndex(g.index);
+    s.boundingSphere = g.boundingSphere;
+    s.boundingBox = g.boundingBox;
+    g.userData.solid = s;
+  }
+  return g.userData.solid;
+}
+
+/**
+ * His shadow is cast by the coarse model (a sixth of the triangles, one draw call): a mesh on the
+ * same skeleton that draws nothing in the picture itself.
+ */
+function addShadowBody(mesh, look) {
+  SHADOW_MAT ??= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const s = new THREE.SkinnedMesh(shadowGeometry(look), SHADOW_MAT);
+  s.bind(mesh.skeleton, mesh.bindMatrix);
+  s.frustumCulled = false;
+  // Outside the shadow pass an impossible draw range skips the draw call.
+  s.onBeforeRender = (r, sc, cam, geo) => geo.setDrawRange(3, -3);
+  s.onAfterRender = (r, sc, cam, geo) => geo.setDrawRange(0, Infinity);
+  mesh.add(s);
+  mesh.userData.shadowBody = s;
+}
+
+/** Builds the levels of detail of a look that play switches between. */
+export function prepareHero(look) {
+  heroGeometry(look, 1);
+  shadowGeometry(look);
+}
+
+/** Changes the level of detail in place: same bones, same materials. */
+export function setHeroDetail(mesh, look, lod) {
+  if (mesh.userData.shown === lod) return;
+  mesh.userData.shown = lod;
+  mesh.geometry = heroGeometry(look, lod);
 }
 
 export { B as HERO_BONES };

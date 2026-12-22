@@ -687,7 +687,7 @@ export class VehicleSystem {
       ? addCarSurfaces(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.4, envMapIntensity: 1.0 }))
       : new THREE.MeshLambertMaterial({ vertexColors: true });
     this.wheels = new THREE.InstancedMesh(wheelGeo, wheelMat, this.capacity);
-    this.wheels.castShadow = true;
+    this.wheels.castShadow = false; // far cars only: the near ones have their own wheels below
     this.wheels.frustumCulled = false;
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < this.capacity; i++) this.wheels.setMatrixAt(i, zero);

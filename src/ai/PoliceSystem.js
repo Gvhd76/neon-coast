@@ -214,14 +214,24 @@ export class PoliceSystem {
 
   // ------------------------------------------------------------------ officers
   /** A free officer character (pooled), armed for the current wanted level. */
-  takeOfficer() {
-    const g = this.game;
-    let o = this.officerPool.pop();
-    if (!o) {
-      const ch = new Character(g.scene, policeAppearance(() => this.rng.next()), { shadow: false });
-      o = { ch };
-      ch.officer = o;
+  newOfficer() {
+    const ch = new Character(this.game.scene, policeAppearance(() => this.rng.next()), { shadow: false });
+    const o = { ch };
+    ch.officer = o;
+    return o;
+  }
+
+  /** Officers modelled while the game loads, so that none has to be built during a chase. */
+  prepareOfficers(n) {
+    while (this.officerPool.length < n) {
+      const o = this.newOfficer();
+      o.ch.setVisible(false);
+      this.officerPool.push(o);
     }
+  }
+
+  takeOfficer() {
+    const o = this.officerPool.pop() || this.newOfficer();
     o.ch.setVisible(true);
     o.weapon = this.stars >= 5 && this.rng.chance(0.45) ? 'm4' : this.stars >= 4 && this.rng.chance(0.45) ? 'smg' : 'pistol';
     holdWeapon(o.ch, o.weapon);

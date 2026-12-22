@@ -11,7 +11,8 @@ export class Character {
     this.scene = scene;
     this.look = look;
     this.mesh = createCharacterMesh(look, opts.lod || 0);
-    this.mesh.castShadow = !!opts.shadow;
+    this.castShadow = !!opts.shadow;
+    this.setCaster(this.mesh);
     this.group = new THREE.Group();
     this.group.add(this.mesh);
     scene.add(this.group);
@@ -69,6 +70,13 @@ export class Character {
     this.anim.update(dt, this.animState);
   }
 
+  /** The hero's shadow comes from a coarser body on the same bones. */
+  setCaster(mesh) {
+    const body = mesh.userData.shadowBody;
+    mesh.castShadow = this.castShadow && !body;
+    if (body) body.castShadow = this.castShadow;
+  }
+
   /** New clothes: rebuild the mesh and its rig, keeping the weapon in hand and the pose state. */
   setLook(look) {
     const old = this.mesh;
@@ -79,7 +87,7 @@ export class Character {
     this.weaponId = null;
     this.look = look;
     const mesh = createCharacterMesh(look, old.userData.lod || 0);
-    mesh.castShadow = old.castShadow;
+    this.setCaster(mesh);
     mesh.visible = old.visible;
     this.group.remove(old);
     // (The hero model keeps a few recent outfits cached and disposes them itself.)

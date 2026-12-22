@@ -68,7 +68,7 @@ export class TrafficLights {
     this.poles.castShadow = true;
     this.poles.matrixAutoUpdate = false;
     scene.add(this.poles);
-    const lampGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.05, 10).rotateX(Math.PI / 2);
+    const lampGeo = new THREE.CircleGeometry(0.15, 10).rotateY(Math.PI).translate(0, 0, -0.025);
     this.lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), lampSlots.length);
     const q = new THREE.Quaternion();
     const s = new THREE.Vector3();

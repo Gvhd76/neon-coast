@@ -54,7 +54,7 @@ export class World {
     const q = this.settings.preset;
     this.sky.update(dt, this.hours, focus, this.time);
     this.mats.setNight(this.sky.night);
-    this.ocean.update(dt, this.time, this.sky);
+    this.ocean.update(dt, this.time, this.sky, this.engine.camera.position.x);
     this.city.update(dt, this.time, camPos.x, camPos.z, q);
     this.props.update(dt, camPos.x, camPos.z, q);
     this.engine.renderer.toneMappingExposure = this.sky.exposure();

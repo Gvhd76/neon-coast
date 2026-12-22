@@ -339,12 +339,15 @@ const DRESSERS = {
  * Random pedestrian look. `hint` = { beach, city, medic } (0..1 closeness to those places) biases
  * which kinds of people appear.
  */
-export function randomAppearance(rng = Math.random, hint = {}) {
-  const ids = Object.keys(ARCHETYPES);
-  const weights = ids.map((id) => {
-    const a = ARCHETYPES[id];
-    return a.w + (a.beach || 0) * (hint.beach || 0) + (a.city || 0) * (hint.city || 0) + (a.medic || 0) * (hint.medic || 0);
-  });
+/** How likely a kind of person is at a place (see PedSystem.lookHint). */
+export function archetypeWeight(id, hint) {
+  const a = ARCHETYPES[id];
+  return a.w + (a.beach || 0) * (hint.beach || 0) + (a.city || 0) * (hint.city || 0) + (a.medic || 0) * (hint.medic || 0);
+}
+
+export function randomAppearance(rng = Math.random, hint = {}, only = null) {
+  const ids = only ? [only] : Object.keys(ARCHETYPES);
+  const weights = ids.map((id) => archetypeWeight(id, hint));
   let r = rng() * weights.reduce((s, w) => s + w, 0);
   let id = ids[0];
   for (let i = 0; i < ids.length; i++) {
@@ -2246,6 +2249,8 @@ const GEO_CACHE = new Map();
 
 /** Geometry for a look at a level of detail (0 = near, 1 = far). Cached. */
 export function buildCharacterGeometry(look, lod = 0) {
+  const ready = CAST_GEO.get(look);
+  if (ready && ready[lod]) return ready[lod];
   const key = `${lod}|${JSON.stringify(look)}`;
   const hit = GEO_CACHE.get(key);
   if (hit) return hit;
@@ -2328,6 +2333,20 @@ export function heroMaterial() {
 }
 
 /** Applies a look (geometry at the given LOD and body height) to an existing character mesh. */
+// Geometry of the prepared cast (people who are met again and again): never thrown away.
+const CAST_GEO = new WeakMap();
+
+/** Builds a look's geometry ahead of time, in both levels of detail. */
+export function prepareLook(look) {
+  if (CAST_GEO.has(look)) return;
+  const g = [];
+  for (const lod of [0, 1]) {
+    g.push(buildCharacterGeometry(look, lod));
+    GEO_CACHE.delete(`${lod}|${JSON.stringify(look)}`);
+  }
+  CAST_GEO.set(look, g);
+}
+
 export function applyLook(mesh, look, lod = 0) {
   mesh.geometry = buildCharacterGeometry(look, lod);
   mesh.scale.setScalar(look.height || 1);

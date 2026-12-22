@@ -1,5 +1,5 @@
 import { Character } from '../entities/Character.js';
-import { randomAppearance, gangAppearance, applyLook } from '../entities/CharacterModel.js';
+import { randomAppearance, gangAppearance, applyLook, prepareLook, archetypeWeight, ARCHETYPES } from '../entities/CharacterModel.js';
 import { WEAPONS } from '../combat/Weapons.js';
 import { holdWeapon } from '../combat/Weapons.js';
 import { PedGraph } from './PedGraph.js';
@@ -57,18 +57,61 @@ export class PedSystem {
     return { beach, city: city * (1 - beach), medic };
   }
 
-  obtain(x = this.game.player.x, z = this.game.player.z) {
+  /**
+   * The town's people: a fixed cast, modelled once while the game loads and then used again and
+   * again. Building a person on the spot costs a visible hitch on a phone.
+   */
+  async prepareCast(step) {
+    const rng = () => this.rng.next();
+    const kinds = Object.keys(ARCHETYPES);
+    this.cast = [];
+    this.gangCast = [];
+    const total = this.game.settings.get('quality') === 'low' ? 18 : 28;
+    for (let i = 0; i < total; i++) this.cast.push({ look: randomAppearance(rng, {}, i < kinds.length * 2 ? kinds[i % kinds.length] : null), users: 0 });
+    for (let i = 0; i < 6; i++) this.gangCast.push({ look: gangAppearance(rng), users: 0 });
+    let t = performance.now();
+    for (const c of [...this.cast, ...this.gangCast]) {
+      prepareLook(c.look);
+      if (performance.now() - t < 40) continue;
+      await step?.();
+      t = performance.now();
+    }
+  }
+
+  /** Someone from the cast who fits the place and is not already around. */
+  pickCast(cast, hint) {
+    let best = null;
+    let score = -1;
+    for (const c of cast) {
+      const s = ((hint ? archetypeWeight(c.look.archetype, hint) : 1) * (0.15 + this.rng.next())) / (1 + c.users * c.users * 40);
+      if (s > score) {
+        score = s;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  wear(p, c) {
+    if (p.cast) p.cast.users--;
+    p.cast = c;
+    c.users++;
+    p.look = c.look;
+  }
+
+  obtain(x = this.game.player.x, z = this.game.player.z, gang = false) {
     let p = this.pool.pop();
-    const look = randomAppearance(() => this.rng.next(), this.lookHint(x, z));
+    const who = gang ? this.pickCast(this.gangCast) : this.pickCast(this.cast, this.lookHint(x, z));
+    const look = who.look;
     if (!p) {
       const ch = new Character(this.game.scene, look, { shadow: false, lod: 1 });
       p = { ch, look, lod: 1 };
       ch.ped = p;
     } else {
-      p.look = look;
       p.lod = 1;
       applyLook(p.ch.mesh, look, 1);
     }
+    this.wear(p, who);
     p.ch.look = look;
     p.ch.anim.bulk = look.build || 1;
     const ch = p.ch;
@@ -135,6 +178,8 @@ export class PedSystem {
       p.gang = null;
     }
     holdWeapon(p.ch, null);
+    if (p.cast) p.cast.users--;
+    p.cast = null;
     p.active = false;
     p.ch.setVisible(false);
     const i = this.list.indexOf(p);
@@ -603,12 +648,7 @@ export class PedSystem {
       const a = (i / n) * Math.PI * 2 + this.rng.next() * 0.4;
       const x = turf.x + Math.cos(a) * 1.5;
       const z = turf.z + Math.sin(a) * 1.5;
-      const p = this.obtain(x, z);
-      const look = gangAppearance(() => this.rng.next());
-      p.look = look;
-      p.ch.look = look;
-      applyLook(p.ch.mesh, look, p.lod);
-      p.ch.anim.bulk = look.build || 1;
+      const p = this.obtain(x, z, true);
       p.gang = turf;
       p.state = 'hang';
       p.health = 130;

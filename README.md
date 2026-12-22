@@ -80,6 +80,13 @@ The site is rebuilt and updated automatically on every push to `main`
 > رفتن، دویدن، پرش، مشت، نشانه‌گیری، رانندگی) که روی اسکلت ۲۸ استخوانی مدل اجرا می‌شود. اندازهٔ
 > نشستن در ماشین برای مدل تازه دوباره گرفته شد. راهنمای ساخت مدل و ارتقای آن در Blender:
 > `docs/HERO_PIPELINE.md`.
+>
+> **تازه‌های نسخهٔ ۱.۸:** رانندگی تازه (وزن، چسبندگی، فرمان آرام‌تر در سرعت بالا، دریفت با ترمز دستی،
+> رد لاستیک، خم شدن بدنه، دوربینی که از دیوار رد نمی‌شود)؛ حرکت قهرمان بدون سُر خوردن پا و با
+> سوار و پیاده شدن کامل از هر دو طرف؛ گاراژ با خرید، رنگ و ارتقای موتور، ترمز و لاستیک؛ نوار فرار از
+> پلیس؛ نئون یکدست، بازتاب رنگی روی خیابان خیس و صدای موتور هماهنگ با دور موتور؛ دکمه‌های حداقل
+> ۴۸ پیکسلی؛ و تنظیم خودکار کیفیت برای نزدیک ماندن به ۵۰ فریم. همهٔ عددهای قابل تنظیم (سرعت،
+> چسبندگی، قیمت‌ها، پلیس) در `src/config/tuning.js` و `src/vehicles/VehicleCatalog.js` هستند.
 
 ---
 
@@ -412,10 +419,10 @@ through its scope.
 
 - The first time the game runs, it picks a preset from the device: High on desktop, and Medium or
   Low on phones depending on CPU cores and memory. You can change it in Settings.
-- **Adaptive resolution** is on by default. It lowers the render resolution in 10% steps, down
-  to 60%, while the frame rate stays under 40 FPS, and raises it again when there is headroom.
-  If the game is still under 40 FPS at 60% (v1.6), it turns the sun's shadows off, and then
-  the post effects (bloom, multisampling). Choosing a preset in Settings starts again from the
+- **Auto quality (50 FPS)** is on by default. While the frame rate stays under 50 FPS it lowers the
+  render resolution to 80%, then takes quality steps one at a time (multisampling and hero detail,
+  shadows, post effects, view distance and traffic), and only then goes down to 60% resolution.
+  With time to spare (57 FPS or more) it goes back up the same way. Choosing a preset in Settings starts again from the
   full preset. Settings → *Show FPS* puts a frame counter on screen.
 
 Optimizations:
@@ -427,6 +434,9 @@ Optimizations:
 - Pooled particles and pedestrians; traffic cars are recycled when they get far away.
 - Cars that are not moving sleep in the physics.
 - A spatial-hash grid for collisions, and fixed-step physics.
+- Pedestrians come from a fixed cast modelled while the game loads, so none is built during play.
+- The hero's shadow is cast by a coarse body, and he uses a lighter model behind car glass.
+- The sea is cut into tiles: only the water in view is drawn, in a coarser version from inland.
 - Draw calls stay around 90–200 depending on the preset and scene.
 - The JS bundle is about 300 KB gzipped, Three.js included.
 
@@ -504,7 +514,8 @@ licenses/              third-party licence texts
   3. Add a start point to `MISSION_STARTS` in `CityLayout.js`.
 - **New system**: create a class with `update(dt)`, plus any of the hooks listed under
   [Architecture](#architecture), and push it into `game.systems`.
-- **New crime**: add a row to `CRIMES` in `PoliceSystem.js` and emit `crime` with that type.
+- **Balance**: driving, prices, upgrades and police numbers are in `config/tuning.js`.
+- **New crime**: add a row to `POLICE.crimes` in `config/tuning.js` and emit `crime` with that type.
 - **New weapon**: add a row to `WEAPONS` in `combat/Weapons.js` (damage, rate, clip, price) and
   a model in its `buildWeapon` function.
 
@@ -517,7 +528,7 @@ PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned
 ```
 
 The e2e smoke test loads the built game in a landscape phone viewport, then plays it with real
-touch events. It currently covers 41 checks:
+touch events. It currently covers 42 checks:
 
 - **Screen**: the game is turned on a portrait screen and not turned in landscape.
 - **On foot**: walking, camera drag, jumping.
@@ -532,7 +543,8 @@ touch events. It currently covers 41 checks:
   - the mission list;
   - saving;
   - fighting: punching, shooting, buying an SMG at the gun shop and switching weapons;
-  - adaptive resolution.
+  - buying, upgrading and painting a car in the garage;
+  - automatic quality.
 
 The test fails on any console error and saves screenshots to `e2e/shots/`. It needs Playwright
 with Chromium installed (`npm i -D playwright && npx playwright install chromium`).

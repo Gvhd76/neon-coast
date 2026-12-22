@@ -19,7 +19,7 @@ import { TouchControls } from '../ui/TouchControls.js';
 import { viewport } from '../ui/Viewport.js';
 import { Character } from '../entities/Character.js';
 import * as CharacterModel from '../entities/CharacterModel.js';
-import { loadHeroAsset, heroMaterials, HERO_WET } from '../entities/HeroModel.js';
+import { loadHeroAsset, heroMaterials, prepareHero, HERO_WET } from '../entities/HeroModel.js';
 import { WEAPONS, holdWeapon, setWeaponEnvMap } from '../combat/Weapons.js';
 import { MapRenderer } from '../ui/Minimap.js';
 import { AudioSystem } from '../audio/Audio.js';
@@ -143,6 +143,10 @@ export class Game {
       this.player.spawn(POI.spawn.x, POI.spawn.z, POI.spawn.heading);
       this.player.ch.setVisible(false);
       this.installSystems();
+      // People, officers and the hero's lighter models are built now, not while playing.
+      await this.peds.prepareCast(() => new Promise((r) => setTimeout(r)));
+      this.police.prepareOfficers(q.policeCap + 2);
+      if (this.player.ch.mesh.userData.hero) prepareHero(this.player.ch.look);
       this.menus.setProgress(1);
       // Warm up shaders with one render before showing the menu.
       this.world.update(0.016, this.focus.set(POI.plaza.x, 0, POI.plaza.z), this.focus, false);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Character } from './Character.js';
 import { PLAYER_LOOK } from './CharacterModel.js';
+import { setHeroDetail } from './HeroModel.js';
 import { clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math.js';
 import { groundHeightAt, waterDepthAt } from '../world/CityLayout.js';
 import { pointInCollider, pointInOBB } from '../physics/Collision.js';
@@ -152,6 +153,11 @@ export class Player {
     // Slow regeneration up to 60 % when not hurt recently.
     if (this.state !== 'dead' && this.health < 60 && performance.now() - this.lastHurt > 8000) this.health = Math.min(60, this.health + dt * 1.5);
     if (this.shutDoor) this.updateDoor(dt);
+    if (ch.mesh.userData.hero) {
+      // Behind the glass of a car the full model is wasted (unless the camera sits there too).
+      const lod = this.game.settings.preset.heroLod || 0;
+      setHeroDetail(ch.mesh, ch.look, ch.attached && !this.game.camRig?.cockpitOn ? lod + 1 : lod);
+    }
     ch.animate(dt);
     if (!ch.attached) ch.sync(dt);
   }

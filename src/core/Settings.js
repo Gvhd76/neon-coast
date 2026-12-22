@@ -89,10 +89,18 @@ export function isMobile() {
 if (isMobile()) QUALITY.high.shadowMapSize = 1024;
 
 /**
- * Steps taken, one at a time, when the frame rate stays low at the lowest resolution:
- * 1 turns the sun's shadows off, 2 also drops the post effects (bloom, multisampling).
+ * Steps taken, one at a time, when the frame rate stays low at a reduced resolution, and taken
+ * back when there is time to spare again (see Engine.adapt): 1 drops multisampling and uses the
+ * lighter hero, 2 turns the sun's shadows off, 3 also drops the post effects (bloom), 4 shortens
+ * the view and thins the traffic.
  */
-const SHED = [null, { shadows: false }, { shadows: false, post: false, msaa: 0, bloomLevels: 0, particles: 0.6 }];
+const SHED = [
+  () => ({}),
+  () => ({ msaa: 0, heroLod: 1 }),
+  () => ({ msaa: 0, heroLod: 1, shadows: false }),
+  () => ({ msaa: 0, heroLod: 1, shadows: false, post: false, bloomLevels: 0, particles: 0.6 }),
+  (q) => ({ msaa: 0, heroLod: 1, shadows: false, post: false, bloomLevels: 0, particles: 0.5, drawDistance: Math.min(q.drawDistance, 170), propDistance: Math.min(q.propDistance, 70), detailDistance: Math.min(q.detailDistance, 90), carDetailDistance: 18, traffic: Math.min(q.traffic, 8), peds: Math.min(q.peds, 10) }),
+];
 
 function detectQuality() {
   const nav = typeof navigator !== 'undefined' ? navigator : {};
@@ -152,12 +160,12 @@ export class Settings {
     if (!this.shed) return base;
     const key = `${this.values.quality}|${this.shed}`;
     let p = this._shedCache.get(key);
-    if (!p) this._shedCache.set(key, (p = { ...base, ...SHED[this.shed] }));
+    if (!p) this._shedCache.set(key, (p = { ...base, ...SHED[this.shed](base) }));
     return p;
   }
 
   /** The automatic quality steps left to take. */
   get canShed() {
-    return this.shed < SHED.length - 1 && (this.shed > 0 || this.preset.shadows || this.preset.post);
+    return this.values.quality !== 'low' && this.shed < SHED.length - 1;
   }
 }

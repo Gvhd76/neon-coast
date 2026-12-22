@@ -83,21 +83,6 @@ export class Ocean {
       const a = Math.abs(z);
       z += a < 260 ? 4 : a < 600 ? 12 : 60;
     }
-    const pos = [];
-    const idx = [];
-    for (let i = 0; i < xs.length; i++) for (let j = 0; j < zs.length; j++) pos.push(xs[i], 0, zs[j]);
-    const nz = zs.length;
-    for (let i = 0; i < xs.length - 1; i++) {
-      for (let j = 0; j < nz - 1; j++) {
-        const a = i * nz + j;
-        const b = (i + 1) * nz + j;
-        idx.push(a, b, a + 1, b, b + 1, a + 1);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    g.computeBoundingSphere();
     this.uniforms = THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
@@ -111,11 +96,10 @@ export class Ocean {
       },
     ]);
     this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true });
-    this.mesh = new THREE.Mesh(g, this.material);
-    this.mesh.position.y = WATER_LEVEL;
-    this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = false;
-    scene.add(this.mesh);
+    // Cut into tiles, so that only the water in view is drawn, in a fine version and one with a
+    // quarter of the triangles for when the camera is well inland.
+    this.fine = this.tiles(scene, xs, zs, 1);
+    this.coarse = this.tiles(scene, xs, zs, 2);
     // The Neon Canal, from where the ocean mesh ends to the canal basin.
     const cpos = [];
     const cidx = [];
@@ -145,7 +129,45 @@ export class Ocean {
     this.shallowNight = new THREE.Color('#0d3a4a');
   }
 
-  update(dt, time, sky) {
+  tiles(scene, xs, zs, step) {
+    const group = new THREE.Group();
+    // Every step-th line of the grid; the outermost line always stays.
+    const thin = (list) => list.filter((_, i) => i % step === 0 || i === list.length - 1);
+    const X = thin(xs);
+    const Z = thin(zs);
+    const cuts = (list, marks) => [0, ...marks.map((m) => list.findIndex((v) => (list[0] > list.at(-1) ? v <= m : v >= m))), list.length - 1];
+    const cx = cuts(X, [-260]);
+    const cz = cuts(Z, [-260, -130, 0, 130, 260]);
+    for (let u = 0; u < cx.length - 1; u++) {
+      for (let v = 0; v < cz.length - 1; v++) {
+        const pos = [];
+        const idx = [];
+        const n = cz[v + 1] - cz[v] + 1;
+        for (let i = cx[u]; i <= cx[u + 1]; i++) for (let j = cz[v]; j <= cz[v + 1]; j++) pos.push(X[i], 0, Z[j]);
+        for (let i = 0; i < cx[u + 1] - cx[u]; i++) {
+          for (let j = 0; j < n - 1; j++) {
+            const p = i * n + j;
+            const q = p + n;
+            idx.push(p, q, p + 1, q, q + 1, p + 1);
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        g.computeBoundingSphere();
+        const m = new THREE.Mesh(g, this.material);
+        m.position.y = WATER_LEVEL;
+        group.add(m);
+      }
+    }
+    scene.add(group);
+    return group;
+  }
+
+  update(dt, time, sky, camX = -100) {
+    const near = camX < (this.fine.visible ? 14 : 6);
+    this.fine.visible = near;
+    this.coarse.visible = !near;
     const U = this.uniforms;
     U.uTime.value = time;
     U.uNight.value = sky.night;
