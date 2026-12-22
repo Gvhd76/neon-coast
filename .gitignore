@@ -4,3 +4,6 @@ dist-standalone/
 share/
 e2e/shots/
 *.zip
+standalone.png
+__pycache__/
+tools/hero/out/
