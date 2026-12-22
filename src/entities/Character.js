@@ -18,6 +18,7 @@ export class Character {
     this.anim = new CharacterAnimator(this.mesh);
     this.anim.bulk = look.build || 1;
     this.anim.groundAt = this.groundAt;
+    this.anim.owner = this;
     this.x = opts.x || 0;
     this.z = opts.z || 0;
     this.y = groundHeightAt(this.x, this.z);
@@ -90,6 +91,7 @@ export class Character {
     anim.bulk = look.build || 1;
     anim.footstep = this.anim.footstep;
     anim.groundAt = this.groundAt;
+    anim.owner = this;
     anim.phase01 = this.anim.phase01;
     anim.lite = this.anim.lite;
     this.anim = anim;

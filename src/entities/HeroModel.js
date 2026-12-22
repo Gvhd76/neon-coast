@@ -90,6 +90,36 @@ function addRim(sh) {
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRim;\nuniform float uWet;');
 }
 
+/** How far each hand is clenched (0..1): x left, y right. Set by the hero's animator. */
+export const HERO_FIST = { value: new THREE.Vector2() };
+
+// The skeleton turns all fingers as one group at the knuckles. A fist also needs the two joints
+// further along, so those bend here, in the rest pose, before the skinning (metres, rest pose).
+const FIST_PARS = `
+uniform vec2 uFist;
+void fistBend(inout vec2 p, inout vec2 n, vec2 c, float a) {
+	float k = a * (1.0 - smoothstep(c.y - 0.007, c.y + 0.007, p.y));
+	float s = sin(k), q = cos(k);
+	p -= c;
+	p = vec2(p.x * q - p.y * s, p.x * s + p.y * q) + c;
+	n = vec2(n.x * q - n.y * s, n.x * s + n.y * q);
+}
+void fist(inout vec3 p, inout vec3 n) {
+	float side = p.x > 0.0 ? 1.0 : -1.0;
+	float amount = side > 0.0 ? uFist.x : uFist.y;
+	if (amount < 0.01 || p.y > 0.74) return;
+	float bone = side > 0.0 ? ${B.fingersL.toFixed(1)} : ${B.fingersR.toFixed(1)};
+	if (dot(skinWeight, vec4(lessThan(abs(skinIndex - bone), vec4(0.5)))) < 0.5) return;
+	float z = max(p.z, 0.0);
+	vec2 q = vec2(p.x * side, p.y);
+	vec2 m = vec2(n.x * side, n.y);
+	fistBend(q, m, vec2(0.209 - 0.42 * z, 0.697), -1.0 * amount);
+	fistBend(q, m, vec2(0.215 - 0.25 * z, 0.727), -1.8 * amount);
+	p.xy = vec2(q.x * side, q.y);
+	n.xy = vec2(m.x * side, m.y);
+}
+`;
+
 function makeMaterials(part) {
   const src = (n) => part[n].material;
   const skinSrc = src('body');
@@ -106,6 +136,11 @@ function makeMaterials(part) {
   skin.normalScale.set(1, -1);
   skin.onBeforeCompile = (sh) => {
     addRim(sh);
+    sh.uniforms.uFist = HERO_FIST;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${FIST_PARS}`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tvec3 fistPos = position;\n\tfist(fistPos, objectNormal);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed = fistPos;');
     sh.fragmentShader = sh.fragmentShader
       // Rain makes skin glossier; a faint warm glow stands in for light scattered under the skin.
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor *= 1.0 - 0.42 * uWet;')

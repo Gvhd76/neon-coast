@@ -538,6 +538,22 @@ export class Vehicle {
     return out.set(lx, ly, lz).applyMatrix4(this.root.matrixWorld);
   }
 
+  /** World position of the driver's door handle: outside, or the pull on the inside. */
+  doorHandle(inside, out) {
+    const len = this.info.doorLen;
+    out.set(inside ? -0.12 : 0.03, this.info.yBase + (this.height - this.info.yBase) * 0.45, inside ? -len * 0.5 : -len + 0.14);
+    return out.applyMatrix4(this.doorPivot.matrixWorld);
+  }
+
+  /** World position on the ground of a point given in the car's frame. */
+  groundPoint(lx, lz, out) {
+    const c = Math.cos(this.h);
+    const s = Math.sin(this.h);
+    out.x = this.x + lx * c + lz * s;
+    out.z = this.z - lx * s + lz * c;
+    return out;
+  }
+
   doorStandPoint() {
     const [lx, lz] = this.info.doorStand;
     const c = Math.cos(this.h);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { B, BONE_COUNT } from './CharacterModel.js';
-import { clamp, lerp } from '../core/math.js';
+import { clamp, lerp, wrapAngle } from '../core/math.js';
+import { HERO_FIST } from './HeroModel.js';
 import { seatPose, SIT_HIP_Y } from './SeatPose.js';
 
 // Procedural animation: target poses are computed each frame and every bone eases towards them,
@@ -9,8 +10,10 @@ import { seatPose, SIT_HIP_Y } from './SeatPose.js';
 // Walking and running are driven by the feet: each foot follows a gait cycle (heel strike, a
 // planted stance that rolls from the heel over the ball of the foot, toe-off, then a swing
 // forward), and a two-bone IK bends the hip and knee so the ankle lands exactly there, on the
-// ground under it (curbs and steps included). Stride length and cadence follow the speed, so a
-// planted foot never slides. The pelvis bobs twice per cycle, sways over the standing leg and
+// ground under it (curbs and steps included). Stride length and cadence follow the speed, and a
+// planted foot is pinned to its spot in the world until it lifts off, so it never slides: not
+// when setting off, stopping or turning either (standing still, the feet shuffle into place with
+// small steps). The pelvis bobs twice per cycle, sways over the standing leg and
 // turns with the legs while the shoulders turn the other way and the head stays level.
 //
 // Guns are handled with a small two-bone IK as well: the weapon is placed where it belongs (at
@@ -76,7 +79,7 @@ const _cp = new THREE.Vector3();
 const _ec = new THREE.Euler();
 const _fa = { z: 0, y: 0, pitch: 0, toe: 0 };
 const _fb = { z: 0, y: 0, pitch: 0, toe: 0 };
-const _fo = { z: 0, y: 0, pitch: 0, toe: 0 };
+const _fo = { z: 0, y: 0, pitch: 0, toe: 0, g: 0 };
 const LEGS = [
   { up: B.upperLegL, lo: B.lowerLegL, foot: B.footL, toe: B.toeL, sd: 1 },
   { up: B.upperLegR, lo: B.lowerLegR, foot: B.footR, toe: B.toeR, sd: -1 },
@@ -95,6 +98,9 @@ const POLE_L_PISTOL = new THREE.Vector3(0.55, -1, -0.1);
 // Elbows down and a little out on the wheel (kept inside the door).
 const POLE_L_DRIVE = new THREE.Vector3(0.18, -1, -0.25);
 const POLE_R_DRIVE = new THREE.Vector3(-0.18, -1, -0.25);
+const POLE_L_REACH = new THREE.Vector3(0.7, -1, -0.3);
+const POLE_R_REACH = new THREE.Vector3(-0.7, -1, -0.3);
+const _keep = new Float32Array(6);
 const _MW = new THREE.Matrix4();
 const _GL = new THREE.Vector3();
 const _GR = new THREE.Vector3();
@@ -147,12 +153,22 @@ export class CharacterAnimator {
         { x: -0.1, y: ANKLE_H, z: 0, pitch: 0, toe: 0, yaw: 0, ground: 0 },
       ],
     };
+    // Where each foot stands in the world (see planFeet).
+    this.owner = null; // the character (x, z, heading), needed to pin feet to the ground
+    this.planned = false;
+    this.walking = false;
+    this.phErr = 0;
+    this.feet = [0, 1].map(() => ({ mode: 'plant', wx: 0, wz: 0, yaw: 0, sx: 0, sz: 0, sYaw: 0, u0: 0, t: 0, y0: 0, pitch: 0, y: ANKLE_H, d: 0, oy: 0, op: 0, od: 0 }));
     this.prevMode = 'locomotion';
     this.airVy = 0;
     this.landT = 9;
     this.landK = 0;
     this.curlL = 0.3;
     this.curlR = 0.3;
+    this.fight = 0; // 0..1: fighting stance (left foot forward, knees soft)
+    this.fightTo = 0;
+    this.heel = 0; // back heel coming up behind a right-hand punch
+    this.legW = [1, 1]; // how much of the leg IK each leg takes (getting in and out of cars)
   }
 
   /** Weapon in hand: `pivot` holds the model in its gun frame (see Weapons.js). */
@@ -245,6 +261,8 @@ export class CharacterAnimator {
       else if (s.gesture) this.poseGesture(s);
       else if (s.guard) this.poseGuard(s);
     }
+    if (s.reachK > 0 && s.reachAt) this.reach(s);
+    if (!this.loco.active) this.planned = false;
     if (this.weapon && !aimGun && this.weaponAim !== false) this.carryWeapon();
     if (gun && !(upright && reloading)) this.resetMag();
     // Hands: a grip around whatever they hold, a fist in a fight, relaxed otherwise.
@@ -297,10 +315,22 @@ export class CharacterAnimator {
   poseHands() {
     const cl = this.curlL;
     const cr = this.curlR;
+    let fl = 0;
+    let fr = 0;
+    if (this.mesh.userData.hero && this.owner) {
+      // Bare hands clench fully; around a grip they stay as the grip needs them.
+      const f = HERO_FIST.value;
+      const w = this.weapon ? 0 : 1;
+      f.x += (clamp((cl - 0.9) / 0.5, 0, 1) * w - f.x) * 0.3;
+      f.y += (clamp((cr - 0.9) / 0.5, 0, 1) * w - f.y) * 0.3;
+      fl = f.x;
+      fr = f.y;
+    }
     this.set(B.fingersL, cl * 0.12, 0, -cl);
     this.set(B.fingersR, cr * 0.12, 0, cr);
-    this.set(B.thumbL, -cl * 0.25, cl * 0.2, -cl * 0.45);
-    this.set(B.thumbR, -cr * 0.25, -cr * 0.2, cr * 0.45);
+    // (In a fist the thumb folds down over the fingers.)
+    this.set(B.thumbL, -cl * 0.25 + 1.0 * fl, cl * 0.2 - 0.7 * fl, -cl * 0.45 + 0.1 * fl);
+    this.set(B.thumbR, -cr * 0.25 + 1.0 * fr, -cr * 0.2 + 0.7 * fr, cr * 0.45 - 0.1 * fr);
   }
 
   // ------------------------------------------------------------------ locomotion
@@ -325,6 +355,7 @@ export class CharacterAnimator {
       }
       this.ankleFrom(P, a, o);
       o.toe = a > 0 ? -a : 0;
+      o.g = P;
       return;
     }
     const u = (f - beta) / (1 - beta);
@@ -338,6 +369,7 @@ export class CharacterAnimator {
     o.y = lerp(_fa.y, _fb.y, u) + lift * Math.sin(Math.PI * ul) * smooth(Math.min(1, u * 4));
     o.pitch = lerp(aOff, a0, e) - 0.15 * Math.sin(Math.PI * u) * (1 - run * 0.5);
     o.toe = -aOff * Math.max(0, 1 - u * 2.5);
+    o.g = lerp(rear, front, e);
   }
 
   /**
@@ -358,6 +390,7 @@ export class CharacterAnimator {
   }
 
   poseLocomotion(dt, s) {
+    this.legW[0] = this.legW[1] = 1;
     const sc = this.mesh.scale.x || 1;
     const v = (s.speed || 0) / sc; // in body units, so tall and short people stride alike
     this.vSm += (v - this.vSm) * (1 - Math.exp(-6 * dt));
@@ -373,7 +406,8 @@ export class CharacterAnimator {
     // (A slightly quicker, shorter step when walking keeps the pelvis from dipping at each
     // footfall.)
     const S = (0.8 + 0.55 * v - 0.012 * v * v) * lerp(0.88, 1, run);
-    if (v > 0.02) this.phase01 = (this.phase01 + (v / S) * dt) % 1;
+    // (A little faster or slower when the planted foot trails or leads its place in the cycle.)
+    if (v > 0.02) this.phase01 = (this.phase01 + (v / S) * (1 + this.phErr) * dt) % 1;
     this.phase = this.phase01 * TAU;
     // Stance share of the cycle: 60 % walking, about a third running, less when sprinting.
     const beta = lerp(lerp(0.6, 0.3, run), 0.23, sprint);
@@ -382,6 +416,10 @@ export class CharacterAnimator {
     const a0 = lerp(-0.3, -0.06, run);
     const aOff = lerp(0.5, 0.8, run);
     const lift = lerp(0.07, 0.3, run) + 0.12 * sprint;
+    this.fight += (this.fightTo - this.fight) * (1 - Math.exp(-9 * dt));
+    this.fightTo = 0;
+    const pinned = !!this.owner && !this.lite;
+    if (pinned) this.stepOff(v, s, beta);
     const fL = this.phase01;
     const fR = (this.phase01 + 0.5) % 1;
     if (moving > 0.5 && (fL < this.prevFL || fR < this.prevFR)) this.footstep?.(s.speed);
@@ -397,26 +435,32 @@ export class CharacterAnimator {
     const shift = Math.sin(this.time * 0.55) * idle; // slow weight shift from foot to foot
     const lo = this.loco;
     const ground = this.groundAt && !this.lite ? this.groundAt : null;
-    for (let i = 0; i < 2; i++) {
-      const sd = LEGS[i].sd;
-      this.footAt(i === 0 ? fL : fR, half, beta, a0, aOff, lift, run, _fo, back);
-      const L = lo.legs[i];
-      const gx = sd * lerp(0.105, 0.078, run) + mx * _fo.z;
-      const gz = mz * _fo.z;
-      L.x = lerp(sd * 0.112, gx, moving);
-      L.z = lerp(sd * 0.018, gz, moving);
-      L.y = lerp(ANKLE_H, _fo.y, moving);
-      L.pitch = _fo.pitch * moving;
-      L.toe = _fo.toe * moving;
-      L.yaw = sd * 0.08;
-      L.ground = ground ? ground(L.x, L.z) : 0;
+    if (pinned) this.planFeet(dt, v, S, half, beta, a0, aOff, lift, run, back, mx, mz);
+    else {
+      this.planned = false;
+      this.phErr = 0;
+      for (let i = 0; i < 2; i++) {
+        const sd = LEGS[i].sd;
+        this.footAt(i === 0 ? fL : fR, half, beta, a0, aOff, lift, run, _fo, back);
+        const L = lo.legs[i];
+        const gx = sd * lerp(0.105, 0.078, run) + mx * _fo.z;
+        const gz = mz * _fo.z;
+        L.x = lerp(sd * 0.112, gx, moving);
+        L.z = lerp(sd * 0.018, gz, moving);
+        L.y = lerp(ANKLE_H, _fo.y, moving);
+        L.pitch = _fo.pitch * moving;
+        L.toe = _fo.toe * moving;
+        L.yaw = sd * 0.08;
+        L.ground = ground ? ground(L.x, L.z) : 0;
+      }
     }
     // Pelvis: two bobs per cycle (high over the standing leg when walking, low when running),
     // a sway over the standing leg, a drop on the swinging side, and a turn with the legs.
     const ms = Math.cos(TAU * (fL - beta / 2)); // +1 at the middle of the left stance
     const bob = Math.cos(2 * TAU * (fL - beta / 2));
     lo.hipY = moving * (lerp(0.008, -0.022, run) * bob - 0.012 - 0.04 * run - 0.02 * sprint);
-    lo.hipX = moving * lerp(0.022, 0.008, run) * ms + 0.028 * shift;
+    lo.hipY -= 0.05 * this.fight * idle;
+    lo.hipX = moving * lerp(0.022, 0.008, run) * ms + 0.028 * shift * (1 - this.fight);
     const legSwing = Math.cos(TAU * fL); // +1: left foot forward
     const amz = Math.abs(mz);
     const hipYaw = -lerp(0.11, 0.07, run) * moving * amz * legSwing;
@@ -483,6 +527,204 @@ export class CharacterAnimator {
     lo.active = true;
   }
 
+  /** Decide between standing and walking; when setting off, the foot further back goes first. */
+  stepOff(v, s, beta) {
+    const was = this.walking;
+    this.walking = v > (was ? 0.25 : 0.4);
+    if (this.walking === was || !this.planned) return;
+    for (const f of this.feet) f.capture = true;
+    if (!this.walking) return;
+    const o = this.owner;
+    const sn = Math.sin(o.heading);
+    const cs = Math.cos(o.heading);
+    const mx = s.moveX ?? 0;
+    const mz = s.moveZ ?? 1;
+    const along = this.feet.map((f) => {
+      const dx = f.wx - o.x;
+      const dz = f.wz - o.z;
+      return (dx * cs - dz * sn) * mx + (dx * sn + dz * cs) * mz;
+    });
+    let i = along[0] < along[1] ? 0 : 1;
+    if (this.feet[1 - i].mode === 'step') i = 1 - i; // already in the air
+    this.phase01 = (beta + 0.03 + i * 0.5) % 1;
+  }
+
+  /**
+   * Foot placement in the world. Walking: a foot in its stance stays exactly where it came
+   * down, a swinging foot travels from where it lifted off to its next place ahead of the hips.
+   * Standing: a foot that ended up away from its place takes one small step back to it, one foot
+   * at a time. Fills loco.legs (ankle targets in the character's frame).
+   */
+  planFeet(dt, v, S, half, beta, a0, aOff, lift, run, back, mx, mz) {
+    const o = this.owner;
+    const sc = this.mesh.scale.x || 1;
+    const sn = Math.sin(o.heading);
+    const cs = Math.cos(o.heading);
+    const lo = this.loco;
+    const amp = clamp(v / 1.3, 0.25, 1);
+    const front = half * (1 - back);
+    if (this.planned) {
+      // Moved by something else (a respawn, a mission): start afresh.
+      const f = this.feet[0];
+      if (Math.abs(f.wx - o.x) + Math.abs(f.wz - o.z) > 2.4) this.planned = false;
+    }
+    if (!this.planned) {
+      this.standAt(o.x, o.z, o.heading);
+      this.walking = v > 0.4;
+    }
+    let err = 0;
+    let stances = 0;
+    for (let i = 0; i < 2; i++) {
+      const sd = LEGS[i].sd;
+      const f = this.feet[i];
+      const L = lo.legs[i];
+      const gx = sd * lerp(0.105, 0.078, run);
+      let y = ANKLE_H;
+      let pitch = 0;
+      let d = 0; // ankle ahead of the foot's place on the ground, along the direction of travel
+      let toe = 0;
+      if (this.walking) {
+        const ph = i === 0 ? this.phase01 : (this.phase01 + 0.5) % 1;
+        this.footAt(ph, half, beta, a0 * amp, aOff * amp, lift * (0.45 + 0.55 * amp), run, _fo, back);
+        y = _fo.y;
+        pitch = _fo.pitch;
+        toe = _fo.toe;
+        d = _fo.z - _fo.g;
+        // The place on the ground the cycle would have this foot at, in the character's frame.
+        const nx = (gx + mx * (ph < beta ? _fo.g : front)) * sc;
+        const nz = mz * (ph < beta ? _fo.g : front) * sc;
+        const tx = o.x + nx * cs + nz * sn;
+        const tz = o.z - nx * sn + nz * cs;
+        if (ph < beta) {
+          if (f.mode !== 'plant') f.mode = 'plant';
+          // Out of reach (shoved, or a very sharp turn): give way just enough.
+          const ex = f.wx - tx;
+          const ez = f.wz - tz;
+          const e = Math.hypot(ex, ez);
+          const max = (0.24 + 0.12 * run) * sc;
+          if (e > max) {
+            f.wx = tx + (ex / e) * max;
+            f.wz = tz + (ez / e) * max;
+          }
+          err += (ex * cs - ez * sn) * mx + (ex * sn + ez * cs) * mz;
+          stances++;
+        } else {
+          const u = (ph - beta) / (1 - beta);
+          if (f.mode !== 'swing') {
+            f.mode = 'swing';
+            f.sx = f.wx;
+            f.sz = f.wz;
+            f.sYaw = f.yaw;
+            f.u0 = Math.min(u, 0.9);
+          }
+          const e = smooth((u - f.u0) / (1 - f.u0));
+          f.wx = lerp(f.sx, tx, e);
+          f.wz = lerp(f.sz, tz, e);
+          f.yaw = f.sYaw + wrapAngle(o.heading - f.sYaw) * e;
+        }
+      } else {
+        const nx = sd * lerp(0.112, 0.13, this.fight) * sc;
+        const nz = sd * lerp(0.018, 0.17, this.fight) * sc;
+        const tx = o.x + nx * cs + nz * sn;
+        const tz = o.z - nx * sn + nz * cs;
+        const other = this.feet[1 - i];
+        const turn = wrapAngle(o.heading - f.yaw);
+        if (f.mode === 'swing' || (f.mode === 'plant' && other.mode === 'plant' && (Math.hypot(f.wx - tx, f.wz - tz) > 0.07 || Math.abs(turn) > 0.4))) {
+          f.t = 0;
+          f.y0 = f.mode === 'swing' ? Math.max(0, f.y - ANKLE_H) : 0;
+          if (f.y0 > 0) f.capture = false;
+          f.mode = 'step';
+          f.sx = f.wx;
+          f.sz = f.wz;
+          f.sYaw = f.yaw;
+          if (f.y0 > 0) f.oy = 0;
+        }
+        if (f.mode === 'step') {
+          f.t += dt / 0.26;
+          const u = Math.min(1, f.t);
+          const e = smooth(u);
+          f.wx = lerp(f.sx, tx, e);
+          f.wz = lerp(f.sz, tz, e);
+          f.yaw = f.sYaw + turn * e;
+          y += f.y0 * (1 - e) + 0.05 * Math.sin(Math.PI * u) * (f.y0 > 0.04 ? 0.3 : 1);
+          pitch = 0.22 * Math.sin(Math.PI * u) * (1 - u);
+          if (u >= 1) f.mode = 'plant';
+        } else if (i === 1 && this.heel > 0.01) {
+          this.ankleFrom(0, this.heel, _fo);
+          y = _fo.y;
+          d = _fo.z;
+          pitch = this.heel;
+          toe = -this.heel;
+        }
+      }
+      // Ease over a change between walking and standing instead of jumping to the new pose.
+      if (f.capture) {
+        f.capture = false;
+        f.oy = f.y - y;
+        f.op = f.pitch - pitch;
+        f.od = f.d - d;
+      } else {
+        const k = Math.exp(-16 * dt);
+        f.oy *= k;
+        f.op *= k;
+        f.od *= k;
+      }
+      f.y = Math.max(ANKLE_H * 0.9, y + f.oy);
+      f.pitch = pitch + f.op;
+      f.d = d + f.od;
+      const dx = (f.wx - o.x) / sc;
+      const dz = (f.wz - o.z) / sc;
+      L.x = dx * cs - dz * sn + mx * f.d;
+      L.z = dx * sn + dz * cs + mz * f.d;
+      L.y = f.y;
+      L.pitch = f.pitch;
+      L.toe = toe;
+      L.yaw = sd * 0.08 + clamp(wrapAngle(f.yaw - o.heading), -0.7, 0.7);
+      L.ground = this.groundAt ? this.groundAt(L.x, L.z) : 0;
+    }
+    // A planted foot behind its place speeds the cadence up, one ahead of it slows it down.
+    this.heel = 0;
+    this.phErr = stances ? clamp((-err / stances / S) * 3.2, -0.45, 1) : 0;
+  }
+
+  /** Both feet on the ground side by side at a place in the world (or about to be). */
+  standAt(x, z, heading) {
+    const sc = this.mesh.scale.x || 1;
+    for (let i = 0; i < 2; i++) {
+      const f = this.feet[i];
+      const sd = LEGS[i].sd * sc;
+      f.wx = x + sd * 0.112 * Math.cos(heading) + sd * 0.018 * Math.sin(heading);
+      f.wz = z - sd * 0.112 * Math.sin(heading) + sd * 0.018 * Math.cos(heading);
+      f.yaw = heading;
+      f.mode = 'plant';
+      f.y = ANKLE_H;
+      f.pitch = f.d = f.oy = f.op = f.od = 0;
+      f.capture = false;
+    }
+    this.planned = true;
+    this.phErr = 0;
+  }
+
+  /** Ankle targets for feet that stay where they stand, whatever the body does. */
+  holdFeet() {
+    const o = this.owner;
+    const sc = this.mesh.scale.x || 1;
+    const sn = Math.sin(o.heading);
+    const cs = Math.cos(o.heading);
+    for (let i = 0; i < 2; i++) {
+      const f = this.feet[i];
+      const L = this.loco.legs[i];
+      const dx = (f.wx - o.x) / sc;
+      const dz = (f.wz - o.z) / sc;
+      L.x = dx * cs - dz * sn;
+      L.z = dx * sn + dz * cs;
+      L.y = ANKLE_H;
+      L.pitch = L.toe = 0;
+      L.yaw = LEGS[i].sd * 0.08 + clamp(wrapAngle(f.yaw - o.heading), -0.9, 0.9);
+      L.ground = this.groundAt ? this.groundAt(L.x, L.z) : 0;
+    }
+  }
+
   /**
    * Leg IK for walking and running: the pelvis comes down if a foot cannot otherwise reach its
    * target (a step down off a curb, a long stride), then each leg bends at the hip and the knee
@@ -508,7 +750,7 @@ export class CharacterAnimator {
         _T.set(L.x, L.y + L.ground, L.z);
         const reach = (rest[leg.lo].length() + rest[leg.foot].length()) * 0.995;
         const x = (_P.distanceTo(_T) - reach) / SOFT_DROP;
-        need[i] = SOFT_DROP * (x > 20 ? x : Math.log1p(Math.exp(x)));
+        need[i] = SOFT_DROP * (x > 20 ? x : Math.log1p(Math.exp(x))) * this.legW[i];
       }
       const dd = need[0] - need[1];
       let drop = (need[0] + need[1] + Math.sqrt(dd * dd + SOFT_DROP * SOFT_DROP)) / 2 - SOFT_DROP * 0.5;
@@ -543,9 +785,11 @@ export class CharacterAnimator {
       ik[leg.toe * 3 + 1] = 0;
       ik[leg.toe * 3 + 2] = 0;
     }
-    for (const b of IK_BONES) {
+    for (let n = 0; n < 8; n++) {
+      const b = IK_BONES[n];
       const j = b * 3;
-      for (let a = 0; a < 3; a++) cur[j + a] += (ik[j + a] - cur[j + a]) * w;
+      const k = w * this.legW[n < 4 ? 0 : 1];
+      for (let a = 0; a < 3; a++) cur[j + a] += (ik[j + a] - cur[j + a]) * k;
       bones[b].rotation.set(cur[j], cur[j + 1], cur[j + 2]);
     }
   }
@@ -676,18 +920,67 @@ export class CharacterAnimator {
     this.blend = 6;
   }
 
+  /**
+   * Getting in and out of a car. t runs 0..1 (enter: standing to seated, exit: the reverse).
+   * The leg nearest the seat goes in first while the other keeps standing on the ground, the
+   * head ducks under the roof as the hips come down, then the second leg follows. s.side is +1
+   * at the driver's (left) door and -1 at the passenger's.
+   */
   poseTransition(s) {
-    // t: 0 = standing beside the door, 1 = seated.
-    const t = clamp(s.t, 0, 1);
-    const sit = s.mode === 'enter' ? clamp((t - 0.25) / 0.75, 0, 1) : clamp(1 - t / 0.75, 0, 1);
-    this.poseSit(s, sit);
-    // Reach for the door handle at the start of entering / end of exiting.
-    const reach = s.mode === 'enter' ? clamp(1 - t * 3, 0, 1) : clamp((t - 0.6) * 3, 0, 1);
-    this.tgt[B.upperArmL * 3] -= reach * 1.1;
-    this.tgt[B.upperArmL * 3 + 2] += reach * 0.4;
-    this.tgt[B.clavL * 3 + 1] -= reach * 0.12;
-    this.curlL = 0.3 + reach * 1.0;
-    this.blend = 16;
+    const k = s.mode === 'enter' ? clamp(s.t, 0, 1) : 1 - clamp(s.t, 0, 1);
+    const body = smooth((k - 0.12) / 0.78);
+    const lead = smooth(k / 0.55);
+    const trail = smooth((k - 0.38) / 0.46);
+    const inner = (s.side ?? 1) > 0 ? 1 : 0; // the leg that goes in first: right at the left door
+    this.poseSit(s, 1);
+    const T = this.tgt;
+    for (let b = 0; b < N; b++) {
+      let w = body;
+      if (b === B.upperLegL || b === B.lowerLegL || b === B.footL) w = inner === 0 ? lead : trail;
+      else if (b === B.upperLegR || b === B.lowerLegR || b === B.footR) w = inner === 1 ? lead : trail;
+      for (let a = 0; a < 3; a++) T[b * 3 + a] *= w;
+    }
+    this.hipY *= body;
+    const duck = Math.sin(Math.PI * clamp(k * 1.05, 0, 1));
+    T[B.spine * 3] += 0.55 * duck;
+    T[B.head * 3] -= 0.1 * duck;
+    // Each knee lifts as its foot crosses the sill.
+    const cross = (at, wide) => Math.exp(-(((k - at) / wide) ** 2));
+    const li = cross(0.3, 0.15);
+    const lo2 = cross(0.68, 0.16);
+    T[(inner ? B.upperLegR : B.upperLegL) * 3] -= 0.5 * li;
+    T[(inner ? B.lowerLegR : B.lowerLegL) * 3] += 0.45 * li;
+    T[(inner ? B.upperLegL : B.upperLegR) * 3] -= 0.38 * lo2;
+    T[(inner ? B.lowerLegL : B.lowerLegR) * 3] += 0.25 * lo2;
+    // Arms loose and a little out for balance until the seat takes the weight.
+    T[B.upperArmL * 3 + 2] += 0.25 * duck;
+    T[B.upperArmR * 3 + 2] -= 0.25 * duck;
+    this.blend = 18;
+    if (this.owner && this.planned) {
+      const lo = this.loco;
+      lo.active = true;
+      lo.hipY = this.hipY;
+      lo.hipX = 0;
+      this.holdFeet();
+      this.legW[inner] = 1 - smooth(k / 0.16);
+      this.legW[1 - inner] = 1 - smooth((k - 0.34) / 0.2);
+    }
+  }
+
+  /** One hand reaches for a point in the world (a door handle), blended by s.reachK. */
+  reach(s) {
+    const left = s.reachHand !== 'R';
+    const up = left ? B.upperArmL : B.upperArmR;
+    const k = clamp(s.reachK, 0, 1);
+    const j = up * 3;
+    const keep = _keep;
+    for (let a = 0; a < 6; a++) keep[a] = this.tgt[j + a];
+    _MW.copy(this.bones[B.chest].matrixWorld).invert();
+    _GL.copy(s.reachAt).applyMatrix4(_MW);
+    this.solveArm(up, _GL, left ? POLE_L_REACH : POLE_R_REACH);
+    for (let a = 0; a < 6; a++) this.tgt[j + a] = lerp(keep[a], this.tgt[j + a], k);
+    if (left) this.curlL = lerp(this.curlL, 1.1, k);
+    else this.curlR = lerp(this.curlR, 1.1, k);
   }
 
   poseKnocked(s) {
@@ -753,6 +1046,11 @@ export class CharacterAnimator {
 
   /** Fists up (fighting stance). */
   poseGuard() {
+    this.fightTo = 1;
+    // Light on the feet: a small sway while waiting.
+    this.loco.hipY += 0.008 * Math.sin(this.time * 5.2);
+    this.tgt[B.hips * 3 + 1] -= 0.22;
+    this.tgt[B.spine * 3 + 1] += 0.1;
     this.curlL = this.curlR = 1.5;
     this.set(B.upperArmL, -0.95, 0, -0.18);
     this.set(B.lowerArmL, -1.75);
@@ -1110,7 +1408,13 @@ export class CharacterAnimator {
   /** Melee: jabs and hooks with the fists, a horizontal swing with the bat. atkT 0..1. */
   poseAttack(s) {
     const t = clamp(s.atkT || 0, 0, 1);
-    const hit = Math.sin(Math.min(1, t * 1.6) * Math.PI); // fast out, slower back
+    const hit = Math.max(0, Math.sin(Math.min(1, t * 1.6) * Math.PI)); // fast out, slower back
+    this.fightTo = 1;
+    // The whole body goes into it: down and forward onto the front foot, back heel up.
+    const right = s.atk !== 'jabL';
+    this.loco.hipY -= (right ? 0.035 : 0.02) * hit;
+    this.rootPitch += (right ? 0.09 : 0.05) * hit;
+    this.heel = right ? 0.5 * hit : 0.12 * hit;
     switch (s.atk) {
       case 'jabL':
         this.poseGuard();

@@ -1890,6 +1890,9 @@ function template(model) {
     seat: nearM.seat,
     sitLow: nearM.sitLow,
     doorStand: [D.W / 2 + 0.55, (dz0 + dz1) / 2],
+    // Where someone stands to open the door: behind its free edge, clear of its swing.
+    doorFoot: [D.W / 2 + 0.5, dz0 - 0.12],
+    doorLen: dz1 - dz0,
     head: D.head,
     tail: D.tail,
     front,
