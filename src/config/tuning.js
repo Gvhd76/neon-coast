@@ -104,6 +104,25 @@ export const FOOT = {
   jumpPrep: 0.1, // crouch before take-off (s)
 };
 
+// ------------------------------------------------------------------ مبارزه / melee
+//  dur, hit: length of the move and the moment it lands (s); next: when the following blow of the
+//  combo may start; dmg: share of the weapon's damage; knock: chance factor of a knock-down;
+//  push: how hard it shoves (m/s); stop: hit-stop (s); shake: camera shake; twist: turns the
+//  other's head (+ to their left)
+export const MELEE = {
+  fist: ['jabL', 'jabR', 'hook'], //                       ترکیب مشت: چپ، راست، هوک
+  bat: ['batR', 'batL', 'batDown'], //                     ترکیب چوب: راست، چپ، بالا به پایین
+  comboWindow: 0.55, // time after a move in which the next one still continues the combo
+  moves: {
+    jabL: { dur: 0.44, hit: 0.16, next: 0.3, dmg: 0.9, knock: 0, push: 1.1, stop: 0.045, shake: 0.05, twist: -0.25 },
+    jabR: { dur: 0.54, hit: 0.2, next: 0.38, dmg: 1.2, knock: 0.8, push: 1.8, stop: 0.06, shake: 0.08, twist: 0.35 },
+    hook: { dur: 0.64, hit: 0.245, next: 0.56, dmg: 1.7, knock: 9, push: 2.6, stop: 0.085, shake: 0.13, twist: 1 },
+    batR: { dur: 0.8, hit: 0.31, next: 0.58, dmg: 0.85, knock: 0.7, push: 2.6, stop: 0.075, shake: 0.12, twist: -0.8 },
+    batL: { dur: 0.8, hit: 0.3, next: 0.58, dmg: 0.9, knock: 0.8, push: 2.6, stop: 0.075, shake: 0.12, twist: 0.8 },
+    batDown: { dur: 0.92, hit: 0.345, next: 0.8, dmg: 1.35, knock: 9, push: 1.6, stop: 0.105, shake: 0.18, twist: 0 },
+  },
+};
+
 // ------------------------------------------------------------------ پول / money
 export const PRICES = {
   startMoney: 500,

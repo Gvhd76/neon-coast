@@ -5,6 +5,7 @@ import { RNG, clamp, wrapAngle, formatMoney } from '../core/math.js';
 import { t, addStrings } from '../core/i18n.js';
 import { ICONS } from '../ui/icons.js';
 import { Ejecta } from '../fx/Ejecta.js';
+import { MELEE } from '../config/tuning.js';
 import { SERVICES, WEAPON_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
 
 addStrings('en', {
@@ -95,7 +96,9 @@ export class CombatSystem {
     this.comboT = 0;
     this.atkT = -1;
     this.atkName = null;
-    this.pendingHit = null;
+    this.move = null; // the strike being thrown (MELEE.moves)
+    this.queued = false;
+    this.impact = null;
     this.gunfireT = 0;
     this.emptyT = 0;
     // Aiming (player): toggled with the aim button, locks on to a target, free aim by dragging.
@@ -518,6 +521,15 @@ export class CombatSystem {
     const g = this.game;
     const ch = a.ch;
     g.fx?.burst('hit', ch.x + dx * 0.1, ch.y + (a.down ? 0.3 : 1.25), ch.z + dz * 0.1, kind === 'bullet' ? 5 : 3, { vx: dx * 1.5, vz: dz * 1.5 });
+    // The body reacts to where the blow came from, unless it goes down.
+    const im = this.impact;
+    if (!a.down) {
+      ch.anim?.hit?.(dx, dz, im ? im.power : 0.8, im ? im.twist : (this.rng.next() - 0.5) * 0.8);
+      if (im && ch.grounded && !ch.attached) {
+        ch.vx += dx * im.push;
+        ch.vz += dz * im.push;
+      }
+    }
     if (a.kind === 'ped') g.peds.damage(a.ref, amount, dx, dz, byPlayer, kind, knock);
     else if (a.kind === 'cop') g.police.damageOfficer(a.ref, amount, dx, dz, byPlayer, kind, knock);
     else if (a.kind === 'player') {
@@ -772,7 +784,8 @@ export class CombatSystem {
     if (p.state !== 'foot') {
       this.aimT = 0;
       this.atkT = -1;
-      this.pendingHit = null;
+      this.move = null;
+      this.queued = false;
       p.aimHeading = null;
       s.aim = 0;
       s.atk = null;
@@ -927,38 +940,45 @@ export class CombatSystem {
       this.emptyT -= dt;
     } else {
       s.aim = 0;
-      s.guard = w.id === 'fist' && this.aimT > 0;
-      // Step in towards a target just out of reach.
-      if (tgt) {
-        const d = Math.hypot(tgt.ch.x - ch.x, tgt.ch.z - ch.z);
-        if (attack && d > w.range * 0.85 && d < 4.5) p.lunge = Math.min(4, (d - w.range * 0.7) * 3);
-      }
-      if (attack && this.cool <= 0) {
-        this.cool = w.rate;
-        this.combo = this.comboT > 0 ? (this.combo + 1) % 3 : 0;
-        this.comboT = w.rate + 0.5;
-        this.atkName = w.id === 'bat' ? 'swing' : ['jabL', 'jabR', 'hook'][this.combo];
-        this.atkT = 0;
-        this.pendingHit = { t: w.id === 'bat' ? 0.3 : 0.13, w, power: this.combo === 2 ? 1.6 : 1 };
-        g.audio?.play('swish', ch.x, ch.z);
-      }
-      if (this.atkT >= 0) {
-        this.atkT += dt / (w.id === 'bat' ? 0.62 : this.atkName === 'hook' ? 0.42 : 0.3);
-        s.atk = this.atkName;
-        s.atkT = this.atkT;
-        if (this.atkT >= 1) {
-          this.atkT = -1;
-          s.atk = null;
-        }
-      } else s.atk = null;
-      if (this.pendingHit) {
-        this.pendingHit.t -= dt;
-        if (this.pendingHit.t <= 0) {
-          this.resolveMelee(ch, this.pendingHit.w, this.pendingHit.power, true);
-          this.pendingHit = null;
-        }
-      }
+      s.guard = this.aimT > 0;
+      this.updateMelee(dt, w, attack, input.pressed('attack'), tgt);
     }
+  }
+
+  /** Fists and bat: three-hit combos; holding the button keeps them coming, a tap queues one. */
+  updateMelee(dt, w, attack, tapped, tgt) {
+    const g = this.game;
+    const p = g.player;
+    const ch = p.ch;
+    const s = ch.animState;
+    const d = tgt ? Math.hypot(tgt.ch.x - ch.x, tgt.ch.z - ch.z) : 0;
+    let mv = this.move;
+    if (tapped) this.queued = true;
+    if (mv) {
+      const was = this.atkT;
+      this.atkT += dt;
+      // The arm cuts the air just before it lands.
+      if (was < mv.hit - 0.07 && this.atkT >= mv.hit - 0.07) g.audio?.play('swish', ch.x, ch.z);
+      if (was < mv.hit && this.atkT >= mv.hit) this.resolveMelee(ch, w, 1, true, mv);
+    }
+    if ((attack || this.queued) && (!mv || this.atkT >= mv.next)) {
+      const list = MELEE[w.id] || MELEE.fist;
+      this.combo = mv || this.comboT > 0 ? (this.combo + 1) % list.length : 0;
+      this.queued = false;
+      this.atkName = list[this.combo];
+      mv = this.move = MELEE.moves[this.atkName];
+      this.atkT = 0;
+      this.aimT = Math.max(this.aimT, 1.4);
+    } else if (mv && this.atkT >= mv.dur) {
+      mv = this.move = null;
+      this.atkT = -1;
+      this.comboT = MELEE.comboWindow;
+    }
+    s.atk = mv ? this.atkName : null;
+    s.atkT = Math.max(0, this.atkT);
+    // Step in: towards someone just out of reach, or a small step with the blow.
+    if (tgt && (attack || mv) && d > w.range * 0.8 && d < 4.5) p.lunge = Math.min(4, (d - w.range * 0.65) * 3.4);
+    else if (mv && !tgt && this.atkT > mv.hit - 0.12 && this.atkT < mv.hit) p.lunge = 0.9;
   }
 
   /** State for the HUD's crosshair, lock bracket, scope and hit marker. */
@@ -983,7 +1003,7 @@ export class CombatSystem {
   }
 
   /** Melee strike from `ch`: hits the nearest person in front (the bat can hit two). */
-  resolveMelee(ch, w, power, byPlayer) {
+  resolveMelee(ch, w, power, byPlayer, mv = MELEE.moves.jabR) {
     const g = this.game;
     const fx = Math.sin(ch.heading);
     const fz = Math.cos(ch.heading);
@@ -1003,10 +1023,20 @@ export class CombatSystem {
     const n = w.id === 'bat' ? 2 : 1;
     for (let i = 0; i < Math.min(n, hits.length); i++) {
       const h = hits[i];
-      const knock = this.rng.next() < w.knock * power || (power > 1.4 && w.id === 'fist');
-      this.damage(h.a, w.dmg * power, h.dx, h.dz, byPlayer, w.id === 'bat' ? 'bat' : 'melee', knock);
+      const knock = this.rng.next() < w.knock * mv.knock * (byPlayer ? 1 : h.a.kind === 'player' ? 0.18 : 0.45);
+      // Shoved the way the blow travels: a swing from the side pushes sideways as well.
+      const side = mv.twist * 0.55;
+      const px = h.dx + fz * side;
+      const pz = h.dz - fx * side;
+      const pl = Math.hypot(px, pz) || 1;
+      this.impact = { push: mv.push * (byPlayer ? 1 : 0.7), power: (w.id === 'bat' ? 1.25 : 0.75) + mv.dmg * 0.25, twist: mv.twist };
+      this.damage(h.a, w.dmg * mv.dmg * power, px / pl, pz / pl, byPlayer, w.id === 'bat' ? 'bat' : 'melee', knock);
+      this.impact = null;
       g.audio?.play(w.id === 'bat' ? 'bat' : 'punch', h.a.ch.x, h.a.ch.z);
-      if (byPlayer) g.camRig.shake(0.08);
+      if (i === 0 && (byPlayer || h.a.kind === 'player')) {
+        g.hitStop = Math.max(g.hitStop || 0, mv.stop);
+        g.camRig.shake(mv.shake);
+      }
     }
     if (!hits.length && w.id === 'bat') {
       // Smack a car.

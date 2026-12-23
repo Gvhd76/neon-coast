@@ -236,7 +236,7 @@ export class PoliceSystem {
     o.weapon = this.stars >= 5 && this.rng.chance(0.45) ? 'm4' : this.stars >= 4 && this.rng.chance(0.45) ? 'smg' : 'pistol';
     holdWeapon(o.ch, o.weapon);
     Object.assign(o.ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0 });
-    Object.assign(o, { patrol: false, fireT: 0.6 + this.rng.next(), los: false, losT: 0, dropped: false, flinchT: 0 });
+    Object.assign(o, { patrol: false, fireT: 0.6 + this.rng.next(), los: false, losT: 0, dropped: false });
     return o;
   }
 
@@ -294,7 +294,7 @@ export class PoliceSystem {
       ch.animState.aim = 0;
       o.state = 'knocked';
       o.t = 0;
-    } else o.flinchT = 0.3;
+    }
     g.audio?.play('yelp', ch.x, ch.z);
     if (dead) this.onOfficerKilled(o);
     if (byPlayer) {
@@ -766,6 +766,7 @@ export class PoliceSystem {
             s.mode = 'punch';
             s.t = 0;
             p.hurt(6, 'police');
+            p.ch.anim.hit(p.x - ch.x, p.z - ch.z, 1, 0.3);
             g.audio?.play('hit', ch.x, ch.z);
           }
         }
@@ -831,8 +832,7 @@ export class PoliceSystem {
       default:
         break;
     }
-    o.flinchT = (o.flinchT || 0) - dt;
-    s.gesture = o.flinchT > 0 ? 'flinch' : null;
+    s.gesture = null;
     if (!s.aim && Math.abs(tvx) + Math.abs(tvz) > 0.1) ch.heading = dampAngle(ch.heading, Math.atan2(tvx, tvz), 10, dt);
     if (ch.weaponMesh) ch.weaponMesh.visible = s.aim > 0;
     ch.vx = damp(ch.vx, tvx, 9, dt);

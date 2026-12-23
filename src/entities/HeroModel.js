@@ -116,6 +116,8 @@ void fist(inout vec3 p, inout vec3 n) {
 	float z = max(p.z, 0.0);
 	vec2 q = vec2(p.x * side, p.y);
 	vec2 m = vec2(n.x * side, n.y);
+	// (The spread fingers close up side by side.)
+	p.z = 0.012 + (p.z - 0.012) * (1.0 - 0.42 * amount * clamp((0.775 - p.y) / 0.08, 0.0, 1.0));
 	fistBend(q, m, vec2(0.209 - 0.42 * z, 0.697), -1.0 * amount);
 	fistBend(q, m, vec2(0.215 - 0.25 * z, 0.727), -1.8 * amount);
 	p.xy = vec2(q.x * side, q.y);

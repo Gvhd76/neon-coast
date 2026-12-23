@@ -4,6 +4,7 @@ import { WEAPONS } from '../combat/Weapons.js';
 import { holdWeapon } from '../combat/Weapons.js';
 import { PedGraph } from './PedGraph.js';
 import { RNG, clamp, damp, dampAngle, wrapAngle } from '../core/math.js';
+import { MELEE } from '../config/tuning.js';
 import { groundHeightAt, waterDepthAt, PROMENADE, SERVICES, GANG_TURFS } from '../world/CityLayout.js';
 
 const RUN = 5.0;
@@ -156,12 +157,10 @@ export class PedSystem {
       los: false,
       losT: 0,
       provoked: false,
-      flinchT: 0,
       fightT: 0,
       atkCd: 0,
       atkT: -1,
       atkName: null,
-      hitT: -1,
       phone: this.rng.chance(0.1),
       idleGesture: this.rng.pick(IDLE_GESTURES),
     });
@@ -450,7 +449,12 @@ export class PedSystem {
       p.state = 'knocked';
       p.t = 0;
       this.clearCombatAnim(p);
-    } else p.flinchT = 0.3;
+    } else if (p.atkT >= 0) {
+      // A blow breaks off the one they were throwing.
+      p.atkT = -1;
+      ch.animState.atk = null;
+      p.atkCd = Math.max(p.atkCd, 0.45);
+    }
     if (this.yelpT <= 0) {
       this.yelpT = 0.35;
       g.audio?.play('yelp', ch.x, ch.z);
@@ -523,7 +527,6 @@ export class PedSystem {
     s.atk = null;
     s.guard = false;
     p.atkT = -1;
-    p.hitT = -1;
   }
 
   /** Close combat or a gunfight with the player. Returns the desired velocity. */
@@ -593,7 +596,7 @@ export class PedSystem {
       }
     } else {
       s.aim = 0;
-      s.guard = w.id === 'fist';
+      s.guard = d < 5;
       const reach = w.range * 0.9;
       if (d > reach) {
         const sp = d > 3 ? 5.2 : 3;
@@ -601,24 +604,22 @@ export class PedSystem {
         tvz = (dz / d) * sp;
       }
       if (d < w.range + 0.2 && p.atkCd <= 0 && p.atkT < 0 && !pl.inVehicle) {
-        p.atkCd = (w.id === 'bat' ? 1.2 : 0.85) + this.rng.next() * 0.6;
-        p.atkName = w.id === 'bat' ? 'swing' : this.rng.pick(['jabL', 'jabR', 'hook']);
+        p.atkCd = (w.id === 'bat' ? 1.3 : 1) + this.rng.next() * 0.6;
+        p.atkName = this.rng.pick(MELEE[w.id] || MELEE.fist);
         p.atkT = 0;
-        p.hitT = w.id === 'bat' ? 0.3 : 0.14;
-        g.audio?.play('swish', ch.x, ch.z);
       }
       if (p.atkT >= 0) {
-        p.atkT += dt / (w.id === 'bat' ? 0.62 : p.atkName === 'hook' ? 0.42 : 0.3);
+        const mv = MELEE.moves[p.atkName];
+        const was = p.atkT;
+        p.atkT += dt;
+        if (was < mv.hit - 0.07 && p.atkT >= mv.hit - 0.07) g.audio?.play('swish', ch.x, ch.z);
+        if (was < mv.hit && p.atkT >= mv.hit) combat.resolveMelee(ch, w, w.id === 'bat' ? 0.6 : 0.65, false, mv);
         s.atk = p.atkName;
         s.atkT = p.atkT;
-        if (p.atkT >= 1) {
+        if (p.atkT >= mv.dur) {
           p.atkT = -1;
           s.atk = null;
         }
-      }
-      if (p.hitT >= 0) {
-        p.hitT -= dt;
-        if (p.hitT < 0) combat.resolveMelee(ch, w, w.id === 'bat' ? 0.55 : 0.6, false);
       }
     }
     return [tvx, tvz];
@@ -805,7 +806,6 @@ export class PedSystem {
     const s = ch.animState;
     p.hitCd -= dt;
     p.t -= dt;
-    p.flinchT -= dt;
     // Watch for danger (staggered).
     p.senseT -= dt;
     if (p.senseT <= 0 && !p.far) {
@@ -890,7 +890,6 @@ export class PedSystem {
     // Body language.
     const st = p.state;
     if (st === 'fight' || st === 'knocked' || st === 'down' || st === 'dead') s.gesture = null;
-    else if (p.flinchT > 0) s.gesture = 'flinch';
     else if (st === 'hang' || st === 'idle' || st === 'wait') s.gesture = p.idleGesture;
     else if (st === 'walk' || st === 'toBench' || st === 'toSpot') s.gesture = p.phone ? 'phone' : null;
     else s.gesture = null;

@@ -699,6 +699,11 @@ export class Game {
     if (input.pressed('radio')) this.audio?.nextStation?.();
 
     this.statsData.playTime += dt;
+    // Hit-stop: the world holds its breath for a few hundredths of a second when a blow lands.
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      dt *= 0.06;
+    }
     p.update(dt, input, this.camRig.yaw);
     const v = p.driving;
     if (v) {
