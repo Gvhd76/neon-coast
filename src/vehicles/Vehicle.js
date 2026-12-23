@@ -91,6 +91,7 @@ export class Vehicle {
     this.active = true;
     this.police = !!this.spec.police;
     this.siren = false;
+    this.frail = 1; // share of the damage it takes (cars of a mission take less)
     this.lightsOn = false;
     this.doorOpen = 0;
     this.doorTarget = 0;
@@ -607,7 +608,7 @@ export class Vehicle {
 
   damage(amount) {
     if (this.wrecked) return;
-    this.health = Math.max(0, this.health - amount);
+    this.health = Math.max(0, this.health - amount * this.frail);
     if (this.health < 120 && !this.burning) this.burning = 0.001;
   }
 

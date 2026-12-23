@@ -17,6 +17,18 @@ export function freshMemory(data) {
   return { gauge: 100, marks: [], heat: null, pick: 0, rider: null, crates: data.crates ? new Array(data.crates).fill(0) : null };
 }
 
+/** The last stop [x, z] before stage n. */
+export function stopBefore(data, n) {
+  let at = data.ride.at;
+  for (let i = 0; i < n; i++) at = data.stages[i].at || data.stages[i].stops?.at(-1).at || at;
+  return at;
+}
+
+export const isNight = (h) => h >= STORY.night[0] || h < STORY.night[1];
+
+/** Where the vehicle waits at the start: at a kerb, or in its place among the others. */
+const rideAt = (roads, data) => STEPS[data.stages[1].do].spot?.(data, data.stages[1], {}) || kerbStop(roads, ...data.ride.at);
+
 /** Everybody with a part in the stages of a mission. */
 export const peopleOf = (data) => [...new Set(data.stages.flatMap((s) => [s.who, ...(s.stops || []).map((o) => o.who)]).filter(Boolean))];
 
@@ -39,6 +51,9 @@ export class StoryMission extends Mission {
     this.clock = null;
     this.outT = 0;
     this.hintKey = '';
+    this.pilots = []; // the drivers of the other cars in it
+    this.pests = [];
+    this.props = [];
   }
 
   // ------------------------------------------------------------------ start and stages
@@ -48,8 +63,10 @@ export class StoryMission extends Mission {
     this.mem = snap ? clone(snap.mem) : freshMemory(data);
     this.t = snap?.t || 0;
     this.index = snap?.stage || 0;
-    const r = data.ride;
-    const at = snap?.ride || kerbStop(g.world.roads, ...r.at);
+    const r = this.mem.car || data.ride;
+    const at = snap?.ride || rideAt(g.world.roads, data);
+    if (data.night && !isNight(g.world.hours)) g.world.hours = STORY.nightAt;
+    if (data.traffic) g.traffic.density = data.traffic;
     if (snap || inCar) {
       // (Far away: the city around the save point has to be there first.)
       g.player.spawn(at.x, at.z, at.h);
@@ -67,7 +84,7 @@ export class StoryMission extends Mission {
       g.camRig.snapBehind(at.h);
     }
     this.offs = [
-      g.bus.on('impact', (e) => e.v === this.ride && this.onHit(e.speed)),
+      g.bus.on('impact', (e) => e.v === this.ride && this.onHit(e.speed, e)),
       g.bus.on('crime', (e) => this.onCrime(e)),
     ];
     this.enter();
@@ -86,8 +103,11 @@ export class StoryMission extends Mission {
     this.stageT = 0;
     this.said = 0;
     this.clearTarget();
+    this.aimed = null;
     this.clock = null;
     this.step.enter(this, this.stage);
+    const then = this.data.stages[this.index + 1];
+    if (this.stage.do === 'board') STEPS[then.do].prepare?.(this, then);
     if (this.stage.save && !this.over) this.save();
   }
 
@@ -103,12 +123,15 @@ export class StoryMission extends Mission {
   save() {
     const v = this.ride;
     if (this.passenger) this.mem.rider = this.passenger.name;
+    // (Where several cars drive together, everybody has a place of their own to start from.)
+    // (Someone who is on foot goes on from the last stop.)
+    const at = this.step.spot?.(this.data, this.stage, this.mem) || (this.step.loose ? kerbStop(this.game.world.roads, ...stopBefore(this.data, this.index)) : v);
     this.sys.keep(this.id, {
       rev: this.data.rev,
       stage: this.index,
       t: Math.round(this.t),
       mem: clone(this.mem),
-      ride: { x: +v.x.toFixed(2), z: +v.z.toFixed(2), h: +v.h.toFixed(3), health: Math.round(v.health) },
+      ride: { x: +at.x.toFixed(2), z: +at.z.toFixed(2), h: +at.h.toFixed(3), health: Math.round(v.active ? v.health : 1000) },
     });
   }
 
@@ -184,8 +207,9 @@ export class StoryMission extends Mission {
   }
 
   // ------------------------------------------------------------------ what goes wrong
-  onHit(speed) {
+  onHit(speed, e = {}) {
     const G = this.data.gauge;
+    if (this.step.hit) return this.over ? undefined : this.step.hit(this, this.stage, speed, e);
     if (this.over || this.safe || speed <= G.softHit) return;
     const hard = speed - G.softHit;
     if (G.id === 'cargo') {
@@ -261,7 +285,7 @@ export class StoryMission extends Mission {
     const score = average(mem.marks);
     const stars = starsFor(data, score);
     const reward = Math.round(data.pay.base + data.pay.bonus * score);
-    this.pass(reward, { best: this.t, stars }, `${words(data.starText)} ${num(score * 100)}٪ · ${formatTime(this.t)}`);
+    this.pass(reward, { best: this.t, stars }, `${this.result || `${words(data.starText)} ${num(score * 100)}٪`} · ${formatTime(this.t)}`);
   }
 
   // ------------------------------------------------------------------ every step
@@ -272,7 +296,8 @@ export class StoryMission extends Mission {
     this.t += dt;
     this.stageT += dt;
     this.hitT = (this.hitT || 0) - dt;
-    if (v.wrecked || !v.active) return this.fail('failWrecked');
+    if ((v.wrecked || !v.active) && !step.loose) return this.fail('failWrecked');
+    if (data.night && !isNight(g.world.hours)) g.world.hours = STORY.night[1] - 0.01; // it stays dark until it is over
     this.riding = p.state === 'drive' && p.vehicle === v;
     this.hintKey = '';
     this.busy = false;
@@ -307,7 +332,7 @@ export class StoryMission extends Mission {
       if (s.do === 'visit') this.aimAll();
       else if (this.aimed) this.target(this.aimed.x, this.aimed.z, this.aimed.r, null, 'drop');
     }
-    if (step.free) g.missionTarget = { x: v.x, z: v.z };
+    if (step.free && !step.loose) g.missionTarget = { x: v.x, z: v.z };
     this.outT = Math.max(0, this.outT - dt * 0.5);
     this.judge(dt);
     if (this.over) return;
@@ -343,7 +368,8 @@ export class StoryMission extends Mission {
     if (!barsOnly) this.showGoal(g, s);
     const id = data.gauge.id;
     let bars = [];
-    if (id === 'heat' && mem.heat) {
+    if (this.step.bars) bars = this.step.bars(this, s);
+    else if (id === 'heat' && mem.heat) {
       const stops = data.stages.find((k) => k.do === 'visit').stops;
       bars = stops.map((o, i) => ({ label: o.short, k: mem.heat[i] / 100, done: mem.heat[i] < 0, on: i === mem.pick && s.do === 'visit' }));
     } else if (id === 'tip') bars = [{ label: t('fareTip'), k: mem.gauge / 100 }];
@@ -378,12 +404,23 @@ export class StoryMission extends Mission {
     this.st = {};
     this.prop?.dispose();
     this.prop = null;
+    for (const p of this.props) p.dispose();
+    this.props.length = 0;
+    for (const p of this.pilots) {
+      p.v.steady = false;
+      p.v.frail = 1;
+      p.release();
+    }
+    this.pilots.length = 0;
+    for (const v of this.ownCars) if (v.reservedBy === this) v.reservedBy = null;
+    if (this.data.traffic) this.game.traffic.density = 1;
     super.cleanup();
   }
 
   blips(list) {
     if (!this.ride) return;
-    if (!this.riding) list.push({ x: this.ride.x, z: this.ride.z, symbol: 'ride', state: 'active', size: 9, edge: true });
+    this.step.blips?.(this, this.stage, list);
+    if (!this.riding && !this.step.loose) list.push({ x: this.ride.x, z: this.ride.z, symbol: 'ride', state: 'active', size: 9, edge: true });
     // The other orders.
     this.st.stops?.forEach(({ stop }, i) => {
       if (this.mem.heat[i] >= 0 && i !== this.mem.pick) list.push({ x: stop.x, z: stop.z, type: 'dot', color: this.data.color, size: 7, edge: true });
@@ -394,18 +431,15 @@ export class StoryMission extends Mission {
 /** The save point that a player who had done everything well would have at stage `n` (test menu). */
 export function snapshotAt(roads, data, n) {
   const m = { mem: freshMemory(data), data };
-  let at = data.ride.at;
-  for (let i = 0; i < n; i++) {
-    const s = data.stages[i];
-    STEPS[s.do].skip(m, s);
-    at = s.at || s.stops?.at(-1).at || at;
-  }
-  const k = kerbStop(roads, ...at);
+  const last = data.stages[n];
+  for (let i = 0; i < n; i++) STEPS[data.stages[i].do].skip(m, data.stages[i]);
+  const k = STEPS[last.do].spot?.(data, last, m.mem) || kerbStop(roads, ...stopBefore(data, n));
   return { rev: data.rev, stage: n, t: 0, mem: m.mem, ride: { x: k.x, z: k.z, h: k.h, health: 1000 } };
 }
 
 /** Is a stored save point still one of this mission (and whole)? */
 export function validSnapshot(data, s) {
-  return !!s && s.rev === data.rev && Number.isInteger(s.stage) && s.stage > 0 && s.stage < data.stages.length && [s.ride?.x, s.ride?.z, s.ride?.h].every(Number.isFinite) && Array.isArray(s.mem?.marks) && (!s.mem.rider || peopleOf(data).includes(s.mem.rider));
+  const keeps = STEPS[data.stages[s?.stage]?.do]?.keeps;
+  return !!s && (!keeps || !!s.mem?.[keeps]) && s.rev === data.rev && Number.isInteger(s.stage) && s.stage > 0 && s.stage < data.stages.length && [s.ride?.x, s.ride?.z, s.ride?.h].every(Number.isFinite) && Array.isArray(s.mem?.marks) && (!s.mem.rider || peopleOf(data).includes(s.mem.rider));
 }
 

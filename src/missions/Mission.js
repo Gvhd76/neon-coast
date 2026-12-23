@@ -25,7 +25,7 @@ export class Mission {
     const g = this.game;
     g.traffic?.clearArea(x, z, 14);
     for (const v of [...g.vehicles.list]) {
-      if (v === g.player.vehicle || v.driver) continue;
+      if (v === g.player.vehicle || v.driver || this.ownCars.includes(v)) continue;
       if (Math.hypot(v.x - x, v.z - z) < 7) g.vehicles.remove(v);
     }
     const v = g.vehicles.spawn(model, x, z, h, { fuel: 1, ...opts });

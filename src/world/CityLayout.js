@@ -3,6 +3,7 @@
 // Neon Coast itself is the original 400 x 400 m in the west; round it lie the new northern and
 // southern quarters, and in the east the district «تهران» with the Azadi square.
 
+import { deckAt } from './ParkingLayout.js';
 import { SQUARE, SQUARE_ARMS, squareAt, sqDistance } from './SquareLayout.js';
 import { PLACES, STREETS } from '../config/names.js';
 
@@ -338,7 +339,7 @@ export function groundHeightAt(x, z) {
   const sq = squareAt(x, z);
   if (sq) return sq === 'island' ? CURB : 0;
   if (onRoad(x, z)) return 0;
-  return CURB;
+  return deckAt(x, z) ?? CURB;
 }
 
 export function waterDepthAt(x, z) {
@@ -504,7 +505,7 @@ export const WEAPON_SPOTS = [
 ];
 
 export const MISSION_STARTS = {
-  race: { x: B(2, 1).cx - 8, z: B(2, 1).z0 + 8 },
+  race: { x: B(2, 1).cx - 8, z: B(2, 1).z0 + 2 },
   delivery: { x: B(1, 3).x0 + 26, z: B(1, 3).z0 + 2 },
   timed: { x: B(0, 1).x1 - 2, z: B(0, 1).z0 + 6 },
   heat: { x: B(3, 0).x0 + 2, z: B(3, 0).cz - 8 },

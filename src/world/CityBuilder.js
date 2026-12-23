@@ -36,6 +36,8 @@ import { buildRoundabout, buildCanal } from './Landmarks.js';
 import { ChunkStream, CHUNK, newBuilders, noBuilders, makeMeshes } from './ChunkStream.js';
 import { SQUARE, rectMinusSquare, clipOutsideSquare, sqPoint } from './SquareLayout.js';
 import { buildQuarterBlock, buildVerges } from './Quarters.js';
+import { buildParkingDeck } from './ParkingDeck.js';
+import { DECK, DECK_STALLS } from './ParkingLayout.js';
 import { buildSquareRoad, buildIsland, buildTower } from './Azadi.js';
 
 const PASTELS = ['#ffc9d6', '#b8f2e6', '#ffe1b8', '#d9c9ff', '#fff1bd', '#c3e3ff', '#ffd6a5', '#cdeac0', '#fcd5ce'];
@@ -1279,9 +1281,11 @@ export class CityBuilder {
       { side: 'x0', x0: block.x0, z0: block.z0, x1: block.x0, z1: block.z1, nx: -1, nz: 0 },
       { side: 'x1', x0: block.x1, z0: block.z0, x1: block.x1, z1: block.z1, nx: 1, nz: 0 },
     ];
+    const alley = block.type === 'downtown'; // one opens in the middle of every side: keep its mouth clear
     for (const s of sides) {
       if (opts.skip && opts.skip.includes(s.side)) continue;
       const L = Math.hypot(s.x1 - s.x0, s.z1 - s.z0);
+      const clear = (d) => (alley && Math.abs(d - L / 2) < 4.5 ? L / 2 + 5 : d);
       const ux = (s.x1 - s.x0) / L;
       const uz = (s.z1 - s.z0) / L;
       const rot = Math.atan2(s.nx, s.nz);
@@ -1295,7 +1299,7 @@ export class CityBuilder {
       const tree = opts.tree || 'palm';
       const planes = hasPlanes(block, s.side);
       for (let d = 26; d < L - 12; d += 30) {
-        const [x, z] = at(d + r.range(-1, 1), 1.7);
+        const [x, z] = at(clear(d + r.range(-1, 1)), 1.7);
         if (opts.noTrees) break;
         this.props.add(planes ? 'chenar' : tree, x, z, r.range(0, 6), { scale: r.range(0.85, 1.1) });
       }
@@ -1313,11 +1317,11 @@ export class CityBuilder {
         if (r.chance(0.65)) continue;
         const kind = r.pick(furniture);
         const inset = kind === 'bench' ? 3.3 : kind === 'hydrant' && !hasJooy(block, s.side) ? 1.3 : 3.1;
-        const [x, z] = at(d, inset);
+        const [x, z] = at(clear(d), inset);
         this.props.add(kind, x, z, rot); // benches face the street
       }
       if (opts.busStop === s.side) {
-        const [x, z] = at(L / 2, 2.0);
+        const [x, z] = at(L / 2 - (alley ? 9 : 0), 2.0);
         this.props.add('busstop', x, z, rot + Math.PI);
       }
     }
@@ -1575,33 +1579,12 @@ export class CityBuilder {
   buildParking(b) {
     const L = b.lot;
     const C = this.chunk(b.cx, b.cz);
-    const white = col('#f0f0ea');
-    // Stall rows along z with an aisle in the middle.
-    const rows = [L.z0 + 3, L.z0 + 20, L.z0 + 26, L.z1 - 3];
-    const spots = [];
-    // Stalls keep clear of a roundabout's sidewalk and of the car dealer's forecourt (east end).
-    const dealX = POI.dealer.x - 7.5;
-    const clear = (x, z) => x < dealX && ROUNDABOUTS.every((o) => Math.hypot(x - o.x, z - o.z) > o.r + SIDEWALK + 3);
-    for (let x = L.x0 + 1.5; x < L.x1 - 2; x += 3) {
-      for (const [zs, ze] of [[L.z0 + 0.5, L.z0 + 6.5], [L.z0 + 18, L.z0 + 24], [L.z0 + 24.5, L.z0 + 30.5], [L.z1 - 6.5, L.z1 - 0.5]]) {
-        if (clear(x, zs) && clear(x, ze)) this.markings.flat(x - 0.07, zs, x + 0.07, ze, CURB + 0.006, white);
-      }
-    }
-    for (let x = L.x0 + 3; x < L.x1 - 2; x += 3) {
-      for (const sp of [{ x, z: L.z0 + 3.5, heading: 0 }, { x, z: L.z0 + 21, heading: Math.PI }, { x, z: L.z0 + 27.5, heading: 0 }, { x, z: L.z1 - 3.5, heading: Math.PI }]) {
-        if (clear(sp.x - 1.5, sp.z) && clear(sp.x + 1.5, sp.z)) spots.push(sp);
-      }
-    }
-    this.parkingSpots = spots;
-    void rows;
-    // Booth + barrier.
-    C.details.box(L.x0 + 2, CURB + 1.3, b.cz, 2.2, 2.6, 2.2, col('#f4efe6'));
-    C.details.box(L.x0 + 2, CURB + 2.75, b.cz, 2.8, 0.3, 2.8, col('#2257c5'));
-    this.physics.addStatic(makeOBB(L.x0 + 2, b.cz, 1.1, 1.1, 0, CURB, CURB + 2.9, 'building'));
-    this.sign(b.cx, CURB + 5.2, b.z0 + 0.6, 0, -1, 'parking', 1.0, 8);
-    C.details.box(b.cx - 4, CURB + 2.6, b.z0 + 0.6, 0.25, 5.2, 0.25, col('#4b5058'));
-    C.details.box(b.cx + 4, CURB + 2.6, b.z0 + 0.6, 0.25, 5.2, 0.25, col('#4b5058'));
-    for (let x = L.x0 + 8; x < L.x1; x += 14) this.props.add('lamp', x, L.z0 + 12, 0);
+    buildParkingDeck(this, C);
+    // Some of the stalls have cars in them; the ones at street level are south of the building.
+    this.parkingSpots = [...DECK_STALLS.lower, ...DECK_STALLS.upper];
+    for (let x = 54.5; x < DECK.x1; x += 3) this.parkingSpots.push({ x, z: L.z1 - 3.5, heading: Math.PI });
+    for (let x = 53; x < DECK.x1 + 1; x += 3) this.markings.flat(x - 0.07, L.z1 - 6.5, x + 0.07, L.z1 - 0.5, CURB + 0.006, col('#f0f0ea'));
+    for (const x of [70, 78]) this.props.add('lamp', x, L.z0 + 12, 0);
     this.buildDealer(b, C);
     this.streetProps(b, { tree: 'tree', noTrees: false });
   }

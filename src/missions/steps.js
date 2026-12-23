@@ -2,6 +2,7 @@ import { STORY } from '../config/tuning.js';
 import { t, num } from '../core/i18n.js';
 import { Actor } from './Actor.js';
 import { standSpot } from './stops.js';
+import { ACTION_STEPS } from './action.js';
 
 // The kinds of stages a mission can be made of (`do:` in the data files). Each has
 //   enter(m, s)       the stage begins
@@ -10,6 +11,7 @@ import { standSpot } from './stops.js';
 //   leave(m, s)       it is over
 //   skip(m, s)        pretend it was done well (starting from a later stage in the test menu)
 //   goal(m, s)        the line at the top, when it is not simply s.goal
+//   free              the player may be on foot
 // `m` is the StoryMission, m.st what this stage needs only for itself, m.mem what a save point keeps.
 
 const R = 6.5;
@@ -267,4 +269,7 @@ export const STEPS = {
       m.mem.marks.push(1);
     },
   },
+
+  // With other drivers in them, or on foot: action.js.
+  ...ACTION_STEPS,
 };

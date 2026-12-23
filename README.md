@@ -420,6 +420,15 @@ through its scope.
      the tip.
   2. **پیک موتوری** (courier): four hot orders in any order; each dish cools at its own speed.
   3. **بار وانت آبی** (blue pickup): twelve crates of pottery; every hit breaks some of them.
+  4. **ماشین عروس** (v1.19, wedding convoy): ride with four cars to the hall. Others push in between
+     them: stay beside those, honk or nudge until they leave.
+  5. **کیف‌قاپ** (bag snatcher): after a thief on a motorcycle, through streets and alleys. He tires while
+     you are close; then pick up the bag and take it back.
+  6. **ماشین دزدی** (stolen car): three witnesses tell the model, the colour and the place. Try the key
+     on the right car on the top deck of the car park, then bring it home with two cars after you.
+  7. **کورس شبانه** (night race): only at night, against a clean, a dirty and a wild driver. The police
+     arrive half-way.
+- The central car park is a real one (v1.19, `world/ParkingLayout.js`): two decks joined by ramps.
 - Hidden test menu: tap the title of the pause menu (or the version on the start screen) five times
   within three seconds. It starts any mission at any stage, or ends it as won or lost.
 - **Auto-save** to localStorage every 20 s, after every reward or purchase, and on pause.
@@ -588,7 +597,8 @@ licenses/              third-party licence texts
   stars, dialogue) like `taxi.js`, and add it to `data/index.js`. Its symbol comes from
   `ui/Symbols.js` under the same id, names from `config/names.js`, looks of people from
   `data/people.js`. A stage is one of the steps in `missions/steps.js`: board, drive, pickup, drop,
-  visit, load, unload. Raise `rev` when the stages change, so that old save points are dropped.
+  visit, load, unload, or in `missions/action.js`: convoy, chase, grab, meet, search, escape, race
+  (their other cars are driven by `missions/Pilot.js` along a `missions/Track.js`). Raise `rev` when the stages change, so that old save points are dropped.
 - **New mission with its own code**:
   1. Subclass `missions/Mission.js`. It gives you `spawnCar`, `target`, `pass`, `fail`, timers
      and cleanup.

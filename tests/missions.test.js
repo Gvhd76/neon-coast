@@ -8,8 +8,10 @@ import { StoryMission, starsFor, average, snapshotAt, validSnapshot, freshMemory
 import { kerbStop, routeLength } from '../src/missions/stops.js';
 import { PLACES, STREETS, SHOPS, PEOPLE } from '../src/config/names.js';
 import { VEHICLES } from '../src/vehicles/VehicleCatalog.js';
+import { trackOf } from '../src/missions/action.js';
+import { DECK, DECK_STALLS, deckAt } from '../src/world/ParkingLayout.js';
 import { RoadNetwork } from '../src/world/RoadNetwork.js';
-import { groundHeightAt } from '../src/world/CityLayout.js';
+import { groundHeightAt, onRoad, waterDepthAt } from '../src/world/CityLayout.js';
 
 const roads = new RoadNetwork();
 const LATIN = /[A-Za-z]/;
@@ -43,6 +45,8 @@ test('every mission file is complete and refers to things that exist', () => {
         if (o.shop) assert.ok(SHOPS[o.shop], o.shop);
       }
       for (const o of s.stops || []) (text(o.say), assert.ok(o.keep > 60));
+      for (const [who, line] of [...(s.raid || []), ...(s.hunters?.say || [])]) (text(line), assert.ok(PEOPLE[who], who));
+      for (const c of [...(s.cars || []), ...(s.pests || []), ...(s.hunters?.cars || [])]) assert.ok(VEHICLES[c.model], c.model);
       for (const [who, line] of s.stops ? [] : s.say || []) (text(line), assert.ok(PEOPLE[who], who));
       for (const [at, who, line] of s.ride || []) (text(line), assert.ok(at > 0 && PEOPLE[who], who));
     }
@@ -64,6 +68,7 @@ test('missions start on the pavement and every stop is at a kerb', () => {
 
 test('missions are long enough for three minutes of driving', () => {
   for (const d of STORY_MISSIONS) {
+    if (d.tracks) continue;
     let [x, z] = d.ride.at;
     let len = 0;
     for (const s of d.stages) {
@@ -95,6 +100,53 @@ test('a save point can be made for every stage and only good ones are taken back
     const good = snapshotAt(roads, d, 1);
     for (const bad of [null, 'x', {}, { ...good, rev: 0 }, { ...good, stage: 99 }, { ...good, stage: 0 }, { ...good, ride: null }, { ...good, mem: null }, { ...good, mem: { ...good.mem, rider: 'nobody' } }]) assert.ok(!validSnapshot(d, bad));
     assert.equal(freshMemory(d).crates?.length, d.crates);
+    const keeps = d.stages.findIndex((k) => STEPS[k.do].keeps);
+    if (keeps > 0) assert.ok(!validSnapshot(d, { ...snapshotAt(roads, d, keeps), mem: freshMemory(d) }));
   }
   assert.ok(StoryMission);
+});
+
+test('the tracks of convoy, thief and race follow the streets', () => {
+  for (const d of STORY_MISSIONS.filter((k) => k.tracks)) {
+    const own = d.stages.filter((s) => s.from !== undefined);
+    assert.ok(own.length);
+    own.forEach((s, i) => {
+      const T = trackOf(d, s.way);
+      assert.ok(s.from < T.length && (s.to ?? 0) <= T.length, `${d.id}: ${T.length}`);
+      if (s.to && i) assert.equal(s.from, own[i - 1].to);
+      for (const p of s.pests || []) assert.ok(p.at > s.from && p.at < s.to - 80 && p.gap < d.convoy.cars.length - 1);
+    });
+    let total = 0;
+    d.tracks.forEach((_, n) => {
+      const T = trackOf(d, n);
+      total += T.length;
+      let off = 0;
+      for (let k = 0; k < T.length; k += 2.5) {
+        const p = T.at(k, {});
+        if (!onRoad(p.x, p.z)) off++;
+        assert.ok(waterDepthAt(p.x, p.z) === 0, `${d.id} ${n} ${k}`);
+      }
+      assert.ok(off * 2.5 < (d.id === 'thief' ? 330 : 1), `${d.id}: ${off * 2.5} m off the road`);
+      assert.ok(Math.abs(T.find(T.at(100, {}).x, T.at(100, {}).z, 90) - 100) < 1);
+    });
+    assert.ok(total > 1300, `${d.id}: ${total}`);
+  }
+});
+
+test('the car park: two decks that a car can climb to, with a place for every car of the mission', () => {
+  // Up both ramps and into the upper row without a step.
+  const way = [[81, -81], [79, -81], [65, -81], [45, -80], [45, -75], [45, -63], [45, -59], [60, -59], [60, -67]];
+  let last = groundHeightAt(...way[0]);
+  for (let i = 1; i < way.length; i++) {
+    for (let k = 0; k <= 60; k++) {
+      const h = groundHeightAt(way[i - 1][0] + ((way[i][0] - way[i - 1][0]) * k) / 60, way[i - 1][1] + ((way[i][1] - way[i - 1][1]) * k) / 60);
+      assert.ok(Math.abs(h - last) < 0.12, `${way[i]} ${k}: ${last} to ${h}`);
+      last = h;
+    }
+  }
+  assert.ok(Math.abs(last - (DECK.base + 2 * DECK.storey)) < 1e-9);
+  assert.equal(deckAt(72, -65), null);
+  const { cars } = STORY_MISSIONS.find((d) => d.id === 'stolen').stages.find((s) => s.do === 'search');
+  assert.ok(cars.length <= DECK_STALLS.upper.length);
+  assert.equal(cars.filter((c) => c.right).length, 1);
 });

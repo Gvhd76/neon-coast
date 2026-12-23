@@ -6,6 +6,12 @@ export const CAST = {
   rahim: { who: 'worker', seed: 5, fem: false, age: 2, hair: '#8d8b86', hairStyle: 'short', facial: 'mustache', topColor: '#2f4a6b' },
   minoo: { who: 'casual', seed: 12, fem: true, age: 1, hair: '#2a1c14', hairStyle: 'bun', topColor: '#b33a3a' },
   morteza: { who: 'casual', seed: 21, fem: false, age: 2, hair: '#6f6a63', hairStyle: 'side', facial: 'beard', topColor: '#6b5b3e' },
+  sohrab: { who: 'business', seed: 51, fem: false, age: 0, skin: '#e0a982', hat: null, glasses: null, hair: '#141210', hairStyle: 'side', facial: 'stubble' },
+  nasrin: { who: 'business', seed: 52, fem: true, age: 1, skin: '#efc3a1', hair: '#2a1c14', hairStyle: 'bun', topColor: '#2f6f73' },
+  siamak: { who: 'street', seed: 53, fem: false, age: 0, skin: '#e0a982', hat: null, hair: '#141210', hairStyle: 'side', facial: 'stubble', topColor: '#24303f' },
+  rad: { who: 'business', seed: 54, fem: false, age: 2, skin: '#c98d64', hat: null, hair: '#5a5650', hairStyle: 'short', facial: 'mustache' },
+  kaveh: { who: 'skater', seed: 55, fem: false, age: 0, skin: '#e0a982', hat: null, hair: '#2a1d15', hairStyle: 'curly', facial: null, topColor: '#d9782d' },
+  akbar: { who: 'worker', seed: 56, fem: false, age: 2, skin: '#c98d64', hair: '#8d8b86', hairStyle: 'short', facial: 'beard', topColor: '#4c5a66' },
   // مسافرها و مشتری‌ها
   karimi: { who: 'casual', seed: 31, fem: true, age: 1, height: 0.9, skin: '#efc3a1', hat: 'bandana', hatColor: '#3d5a80', hair: '#2a1d15', hairStyle: 'bun', top: 'cardigan', topColor: '#7a8fa6', sleeves: 'long', jacket: null },
   nima: { who: 'skater', seed: 32, fem: false, age: 0, skin: '#e0a982', hat: null, hair: '#141210', hairStyle: 'curly', facial: null },

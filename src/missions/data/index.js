@@ -3,5 +3,9 @@
 import taxi from './taxi.js';
 import courier from './courier.js';
 import vanet from './vanet.js';
+import wedding from './wedding.js';
+import thief from './thief.js';
+import stolen from './stolen.js';
+import nightrace from './nightrace.js';
 
-export const STORY_MISSIONS = [taxi, courier, vanet];
+export const STORY_MISSIONS = [taxi, courier, vanet, wedding, thief, stolen, nightrace];

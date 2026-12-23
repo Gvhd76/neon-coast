@@ -563,9 +563,9 @@ export class Player {
       return;
     }
     if (this.locked) {
-      // Held on the start line (race countdown).
+      // Held on the start line (race countdown). (Braking on when it stands would be reverse gear.)
       v.throttle = 0;
-      v.brake = 1;
+      v.brake = v.forward > 0.3 ? 1 : 0;
       v.handbrake = true;
       v.steer = 0;
       this.seatSync();

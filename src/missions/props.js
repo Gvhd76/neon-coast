@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundHeightAt } from '../world/CityLayout.js';
 import { symbolCanvas } from '../ui/Symbols.js';
 
 // What the mission vehicles carry. Each is a child of the vehicle's body, so it leans and bounces
@@ -114,4 +115,88 @@ export class Crates {
   }
 }
 
-export const PROPS = { foodbox: FoodBox, crates: Crates };
+/** Flowers and ribbons on the bonnet, the roof and the door handles of the bride's car. */
+export class Flowers {
+  constructor(v) {
+    const { halfLength: L, halfWidth: W, height: H } = v;
+    const at = []; // [x, y, z, size]
+    for (let i = 0; i < 26; i++) {
+      // A heart on the bonnet, a garland across the back of it.
+      const a = (i / 16) * Math.PI * 2;
+      if (i < 16) at.push([Math.sin(a) ** 3 * 0.42, H * 0.665, L * 0.66 + (0.36 * Math.cos(a) - 0.13 * Math.cos(2 * a) - 0.06 * Math.cos(3 * a)), 0.085]);
+      else at.push([((i - 20.5) / 5) * W * 0.72, H + 0.01, -0.12 + Math.abs(i - 20.5) * 0.03, 0.09]);
+    }
+    for (const x of [-1, 1]) for (const z of [0.05, -0.85]) at.push([x * (W + 0.02), H * 0.56, z, 0.07]);
+    this.group = new THREE.Group();
+    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, flatShading: true }), at.length);
+    const tint = new THREE.Color();
+    at.forEach(([x, y, z, s], i) => {
+      this.mesh.setMatrixAt(i, M.compose(P.set(x, y, z), Q.identity(), S.set(s, s * 0.8, s)));
+      this.mesh.setColorAt(i, tint.set(['#e8568f', '#ffffff', '#d92f4b', '#ffd0e0'][i % 4]));
+    });
+    const ribbon = new THREE.MeshStandardMaterial({ color: '#fff4f8', roughness: 0.6 });
+    for (const x of [-1, 1]) {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, L * 0.62), ribbon);
+      r.position.set(x * W * 0.42, H * 0.65, L * 0.64);
+      r.rotation.y = x * -0.3;
+      this.group.add(r);
+    }
+    this.group.add(this.mesh);
+    v.bodyGroup.add(this.group);
+  }
+
+  dispose() {
+    this.group.removeFromParent();
+    this.group.traverse((o) => {
+      o.geometry?.dispose();
+      o.material?.dispose();
+    });
+    this.mesh.dispose();
+  }
+}
+
+/** The snatched handbag: on the thief's shoulder, then lying in the street. */
+export class BagProp {
+  constructor(scene, v) {
+    this.scene = scene;
+    this.group = new THREE.Group();
+    const leather = new THREE.MeshStandardMaterial({ color: '#a2572b', roughness: 0.55 });
+    const brass = new THREE.MeshStandardMaterial({ color: '#e0b04a', roughness: 0.35, metalness: 0.6 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.14), leather);
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.12, 0.155), new THREE.MeshStandardMaterial({ color: '#7f3f1c', roughness: 0.6 }));
+    flap.position.y = 0.08;
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.17), brass);
+    lock.position.y = 0.02;
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.014, 6, 16, Math.PI), leather);
+    strap.position.y = 0.13;
+    body.castShadow = true;
+    this.group.add(body, flap, lock, strap);
+    if (v) {
+      this.group.position.set(0.24, 1.0, -0.42);
+      this.group.rotation.y = Math.PI / 2;
+      v.bodyGroup.add(this.group);
+    }
+  }
+
+  lay(x, z) {
+    this.group.removeFromParent();
+    this.group.position.set(x, groundHeightAt(x, z) + 0.09, z);
+    this.group.rotation.set(-1.35, 0.6, 0);
+    this.group.scale.setScalar(1.35);
+    this.scene.add(this.group);
+  }
+
+  take() {
+    this.group.removeFromParent();
+  }
+
+  dispose() {
+    this.group.removeFromParent();
+    this.group.traverse((o) => {
+      o.geometry?.dispose();
+      o.material?.dispose();
+    });
+  }
+}
+
+export const PROPS = { foodbox: FoodBox, crates: Crates, flowers: Flowers };

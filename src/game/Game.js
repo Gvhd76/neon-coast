@@ -221,7 +221,7 @@ export class Game {
 
   /** A motorcycle hits something (or is hit): hard enough, and the rider comes off. */
   bikeCrash(v, other, speed, px, pz) {
-    if (v.fallen) return;
+    if (v.fallen || v.steady) return;
     const rider = v.driver;
     if (!rider) {
       if (speed > RIDING.tipAt && !v.holding && !v.reservedBy) v.fall();

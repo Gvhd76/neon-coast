@@ -8,7 +8,7 @@ import { RaceMission } from './RaceMission.js';
 import { DeliveryMission } from './DeliveryMission.js';
 import { TimedMission, TIMED_MEDALS } from './TimedMission.js';
 import { HeatMission } from './HeatMission.js';
-import { StoryMission, snapshotAt, validSnapshot, words } from './StoryMission.js';
+import { StoryMission, isNight, snapshotAt, validSnapshot, words } from './StoryMission.js';
 import { STORY_MISSIONS } from './data/index.js';
 import { REMARKS } from './data/remarks.js';
 import { Lines } from '../ai/Mind.js';
@@ -103,6 +103,42 @@ addStrings('en', {
   testWin: 'Win now',
   testLose: 'Lose now',
   testUnlock: 'Unlock all missions',
+  onlyNight: 'Only at night.',
+  waitNight: 'Wait until night',
+  convoyBar: 'Convoy',
+  pestComes: 'Somebody is pushing in!',
+  pestGone: 'Gone! The convoy is together again',
+  objPestComing: 'Stop the intruder (red mark) from getting in',
+  objPestIn: 'Push the intruder out: stay beside it, honk or nudge',
+  objConvoyFar: 'Go back to the convoy',
+  failConvoy: 'The convoy was torn apart',
+  failConvoyCar: 'A car of the convoy was wrecked',
+  thiefBar: 'His nerve',
+  thiefHit: 'He is wobbling!',
+  thiefFell: 'He is down! Get the bag',
+  objThiefFar: 'He is getting away — catch up!',
+  bagBack: 'You have the bag',
+  failThiefGone: 'You lost the thief',
+  failThiefHome: 'The thief reached his hideout',
+  failWitness: 'The witness got hurt',
+  tryKey: 'Try the key',
+  tryKeyLong: 'try the key',
+  keyTurns: 'The key turns! This is the one',
+  keyWrong: 'Wrong car! The alarm went off',
+  objToDeck: 'Go up to the top deck of the car park',
+  objFindCar: 'Find the {car} and try the key in it',
+  objGetInFound: 'Get in the car',
+  carBar: 'Car',
+  objShake: 'Shake them off, on the way to {place}',
+  huntersGone: 'They have given up',
+  failAlarm: 'The guard heard the alarms',
+  failCarRuined: 'There was nothing left to bring back',
+  objReady: 'Ready…',
+  objRaceCops: 'Police! Do not stop, on to the finish',
+  raceWon: '{who} is over the line first',
+  rivalCaught: 'The police got {who}!',
+  failRaceOver: 'The race was over before you got there',
+  place4: '4th place',
 });
 addStrings('fa', {
   m_race: 'مسابقه نئون',
@@ -189,6 +225,42 @@ addStrings('fa', {
   testWin: 'برد فوری',
   testLose: 'باخت فوری',
   testUnlock: 'باز کردن همه‌ی مأموریت‌ها',
+  onlyNight: 'فقط شب‌ها.',
+  waitNight: 'تا شب صبر کن',
+  convoyBar: 'کاروان',
+  pestComes: 'یکی می‌خواهد لای کاروان بیاید!',
+  pestGone: 'رفت! کاروان دوباره جمع شد',
+  objPestComing: 'نگذار مزاحم (نشان قرمز) وارد کاروان شود',
+  objPestIn: 'مزاحم را بیرون کن: کنارش بمان، بوق بزن یا هُلش بده',
+  objConvoyFar: 'به کاروان برگرد',
+  failConvoy: 'کاروان از هم پاشید',
+  failConvoyCar: 'یکی از ماشین‌های کاروان نابود شد',
+  thiefBar: 'نفس دزد',
+  thiefHit: 'تعادلش به هم خورد!',
+  thiefFell: 'زمین خورد! کیف را بردار',
+  objThiefFar: 'دارد فرار می‌کند، خودت را برسان!',
+  bagBack: 'کیف را پس گرفتی',
+  failThiefGone: 'دزد را گم کردی',
+  failThiefHome: 'دزد به مخفیگاهش رسید',
+  failWitness: 'شاهد آسیب دید',
+  tryKey: 'امتحان کلید',
+  tryKeyLong: 'کلید را امتحان کن',
+  keyTurns: 'کلید چرخید! خودش است',
+  keyWrong: 'اشتباه بود! دزدگیرش صدا کرد',
+  objToDeck: 'به طبقه‌ی بالای پارکینگ برو',
+  objFindCar: '{car} را پیدا کن و کلید را امتحان کن',
+  objGetInFound: 'سوار ماشین شو',
+  carBar: 'ماشین',
+  objShake: 'تعقیب‌کننده‌ها را جا بگذار و به {place} برو',
+  huntersGone: 'دست از سرت برداشتند',
+  failAlarm: 'نگهبان با صدای دزدگیرها رسید',
+  failCarRuined: 'از ماشین چیزی نماند که پس بدهی',
+  objReady: 'آماده…',
+  objRaceCops: 'پلیس! نایست، تا خط پایان برو',
+  raceWon: '{who} اول رسید',
+  rivalCaught: 'پلیس {who} را گرفت!',
+  failRaceOver: 'پیش از رسیدنت مسابقه تمام شد',
+  place4: 'مقام چهارم',
 });
 
 for (const m of STORY_MISSIONS) {
@@ -344,22 +416,23 @@ export class MissionSystem {
     const rec = this.records[id];
     const best = rec?.stars ? `${starsHTML(rec.stars)} ${rec.best ? formatTime(rec.best) : ''}` : t('notPlayed');
     const cp = this.saved[id];
-    const need = data.stars.map((s, i) => `<span>${'★'.repeat(i + 2)} ${num(s * 100)}٪</span>`).join('');
+    const wait = data.night && !isNight(this.game.world.hours);
+    const need = data.stars.map((s, i) => `<span>${'★'.repeat(i + 2)} ${data.starNeed ? words(data.starNeed[i]) : num(s * 100) + '٪'}</span>`).join('');
     return `
       <div class="screen screen-mission">
         <div class="panel mission-panel story" style="--mc:${data.color}">
           <div class="mission-icon">${symbolSVG(id, this.state(id))}</div>
           <div class="panel-title">${t('m_' + id)}</div>
           <div class="brief">${briefHTML(data.brief)}</div>
-          <p class="mission-desc">${t('m_' + id + '_d')}</p>
+          <p class="mission-desc">${t('m_' + id + '_d')}${wait ? ` <b>${t('onlyNight')}</b>` : ''}</p>
           <div class="mission-meta">
             <div><span>${t('reward')}</span><b>${rewardText(id)}</b></div>
             <div><span>${words(data.starText)}</span><b class="need">${need}</b></div>
             <div><span>${t('bestRecord')}</span><b>${best}</b></div>
           </div>
           <div class="panel-foot">
-            ${cp ? `<button class="mbtn primary" data-act="mcontinue">${ICONS.play}<span>${t('onward')}</span></button>` : ''}
-            <button class="mbtn ${cp ? '' : 'primary'}" data-act="mstart">${cp ? '' : ICONS.play}<span>${t(cp ? 'fromStart' : 'start')}</span></button>
+            ${wait ? `<button class="mbtn primary" data-act="mnight">${t('waitNight')}</button>` : `${cp ? `<button class="mbtn primary" data-act="mcontinue">${ICONS.play}<span>${t('onward')}</span></button>` : ''}
+            <button class="mbtn ${cp ? '' : 'primary'}" data-act="mstart">${cp ? '' : ICONS.play}<span>${t(cp ? 'fromStart' : 'start')}</span></button>`}
             <button class="mbtn" data-act="mcancel">${t('cancel')}</button>
           </div>
         </div>
@@ -444,6 +517,9 @@ export class MissionSystem {
     if (act === 'mstart' || act === 'mcontinue') {
       g.resume();
       this.start(this.introId, act === 'mcontinue' ? { snap: this.saved[this.introId] } : {});
+    } else if (act === 'mnight') {
+      g.world.hours = STORY.nightAt;
+      g.menus.rerender();
     } else if (act === 'mcancel') {
       g.resume();
     } else if (act === 'mgps') {
@@ -457,7 +533,7 @@ export class MissionSystem {
       const { id } = this.lost;
       g.resume();
       this.revive();
-      this.start(id, { snap: act === 'mretry' ? this.saved[id] : null, inCar: true });
+      this.start(id, { snap: act === 'mretry' ? this.saved[id] : null, inCar: true, force: true });
     } else if (act === 'mleave') {
       this.lost = null;
       g.resume();
@@ -724,6 +800,8 @@ export class MissionSystem {
   /** When nothing else is offered: with several goals open, the action button picks the next one. */
   fallbackContext() {
     const m = this.active;
+    const own = m?.data && !m.over && m.step.action?.(m, m.stage);
+    if (own) return own;
     if (!m || m.stage?.do !== 'visit' || !m.riding || STEPS.visit.left(m).length < 2) return null;
     return { label: t('nextOrder'), prompt: '', run: () => m.pickNext() };
   }

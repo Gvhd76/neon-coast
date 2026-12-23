@@ -263,7 +263,7 @@ try {
     a.forEach((p, i) => a.slice(i + 1).forEach((q) => (gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y) / M.mapDpr))));
     return { n: a.length, kinds: new Set(a.map((m) => m.b.symbol)).size, gap };
   });
-  check('every place and mission has its own symbol and none overlap', marks.n === 16 && marks.kinds === 16 && marks.gap > 21, JSON.stringify(marks));
+  check('every place and mission has its own symbol and none overlap', marks.n === 20 && marks.kinds === 20 && marks.gap > 21, JSON.stringify(marks));
   await symbolAt('hospital');
   const c1 = await cardText();
   await symbolAt('race');
@@ -283,7 +283,7 @@ try {
   const lg = await game(() => document.querySelectorAll('.map-legend .sym').length);
   await page.screenshot({ path: join(shots, '08c-legend.png') });
   await page.locator('.map-legend [data-act="maplegend"]').click();
-  check('filter and legend work', f1 === '0/12' && f2 === 4 && lg >= 20 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
+  check('filter and legend work', f1 === '0/16' && f2 === 4 && lg >= 20 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
   const states = await game(() => {
     const M = __game.missions;
     const keep = M.records;
@@ -315,11 +315,13 @@ try {
     const at = g.collectBlips().find((b) => b.symbol === 'home');
     const was = { x: g.player.x, z: g.player.z, h: g.world.hours };
     if (g.player.vehicle) return { car: true };
+    const stars = g.police.stars; // (nobody rests at home while the police are after them)
+    g.police.reset();
     g.player.ch.teleport(at.x, at.z, 0);
     g.player.health = 30;
     const c = g.economy.context();
     c?.run?.();
-    const out = { label: c?.label, hp: g.player.health, slept: (g.world.hours - was.h + 24) % 24, saved: Math.abs(JSON.parse(localStorage['neoncoast.save.v1']).hours - g.world.hours) < 0.01 };
+    const out = { stars, label: c?.label, hp: g.player.health, slept: (g.world.hours - was.h + 24) % 24, saved: Math.abs(JSON.parse(localStorage['neoncoast.save.v1']).hours - g.world.hours) < 0.01 };
     g.world.hours = was.h;
     g.player.ch.teleport(was.x, was.z, 0);
     return out;
@@ -392,7 +394,7 @@ try {
 
   // ---- mission: walk into the race marker, open the briefing, start and win the race
   await game(() => {
-    __game.debugTeleport(53, -82);
+    __game.debugTeleport(__game.missions.markers.race.x, __game.missions.markers.race.z);
   });
   await gameSleep(1);
   const mPrompt = await game(() => document.querySelector('.touch').classList.contains('can-act'));
@@ -440,27 +442,31 @@ try {
   await game(() => { for (let i = 0; i < 5; i++) document.querySelector('.screen-pause [data-secret]').click(); });
   await page.waitForSelector('.screen-test', { timeout: 5000 });
   const testRows = await game(() => ({ missions: document.querySelectorAll('.screen-test .mrow').length, buttons: document.querySelectorAll('.screen-test [data-act="mtest"]').length }));
-  check('five taps on the pause title open the test menu', testRows.missions >= 7 && testRows.buttons > 25, JSON.stringify(testRows));
+  check('five taps on the pause title open the test menu', testRows.missions === 11 && testRows.buttons > 45, JSON.stringify(testRows));
   await page.screenshot({ path: join(shots, '16-test-menu.png') });
   await page.locator('.screen-test [data-act="back"]').click();
   await page.locator('[data-act="resume"]').click();
-  for (const id of ['taxi', 'courier', 'vanet']) {
+  for (const id of ['taxi', 'courier', 'vanet', 'wedding', 'thief', 'stolen', 'nightrace']) {
     await game((id) => {
       const g = __game;
       const m = g.missions.markers[id];
       if (g.player.driving) g.player.forceExitVehicle();
       g.debugTeleport(m.x, m.z);
+      delete g.missions.giverRest[id]; // (whoever has just been sent away from there comes back after 20 s)
     }, id);
     const giver = await waitFor((id) => __game.missions.givers[id]?.ok, 12000, 'giver ' + id, id);
     await game((id) => __game.missions.openIntro(id), id);
     await page.waitForSelector('.story .brief p', { timeout: 5000 });
     await page.screenshot({ path: join(shots, `16-${id}-intro.png`) });
+    // (The race is only at night: the briefing offers to wait.)
+    const wait = page.locator('[data-act="mnight"]');
+    if (id === 'nightrace' && (await wait.count())) await wait.click();
     await page.locator('[data-act="mstart"]').click();
     const board = await game(() => ({ id: __game.missions.activeId, goal: document.querySelector('.objective').textContent }));
     await game(() => __game.missions.active.riding || __game.player.warpInto(__game.missions.active.ride));
-    const under = await waitFor(() => __game.missions.active?.index === 1 && document.querySelectorAll('.gauge').length > 0, 10000, 'first stage ' + id);
+    const under = await waitFor(() => __game.missions.active?.index === 1 && (__game.missions.activeId === 'nightrace' ? __game.world.hours > 20 && __game.missions.active.rivals.length === 3 : __game.missions.activeId === 'stolen' || document.querySelectorAll('.gauge').length > 0), 10000, 'first stage ' + id);
     const cp = await game((id) => __game.missions.saved[id]?.stage === 1 && (localStorage.getItem('neoncoast.save.v1') || '').includes('missionPoints'), id);
-    check(`${id}: offered by a person, starts, shows its gauge and saves its point`, giver && board.id === id && /[آ-ی]/.test(board.goal) && under && cp, JSON.stringify(board));
+    check(`${id}: offered by a person, starts, shows its gauge and saves its point`, giver && board.id === id && /[آ-ی]/.test(board.goal) && under && cp, JSON.stringify({ ...board, giver, under, cp }));
     await game((id) => __game.missions.test(id, 2, 'lose'), id);
     await page.waitForSelector('.screen-lost [data-act="mretry"]', { timeout: 10000 });
     if (id === 'taxi') await page.screenshot({ path: join(shots, '16-lost.png') });
@@ -473,6 +479,18 @@ try {
     check(`${id}: winning pays, gives stars and clears the save point`, !end.active && end.money > money && end.rec.stars === 3 && end.stars === 3 && !end.saved && end.riding === 0, JSON.stringify(end));
   }
   await gameSleep(1);
+  // The car park of the stolen car: up both ramps to the top deck.
+  const deck = await game(() => {
+    const g = __game;
+    g.world.hours = 12;
+    g.missions.test('stolen', 5);
+    const m = g.missions.active;
+    const y = m.ride.y;
+    const model = m.ride.model;
+    m.fail('missionAbort');
+    return { y, model };
+  });
+  check('the stolen car stands on the upper deck of the car park', deck.y > 5 && deck.model === 'rakhsh', JSON.stringify(deck));
 
   // ---- combat: punch a pedestrian, shoot with a pistol, buy a gun at the shop
   await game(() => __game.player.exitVehicle());
@@ -739,37 +757,45 @@ try {
   const minds = await game(() => {
     const g = __game;
     const M = g.peds.mind;
-    g.chaos.reset();
-    g.chaos.wait = 1e9;
-    g.police.reset();
-    g.world.hours = 11;
-    g.player.spawn(60, -30, Math.PI);
-    g.camRig.snapBehind(Math.PI);
-    g.peds.reset();
-    g.peds.populate();
-    for (let i = 0; i < 5; i++) g.update(1 / 60);
-    const L = g.peds.list.filter((p) => M.open(p) && !p.scene).slice(0, 8);
-    L.forEach((p, i) => {
-      if (p.state === 'sit') g.peds.standUp(p);
-      if (p.act) M.done(p);
-      p.trait = ['timid', 'curious', 'hot', 'brave'][i % 4];
-      p.ch.teleport(60 + (i - 3.5) * 1.6, -43, 0);
-      g.peds.resume(p);
-    });
-    const said = g.talk.said;
-    M.recent.length = 0;
-    g.talk.quiet = 0; // (somebody may just have said something)
-    M.noise('crash', 60, -39);
-    for (let i = 0; i < 50; i++) g.update(1 / 60);
+    // Whether somebody brave helps is a matter of chance: a few crashes, one after the other.
     const does = {};
-    for (const p of L) (does[p.trait] = does[p.trait] || []).push(p.act?.kind || p.state);
-    const text = [...document.querySelectorAll('.bubble.on')].map((b) => b.textContent);
-    // Behind a wall and out of earshot nobody notices anything.
-    M.recent.length = 0;
-    const calm = L.filter((p) => p.active);
-    for (const p of calm) p.mem.clear();
-    M.noise('horn', 160, 60);
-    return { does, said: g.talk.said - said, text, far: calm.filter((p) => p.mem.list.length).length };
+    const text = [];
+    let saidAll = 0;
+    let far = 0;
+    for (let round = 0; round < 5; round++) {
+      g.chaos.reset();
+      g.chaos.wait = 1e9;
+      g.police.reset();
+      g.world.hours = 11;
+      g.player.spawn(60, -30, Math.PI);
+      g.camRig.snapBehind(Math.PI);
+      g.peds.reset();
+      g.peds.populate();
+      for (let i = 0; i < 5; i++) g.update(1 / 60);
+      const L = g.peds.list.filter((p) => M.open(p) && !p.scene).slice(0, 8);
+      L.forEach((p, i) => {
+        if (p.state === 'sit') g.peds.standUp(p);
+        if (p.act) M.done(p);
+        p.trait = ['timid', 'curious', 'hot', 'brave'][i % 4];
+        p.ch.teleport(60 + (i - 3.5) * 1.6, -43, 0);
+        g.peds.resume(p);
+      });
+      const said = g.talk.said;
+      M.recent.length = 0;
+      g.talk.quiet = 0; // (somebody may just have said something)
+      M.noise('crash', 60, -39);
+      for (let i = 0; i < 50; i++) g.update(1 / 60);
+      for (const p of L) (does[p.trait] = does[p.trait] || []).push(p.act?.kind || p.state);
+      text.push(...[...document.querySelectorAll('.bubble.on')].map((b) => b.textContent));
+      saidAll += g.talk.said - said;
+      // Behind a wall and out of earshot nobody notices anything.
+      M.recent.length = 0;
+      const calm = L.filter((p) => p.active);
+      for (const p of calm) p.mem.clear();
+      M.noise('horn', 160, 60);
+      far += calm.filter((p) => p.mem.list.length).length;
+    }
+    return { does, said: saidAll, text, far };
   });
   check('people take the same crash in different ways and talk', new Set(Object.values(minds.does).flat()).size >= 3 && minds.does.timid.includes('flee') && minds.does.brave.includes('help') && minds.said > 0 && minds.text.length > 0 && minds.far === 0, JSON.stringify(minds));
 
