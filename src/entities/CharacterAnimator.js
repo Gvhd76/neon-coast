@@ -328,6 +328,7 @@ export class CharacterAnimator {
       case 'sit':
         this.poseSit(s, 1);
         if (s.gripL) this.poseWheel(s.gripL, s.gripR);
+        else if (s.passenger) this.poseHandsOnLap();
         break;
       case 'ride':
         this.planned = false;
@@ -1272,6 +1273,16 @@ export class CharacterAnimator {
     this.solveArm(B.upperArmR, _GR.copy(s.gripR).applyMatrix4(_MW), POLE_R_RIDE);
     if (w < 1) for (let a = 0; a < 12; a++) T[B.upperArmL * 3 + a] = lerp(_arms[a], T[B.upperArmL * 3 + a], w);
     this.curlL = this.curlR = lerp(0.3, 1.35, w);
+  }
+
+  /** A passenger: as in the driver's seat, but with the hands on the thighs, looking out now and then. */
+  poseHandsOnLap() {
+    this.set(B.upperArmL, -0.42, 0, 0.1);
+    this.set(B.upperArmR, -0.42, 0, -0.1);
+    this.set(B.lowerArmL, -0.85);
+    this.set(B.lowerArmR, -0.85);
+    this.tgt[B.head * 3 + 1] = Math.sin(this.time * 0.37) * Math.sin(this.time * 0.13 + 1) * 0.8;
+    this.blend = 8;
   }
 
   /** Relaxed seated pose (hands resting on the thighs, looking around). */

@@ -1,0 +1,7 @@
+// ماموریت‌های داستانی، به ترتیب داستان. برای ماموریت تازه یک فایل بساز و اینجا اضافه کن.
+// The story missions, in order. The code that plays them is StoryMission.js and steps.js.
+import taxi from './taxi.js';
+import courier from './courier.js';
+import vanet from './vanet.js';
+
+export const STORY_MISSIONS = [taxi, courier, vanet];

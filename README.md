@@ -413,6 +413,15 @@ through its scope.
      the cargo and lowers the pay.
   3. **Sunset Rush**: a timed drive along the coast for a gold, silver or bronze medal.
   4. **Hot Pursuit**: start with 3 stars and shake the police off.
+- Story missions (v1.18). People of the town offer them beside their marker, and a short story links
+  them: someone called Shapour is squeezing the shopkeepers. Each has save points, starts again at
+  once after losing (from the last save point or from the start) and gives 1 to 3 stars:
+  1. **مسافرکشی** (taxi): three passengers. Hits, hard braking, pavements, police and lateness eat
+     the tip.
+  2. **پیک موتوری** (courier): four hot orders in any order; each dish cools at its own speed.
+  3. **بار وانت آبی** (blue pickup): twelve crates of pottery; every hit breaks some of them.
+- Hidden test menu: tap the title of the pause menu (or the version on the start screen) five times
+  within three seconds. It starts any mission at any stage, or ends it as won or lost.
 - **Auto-save** to localStorage every 20 s, after every reward or purchase, and on pause.
   Continue or reset from the menus.
 
@@ -519,7 +528,10 @@ src/
                        Driver (path following), TrafficSystem, PedGraph, PedSystem, PoliceSystem,
                        ChaosSystem (chases, robberies, fights)
   combat/              Weapons (table and models), CombatSystem (fighting, shooting, gun shop)
-  missions/            Mission (base), MissionSystem, Race/Delivery/Timed/Heat, Markers
+  missions/            Mission (base), MissionSystem, Race/Delivery/Timed/Heat, Markers,
+                       StoryMission (plays a data file), steps (what a stage can be), Actor (people
+                       with a part), props (food box, crates), stops (kerbs);
+                       data/: one file for each story mission, people (looks), remarks
   systems/             VehicleEffects (lights, damage FX), EconomySystem
   fx/                  Particles, SkidMarks
   audio/               Audio (WebAudio engine & SFX), Radio (procedural music)
@@ -572,7 +584,12 @@ licenses/              third-party licence texts
 
 - **New car**: add a spec to `vehicles/VehicleCatalog.js` (physics numbers, colours, model
   options). `VehicleModels` builds its mesh from the spec.
-- **New mission**:
+- **New story mission**: write a data file in `missions/data/` (start, stages, ways to lose, pay,
+  stars, dialogue) like `taxi.js`, and add it to `data/index.js`. Its symbol comes from
+  `ui/Symbols.js` under the same id, names from `config/names.js`, looks of people from
+  `data/people.js`. A stage is one of the steps in `missions/steps.js`: board, drive, pickup, drop,
+  visit, load, unload. Raise `rev` when the stages change, so that old save points are dropped.
+- **New mission with its own code**:
   1. Subclass `missions/Mission.js`. It gives you `spawnCar`, `target`, `pass`, `fail`, timers
      and cleanup.
   2. Register it in `MISSIONS` in `MissionSystem.js`.
@@ -595,7 +612,7 @@ PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned
 ```
 
 The e2e smoke test loads the built game in a landscape phone viewport, then plays it with real
-touch events. It currently covers 56 checks:
+touch events. It currently covers 66 checks:
 
 - **Screen**: the game is turned on a portrait screen and not turned in landscape.
 - **On foot**: walking, camera drag, jumping.
@@ -607,7 +624,8 @@ touch events. It currently covers 56 checks:
   - wanted stars and losing the police;
   - getting arrested and respawning;
   - starting a mission from its marker and winning the race;
-  - the mission list;
+  - the mission list, the hidden test menu, and each story mission: offered, started, lost and tried
+    again from the save point, won with stars;
   - saving;
   - fighting: punching, shooting, buying an SMG at the gun shop and switching weapons;
   - buying, upgrading and painting a car in the garage;

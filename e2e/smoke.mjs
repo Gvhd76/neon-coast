@@ -89,10 +89,10 @@ async function tapEl(sel, id = 9) {
   await sleep(120);
   await touch('touchEnd', id);
 }
-async function waitFor(fn, ms, label) {
+async function waitFor(fn, ms, label, arg) {
   const t0 = Date.now();
   while (Date.now() - t0 < ms) {
-    if (await game(fn)) return true;
+    if (await game(fn, arg)) return true;
     await sleep(150);
   }
   console.log(`timeout waiting for ${label}`);
@@ -263,7 +263,7 @@ try {
     a.forEach((p, i) => a.slice(i + 1).forEach((q) => (gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y) / M.mapDpr))));
     return { n: a.length, kinds: new Set(a.map((m) => m.b.symbol)).size, gap };
   });
-  check('every place and mission has its own symbol and none overlap', marks.n === 13 && marks.kinds === 13 && marks.gap > 21, JSON.stringify(marks));
+  check('every place and mission has its own symbol and none overlap', marks.n === 16 && marks.kinds === 16 && marks.gap > 21, JSON.stringify(marks));
   await symbolAt('hospital');
   const c1 = await cardText();
   await symbolAt('race');
@@ -283,7 +283,7 @@ try {
   const lg = await game(() => document.querySelectorAll('.map-legend .sym').length);
   await page.screenshot({ path: join(shots, '08c-legend.png') });
   await page.locator('.map-legend [data-act="maplegend"]').click();
-  check('filter and legend work', f1 === '0/9' && f2 === 4 && lg >= 20 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
+  check('filter and legend work', f1 === '0/12' && f2 === 4 && lg >= 20 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
   const states = await game(() => {
     const M = __game.missions;
     const keep = M.records;
@@ -434,6 +434,45 @@ try {
   await page.locator('.screen-missions [data-act="back"]').click();
   await page.locator('[data-act="resume"]').click();
   check('save data records progress', await game(() => (localStorage.getItem('neoncoast.save.v1') || '').includes('"race"')));
+
+  // ---- story missions: hidden test menu, briefing, save points, losing and trying again, stars
+  await page.locator('.hb-pause').click();
+  await game(() => { for (let i = 0; i < 5; i++) document.querySelector('.screen-pause [data-secret]').click(); });
+  await page.waitForSelector('.screen-test', { timeout: 5000 });
+  const testRows = await game(() => ({ missions: document.querySelectorAll('.screen-test .mrow').length, buttons: document.querySelectorAll('.screen-test [data-act="mtest"]').length }));
+  check('five taps on the pause title open the test menu', testRows.missions >= 7 && testRows.buttons > 25, JSON.stringify(testRows));
+  await page.screenshot({ path: join(shots, '16-test-menu.png') });
+  await page.locator('.screen-test [data-act="back"]').click();
+  await page.locator('[data-act="resume"]').click();
+  for (const id of ['taxi', 'courier', 'vanet']) {
+    await game((id) => {
+      const g = __game;
+      const m = g.missions.markers[id];
+      if (g.player.driving) g.player.forceExitVehicle();
+      g.debugTeleport(m.x, m.z);
+    }, id);
+    const giver = await waitFor((id) => __game.missions.givers[id]?.ok, 12000, 'giver ' + id, id);
+    await game((id) => __game.missions.openIntro(id), id);
+    await page.waitForSelector('.story .brief p', { timeout: 5000 });
+    await page.screenshot({ path: join(shots, `16-${id}-intro.png`) });
+    await page.locator('[data-act="mstart"]').click();
+    const board = await game(() => ({ id: __game.missions.activeId, goal: document.querySelector('.objective').textContent }));
+    await game(() => __game.missions.active.riding || __game.player.warpInto(__game.missions.active.ride));
+    const under = await waitFor(() => __game.missions.active?.index === 1 && document.querySelectorAll('.gauge').length > 0, 10000, 'first stage ' + id);
+    const cp = await game((id) => __game.missions.saved[id]?.stage === 1 && (localStorage.getItem('neoncoast.save.v1') || '').includes('missionPoints'), id);
+    check(`${id}: offered by a person, starts, shows its gauge and saves its point`, giver && board.id === id && /[آ-ی]/.test(board.goal) && under && cp, JSON.stringify(board));
+    await game((id) => __game.missions.test(id, 2, 'lose'), id);
+    await page.waitForSelector('.screen-lost [data-act="mretry"]', { timeout: 10000 });
+    if (id === 'taxi') await page.screenshot({ path: join(shots, '16-lost.png') });
+    await page.locator('.screen-lost [data-act="mretry"]').click();
+    const again = await game((id) => __game.state === 'playing' && __game.missions.activeId === id && __game.missions.active.index >= 1 && __game.player.state === 'drive', id);
+    check(`${id}: losing offers the save point and goes on at once`, again);
+    const money = await game(() => __game.money);
+    await game((id) => __game.missions.test(id, 0, 'win'), id);
+    const end = await game((id) => ({ active: __game.missions.activeId, money: __game.money, rec: __game.missions.records[id], stars: document.querySelectorAll('.bm-stars.show svg.on').length, saved: !!__game.missions.saved[id], riding: __game.peds.riding }), id);
+    check(`${id}: winning pays, gives stars and clears the save point`, !end.active && end.money > money && end.rec.stars === 3 && end.stars === 3 && !end.saved && end.riding === 0, JSON.stringify(end));
+  }
+  await gameSleep(1);
 
   // ---- combat: punch a pedestrian, shoot with a pistol, buy a gun at the shop
   await game(() => __game.player.exitVehicle());
@@ -719,6 +758,7 @@ try {
     });
     const said = g.talk.said;
     M.recent.length = 0;
+    g.talk.quiet = 0; // (somebody may just have said something)
     M.noise('crash', 60, -39);
     for (let i = 0; i < 50; i++) g.update(1 / 60);
     const does = {};
@@ -744,11 +784,16 @@ try {
     const h = Math.atan2(p.dx, p.dz);
     g.player.spawn(p.x - p.dz * 9, p.z + p.dx * 9, 0);
     T.reset();
+    // (A chase nearby would make them wait for a good reason.)
+    const calm = g.chaos.wait;
+    g.chaos.reset();
+    g.chaos.wait = 1e9;
     const density = T.density;
     T.density = 0;
     const w = g.vehicles.spawn('kohan', p.x, p.z, h, { parked: true });
     const q = R.laneAt(l, 0.08);
     let past = 0;
+    const why = [];
     for (const model of ['pico', 'arya']) {
       const v = g.vehicles.spawn(model, q.x, q.z, h, { npcDriver: true });
       v.vx = p.dx * 7;
@@ -759,8 +804,14 @@ try {
         if ((v.x - p.x) * p.dx + (v.z - p.z) * p.dz > 6) v.passed = true;
       }
       if (v.passed) past++;
+      else {
+        const ai = v.ai;
+        const near = [...g.vehicles.list, ...g.peds.characters()].filter((o) => o !== v && Math.hypot(o.x - v.x, o.z - v.z) < 16).map((o) => `${o.model || 'person'} ${(o.x - v.x).toFixed(1)},${(o.z - v.z).toFixed(1)}`);
+        why.push({ model, x: v.x, z: v.z, off: ai?.off, pass: !!ai?.pass, block: ai?.blockT, still: ai?.still, scare: ai?.scareT, crash: ai?.crashT, turn: ai?.turnT, near });
+      }
     }
-    const out = { past, touched: Math.hypot(w.x - p.x, w.z - p.z) > 0.1 };
+    const out = { past, why, touched: Math.hypot(w.x - p.x, w.z - p.z) > 0.1 };
+    g.chaos.wait = calm;
     T.density = density;
     T.reset();
     g.vehicles.remove(w);

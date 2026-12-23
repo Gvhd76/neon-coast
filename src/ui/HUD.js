@@ -41,10 +41,12 @@ export class HUD {
         <div class="objective"></div>
         <div class="mtimer"></div>
         <div class="mextra"></div>
+        <div class="gauges"></div>
         <div class="area"><b></b><span></span></div>
       </div>
       <div class="toasts"></div>
-      <div class="bigmsg"><div class="bm-title"></div><div class="bm-sub"></div></div>
+      <div class="bigmsg"><div class="bm-title"></div><div class="bm-stars">${ICONS.star.repeat(3)}</div><div class="bm-sub"></div></div>
+      <div class="saying" aria-live="polite"><b></b><span></span></div>
       <div class="prompt"></div>
       <div class="drift"><b></b><span></span></div>
       <div class="speedo">
@@ -100,6 +102,11 @@ export class HUD {
       objective: q('.objective'),
       mtimer: q('.mtimer'),
       mextra: q('.mextra'),
+      gauges: q('.gauges'),
+      saying: q('.saying'),
+      sayWho: q('.saying b'),
+      sayText: q('.saying span'),
+      bigStars: q('.bm-stars'),
       toasts: q('.toasts'),
       area: q('.area'),
       areaB: q('.area b'),
@@ -192,7 +199,10 @@ export class HUD {
     this.areaTimer = 3.2;
   }
 
-  bigMessage(title, sub = '', kind = '', seconds = 3.5) {
+  /** stars: 1 to 3 of them lit under the title. */
+  bigMessage(title, sub = '', kind = '', seconds = 3.5, stars = 0) {
+    this.$.bigStars.classList.toggle('show', stars > 0);
+    [...this.$.bigStars.children].forEach((el, i) => el.classList.toggle('on', i < stars));
     this.$.bigT.textContent = digits(title);
     this.$.bigS.textContent = digits(sub);
     this.$.big.className = `bigmsg show ${kind}`;
@@ -218,6 +228,64 @@ export class HUD {
   setMissionExtra(text) {
     this.set('mx', this.$.mextra, text || '');
     this.$.mextra.classList.toggle('show', !!text);
+  }
+
+  /** Small bars under the objective: [{ label, k: 0..1, on (the chosen one), done }]. */
+  setGauges(list) {
+    const el = this.$.gauges;
+    if (el.children.length !== list.length) {
+      el.innerHTML = list.map(() => '<div class="gauge"><b></b><i><em></em></i></div>').join('');
+      el.classList.toggle('show', list.length > 0);
+      this.gaugeKeys = [];
+    }
+    list.forEach((g, i) => {
+      const pct = Math.max(0, Math.round(g.k * 100));
+      const key = `${g.label}|${pct}|${g.on}|${g.done}`;
+      if (this.gaugeKeys[i] === key) return;
+      this.gaugeKeys[i] = key;
+      const d = el.children[i];
+      d.className = `gauge ${g.done ? 'done' : pct < 30 ? 'low' : pct < 60 ? 'mid' : ''} ${g.on ? 'on' : ''}`;
+      d.firstChild.textContent = digits(g.label);
+      d.querySelector('em').style.transform = `scaleX(${g.done ? 1 : pct / 100})`;
+    });
+  }
+
+  /** Someone from the story speaks (always Persian). Without a name the bar goes away. */
+  say(who, text = '') {
+    this.$.saying.classList.toggle('show', !!who);
+    if (!who) return;
+    this.$.sayWho.textContent = who;
+    this.$.sayText.textContent = text;
+    this.placeSaying();
+  }
+
+  /** In the widest gap between the touch buttons along the bottom edge, whatever the layout. */
+  placeSaying() {
+    const bar = this.$.saying;
+    const W = this.el.clientWidth;
+    const H = this.el.clientHeight;
+    const taken = [];
+    for (const el of document.querySelectorAll('.touch .tbtns > *')) {
+      if (el.offsetWidth && el.offsetTop + el.offsetHeight > H - 74) taken.push([el.offsetLeft, el.offsetLeft + el.offsetWidth]);
+    }
+    const sp = this.$.speedo;
+    if (sp?.offsetWidth && sp.offsetTop + sp.offsetHeight > H - 74) taken.push([sp.offsetLeft, sp.offsetLeft + sp.offsetWidth]);
+    taken.sort((a, b) => a[0] - b[0]);
+    taken.push([W, W]);
+    let from = 0;
+    let best = [0, 0];
+    for (const [a, b] of taken) {
+      if (a - from > best[1] - best[0]) best = [from, a];
+      from = Math.max(from, b);
+    }
+    const room = best[1] - best[0] - 16;
+    const fits = room >= 230;
+    // Close to the middle of the screen as far as the gap allows.
+    const w = Math.min(fits ? room : W * 0.4, 400);
+    const x = fits ? Math.max(best[0] + 8 + w / 2, Math.min(best[1] - 8 - w / 2, W / 2)) : W / 2;
+    bar.style.maxWidth = `${Math.round(w)}px`;
+    bar.style.left = `${Math.round(x)}px`;
+    bar.style.bottom = fits ? '' : '140px';
   }
 
   setPrompt(text) {

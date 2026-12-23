@@ -30,6 +30,8 @@ import { EconomySystem } from '../systems/EconomySystem.js';
 import { WardrobeSystem } from '../systems/WardrobeSystem.js';
 import { DealerSystem } from '../systems/DealerSystem.js';
 import { MissionSystem } from '../missions/MissionSystem.js';
+import { prepareStoryCast } from '../missions/Actor.js';
+import { STORY_MISSIONS } from '../missions/data/index.js';
 import { Talk } from '../ai/Talk.js';
 import { TrafficSystem } from '../ai/TrafficSystem.js';
 import { PedSystem } from '../ai/PedSystem.js';
@@ -146,6 +148,7 @@ export class Game {
       this.installSystems();
       // People, officers and the hero's lighter models are built now, not while playing.
       await this.peds.prepareCast(() => new Promise((r) => setTimeout(r)));
+      prepareStoryCast(STORY_MISSIONS.map((m) => m.giver));
       this.police.prepareOfficers(q.policeCap + 2);
       this.chaos.prepare();
       if (this.player.ch.mesh.userData.hero) prepareHero(this.player.ch.look);
@@ -432,7 +435,8 @@ export class Game {
   /** Called when "back" is pressed with an empty menu stack. */
   menuBack(current) {
     if (this.state === 'paused') {
-      if (current === 'mission' || current === 'arms' || current === 'clothes' || current === 'dealer') this.resume();
+      if (current === 'lost') this.missions.lost = null;
+      if (current === 'mission' || current === 'lost' || current === 'arms' || current === 'clothes' || current === 'dealer') this.resume();
       else if (current === 'map' && this.mapFromHud) {
         this.mapFromHud = false;
         this.resume();
@@ -832,6 +836,7 @@ export class Game {
         break;
       }
     }
+    act ||= this.missions.fallbackContext();
     this.touch.setContext({ canEnter, canAct: !!act?.run, actLabel: act?.run ? act.label : '' });
     this.hud.setPrompt(act ? act.prompt : '');
     this.contextAction = act;

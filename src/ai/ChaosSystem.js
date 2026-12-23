@@ -310,6 +310,7 @@ export class ChaosSystem {
   onHurt(p, amount, dead, byPlayer) {
     const a = p.agent;
     if (!a) return;
+    if (a.story) return a.onHurt(amount, dead, byPlayer);
     const ev = a.ev;
     if (byPlayer) {
       a.hate = true;
@@ -1056,6 +1057,7 @@ export class ChaosSystem {
    */
   steer(p, dt) {
     const a = p.agent;
+    if (a.story) return a.steer(p, dt); // someone from a mission (missions/Actor.js)
     const ch = p.ch;
     const s = ch.animState;
     const g = this.game;

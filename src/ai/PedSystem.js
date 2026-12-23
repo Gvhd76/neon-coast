@@ -37,6 +37,7 @@ export class PedSystem {
     game.peds = this;
     this.mind = new PedMind(this);
     this.nextId = 0;
+    this.riding = 0; // passengers sitting in the player's car (missions/Actor.js)
     this.scenes = new StreetScenes(game);
     this.gangs = GANG_TURFS.map((t, i) => ({ id: i, x: t.x, z: t.z, members: [], hostile: false, cool: 0, placed: false }));
     const bus = game.bus;
@@ -239,7 +240,7 @@ export class PedSystem {
   targetCount() {
     const h = this.game.world.hours;
     const night = h < 6 || h > 21.5 ? 0.55 : 1;
-    return Math.round(this.game.settings.preset.peds * night);
+    return Math.round(this.game.settings.preset.peds * night) - this.riding;
   }
 
   reset() {

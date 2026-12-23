@@ -8,8 +8,15 @@ import { RaceMission } from './RaceMission.js';
 import { DeliveryMission } from './DeliveryMission.js';
 import { TimedMission, TIMED_MEDALS } from './TimedMission.js';
 import { HeatMission } from './HeatMission.js';
-import { REWARDS } from '../config/tuning.js';
-import { PLACES, STREETS } from '../config/names.js';
+import { StoryMission, snapshotAt, validSnapshot, words } from './StoryMission.js';
+import { STORY_MISSIONS } from './data/index.js';
+import { REMARKS } from './data/remarks.js';
+import { Lines } from '../ai/Mind.js';
+import { STEPS } from './steps.js';
+import { Actor } from './Actor.js';
+import { standSpot } from './stops.js';
+import { REWARDS, STORY } from '../config/tuning.js';
+import { PEOPLE, PLACES, STREETS } from '../config/names.js';
 
 addStrings('en', {
   m_race: 'Neon Sprint',
@@ -66,6 +73,36 @@ addStrings('en', {
   failBusted: 'You were busted',
   missionAbort: 'Abandon mission',
   newRecord: 'New record!',
+  upTo: 'Up to {a}',
+  objStopHere: 'Stop inside the marker',
+  objGettingIn: 'Wait for the passenger',
+  objHandOver: 'Handing over…',
+  objBackTo: 'Go back to {ride}',
+  fareTip: 'Tip',
+  heat: 'heat',
+  cargo: 'Load',
+  crateBroken: 'One crate broke',
+  cratesBroken: '{n} crates broke',
+  lidOpen: 'The box flew open, the food is cooling',
+  nextOrder: 'Next order',
+  failTip: 'The passenger had enough and got out',
+  failPassenger: 'Your passenger was hurt',
+  failCold: 'The food went cold',
+  failCargo: 'Too much of the load is broken',
+  failTest: 'Lost from the test menu',
+  cpSaved: 'Checkpoint',
+  starsAt: '{s} from {n}%',
+  best: 'Best',
+  onward: 'Go on from the checkpoint',
+  fromStart: 'From the start',
+  tryAgain: 'Try again',
+  leaveIt: 'Leave it',
+  testMenu: 'Test menu',
+  testNote: 'Start any mission, at any stage.',
+  testStage: 'Stage {n}',
+  testWin: 'Win now',
+  testLose: 'Lose now',
+  testUnlock: 'Unlock all missions',
 });
 addStrings('fa', {
   m_race: 'مسابقه نئون',
@@ -122,11 +159,46 @@ addStrings('fa', {
   failBusted: 'دستگیر شدی',
   missionAbort: 'لغو مأموریت',
   newRecord: 'رکورد جدید!',
+  upTo: 'تا {a}',
+  objStopHere: 'داخل نشانگر بایست',
+  objGettingIn: 'صبر کن مسافر سوار شود',
+  objHandOver: 'در حال تحویل…',
+  objBackTo: 'به {ride} برگرد',
+  fareTip: 'انعام',
+  heat: 'گرما',
+  cargo: 'بار سالم',
+  crateBroken: 'یک جعبه شکست',
+  cratesBroken: '{n} جعبه شکست',
+  lidOpen: 'در جعبه باز شد، غذا دارد سرد می‌شود',
+  nextOrder: 'سفارش بعدی',
+  failTip: 'مسافر از رانندگی‌ات خسته شد و پیاده شد',
+  failPassenger: 'مسافر آسیب دید',
+  failCold: 'غذا یخ کرد',
+  failCargo: 'بیشتر بار شکست',
+  failTest: 'باخت از منوی تست',
+  cpSaved: 'پیشرفت ذخیره شد',
+  starsAt: '{s} از {n}٪',
+  best: 'بهترین',
+  onward: 'ادامه از آخرین ذخیره',
+  fromStart: 'از اول',
+  tryAgain: 'دوباره',
+  leaveIt: 'رها کردن',
+  testMenu: 'منوی تست',
+  testNote: 'هر مأموریت را از هر مرحله شروع کن.',
+  testStage: 'مرحله‌ی {n}',
+  testWin: 'برد فوری',
+  testLose: 'باخت فوری',
+  testUnlock: 'باز کردن همه‌ی مأموریت‌ها',
 });
+
+for (const m of STORY_MISSIONS) {
+  for (const lang of ['en', 'fa']) addStrings(lang, { [`m_${m.id}`]: m.name[lang], [`m_${m.id}_d`]: m.about[lang], [`m_${m.id}_s`]: m.line[lang] });
+}
 
 /**
  * Each mission's symbol on the map has the mission's own id (Symbols.js). `needs`: how many other
- * missions must be finished before this one opens.
+ * missions must be finished before this one opens. Those with `data` are written as data files
+ * (missions/data) and played by StoryMission.
  */
 export const MISSIONS = {
   race: { cls: RaceMission, color: '#ffd23f' },
@@ -134,18 +206,39 @@ export const MISSIONS = {
   timed: { cls: TimedMission, color: '#ff9f1c' },
   heat: { cls: HeatMission, color: '#ff3b4f' },
 };
+for (const data of STORY_MISSIONS) MISSIONS[data.id] = { cls: StoryMission, data, color: data.color, needs: data.needs };
 
-/** What a mission pays, in words, from the amounts in config/tuning.js. */
+/** Where a mission starts: { x, z }. */
+export const startOf = (id) => MISSION_STARTS[id] || { x: MISSIONS[id].data.start[0], z: MISSIONS[id].data.start[1] };
+
+/** What a mission pays, in words, from the amounts in config/tuning.js (or in its own file). */
 export function rewardText(id) {
+  const { data } = MISSIONS[id];
+  if (data) return t('upTo', { a: formatMoney(data.pay.base + data.pay.bonus) });
   const R = REWARDS;
   const pay = { race: R.race, delivery: [R.delivery.base + R.delivery.condition], timed: [R.timed.gold, R.timed.silver, R.timed.bronze], heat: [R.heat] }[id].map((x) => formatMoney(x));
   return t(`m_${id}_r`, { a: pay[0], b: pay[1], c: pay[2] });
 }
 
+/** Three stars, n of them lit. */
+export const starsHTML = (n) => `<span class="mstars" aria-label="${n}/3">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${ICONS.star}</i>`).join('')}</span>`;
+
 /**
- * Mission start markers, the intro panel, the active mission's lifecycle, rewards and best
- * records (saved). Missions themselves live in their own classes.
+ * Mission start markers, the intro panel, the active mission's lifecycle, save points, what people
+ * say, rewards and best records (saved). Missions themselves live in their own classes.
  */
+/** What is said before a mission: one block for each speaker in a row. */
+function briefHTML(brief) {
+  const out = [];
+  let last = null;
+  for (const [who, text] of brief) {
+    if (who !== last) out.push([who, []]);
+    out[out.length - 1][1].push(text);
+    last = who;
+  }
+  return out.map(([who, texts]) => `<p><b>${PEOPLE[who]}:</b> ${texts.join(' ')}</p>`).join('');
+}
+
 export class MissionSystem {
   constructor(game) {
     this.game = game;
@@ -153,13 +246,23 @@ export class MissionSystem {
     this.active = null;
     this.activeId = null;
     this.records = {};
+    this.saved = {}; // id: the last save point of a story mission that is not finished yet
+    this.lost = null; // the mission just lost: { id, reason, detail, wait, ride }
     this.introId = null;
+    this.unlocked = false; // (test menu)
     this.checkpoints = [new Checkpoint(game.scene, '#ffd23f'), new Checkpoint(game.scene, '#ffd23f')];
+    this.drops = [];
+    this.lines = []; // what is still to be said: [name, text]
+    this.lineT = 0;
+    this.oftenT = {};
+    this.remarks = new Lines(REMARKS);
+    this.givers = {};
+    this.giverT = 0;
+    this.giverRest = {}; // id: nobody stands there before this time
     this.markers = {};
     for (const id in MISSIONS) {
-      const m = MISSIONS[id];
-      const at = MISSION_STARTS[id];
-      this.markers[id] = new StartMarker(game.scene, at.x, at.z, m.color, id);
+      const at = startOf(id);
+      this.markers[id] = new StartMarker(game.scene, at.x, at.z, MISSIONS[id].color, id);
     }
     game.missions = this;
     game.bus.on('player-dead', () => this.active && this.active.fail('failWasted'));
@@ -171,7 +274,7 @@ export class MissionSystem {
   state(id) {
     if (this.activeId === id) return 'active';
     if (this.records[id]?.done) return 'done';
-    return this.finished < (MISSIONS[id].needs || 0) ? 'locked' : 'ready';
+    return !this.unlocked && this.finished < (MISSIONS[id].needs || 0) ? 'locked' : 'ready';
   }
 
   /** How many different missions have been finished. */
@@ -191,7 +294,7 @@ export class MissionSystem {
     const p = this.game.player;
     const v = p.driving;
     for (const id in MISSIONS) {
-      const at = MISSION_STARTS[id];
+      const at = startOf(id);
       const r = v ? 7 : 3.6;
       if (Math.hypot(p.x - at.x, p.z - at.z) < r && (!v || v.speed < 3)) return id;
     }
@@ -199,7 +302,7 @@ export class MissionSystem {
   }
 
   context() {
-    if (this.active || !this.game.player.alive) return null;
+    if (this.active || this.lost || !this.game.player.alive) return null;
     const p = this.game.player;
     if (p.state !== 'foot' && p.state !== 'drive') return null;
     const id = this.nearMarker();
@@ -216,6 +319,7 @@ export class MissionSystem {
   introHTML() {
     const id = this.introId;
     const m = MISSIONS[id];
+    if (m.data) return this.storyIntroHTML(id, m.data);
     const rec = this.records[id];
     const best = rec?.best ? `${t('bestRecord')}: ${formatTime(rec.best)}${rec.medal ? ' · ' + t(rec.medal) : ''}${rec.place ? ' · ' + t('place' + rec.place) : ''}` : t('notPlayed');
     return `
@@ -236,6 +340,80 @@ export class MissionSystem {
       </div>`;
   }
 
+  storyIntroHTML(id, data) {
+    const rec = this.records[id];
+    const best = rec?.stars ? `${starsHTML(rec.stars)} ${rec.best ? formatTime(rec.best) : ''}` : t('notPlayed');
+    const cp = this.saved[id];
+    const need = data.stars.map((s, i) => `<span>${'★'.repeat(i + 2)} ${num(s * 100)}٪</span>`).join('');
+    return `
+      <div class="screen screen-mission">
+        <div class="panel mission-panel story" style="--mc:${data.color}">
+          <div class="mission-icon">${symbolSVG(id, this.state(id))}</div>
+          <div class="panel-title">${t('m_' + id)}</div>
+          <div class="brief">${briefHTML(data.brief)}</div>
+          <p class="mission-desc">${t('m_' + id + '_d')}</p>
+          <div class="mission-meta">
+            <div><span>${t('reward')}</span><b>${rewardText(id)}</b></div>
+            <div><span>${words(data.starText)}</span><b class="need">${need}</b></div>
+            <div><span>${t('bestRecord')}</span><b>${best}</b></div>
+          </div>
+          <div class="panel-foot">
+            ${cp ? `<button class="mbtn primary" data-act="mcontinue">${ICONS.play}<span>${t('onward')}</span></button>` : ''}
+            <button class="mbtn ${cp ? '' : 'primary'}" data-act="mstart">${cp ? '' : ICONS.play}<span>${t(cp ? 'fromStart' : 'start')}</span></button>
+            <button class="mbtn" data-act="mcancel">${t('cancel')}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  /** After losing: again at once, from the last save point or from the start. */
+  lostHTML() {
+    const { id, reason, detail } = this.lost;
+    const cp = this.saved[id];
+    return `
+      <div class="screen screen-mission screen-lost">
+        <div class="panel small mission-panel" style="--mc:${MISSIONS[id].color}">
+          <div class="mission-icon">${symbolSVG(id, 'ready')}</div>
+          <div class="panel-title bad">${t('failed')}</div>
+          <p class="mission-desc">${t(reason)}${detail ? ` (${detail})` : ''}</p>
+          <div class="menu-list">
+            ${cp ? `<button class="mbtn primary" data-act="mretry">${ICONS.play}<span>${t('onward')}</span></button>` : ''}
+            <button class="mbtn ${cp ? '' : 'primary'}" data-act="magain">${cp ? '' : ICONS.play}<span>${t(cp ? 'fromStart' : 'tryAgain')}</span></button>
+            <button class="mbtn ghost" data-act="mleave">${t('leaveIt')}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  /** The hidden test menu (five taps on the version, or on the title of the pause menu). */
+  testHTML() {
+    const rows = Object.keys(MISSIONS)
+      .map((id) => {
+        const { data, color } = MISSIONS[id];
+        const stages = data ? data.stages.map((s, i) => (i ? `<button class="mbtn small" data-act="mtest" data-id="${id}" data-stage="${i}">${t('testStage', { n: num(i + 1) })}</button>` : '')).join('') : '';
+        return `<div class="mrow trow" style="--mc:${color}">
+          <div class="mrow-icon">${symbolSVG(id, 'ready')}</div>
+          <div class="mrow-text"><b>${t('m_' + id)}</b><div class="trun">
+            <button class="mbtn small primary" data-act="mtest" data-id="${id}">${t('start')}</button>${stages}
+            <button class="mbtn small" data-act="mtest" data-id="${id}" data-end="win">${t('testWin')}</button>
+            <button class="mbtn small" data-act="mtest" data-id="${id}" data-end="lose">${t('testLose')}</button></div></div>
+        </div>`;
+      })
+      .join('');
+    return `
+      <div class="screen screen-missions screen-test">
+        <div class="panel wide">
+          <div class="panel-title">${t('testMenu')}</div>
+          <p class="mission-desc">${t('testNote')}</p>
+          <div class="mlist">${rows}</div>
+          <div class="panel-foot">
+            <button class="mbtn small ${this.unlocked ? 'primary' : ''}" data-act="munlock">${t('testUnlock')}</button>
+            <button class="mbtn primary small" data-act="back">${t('back')}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
   listHTML() {
     const rows = Object.keys(MISSIONS)
       .map((id) => {
@@ -245,7 +423,7 @@ export class MissionSystem {
         const status = state === 'locked' ? t('lockedBy', { n: num(m.needs) }) : rec?.done ? `${t('completedTimes')}: ${rec.done}${rec.best ? ' · ' + t('bestRecord') + ' ' + formatTime(rec.best) : ''}` : t('notPlayed');
         return `<div class="mrow" style="--mc:${m.color}">
           <div class="mrow-icon">${symbolSVG(id, state)}</div>
-          <div class="mrow-text"><b>${t('m_' + id)}</b><span>${status}</span></div>
+          <div class="mrow-text"><b>${t('m_' + id)}${rec?.stars ? starsHTML(rec.stars) : ''}</b><span>${status}</span></div>
           <button class="mbtn small" data-act="mgps" data-id="${id}">${ICONS.waypoint}<span>${t('gpsTo')}</span></button>
         </div>`;
       })
@@ -263,35 +441,100 @@ export class MissionSystem {
 
   onMenuAct(act, el) {
     const g = this.game;
-    if (act === 'mstart') {
+    if (act === 'mstart' || act === 'mcontinue') {
       g.resume();
-      this.start(this.introId);
+      this.start(this.introId, act === 'mcontinue' ? { snap: this.saved[this.introId] } : {});
     } else if (act === 'mcancel') {
       g.resume();
     } else if (act === 'mgps') {
-      const at = MISSION_STARTS[el.dataset.id];
+      const at = startOf(el.dataset.id);
       g.setWaypoint(at.x, at.z);
       g.resume();
     } else if (act === 'mabort') {
       if (this.active) this.active.fail('missionAbort');
       g.resume();
+    } else if (act === 'mretry' || act === 'magain') {
+      const { id } = this.lost;
+      g.resume();
+      this.revive();
+      this.start(id, { snap: act === 'mretry' ? this.saved[id] : null, inCar: true });
+    } else if (act === 'mleave') {
+      this.lost = null;
+      g.resume();
+    } else if (act === 'munlock') {
+      this.unlocked = !this.unlocked;
+      this.refreshMarkers();
+      g.menus.rerender();
+    } else if (act === 'mtest') this.test(el.dataset.id, Number(el.dataset.stage || 0), el.dataset.end);
+  }
+
+  /** From the test menu, wherever the game is: a mission from the given stage, or straight to its end. */
+  test(id, stage = 0, end = '') {
+    const g = this.game;
+    if (g.state === 'menu') g.startGame(g.save.hasSave());
+    else g.resume();
+    if (this.active) this.active.fail('missionAbort');
+    this.revive();
+    const { data } = MISSIONS[id];
+    if (stage) {
+      const snap = snapshotAt(g.world.roads, data, stage);
+      this.start(id, { snap, force: true });
+    } else {
+      const at = startOf(id);
+      g.player.spawn(at.x, at.z, g.player.ch.heading);
+      this.start(id, { inCar: !!data, force: true });
     }
+    const m = this.active;
+    if (m) m.test = stage > 0 || !!end;
+    if (!end || !m) return;
+    if (end === 'lose') m.fail('failTest');
+    else if (data) {
+      while (m.index < data.stages.length) STEPS[m.stage.do].skip(m, m.stage), m.index++;
+      m.index--;
+      m.win();
+    } else m.pass(100, {});
   }
 
   // ------------------------------------------------------------------ lifecycle
-  start(id) {
+  /** snap: a save point to go on from; inCar: seated at once (a retry); force: even when locked. */
+  start(id, { snap = null, inCar = false, force = false } = {}) {
     const g = this.game;
-    if (this.active || this.state(id) === 'locked') return;
+    if (this.active || (!force && this.state(id) === 'locked')) return;
     g.clearWaypoint();
+    this.lost = null;
+    this.dismissGivers();
     const M = MISSIONS[id];
     this.activeId = id;
-    this.active = new M.cls(this);
+    this.active = new M.cls(this, M.data);
     this.active.id = id;
     for (const k in this.markers) this.markers[k].setVisible(false);
-    g.hud.bigMessage(t('m_' + id), rewardText(id), 'mission', 2.4);
+    if (!snap && M.data) delete this.saved[id];
+    g.hud.bigMessage(t('m_' + id), M.data ? t(`m_${id}_s`) : rewardText(id), 'mission', 2.4);
     g.audio?.play('mission-start');
-    this.active.start();
+    this.active.start(snap, inCar);
     g.bus.emit('mission-start', { id });
+  }
+
+  /** Before trying again: on their feet, healthy, and nobody after them. */
+  revive() {
+    const g = this.game;
+    const p = g.player;
+    const old = this.lost?.ride;
+    this.lost = null;
+    this.lines.length = 0;
+    this.lineT = 0;
+    g.hud.say('');
+    if (g.respawnTimer > 0) {
+      g.respawnTimer = 0;
+      p.spawn(p.x, p.z, p.ch.heading);
+    }
+    g.hud.hideBig();
+    if (p.vehicle || p.target) p.forceExitVehicle();
+    if (p.state !== 'foot') p.spawn(p.x, p.z, p.ch.heading);
+    if (old?.active) g.vehicles.remove(old);
+    p.health = 100;
+    if (g.police.stars > 0) g.police.onRespawn();
+    g.touch.setMode('foot');
   }
 
   onPass(m, reward, record, sub) {
@@ -300,26 +543,54 @@ export class MissionSystem {
     const rec = (this.records[id] = this.records[id] || { done: 0 });
     rec.done++;
     let newRecord = false;
-    if (record?.best && (!rec.best || record.best < rec.best)) {
+    const { data } = MISSIONS[id];
+    if (data) {
+      // Stars first, then time: the best run is kept as a whole. What came from the test menu counts
+      // as finished, but gives way to the first real run.
+      const old = rec.test ? null : rec.stars;
+      const better = m.test ? !rec.stars : !old || record.stars > old || (record.stars === old && record.best < rec.best);
+      newRecord = !!old && better;
+      if (better) {
+        rec.stars = record.stars;
+        delete rec.test;
+        delete rec.best;
+        if (m.test) rec.test = true;
+        else rec.best = Math.round(record.best * 100) / 100;
+      }
+      delete this.saved[id];
+    } else if (record?.best && (!rec.best || record.best < rec.best)) {
       newRecord = !!rec.best;
       Object.assign(rec, record);
     }
     g.addMoney(reward, 'mission');
     g.statsData.missions++;
-    g.hud.bigMessage(t('passed'), `${sub ? sub + ' · ' : ''}+${formatMoney(reward)}${newRecord ? ' · ' + t('newRecord') : ''}`, 'passed', 4.5);
+    g.hud.bigMessage(t('passed'), `${sub ? sub + ' · ' : ''}+${formatMoney(reward)}${newRecord ? ' · ' + t('newRecord') : ''}`, 'passed', record?.stars ? 5.5 : 4.5, record?.stars);
     g.audio?.play('mission-pass');
     g.fx?.burst('cash', g.player.x, (g.player.driving?.y || g.player.ch.y) + 1.5, g.player.z, 30);
     this.end();
+    if (data) {
+      this.speak(...data.end);
+    }
     g.bus.emit('mission-pass', { id, reward });
     g.save.saveNow('reward');
   }
 
   onFail(m, reasonKey) {
     const g = this.game;
-    g.hud.bigMessage(t('failed'), t(reasonKey), 'failed', 3.5);
+    const { id } = m;
+    const again = MISSIONS[id].data && reasonKey !== 'missionAbort';
+    const fallen = reasonKey === 'failWasted' || reasonKey === 'failBusted';
+    // (WASTED and BUSTED have their own big words already.)
+    if (!fallen) g.hud.bigMessage(t('failed'), t(reasonKey), 'failed', 3.5);
     g.audio?.play('mission-fail');
+    const ride = m.ride;
+    const detail = m.detail || '';
     this.end();
-    g.bus.emit('mission-fail', { id: m.id, reason: reasonKey });
+    this.lines.length = 0;
+    this.lineT = 0;
+    g.hud.say('');
+    if (again) this.lost = { id, reason: reasonKey, detail, ride, wait: fallen ? STORY.fallWait : STORY.lostWait };
+    g.bus.emit('mission-fail', { id, reason: reasonKey });
     g.save.saveNow('mission');
   }
 
@@ -333,8 +604,99 @@ export class MissionSystem {
     g.hud.setObjective('');
     g.hud.setMissionTimer('');
     g.hud.setMissionExtra('');
+    g.hud.setGauges([]);
     for (const k in this.markers) this.markers[k].setVisible(true);
     this.refreshMarkers();
+  }
+
+  // ------------------------------------------------------------------ save points, extra markers
+  keep(id, snap) {
+    this.saved[id] = snap;
+    if (this.active?.t > 1) this.game.hud.toast(t('cpSaved'), 'saved', 1400);
+    this.game.save.saveNow('mission');
+  }
+
+  /** The nth plain marker, for missions with several goals at once. */
+  drop(n) {
+    while (this.drops.length <= n) this.drops.push(new Checkpoint(this.game.scene, '#ffd23f'));
+    return this.drops[n];
+  }
+
+  hideDrops() {
+    for (const d of this.drops) d.hide();
+  }
+
+  // ------------------------------------------------------------------ talking
+  /** Puts lines in the queue: [person, text]. */
+  speak(...lines) {
+    this.lines.push(...lines);
+  }
+
+  get talking() {
+    return this.lineT > 0 || this.lines.length > 0;
+  }
+
+  /** A remark on something that keeps happening: only now and then, and never the same twice running. */
+  speakOften(who, topic) {
+    const now = this.game.world.time;
+    if (this.talking || now - (this.oftenT.at ?? -99) < 5) return;
+    const text = this.remarks.next(topic);
+    if (!text) return;
+    this.oftenT.at = now;
+    this.speak([who, text]);
+  }
+
+  updateTalk(dt) {
+    if (this.lineT > 0) {
+      this.lineT -= dt;
+      if (this.lineT > 0) return;
+      if (!this.lines.length) this.game.hud.say('');
+    }
+    if (this.game.hud.bigTimer > 0) return; // the big message first
+    const next = this.lines.shift();
+    if (!next) return;
+    const [who, text] = next;
+    this.game.hud.say(PEOPLE[who] || who, text);
+    this.lineT = STORY.talk[0] + text.length * STORY.talk[1];
+  }
+
+  // ------------------------------------------------------------------ who gives the jobs
+  /** Whoever offers a story mission stands beside its marker while the player is near. */
+  updateGivers(dt) {
+    this.giverT -= dt;
+    if (this.giverT > 0) return;
+    this.giverT = 0.5;
+    const p = this.game.player;
+    for (const id in MISSIONS) {
+      const { data } = MISSIONS[id];
+      if (!data) continue;
+      const [x, z] = data.start;
+      const d = Math.hypot(p.x - x, p.z - z);
+      const a = this.givers[id];
+      if (a && (!a.ok || d > 75 || this.active)) {
+        if (a.ok && d > 75) a.remove();
+        else {
+          a.letGo();
+          this.giverRest[id] = this.game.world.time + 20;
+        }
+        delete this.givers[id];
+      } else if (!a && d < 60 && !this.active && !(this.giverRest[id] > this.game.world.time)) {
+        const s = { sx: x + 1.3, sz: z + 1.3, fx: 1, fz: 0, rx: 0, rz: 1 };
+        const at = standSpot(this.game, s);
+        this.givers[id] = new Actor(this.game, data.giver, at.x, at.z, Math.atan2(x - at.x, z - at.z));
+      } else if (a) {
+        a.look = d < 12 ? p : null;
+        a.gesture = d < 12 && d > 3.5 ? 'wave' : d <= 3.5 ? 'talk' : null;
+      }
+    }
+  }
+
+  dismissGivers() {
+    for (const id in this.givers) {
+      this.givers[id].letGo();
+      this.giverRest[id] = this.game.world.time + 20;
+    }
+    this.givers = {};
   }
 
   update(dt) {
@@ -342,7 +704,28 @@ export class MissionSystem {
     const time = g.world.time;
     for (const k in this.markers) this.markers[k].update(time, g.camRig.yaw, g.camRig.pos);
     for (const c of this.checkpoints) c.update(time);
+    for (const c of this.drops) c.update(time);
+    this.updateTalk(dt);
+    this.updateGivers(dt);
     if (this.active && !this.active.over) this.active.update(dt);
+    else if (this.lost && !this.lost.shown) {
+      this.lost.wait -= dt;
+      if (this.lost.wait > 0) return;
+      this.lost.shown = true;
+      g.hud.hideBig();
+      g.openPanel('lost');
+    }
+  }
+
+  lateUpdate(dt) {
+    this.active?.lateUpdate?.(dt);
+  }
+
+  /** When nothing else is offered: with several goals open, the action button picks the next one. */
+  fallbackContext() {
+    const m = this.active;
+    if (!m || m.stage?.do !== 'visit' || !m.riding || STEPS.visit.left(m).length < 2) return null;
+    return { label: t('nextOrder'), prompt: '', run: () => m.pickNext() };
   }
 
   blips(list) {
@@ -351,30 +734,41 @@ export class MissionSystem {
       // The next goal carries the mission's own symbol, blinking; the one after it is a dot.
       const [now, then] = this.checkpoints;
       if (then.group.visible) list.push({ x: then.x, z: then.z, type: 'dot', color: '#ffd23f', size: 7, edge: false });
-      const at = now.group.visible ? now : MISSION_STARTS[id];
+      const at = now.group.visible ? now : startOf(id);
       list.push({ x: at.x, z: at.z, symbol: id, state: 'active', mission: id, cat: 'mission', edge: now.group.visible });
       this.active.blips(list);
       return;
     }
-    for (const k in MISSIONS) list.push({ x: MISSION_STARTS[k].x, z: MISSION_STARTS[k].z, symbol: k, state: this.state(k), mission: k, cat: 'mission', edge: false });
+    for (const k in MISSIONS) list.push({ ...startOf(k), symbol: k, state: this.state(k), mission: k, cat: 'mission', edge: false });
   }
 
   onRespawn() {
     if (this.active) this.end();
+    this.lost = null;
   }
 
   reset() {
     if (this.active) this.end();
     this.records = {};
+    this.saved = {};
+    this.lost = null;
+    this.lines.length = 0;
+    this.lineT = 0;
+    this.game.hud.say('');
+    for (const id in this.givers) this.givers[id].remove();
+    this.givers = {};
     this.refreshMarkers();
   }
 
   serialize() {
-    return { missions: this.records };
+    return { missions: this.records, missionPoints: this.saved };
   }
 
   load(data) {
     this.records = data?.missions && typeof data.missions === 'object' ? data.missions : {};
+    // (Older saves have no save points; ones from another version of a mission are dropped.)
+    this.saved = {};
+    for (const m of STORY_MISSIONS) if (validSnapshot(m, data?.missionPoints?.[m.id])) this.saved[m.id] = data.missionPoints[m.id];
     this.refreshMarkers();
   }
 }

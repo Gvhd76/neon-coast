@@ -473,13 +473,30 @@ export class TrafficSystem {
     const all = this.game.vehicles.list;
     let ob = obstacleAhead(v, blind ? all.filter((o) => o !== ai.blindTo) : all, people, 30, v.bike ? 1.3 : 2.1);
     const passing = blind ? null : this.overtake(ai, ob, desired, stopIn, dt);
+    ai.swing = 1;
     if (passing) {
-      if (ob?.other === passing) {
-        // Still behind it: slowly out to the side.
-        desired = Math.min(desired, Math.max(3.2, Math.min(8, (passing.speed || 0) + ob.gap * 0.6)));
-        if (ob.gap < 0.7) desired = 0;
-        ob = null;
-      } else desired = Math.min(desired * 1.15, (passing.speed || 0) + 8);
+      // How far ahead it still is and how far out to its side we are, measured along whichever of the
+      // two runs straight (our own nose points out of the lane while we swing).
+      const o = passing;
+      const turned = Math.abs(Math.sin((o.h || 0) - v.h));
+      const ref = o.halfLength && turned < 0.6 ? o.h : v.h;
+      const ahead = Math.abs((o.x - v.x) * Math.sin(ref) + (o.z - v.z) * Math.cos(ref)) - v.halfLength - (o.halfLength || 0.4);
+      const side = Math.abs((o.x - v.x) * Math.cos(ref) - (o.z - v.z) * Math.sin(ref));
+      const front = (o.x - v.x) * Math.sin(v.h) + (o.z - v.z) * Math.cos(v.h) > 0;
+      if (front && side < v.halfWidth + (o.halfWidth || 0.4) + 0.12 + (ref === v.h ? turned * (o.halfLength || 0) : 0)) {
+        // Not out far enough yet: slowly, turning harder, and back a little if there is no room left to swing.
+        if (ahead < 5) ai.swing = 1.8;
+        desired = Math.min(desired, Math.max(2, Math.min(8, (o.speed || 0) + ahead * 0.6)));
+        if (ahead < 0.35) {
+          desired = 0;
+          if (v.speed < 0.5 && ai.reverseT <= 0 && !(ai.backT > 0) && sideFree(v, 0, all, 0, 4.5, o)) {
+            ai.reverseT = 1.5;
+            ai.straight = true;
+            ai.backT = 3;
+          }
+        }
+      } else desired = Math.min(desired * 1.15, (o.speed || 0) + 8);
+      if (ob?.other === o) ob = null;
       // Somebody has turned up on that side after all.
       if (!sideFree(v, ai.pass.lat - ai.off, all, 7, 0, passing) && Math.abs(ai.off) < 1) ai.pass = null;
     }
@@ -573,8 +590,8 @@ export class TrafficSystem {
       const l = Math.hypot(far.x - v.x, far.z - v.z) || 1;
       const px = l > 4 ? (far.x - v.x) / l : Math.sin(v.h);
       const pz = l > 4 ? (far.z - v.z) / l : Math.cos(v.h);
-      la.x += pz * ai.off;
-      la.z -= px * ai.off;
+      la.x += pz * ai.off * ai.swing;
+      la.z -= px * ai.off * ai.swing;
     }
     if (kerb) {
       la.x -= Math.cos(v.h) * kerb;

@@ -96,14 +96,14 @@ export class Menus {
             <button class="seg ${getLanguage() === 'en' ? 'on' : ''}" data-set="language" data-val="en">EN</button>
             <button class="seg ${getLanguage() === 'fa' ? 'on' : ''}" data-set="language" data-val="fa">فا</button>
           </div>
-          <div class="credit">${GAME.title} · ${VERSION}</div>
+          <div class="credit" data-secret>${GAME.title} · ${VERSION}</div>
         </div>`;
     } else if (name === 'pause') {
       const st = g.stats();
       html = `
         <div class="screen screen-pause">
           <div class="panel">
-            <div class="panel-title">${t('paused')}</div>
+            <div class="panel-title" data-secret>${t('paused')}</div>
             <div class="pause-grid">
               <div class="menu-list">
                 <button class="mbtn primary" data-act="resume">${ICONS.play}<span>${t('resume')}</span></button>
@@ -127,6 +127,10 @@ export class Menus {
         </div>`;
     } else if (name === 'mission') {
       html = g.missions.introHTML();
+    } else if (name === 'lost') {
+      html = g.missions.lostHTML();
+    } else if (name === 'test') {
+      html = g.missions.testHTML();
     } else if (name === 'missions') {
       html = g.missions.listHTML();
     } else if (name === 'arms') {
@@ -234,6 +238,16 @@ export class Menus {
   // ---------------------------------------------------------------- events
   onClick(e) {
     const g = this.game;
+    // Five quick taps on the version or on «paused» open the test menu.
+    if (e.target.closest('[data-secret]')) {
+      const now = performance.now();
+      this.taps = (this.taps || []).filter((k) => now - k < 3000).concat(now);
+      if (this.taps.length >= 5) {
+        this.taps.length = 0;
+        this.show('test', true);
+      }
+      return;
+    }
     const a = e.target.closest('[data-act]');
     if (a) {
       g.audio?.play('ui');
