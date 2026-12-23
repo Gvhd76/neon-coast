@@ -1,5 +1,6 @@
 import { upgradedSpec } from './Upgrades.js';
 import * as THREE from 'three';
+import { PlateSet } from './Plates.js';
 import { VEHICLES } from './VehicleCatalog.js';
 import { getVehicleGeometry, addCarSurfaces, carGlassMaterial, CAR_FX, STEER_R, STEER_TILT } from './VehicleModels.js';
 import { makeOBB, setOBB } from '../physics/Collision.js';
@@ -545,6 +546,7 @@ export class Vehicle {
       _m.premultiply(this.root.matrixWorld);
       this.setWheel(i, _m);
     }
+    if (this.plateSlots) this.sys.plates.place(this.plateSlots, this.bodyGroup.matrixWorld);
   }
 
   setWheel(i, m) {
@@ -628,6 +630,7 @@ export class Vehicle {
     if (!v) {
       for (const s of this.wheelSlots) this.wheelSet.hide(s);
       if (this.nearSlots) for (const s of this.nearSlots) this.wheelSet.hideNear(s);
+      if (this.plateSlots) this.sys.plates.hide(this.plateSlots);
     } else this.syncVisual();
   }
 
@@ -648,6 +651,8 @@ export class Vehicle {
   }
 
   nearWheels(near) {
+    if (near && !this.plateSlots) this.plateSlots = this.sys.plates.alloc(this);
+    else if (!near) this.freePlates();
     if (near && !this.nearSlots) {
       this.nearSlots = this.wheelSet.allocNear(this.wheelSlots.length);
       for (const s of this.wheelSlots) this.wheelSet.hide(s);
@@ -657,7 +662,13 @@ export class Vehicle {
     }
   }
 
+  freePlates() {
+    if (this.plateSlots) this.sys.plates.free(this.plateSlots);
+    this.plateSlots = null;
+  }
+
   dispose() {
+    this.freePlates();
     this.sys.scene.remove(this.root);
     this.wheelSet.free(this.wheelSlots);
     if (this.nearSlots) this.wheelSet.freeNear(this.nearSlots);
@@ -711,6 +722,7 @@ export class VehicleSystem {
       : new THREE.MeshLambertMaterial({ vertexColors: true });
     this.wheelGeos = wheelGeos;
     this.sets = {};
+    this.plates = new PlateSet(scene);
   }
 
   /** Instanced wheels of one kind (alloy, steel, wire, ...), made when first needed. */

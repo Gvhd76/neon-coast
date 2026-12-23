@@ -1,3 +1,4 @@
+import { StreetScenes } from './StreetScenes.js';
 import { Character } from '../entities/Character.js';
 import { randomAppearance, gangAppearance, applyLook, prepareLook, archetypeWeight, ARCHETYPES } from '../entities/CharacterModel.js';
 import { WEAPONS } from '../combat/Weapons.js';
@@ -31,6 +32,7 @@ export class PedSystem {
     this.yelpT = 0;
     this.frame = 0;
     game.peds = this;
+    this.scenes = new StreetScenes(game);
     this.gangs = GANG_TURFS.map((t, i) => ({ id: i, x: t.x, z: t.z, members: [], hostile: false, cool: 0, placed: false }));
     const bus = game.bus;
     bus.on('character-hit', (e) => e.ch.ped && this.onHit(e.ch.ped, e.v, e.speed, e.nx, e.nz));
@@ -152,6 +154,7 @@ export class PedSystem {
       far: false,
       deadT: 0,
       gang: null,
+      scene: null, // the queue or stall they belong to (StreetScenes.js)
       weapon: null,
       dropped: false,
       crimeAt: -1e9,
@@ -215,6 +218,7 @@ export class PedSystem {
   populate() {
     const target = this.targetCount();
     for (let i = 0; i < target * 2 && this.list.length < target; i++) this.spawnOne(true);
+    this.scenes.update(0, true);
   }
 
   targetCount() {
@@ -225,6 +229,7 @@ export class PedSystem {
 
   reset() {
     for (const p of [...this.list]) this.release(p);
+    this.scenes.reset();
     this.benchUsers.clear();
     for (const t of this.gangs) {
       t.members.length = 0;
@@ -802,6 +807,7 @@ export class PedSystem {
       if (this.list.length < target) this.spawnOne(false);
     }
     this.updateGangs(dt);
+    this.scenes.update(dt);
     const visDist = Math.min(120, g.settings.preset.drawDistance * 0.5);
     const standing = this.standing;
     standing.length = 0;
@@ -853,7 +859,7 @@ export class PedSystem {
     p.senseT -= dt;
     if (p.senseT <= 0 && !p.far) {
       p.senseT = 0.12;
-      if (p.state !== 'knocked' && p.state !== 'down' && p.state !== 'dead' && p.state !== 'getup' && p.state !== 'dodge' && p.state !== 'fight' && p.state !== 'hang' && p.state !== 'chaos') this.sense(p);
+      if (p.state !== 'knocked' && p.state !== 'down' && p.state !== 'dead' && p.state !== 'getup' && p.state !== 'dodge' && p.state !== 'fight' && (p.state !== 'hang' || p.scene) && p.state !== 'chaos') this.sense(p);
     }
     switch (p.state) {
       case 'walk':

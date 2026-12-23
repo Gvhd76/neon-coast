@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { paintSigns } from './Signs.js';
 import { RNG } from '../core/math.js';
 
 // All textures are drawn procedurally on canvases: no external image assets, tiny download.
@@ -387,141 +388,8 @@ export function createFacadeAtlas() {
   return { map: toTexture(color), emissive: toTexture(mask, { srgb: false }) };
 }
 
-// ---- Sign atlas -----------------------------------------------------------------------------
-
-export const SIGNS = [
-  { id: 'coral', text: 'CORAL HOTEL', fg: '#ff6f91', style: 'script' },
-  { id: 'flamingo', text: 'FLAMINGO', fg: '#ff4fa3', style: 'script' },
-  { id: 'palmmotel', text: 'PALM MOTEL', fg: '#3ff2c8', style: 'block' },
-  { id: 'starlite', text: 'STARLITE', fg: '#ffd166', style: 'script' },
-  { id: 'tides', text: 'TIDES INN', fg: '#55c8ff', style: 'block' },
-  { id: 'mart', text: '24/7 MART', fg: '#ffde3b', style: 'block', bg: '#c3262e' },
-  { id: 'fuel', text: 'COAST FUEL', fg: '#ffffff', style: 'block', bg: '#0f7d74' },
-  { id: 'customs', text: 'COAST CUSTOMS', fg: '#ffb23f', style: 'block', bg: '#20242c' },
-  { id: 'police', text: 'POLICE', fg: '#ffffff', style: 'block', bg: '#1b3d8f' },
-  { id: 'hospital', text: 'MERCY GENERAL', fg: '#ffffff', style: 'block', bg: '#d63c3c' },
-  { id: 'diner', text: 'SUNSET DINER', fg: '#ff8a3d', style: 'script' },
-  { id: 'bar', text: 'NEON BAR', fg: '#b16cff', style: 'script' },
-  { id: 'surf', text: 'SURF SHOP', fg: '#3ff2c8', style: 'block' },
-  { id: 'pizza', text: 'PIZZA', fg: '#ff5d5d', style: 'script' },
-  { id: 'arcade', text: 'ARCADE', fg: '#4dffb8', style: 'block' },
-  { id: 'neoncoast', text: 'NEON COAST', fg: '#ff4f81', style: 'script' },
-  { id: 'parking', text: 'P  PARKING', fg: '#ffffff', style: 'block', bg: '#2257c5' },
-  { id: 'fm', text: 'NEON FM 101.5', fg: '#ffd166', style: 'block', bg: '#18162a' },
-  { id: 'cola', text: 'CORAL COLA', fg: '#ffffff', style: 'script', bg: '#d8213b' },
-  { id: 'vortex', text: 'VORTEX MOTORS', fg: '#22e0ff', style: 'block', bg: '#101820' },
-  { id: 'pier', text: 'SUNSET PIER', fg: '#ff9a3d', style: 'script' },
-  { id: 'tacos', text: 'TACOS', fg: '#ffd23f', style: 'script' },
-  { id: 'gym', text: 'IRON GYM', fg: '#ff3d3d', style: 'block' },
-  { id: 'laundry', text: 'LAUNDRY', fg: '#7fd4ff', style: 'block' },
-  { id: 'ocean', text: 'OCEAN VIEW', fg: '#7cf7ff', style: 'script' },
-  { id: 'cafe', text: 'CAFE LUNA', fg: '#ffcf8a', style: 'script' },
-  { id: 'books', text: 'BOOKS', fg: '#e8e0ff', style: 'block' },
-  { id: 'records', text: 'RECORDS', fg: '#ff77e9', style: 'script' },
-  { id: 'bank', text: 'COAST BANK', fg: '#f4f1e0', style: 'block', bg: '#244233' },
-  { id: 'cinema', text: 'CINEMA', fg: '#ffe066', style: 'block', bg: '#401018' },
-  { id: 'deliver', text: 'PARCEL DEPOT', fg: '#ffffff', style: 'block', bg: '#e05a1a' },
-  { id: 'lifeguard', text: 'LIFEGUARD', fg: '#ffffff', style: 'block', bg: '#e23b3b' },
-  { id: 'arms', text: 'NEON ARMS', fg: '#ff3d8b', style: 'block', bg: '#14101c' },
-  { id: 'threads', text: 'COAST THREADS', fg: '#c9a2ff', style: 'script', bg: '#1a1226' },
-  { id: 'motors', text: 'COAST MOTORS', fg: '#22e0ff', style: 'block', bg: '#0e1622' },
-  // Made-up shops of the district «تهران».
-  { id: 'fa_kabab', text: 'کبابی آفتاب', fg: '#ffe08a', style: 'fa', bg: '#8c1f1a' },
-  { id: 'fa_nan', text: 'نان سنگک گندم', fg: '#5a3410', style: 'fa', bg: '#f0cf8a' },
-  { id: 'fa_shirini', text: 'قنادی شیرین‌کام', fg: '#ffffff', style: 'fa', bg: '#c2417c' },
-  { id: 'fa_super', text: 'سوپرمارکت ارکیده', fg: '#ffffff', style: 'fa', bg: '#1d7a3e' },
-  { id: 'fa_daru', text: 'داروخانهٔ نسیم', fg: '#0f7d5a', style: 'fa', bg: '#f2f7f4' },
-  { id: 'fa_ketab', text: 'کتاب‌فروشی برگ', fg: '#f3e6c8', style: 'fa', bg: '#3a2c5a' },
-  { id: 'fa_mobile', text: 'موبایل ستاره', fg: '#ffffff', style: 'fa', bg: '#1c5fd0' },
-  { id: 'fa_pushak', text: 'پوشاک پرنیان', fg: '#ffd9ec', style: 'fa', bg: '#2b1a33' },
-  { id: 'fa_farsh', text: 'فرش ترنج', fg: '#ffd27a', style: 'fa', bg: '#7a1631' },
-  { id: 'fa_chai', text: 'چای‌خانهٔ سرو', fg: '#ffe9c4', style: 'fa', bg: '#1f4a3c' },
-  { id: 'fa_bastani', text: 'بستنی برفک', fg: '#0d5a86', style: 'fa', bg: '#bfeaf7' },
-  { id: 'fa_ajil', text: 'آجیل باران', fg: '#fff3d6', style: 'fa', bg: '#7a4a1c' },
-  { id: 'fa_gol', text: 'گل‌فروشی لاله', fg: '#ffffff', style: 'fa', bg: '#d1365a' },
-  { id: 'fa_eynak', text: 'عینک دیدار', fg: '#22303c', style: 'fa', bg: '#e8edf2' },
-  { id: 'fa_khoshk', text: 'خشک‌شویی پاکیزه', fg: '#ffffff', style: 'fa', bg: '#2b86b8' },
-  { id: 'fa_tamir', text: 'تعمیرگاه چرخ', fg: '#ffd23f', style: 'fa', bg: '#23272e' },
-  { id: 'fa_bank', text: 'بانک سپیدار', fg: '#ffffff', style: 'fa', bg: '#0f4f6b' },
-  { id: 'fa_cinema', text: 'سینما رؤیا', fg: '#ff6fae', style: 'fa' },
-  { id: 'fa_hotel', text: 'هتل شب‌بو', fg: '#7cf7ff', style: 'fa' },
-  { id: 'fa_tala', text: 'طلای نگین', fg: '#ffdf70', style: 'fa', bg: '#1b1b20' },
-  { id: 'fa_abzar', text: 'ابزار آهنگر', fg: '#ffffff', style: 'fa', bg: '#d8641a' },
-  { id: 'fa_amlak', text: 'املاک آشیانه', fg: '#1d2b45', style: 'fa', bg: '#f7d64a' },
-  { id: 'fa_resto', text: 'رستوران هفت‌سین', fg: '#fff1cf', style: 'fa', bg: '#5a1b22' },
-  { id: 'fa_piraye', text: 'آرایشگاه آینه', fg: '#e9f4ff', style: 'fa', bg: '#40356b' },
-  { id: 'fa_bus', text: 'ایستگاه اتوبوس', fg: '#ffffff', style: 'fa', bg: '#1f62c9' },
-  { id: 'fa_taxi', text: 'ایستگاه تاکسی', fg: '#1a1a1a', style: 'fa', bg: '#ffcf1f' },
-  { id: 'fa_azadi', text: 'میدان آزادی', fg: '#ffffff', style: 'fa', bg: '#16613a' },
-  { id: 'fa_kebab2', text: 'جگرکی شب', fg: '#ff9d5c', style: 'fa' },
-];
-
-/** Signs for ordinary shop fronts in Tehran. */
-export const FA_SHOPS = SIGNS.filter((s) => s.style === 'fa' && !['fa_bus', 'fa_taxi', 'fa_azadi', 'fa_cinema', 'fa_hotel', 'fa_bank'].includes(s.id)).map((s) => s.id);
-
-const SIGN_W = 512;
-const SIGN_H = 64;
-const ATLAS_H = 2048; // 2 columns x 32 rows of signs
-const SIGN_INDEX = new Map(SIGNS.map((s, i) => [s.id, i]));
-
-export function signRect(id) {
-  const i = SIGN_INDEX.get(id) ?? 0;
-  const cx = i % 2;
-  const cy = Math.floor(i / 2);
-  const m = 1 / 1024;
-  const mv = 1 / ATLAS_H;
-  return { u0: (cx * SIGN_W) / 1024 + m, v0: 1 - ((cy + 1) * SIGN_H) / ATLAS_H + mv, u1: ((cx + 1) * SIGN_W) / 1024 - m, v1: 1 - (cy * SIGN_H) / ATLAS_H - mv, aspect: textAspect(SIGNS[i]) };
-}
-
-const ASPECTS = new Map();
-function textAspect(s) {
-  return ASPECTS.get(s.id) || 6;
-}
-
-export function createSignAtlas(displayFont) {
-  const c = canvas(1024, ATLAS_H);
-  const g = c.getContext('2d');
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, 1024, ATLAS_H);
-  SIGNS.forEach((s, i) => {
-    const x = (i % 2) * SIGN_W;
-    const y = Math.floor(i / 2) * SIGN_H;
-    g.save();
-    g.translate(x, y);
-    g.fillStyle = s.bg || '#0d0d14';
-    g.fillRect(2, 2, SIGN_W - 4, SIGN_H - 4);
-    if (s.style === 'fa') g.direction = 'rtl';
-    const font = s.style === 'fa' ? '700 38px Vazirmatn, Tahoma, sans-serif' : s.style === 'script' ? `italic 700 44px ${displayFont}` : `700 40px ${displayFont}`;
-    g.font = font;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    const w = Math.min(SIGN_W - 24, g.measureText(s.text).width);
-    ASPECTS.set(s.id, Math.max(2.2, (w + 30) / SIGN_H));
-    g.shadowColor = s.fg;
-    g.shadowBlur = s.bg ? 4 : 16;
-    g.fillStyle = s.fg;
-    g.fillText(s.text, SIGN_W / 2, SIGN_H / 2 + 2, SIGN_W - 24);
-    g.shadowBlur = 0;
-    if (!s.bg) {
-      g.fillStyle = 'rgba(255,255,255,0.85)';
-      g.globalAlpha = 0.5;
-      g.fillText(s.text, SIGN_W / 2, SIGN_H / 2 + 2, SIGN_W - 24);
-      g.globalAlpha = 1;
-    }
-    g.restore();
-  });
-  return toTexture(c);
-}
-
-/** UV rect that crops a sign to its text width. */
-export function signUV(id) {
-  const r = signRect(id);
-  const aspect = textAspect(SIGNS[SIGN_INDEX.get(id) ?? 0]);
-  const fullAspect = SIGN_W / SIGN_H;
-  const frac = Math.min(1, aspect / fullAspect);
-  const du = (r.u1 - r.u0) * (1 - frac) * 0.5;
-  return { u0: r.u0 + du, u1: r.u1 - du, v0: r.v0, v1: r.v1, aspect };
-}
+/** All the signs of the town in one texture (Signs.js). */
+export const createSignAtlas = () => toTexture(paintSigns());
 
 // ---- Ground textures ------------------------------------------------------------------------
 

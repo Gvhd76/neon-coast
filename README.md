@@ -428,12 +428,17 @@ through its scope.
 - Fullscreen in landscape (with an orientation lock where the browser allows it). On a portrait
   screen the whole game is turned to landscape by `ui/Viewport.js`, which also maps touches,
   sliders and scrolling to the turned layout. Respects iPhone safe areas.
-- English and Persian (فارسی) with right-to-left layout.
+- Persian (default) and English menus with right-to-left layout. Every place, street, shop, car and
+  station name lives in `src/config/names.js` and is Persian in both.
+- Street life (`src/ai/StreetScenes.js`): bakery queues, street vendors, tea-house regulars. Shop
+  fronts, water channels, plane trees, roof coolers, direction signs: `src/world/StreetLife.js`,
+  `src/world/Signs.js`. Number plates: `src/vehicles/Plates.js`.
 - Procedural WebAudio:
   - engine sound that follows RPM, throttle and gears;
   - tyre squeal, crashes, horn, sirens and a helicopter;
   - footsteps, city ambience with distant traffic and waves.
-- 3 original procedural radio stations.
+- 4 original procedural radio stations: Radio Nava and Radio Shesh-o-Hasht play Iranian music in the
+  modes of Persian music (quarter tones, santur, tar, ney, violin, tombak, daf), the other two synths.
 
 ## Graphics presets and performance
 

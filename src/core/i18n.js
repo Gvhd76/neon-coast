@@ -1,7 +1,10 @@
+import { PLACES, SHOPS } from '../config/names.js';
+
 // English and Persian UI strings. Missing Persian keys fall back to English.
 
 const en = {
   tagline: 'Sun. Speed. Neon.',
+  km: 'km',
   play: 'Play',
   continue: 'Continue',
   newGame: 'New game',
@@ -72,6 +75,8 @@ const en = {
   wantedToast: 'The police are after you!',
   carjack: 'Car stolen',
   fpsLabel: 'FPS',
+  callsLabel: 'dc',
+  rpm: 'rpm',
   controlsHelp: 'Left thumb: move / steer. Right side: drag to look. Hold GAS to drive, BRAKE to reverse, HANDBRAKE to drift.',
   howList: [
     'Left joystick: walk and run (push all the way). Hold the runner button to sprint.',
@@ -80,9 +85,9 @@ const en = {
     'Driving: GAS, BRAKE and the tall HANDBRAKE on the left, steering arrows on the right. BRAKE when stopped reverses.',
     'Slide your thumb from GAS onto HANDBRAKE in a turn, then back onto GAS to hold the drift. Long drifts pay cash.',
     'Crimes raise your wanted level. Break line of sight and hide to lose the police.',
-    'Coast Customs (wrench) repairs and resprays your car and clears your wanted level.',
-    'Coast Fuel (pump) refuels. 24/7 Mart and Mercy General restore health.',
-    'Coast Motors (M on the map, in Central Parking) sells cars: drag to turn them, pick a colour, buy and drive.',
+    'The garage (wrench) repairs and resprays your car and clears your wanted level.',
+    'The petrol station (pump) refuels. The supermarket and the hospital restore health.',
+    'The car showroom (M on the map) sells cars: drag to turn them, pick a colour, buy and drive.',
     'Coloured markers on the map start missions. Progress saves automatically.',
   ],
   legendMission: 'Mission',
@@ -102,6 +107,7 @@ const en = {
 
 const fa = {
   tagline: 'آفتاب. سرعت. نئون.',
+  km: 'کیلومتر',
   play: 'شروع',
   continue: 'ادامه',
   newGame: 'بازی جدید',
@@ -123,7 +129,7 @@ const fa = {
   sensitivity: 'حساسیت دوربین',
   controlsSize: 'اندازه دکمه‌ها',
   controlsOpacity: 'شفافیت دکمه‌ها',
-  showFps: 'نمایش FPS',
+  showFps: 'نمایش تعداد فریم',
   dynamicRes: 'کیفیت خودکار (۵۰ فریم)',
   vibration: 'لرزش',
   steering: 'فرمان',
@@ -171,7 +177,9 @@ const fa = {
   wantedLost: 'پلیس را گم کردی',
   wantedToast: 'پلیس دنبالت است!',
   carjack: 'خودرو دزدیده شد',
-  fpsLabel: 'FPS',
+  fpsLabel: 'فریم',
+  callsLabel: 'رسم',
+  rpm: 'دور',
   controlsHelp: 'انگشت چپ: حرکت/فرمان. سمت راست: کشیدن برای چرخاندن دوربین.',
   howList: [
     'جوی‌استیک چپ: راه رفتن و دویدن (تا انتها فشار دهید). دکمه دونده را برای دوی سرعت نگه دارید.',
@@ -180,15 +188,15 @@ const fa = {
     'رانندگی: گاز، ترمز و ترمز دستیِ بلند سمت چپ، فلش‌های فرمان سمت راست. ترمز در حالت توقف = دنده عقب.',
     'در پیچ انگشت را از گاز روی ترمز دستی بکشید و دوباره روی گاز برگردید تا دریفت ادامه پیدا کند. دریفت‌های طولانی پول دارد.',
     'جرم‌ها سطح تعقیب را بالا می‌برند. از دید پلیس خارج شوید و پنهان شوید.',
-    'تعمیرگاه Coast Customs (آچار) ماشین را تعمیر و رنگ می‌کند و تعقیب را پاک می‌کند.',
+    `${PLACES.garage} (آچار) ماشین را تعمیر و رنگ می‌کند و تعقیب را پاک می‌کند.`,
     'پمپ‌بنزین سوخت می‌زند. فروشگاه ۲۴ ساعته و بیمارستان سلامتی را برمی‌گردانند.',
-    'نمایشگاه ساحل (علامت M روی نقشه، در پارکینگ مرکزی) ماشین می‌فروشد: با کشیدن بچرخان، رنگ انتخاب کن، بخر و سوار شو.',
+    `${SHOPS.motors} در ${PLACES.parking} ماشین و موتور می‌فروشد: با کشیدن بچرخان، رنگ انتخاب کن، بخر و سوار شو.`,
     'نشانگرهای رنگی روی نقشه مأموریت شروع می‌کنند. پیشرفت خودکار ذخیره می‌شود.',
   ],
   legendMission: 'مأموریت',
   legendService: 'خدمات',
   legendYou: 'شما',
-  speedUnit: 'km/h',
+  speedUnit: 'کیلومتر',
   noMoney: 'پول کافی نیست',
   stats: 'آمار',
   playTime: 'زمان بازی',
@@ -201,10 +209,10 @@ const fa = {
 };
 
 const TABLE = { en, fa };
-let LANG = 'en';
+let LANG = 'fa';
 
 export function setLanguage(lang) {
-  LANG = TABLE[lang] ? lang : 'en';
+  LANG = TABLE[lang] ? lang : 'fa';
   if (typeof document !== 'undefined') {
     document.documentElement.lang = LANG;
     document.documentElement.dataset.lang = LANG;
@@ -215,9 +223,44 @@ export function getLanguage() {
   return LANG;
 }
 
-/** A vehicle's display name in the current language. */
-export function carName(spec) {
-  return (getLanguage() === 'fa' && spec.nameFa) || spec.name;
+/** A vehicle's display name (config/names.js). */
+export const carName = (spec) => spec.name;
+
+const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+
+/** Text with its digits in the script of the current language. */
+export function digits(text) {
+  return LANG === 'fa' ? String(text).replace(/[0-9]/g, (d) => FA_DIGITS[d]) : String(text);
+}
+
+/** A number with thousands separators in the current language. */
+export function num(v) {
+  return Math.round(v).toLocaleString(LANG === 'fa' ? 'fa-IR' : 'en-US');
+}
+
+/** The same for everything written inside an element. */
+export function localizeDigits(el) {
+  if (LANG !== 'fa') return;
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) if (/[0-9]/.test(w.currentNode.data)) w.currentNode.data = digits(w.currentNode.data);
+}
+
+// Amounts are kept in the unit the game has always used; the player sees tomans.
+const TOMAN = 10000;
+const MONEY = {
+  fa: { big: 'میلیارد', mid: 'میلیون', low: 'هزار', unit: ' تومان' },
+  en: { big: 'billion', mid: 'million', low: 'thousand', unit: ' toman' },
+};
+
+/** «۱۲٫۵ میلیون تومان»: at most three meaningful digits after the first, no trailing zeros. */
+export function formatMoney(v, unit = true) {
+  const w = MONEY[LANG];
+  const x = Math.round(v) * TOMAN;
+  const a = Math.abs(x);
+  const [div, word] = a >= 1e9 ? [1e9, w.big] : a >= 1e6 ? [1e6, w.mid] : [1e3, w.low];
+  if (!a) return digits(`0${unit ? w.unit : ''}`);
+  const n = (x / div).toLocaleString(LANG === 'fa' ? 'fa-IR' : 'en-US', { maximumFractionDigits: 2 });
+  return `${n} ${word}${unit ? w.unit : ''}`;
 }
 
 export function t(key, vars) {

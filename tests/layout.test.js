@@ -1,3 +1,4 @@
+import { PLACES, STREETS } from '../src/config/names.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/world/CityLayout.js';
@@ -46,12 +47,12 @@ test('POIs are on walkable ground', () => {
 });
 
 test('street and district names resolve', () => {
-  assert.equal(L.streetNameAt(-100, 50), 'Ocean Drive');
-  assert.equal(L.streetNameAt(0, -32), 'Sunset Boulevard');
-  assert.equal(L.streetNameAt(230, -32), 'خیابان آزادی');
-  assert.equal(L.districtAt(352, -32), 'میدان آزادی');
-  assert.equal(L.districtAt(240, -240), 'تهران');
-  assert.equal(L.districtAt(-10, 0), 'Neon Plaza');
+  assert.equal(L.streetNameAt(-100, 50), STREETS.ocean);
+  assert.equal(L.streetNameAt(0, -32), STREETS.sunset);
+  assert.equal(L.streetNameAt(230, -32), STREETS.azadi);
+  assert.equal(L.districtAt(352, -32), PLACES.square);
+  assert.equal(L.districtAt(240, -240), PLACES.tehran);
+  assert.equal(L.districtAt(-10, 0), PLACES.plaza);
 });
 
 test('the Azadi square: three-lane ring round an island', () => {

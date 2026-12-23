@@ -650,7 +650,7 @@ export class ChaosSystem {
   shops() {
     if (!this._shops) {
       const g = this.game;
-      const L = (g.world.city.shopDoors || []).slice();
+      const L = g.world.city.shopDoors.slice();
       for (const s of SERVICES) {
         if (!['shop', 'arms', 'clothes'].includes(s.kind)) continue;
         const [nx, nz] = s.face || [0, 1];

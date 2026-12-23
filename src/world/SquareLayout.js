@@ -4,9 +4,11 @@
 // Angles `t` are ellipse parameters: 0 = east, π/2 = north (-z), growing the way the traffic flows.
 // `inset` is measured inwards from the outer kerb of the ring.
 
+import { PLACES } from '../config/names.js';
+
 export const SQUARE = {
   id: 'azadi',
-  name: 'میدان آزادی',
+  name: PLACES.square,
   x: 352,
   z: -32,
   a: 112, // outer kerb, half-width east-west

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { col } from './MeshBuilder.js';
-import { TILE, FA_SHOPS } from './Textures.js';
+import { TILE } from './Textures.js';
+import { TEHRAN_SHOPS } from './Signs.js';
+import { cooler, dressShop } from './StreetLife.js';
 import { makeOBB, makeCircle } from '../physics/Collision.js';
 import { CURB, WORLD, V_EXTENT, H_EXTENT } from './CityLayout.js';
 import { squareAt, sqPoint, sqNormal } from './SquareLayout.js';
@@ -193,9 +195,7 @@ function roofBits(city, D, x0, z0, x1, z1, top) {
   for (let i = 0; i < n; i++) {
     const x = r.range(x0 + 1.5, x1 - 1.5);
     const z = r.range(z0 + 1.5, z1 - 1.5);
-    D.box(x, top + 0.75, z, 1.0, 1.0, 1.0, col('#c9ced1'));
-    D.box(x, top + 0.75, z, 1.04, 0.7, 0.7, col('#9aa3a8'), { top: false });
-    D.box(x, top + 0.12, z, 0.8, 0.24, 0.8, col('#5d6468'));
+    cooler(city.chunk(x, z).goods, x, top, z, i);
   }
   D.box((x0 + x1) / 2, top + 1.2, (z0 + z1) / 2, 2.8, 2.4, 3.2, col('#d8cbb4'));
   D.cylinder(x1 - 2, top, z0 + 2, 0.75, 0.75, 1.3, 10, col('#e4e8ea'));
@@ -263,7 +263,7 @@ function rectHouse(city, b, x0, z0, x1, z1, floors, opts = {}) {
 }
 
 function persianShops(city, fn) {
-  city.shopSigns = FA_SHOPS;
+  city.shopSigns = TEHRAN_SHOPS;
   fn();
   city.shopSigns = null;
 }
@@ -415,8 +415,9 @@ function squareCorner(city, b) {
       const u = (q + 0.5) / shops;
       const sx = ax + (bx - ax) * u - ox * 0.45;
       const sz = az + (bz - az) * u - oz * 0.45;
-      const id = special && q === 0 ? special : r.pick(FA_SHOPS);
+      const id = special && q === 0 ? special : r.pick(TEHRAN_SHOPS);
       city.sign(sx, CURB + 3.35, sz, -ox, -oz, id, 0.95, l / shops - 1);
+      dressShop(city, id, sx, sz, -ox, -oz, l / shops);
       awning(city, C.details, [ax + (bx - ax) * (u - 0.42 / shops), az + (bz - az) * (u - 0.42 / shops)], [ax + (bx - ax) * (u + 0.42 / shops), az + (bz - az) * (u + 0.42 / shops)], -ox, -oz, r.pick(['#b3332c', '#1f7a5c', '#d08a1f', '#27508f']));
     }
     if (special) {
@@ -481,7 +482,7 @@ function squareFurniture(city, b, tA) {
       city.props.add('lamp', x, z, Math.atan2(-nx, -nz));
     } else if (i !== 4 && i !== 3 && i !== 5) {
       const [x, z] = sqPoint(t, -1.7);
-      city.props.add('tree', x, z, i);
+      city.props.add('chenar', x, z, i);
     } else if (i !== 4) {
       const [x, z] = sqPoint(t, -5.4);
       const [nx, nz] = sqNormal(t);
@@ -493,11 +494,11 @@ function squareFurniture(city, b, tA) {
   for (let z = b.z0 + 12; z < b.z1 - 8; z += 28) {
     if (squareAt(outX, z, 6)) continue;
     city.props.add('lamp', outX, z, b.cx < 352 ? -Math.PI / 2 : Math.PI / 2);
-    city.props.add('tree', outX + (b.cx < 352 ? 1 : -1), z + 14, z);
+    city.props.add('chenar', outX + (b.cx < 352 ? 1 : -1), z + 14, z);
   }
   for (let x = b.x0 + 12; x < b.x1 - 8; x += 28) {
     city.props.add('lamp', x, outZ, b.cz < -32 ? Math.PI : 0);
-    if (x + 14 < b.x1 - 6) city.props.add('tree', x + 14, outZ + (b.cz < -32 ? 1 : -1), x);
+    if (x + 14 < b.x1 - 6) city.props.add('chenar', x + 14, outZ + (b.cz < -32 ? 1 : -1), x);
   }
 }
 

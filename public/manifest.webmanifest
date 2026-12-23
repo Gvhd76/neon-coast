@@ -1,7 +1,9 @@
 {
-  "name": "Neon Coast",
-  "short_name": "Neon Coast",
-  "description": "Open-world 3D driving game: explore a sunny coastal city, drift, run from the police and complete missions.",
+  "lang": "fa",
+  "dir": "rtl",
+  "name": "ساحل نئون",
+  "short_name": "ساحل نئون",
+  "description": "بازی سه‌بعدی جهان‌باز: در شهر بگرد، رانندگی کن، از پلیس فرار کن و مأموریت‌ها را انجام بده.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

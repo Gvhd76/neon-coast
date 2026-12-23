@@ -1,4 +1,5 @@
 import { PRICES } from '../config/tuning.js';
+import { SHOPS } from '../config/names.js';
 import { SERVICES } from '../world/CityLayout.js';
 import { PLAYER_LOOK } from '../entities/CharacterModel.js';
 import { heroAssetReady, prepareHero } from '../entities/HeroModel.js';
@@ -7,7 +8,7 @@ import { formatMoney } from '../core/math.js';
 import { ICONS } from '../ui/icons.js';
 
 addStrings('en', {
-  clothesShop: 'Coast Threads',
+  clothesShop: SHOPS.threads,
   clothesOpen: 'Clothes shop',
   wear: 'Wear',
   wearing: 'Wearing',
@@ -61,7 +62,7 @@ addStrings('en', {
   c_chainWatch: 'Chain and watch',
 });
 addStrings('fa', {
-  clothesShop: 'پوشاک ساحل',
+  clothesShop: SHOPS.threads,
   clothesOpen: 'فروشگاه لباس',
   wear: 'بپوش',
   wearing: 'به تن داری',

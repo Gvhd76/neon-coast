@@ -1,3 +1,4 @@
+import { PLACES } from '../src/config/names.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/world/CityLayout.js';
@@ -57,8 +58,8 @@ test('Neon Circle: drivable ring around a raised island', () => {
     assert.ok(L.onRoad(x, z), `ring lane at ${a.toFixed(2)} rad`);
     assert.equal(L.groundHeightAt(x, z), 0);
   }
-  assert.equal(L.streetNameAt(O.x + O.lane, O.z), 'Neon Circle');
-  assert.equal(L.districtAt(O.x + O.lane, O.z), 'Neon Circle');
+  assert.equal(L.streetNameAt(O.x + O.lane, O.z), PLACES.circle);
+  assert.equal(L.districtAt(O.x + O.lane, O.z), PLACES.circle);
   assert.equal(L.roadDistance(O.x + O.r + 3, O.z + O.r + 3), Math.max(0, Math.min(
     O.r + 3 - 10, // both roads are 20 m wide
     O.r + 3 - 10,

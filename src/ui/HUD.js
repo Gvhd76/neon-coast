@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ICONS } from './icons.js';
-import { t, carName } from '../core/i18n.js';
+import { t, carName, digits, num } from '../core/i18n.js';
 import { formatMoney } from '../core/math.js';
 import { Minimap } from './Minimap.js';
 import { HERO_PORTRAIT } from './heroArt.js';
@@ -31,7 +31,7 @@ export class HUD {
           <button class="hb hb-map" aria-label="Map">${ICONS.map}</button>
           <button class="hb hb-pause" aria-label="Pause">${ICONS.pause}</button>
         </div>
-        <div class="cash-row"><div class="clock">--:--</div><div class="money">$0</div></div>
+        <div class="cash-row"><div class="clock">--:--</div><div class="money"></div></div>
         <div class="stars">${('<span class="star">' + ICONS.star + '</span>').repeat(5)}</div>
         <div class="escape" aria-hidden="true"><i></i></div>
         <button class="wpn" aria-label="Switch weapon"><span class="wpn-ico">${ICONS.fist}</span><span class="wpn-ammo"></span></button>
@@ -54,7 +54,7 @@ export class HUD {
           <circle cx="30" cy="30" r="28" fill="url(#ncFg)" stroke="#9aa1ab" stroke-width="2"/>
           <path d="M11.6 25.2 A19 19 0 0 1 48.4 25.2" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="4"/>
           <path d="M11.6 25.2 A19 19 0 0 1 16.2 17.6" fill="none" stroke="#ff3b30" stroke-width="4"/>
-          <text x="10" y="35" class="fg-t">E</text><text x="50" y="35" class="fg-t">F</text><text x="30" y="16" class="fg-t fg-h">½</text>
+          <text x="10" y="35" class="fg-t">خالی</text><text x="50" y="35" class="fg-t">پر</text><text x="30" y="16" class="fg-t fg-h">½</text>
           <g class="fg-needle"><path d="M29 31 L30 13 L31 31 Z" fill="#ff4a3d"/></g>
           <circle cx="30" cy="30" r="3.6" fill="#d8dce2"/>
           <path class="fg-ico" d="M25 41h7v9h-7z M32 43l3 2v4" fill="none" stroke="#d8dce2" stroke-width="1.6" stroke-linejoin="round"/>
@@ -71,7 +71,7 @@ export class HUD {
           <g class="tach-needle"><path d="M77.4 86 L80 19 L82.6 86 Z" fill="#ff3b30"/><path d="M78.6 86 L80 98 L81.4 86 Z" fill="#a51f18"/></g>
           <circle cx="80" cy="80" r="8" fill="#15171c" stroke="#bfc5cd" stroke-width="2"/>
           <text x="80" y="135" class="sp-num">0</text>
-          <text x="80" y="148" class="sp-unit">km/h</text>
+          <text x="80" y="148" class="sp-unit"></text>
         </svg>
       </div>
       <div class="fps"></div>
@@ -165,7 +165,7 @@ export class HUD {
   set(key, el, value, prop = 'textContent') {
     if (this.cache[key] === value) return;
     this.cache[key] = value;
-    el[prop] = value;
+    el[prop] = prop === 'textContent' ? digits(value) : value;
   }
 
   /** Show a money value immediately (no count-up animation). */
@@ -178,7 +178,7 @@ export class HUD {
   toast(text, kind = '', ms = 2600) {
     const d = document.createElement('div');
     d.className = `toast ${kind}`;
-    d.textContent = text;
+    d.textContent = digits(text);
     this.$.toasts.appendChild(d);
     while (this.$.toasts.children.length > 3) this.$.toasts.firstChild.remove();
     setTimeout(() => d.classList.add('out'), ms);
@@ -193,8 +193,8 @@ export class HUD {
   }
 
   bigMessage(title, sub = '', kind = '', seconds = 3.5) {
-    this.$.bigT.textContent = title;
-    this.$.bigS.textContent = sub;
+    this.$.bigT.textContent = digits(title);
+    this.$.bigS.textContent = digits(sub);
     this.$.big.className = `bigmsg show ${kind}`;
     this.bigTimer = seconds;
   }
@@ -227,7 +227,7 @@ export class HUD {
 
   setDrift(score, mult) {
     if (score > 0) {
-      this.set('drift', this.$.driftB, `${t('drift')} ${Math.round(score).toLocaleString('en-US')}`);
+      this.set('drift', this.$.driftB, `${t('drift')} ${num(score)}`);
       this.set('driftm', this.$.driftS, mult > 1 ? `x${mult}` : '');
     }
     this.$.drift.classList.toggle('show', score > 0);
@@ -312,7 +312,7 @@ export class HUD {
       }
       if (this.cache.wpnAmmo !== w.ammo) {
         this.cache.wpnAmmo = w.ammo;
-        $.wpnAmmo.innerHTML = w.ammo;
+        $.wpnAmmo.innerHTML = digits(w.ammo);
       }
       $.wpn.classList.toggle('reloading', !!w.reloading);
     }
@@ -341,7 +341,7 @@ export class HUD {
       this.fpsAcc = 0;
       this.fpsFrames = 0;
       this.fps = fps;
-      if (s.showFps) $.fps.textContent = `${fps} FPS · ${s.drawCalls} dc${s.resScale < 1 ? ` · ${Math.round(s.resScale * 100)}%` : ''}`;
+      if (s.showFps) $.fps.textContent = digits(`${fps} ${t('fpsLabel')} · ${s.drawCalls} ${t('callsLabel')}${s.resScale < 1 ? ` · ${Math.round(s.resScale * 100)}%` : ''}`);
     }
     $.fps.classList.toggle('show', !!s.showFps);
     this.minimap?.draw(dt, s.map);
@@ -417,9 +417,9 @@ function tachDial(max, red) {
     out += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${hot ? '#ffd6d2' : '#f2f4f7'}" stroke-width="${major ? 3 : 1.6}" stroke-linecap="round"/>`;
     if (major) {
       const [tx, ty] = pt(46, a);
-      out += `<text x="${tx.toFixed(1)}" y="${(ty + 5).toFixed(1)}" class="tach-n${hot ? ' hot' : ''}">${x}</text>`;
+      out += `<text x="${tx.toFixed(1)}" y="${(ty + 5).toFixed(1)}" class="tach-n${hot ? ' hot' : ''}">${digits(x)}</text>`;
     }
   }
-  out += '<text x="80" y="60" class="tach-u">×1000 rpm</text>';
+  out += `<text x="80" y="60" class="tach-u">${digits('×1000')} ${t('rpm')}</text>`;
   return out;
 }

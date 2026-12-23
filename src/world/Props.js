@@ -213,6 +213,34 @@ function treeGeo(detail = true) {
   return b.build();
 }
 
+/** A plane tree (chenar): a tall trunk with pale flaking bark and a high, wide crown. */
+function chenarGeo(detail = true) {
+  const b = new MeshBuilder();
+  const bark = col('#a59a84');
+  const patch = [col('#cfc7b0'), col('#7f7763'), col('#b8ae96')];
+  const segs = detail ? 5 : 1;
+  const H = 4.4;
+  for (let i = 0; i < segs; i++) {
+    const r = (t) => 0.27 - t * 0.12;
+    b.cylinder(0, (i * H) / segs, 0, r((i + 1) / segs), r(i / segs), H / segs, detail ? 8 : 5, bark, detail ? { open: true, rotY: i * 0.7, colorFn: (p0) => (vhash(p0[0] * 9 + i, p0[1] * 3, p0[2] * 9) > 0.55 ? patch[Math.floor(vhash(i, p0[2] * 7, p0[0] * 5) * 3) % 3] : bark) } : {});
+  }
+  const c = [0, 6.3, 0];
+  const pal = ['#2f5522', '#4f7f34', '#86ab4e'];
+  if (!detail) {
+    foliage(b, crownLumps(c, 2.5, 2.1, 5, 1.05, 1.5, 11), c, 2.5, 2.1, pal, 11, true);
+    return b.build();
+  }
+  for (const [a, tilt, len] of [[0.2, 0.55, 2.0], [2.2, 0.65, 1.9], [4.1, 0.5, 2.1]]) {
+    const m = new THREE.Matrix4().makeTranslation(0, H - 0.3, 0);
+    m.multiply(new THREE.Matrix4().makeRotationY(a));
+    m.multiply(new THREE.Matrix4().makeRotationZ(tilt));
+    m.multiply(new THREE.Matrix4().makeTranslation(0, len / 2, 0));
+    b.addGeometry(new THREE.CylinderGeometry(0.06, 0.12, len, 5, 1), m, patch[0]);
+  }
+  foliage(b, crownLumps(c, 2.5, 2.1, 8, 0.95, 1.4, 11), c, 2.5, 2.1, pal, 11);
+  return b.build();
+}
+
 /** A slim cypress, the tree of Persian gardens. */
 function cypressGeo(detail = true) {
   const b = new MeshBuilder();
@@ -381,6 +409,7 @@ function makeTypes(mats) {
     lamp: { parts: [{ geo: lampGeo(), mat: mats.props, shadow: true }, { geo: lampBulbGeo(), mat: mats.lamps }, { geo: poolGeo(), mat: mats.lightPool, nightOnly: true }], lod: 1.0, collider: { circle: 0.16, h: 7 }, breakSpeed: 13, glow: [0, 6.75, 2.1] },
     palm: { parts: [{ geo: palmGeo(true), mat: mats.props, shadow: true }], far: [{ geo: palmGeo(false), mat: mats.props }], lod: 0.45, farLod: 2.2, collider: { circle: 0.28, h: 8 } },
     tree: { parts: [{ geo: treeGeo(true), mat: mats.props, shadow: true }], far: [{ geo: treeGeo(false), mat: mats.props }], lod: 0.55, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
+    chenar: { parts: [{ geo: chenarGeo(true), mat: mats.props, shadow: true }], far: [{ geo: chenarGeo(false), mat: mats.props }], lod: 0.55, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
     cypress: { parts: [{ geo: cypressGeo(true), mat: mats.props, shadow: true }], far: [{ geo: cypressGeo(false), mat: mats.props }], lod: 0.55, farLod: 1.8, collider: { circle: 0.45, h: 7 } },
     bush: { parts: [{ geo: bushGeo(), mat: mats.props }], lod: 0.6 },
     bench: { parts: [{ geo: benchGeo(), mat: mats.props }], lod: 0.55, collider: { box: [0.95, 0.35], h: 0.5 }, breakSpeed: 9 },

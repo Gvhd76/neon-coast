@@ -6,6 +6,7 @@ import { t, addStrings } from '../core/i18n.js';
 import { ICONS } from '../ui/icons.js';
 import { Ejecta } from '../fx/Ejecta.js';
 import { MELEE } from '../config/tuning.js';
+import { SHOPS } from '../config/names.js';
 import { SERVICES, WEAPON_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
 
 addStrings('en', {
@@ -17,7 +18,7 @@ addStrings('en', {
   w_m4: 'M4 carbine',
   w_sniper: 'Sniper rifle',
   headshot: 'Headshot!',
-  gunShop: 'Neon Arms',
+  gunShop: SHOPS.arms,
   gunShopOpen: 'Gun shop',
   gunShopDesc: 'Weapons and ammo. Buying a weapon includes a box of ammo.',
   buy: 'Buy',
@@ -43,7 +44,7 @@ addStrings('fa', {
   w_m4: 'ام‌فور',
   w_sniper: 'تک‌تیرانداز',
   headshot: 'شلیک به سر!',
-  gunShop: 'نئون آرمز',
+  gunShop: SHOPS.arms,
   gunShopOpen: 'فروشگاه اسلحه',
   gunShopDesc: 'اسلحه و مهمات. هر اسلحه با یک جعبه فشنگ فروخته می‌شود.',
   buy: 'خرید',
@@ -75,7 +76,7 @@ const _mz = new THREE.Vector3();
  * from the HUD, and attacks with one button: melee combos up close, hitscan guns with auto-aim
  * (the target nearest the centre of the camera view, threats first). Shots hit people, cars
  * and walls; officers and gang members fire back through the same code. Also runs the pickups
- * (dropped cash, weapons, ammo, weapons lying around town) and the Neon Arms gun shop.
+ * (dropped cash, weapons, ammo, weapons lying around town) and the gun shop.
  */
 export class CombatSystem {
   constructor(game) {

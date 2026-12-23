@@ -1,4 +1,4 @@
-import { BLOCKS, JUNCTIONS, SQUARE_JUNCTIONS, SQUARE_PATHS, WORLD, PROMENADE, POI, JETTIES, blockAt, districtAt, isStreet, roadHalf } from '../world/CityLayout.js';
+import { BLOCKS, JUNCTIONS, SQUARE_JUNCTIONS, SQUARE_PATHS, WORLD, PROMENADE, POI, JETTIES, blockAt, districtIdAt, isStreet, roadHalf } from '../world/CityLayout.js';
 import { SQUARE, SQUARE_ZEBRAS, sqPoint, sqAngle, sqRay } from '../world/SquareLayout.js';
 
 // Walkable network for pedestrians: sidewalk rings around every block, zebra crossings at the
@@ -11,26 +11,26 @@ const BEACH_X = -146;
 
 /** How busy each district is (relative pedestrian density). */
 const DENSITY = {
-  'Neon Plaza': 1.8,
-  Downtown: 1.3,
-  'Marina Shops': 1.5,
-  'Deco Strip': 1.3,
-  'Neon Beach': 1.2,
-  'Sunset Pier': 1.6,
-  'Palm Park': 1.4,
-  'Palm Heights': 0.9,
-  'Coast Fuel': 0.6,
-  'Central Parking': 0.6,
-  'Coast Customs': 0.6,
-  'Police HQ': 0.7,
-  'Mercy General': 0.9,
-  'North Hills': 0.9,
-  'South Bay': 0.9,
-  'Industrial Mile': 0.4,
-  'Eastline Yards': 0.4,
-  Dockside: 0.4,
-  تهران: 1.3,
-  'میدان آزادی': 1.6,
+  plaza: 1.8,
+  downtown: 1.3,
+  shops: 1.5,
+  hotels: 1.3,
+  beach: 1.2,
+  pier: 1.6,
+  park: 1.4,
+  apartments: 0.9,
+  gas: 0.6,
+  parking: 0.6,
+  garage: 0.6,
+  police: 0.7,
+  hospital: 0.9,
+  north: 0.9,
+  south: 0.9,
+  industry: 0.4,
+  yards: 0.4,
+  dockside: 0.4,
+  tehran: 1.3,
+  square: 1.6,
 };
 
 export class PedGraph {
@@ -57,7 +57,7 @@ export class PedGraph {
     b.links.push({ to: a.id, edge: e, cross });
     const mx = (a.x + b.x) / 2;
     const mz = (a.z + b.z) / 2;
-    e.weight = cross ? 0 : len * (DENSITY[districtAt(mx, mz)] ?? 1);
+    e.weight = cross ? 0 : len * (DENSITY[districtIdAt(mx, mz)] ?? 1);
   }
 
   chain(list) {

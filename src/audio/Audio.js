@@ -216,6 +216,20 @@ export class AudioSystem {
     this.city.g.connect(this.sfx);
     this.traffic = this.loopNoise(this.brown, 'lowpass', 300, 1.2);
     this.traffic.g.connect(this.sfx);
+    // The hum of a crowd: a band of noise that rises and falls at the pace of talk.
+    this.crowd = this.loopNoise(this.brown, 'bandpass', 480, 0.9);
+    this.crowdLevel = this.ctx.createGain();
+    this.crowdLevel.gain.value = 0;
+    this.crowd.g.gain.value = 0.7;
+    for (const [f, d] of [[3.3, 0.22], [4.9, 0.18]]) {
+      const o = this.ctx.createOscillator();
+      o.frequency.value = f;
+      const dg = this.ctx.createGain();
+      dg.gain.value = d;
+      o.connect(dg).connect(this.crowd.g.gain);
+      o.start();
+    }
+    this.crowd.g.connect(this.crowdLevel).connect(this.sfx);
     this.waves = this.loopNoise(this.noise, 'lowpass', 700, 0.6);
     const wl = this.ctx.createGain();
     wl.gain.value = 0;
@@ -346,6 +360,21 @@ export class AudioSystem {
     let moving = 0;
     for (const o of g.vehicles.list) if (o !== v && o.speed > 3 && Math.abs(o.x - p.x) < 40 && Math.abs(o.z - p.z) < 40) moving += Math.min(1, o.speed / 14);
     this.traffic.g.gain.setTargetAtTime(playing ? Math.min(0.09, moving * 0.018) : 0, t, 0.3);
+    // People about: the hum of the street, and now and then a voice that stands out.
+    let people = 0;
+    let voice = null;
+    for (const o of g.peds?.list || []) {
+      const d2 = (o.ch.x - p.x) ** 2 + (o.ch.z - p.z) ** 2;
+      if (d2 > 900 || o.state === 'dead') continue;
+      people += 1 - Math.sqrt(d2) / 30;
+      if (d2 < 400 && Math.random() < 0.3) voice = o.ch;
+    }
+    this.crowdLevel.gain.setTargetAtTime(playing ? Math.min(0.2, people * 0.035) * (v && !v.bike ? 0.35 : 1) : 0, t, 0.6);
+    this.talkT = (this.talkT ?? 3) - dt;
+    if (playing && voice && this.talkT <= 0 && !(v && !v.bike)) {
+      this.talkT = 1.2 + Math.random() * 4;
+      this.play('talk', voice.x, voice.z);
+    }
     // Birds by day, crickets at night (on foot only).
     if (playing && !v) {
       this.birdTimer -= dt;
@@ -359,7 +388,7 @@ export class AudioSystem {
     if (playing) {
       this.lifeT = (this.lifeT ?? 4) - dt;
       if (this.lifeT <= 0 && beach < 0.8) {
-        this.lifeT = 5 + Math.random() * 11;
+        this.lifeT = (night > 0.5 ? 5 : 2.5) + Math.random() * 8;
         this.cityLife(night);
       }
     }
@@ -379,10 +408,12 @@ export class AudioSystem {
     if (!out) return;
     const t = this.ctx.currentTime;
     const k = Math.random();
-    if (k < 0.4) {
+    if (k < 0.55) {
+      // Impatient drivers: a tap, two or three quick ones, or one long lean on the horn.
       const f = 330 + Math.random() * 120;
-      const n = Math.random() < 0.4 ? 2 : 1;
-      for (let i = 0; i < n; i++) for (const m of [1, 1.26]) this.tone(out, t + i * 0.28, f * m, 0.2 + Math.random() * 0.15, 'triangle', 0.16, 0.02);
+      const n = 1 + Math.floor(Math.random() * 3);
+      const len = n === 1 && Math.random() < 0.4 ? 0.9 : 0.12 + Math.random() * 0.12;
+      for (let i = 0; i < n; i++) for (const m of [1, 1.26]) this.tone(out, t + i * (len + 0.09), f * m, len, 'triangle', 0.16, 0.015);
     } else if (k < 0.8) {
       // A car going by: noise that swells and drops in pitch.
       const f = this.noiseBurst(out, t, 3.2, 'bandpass', 520, 0.7, 0.4, 1.3);
@@ -472,6 +503,64 @@ export class AudioSystem {
     vib.start(t);
     o.stop(t + len + 0.05);
     vib.stop(t + len + 0.05);
+  }
+
+  /**
+   * A voice without words: notes [frequency, length, vowel] sung or spoken through three formants
+   * that glide from vowel to vowel.
+   */
+  voice(out, t, notes, vol = 0.3, vibrato = 0.012) {
+    const ctx = this.ctx;
+    const V = { a: [760, 1250, 2550], e: [520, 1850, 2550], i: [310, 2250, 2950], o: [480, 860, 2500], u: [340, 780, 2300] };
+    const total = notes.reduce((s, n) => s + n[1], 0);
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    const vib = ctx.createOscillator();
+    vib.frequency.value = 5.6;
+    const vg = ctx.createGain();
+    vg.gain.value = notes[0][0] * vibrato;
+    vib.connect(vg).connect(o.frequency);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    const F = [0, 1, 2].map((i) => {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 6 + i * 3;
+      const bg = ctx.createGain();
+      bg.gain.value = [1.5, 0.9, 0.35][i];
+      o.connect(bp).connect(bg).connect(g);
+      return bp;
+    });
+    let at = t;
+    for (const [f, len, v] of notes) {
+      o.frequency.setTargetAtTime(f, at, 0.022);
+      F.forEach((bp, i) => bp.frequency.setTargetAtTime(V[v][i], at, 0.025));
+      // Each syllable starts with a small dip, like a consonant.
+      g.gain.setTargetAtTime(vol * 0.12, at, 0.012);
+      g.gain.setTargetAtTime(vol, at + 0.045, 0.02);
+      at += len;
+    }
+    g.gain.setTargetAtTime(0.0001, at - 0.05, 0.05);
+    o.frequency.setValueAtTime(notes[0][0], t);
+    g.connect(out);
+    for (const x of [o, vib]) {
+      x.start(t);
+      x.stop(t + total + 0.3);
+    }
+  }
+
+  /** A street vendor calling out their goods, half sung: the last syllable is held. */
+  vendorCall(out, t) {
+    const f = 196 + Math.random() * 50;
+    const q = 2 ** (1.5 / 12); // a neutral second, as in Shur
+    const calls = [
+      [[1, 0.16, 'i'], [1, 0.16, 'a'], [q, 0.16, 'e'], [q * 1.12, 0.2, 'a'], [q * 1.12, 0.16, 'a'], [q, 0.75, 'e']],
+      [[1.26, 0.2, 'a'], [1.26, 0.14, 'e'], [q, 0.3, 'i'], [1.2, 0.14, 'o'], [1.2, 0.14, 'e'], [1, 0.85, 'a']],
+      [[1, 0.13, 'e'], [1.34, 0.42, 'a'], [1.2, 0.14, 'i'], [q, 0.14, 'e'], [1, 0.13, 'a'], [q, 0.6, 'i']],
+    ];
+    const c = calls[Math.floor(Math.random() * calls.length)];
+    this.voice(out, t, c.map(([m, len, v]) => [f * m, len, v]), 0.5, 0.016);
+    return c.reduce((s, n) => s + n[1], 0);
   }
 
   tone(out, t, freq, dur, type = 'sine', vol = 0.3, attack = 0.005, freqEnd = null) {
@@ -599,6 +688,16 @@ export class AudioSystem {
         this.noiseBurst(out, t, 0.12, 'lowpass', 900, 1, 0.6);
         this.tone(out, t, 120, 0.15, 'sine', 0.4, 0.002, 60);
         break;
+      case 'vendor':
+        this.vendorCall(out, t);
+        break;
+      case 'talk': {
+        // A few syllables of talk, high or low.
+        const f = Math.random() < 0.5 ? 115 + Math.random() * 35 : 190 + Math.random() * 45;
+        const n = 3 + Math.floor(Math.random() * 6);
+        this.voice(out, t, Array.from({ length: n }, (_, i) => [f * (1.12 - (i / n) * 0.2 + Math.random() * 0.12), 0.08 + Math.random() * 0.09, 'aeiou'[Math.floor(Math.random() * 5)]]), 0.11, 0.004);
+        break;
+      }
       case 'yelp':
         this.yelp(out, t);
         break;
@@ -891,6 +990,116 @@ export class AudioSystem {
     }
   }
 
+  /** One struck course of a santur: bright metal strings, a hair out of tune with each other. */
+  santur(t, freq, vol = 0.07) {
+    const ctx = this.ctx;
+    const dur = Math.min(1.9, 900 / freq + 0.7);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(vol * 0.3, t + 0.16);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(this.mOut);
+    if (vol > 0.03) g.connect(this.radio.delay);
+    // (The soft strokes of a roll get by with one string.)
+    for (const [k, type] of vol > 0.03 ? [[1, 'triangle'], [1.003, 'sawtooth']] : [[1, 'triangle']]) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = freq * k;
+      const v = ctx.createGain();
+      v.gain.value = type === 'triangle' ? 1 : 0.28;
+      o.connect(v).connect(g);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    }
+    if (vol > 0.03) this.noiseBurst(this.mOut, t, 0.02, 'highpass', 4500, 0.7, vol * 0.5);
+  }
+
+  /** A plucked tar: nasal, dry, with the click of the brass plectrum. */
+  tar(t, freq, vol = 0.09) {
+    const ctx = this.ctx;
+    const dur = 0.62;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(freq * 1.012, t);
+    o.frequency.exponentialRampToValueAtTime(freq, t + 0.05);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 3;
+    f.frequency.setValueAtTime(Math.min(9000, freq * 11), t);
+    f.frequency.exponentialRampToValueAtTime(freq * 2.2, t + 0.3);
+    const body = ctx.createBiquadFilter();
+    body.type = 'peaking';
+    body.frequency.value = 900;
+    body.Q.value = 1.4;
+    body.gain.value = 9;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol * 0.6, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f).connect(body).connect(g).connect(this.mOut);
+    g.connect(this.radio.delay);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+    this.noiseBurst(this.mOut, t, 0.012, 'bandpass', 3200, 1, vol * 0.7);
+  }
+
+  /** A held note with vibrato that comes in late, through a filter: ney (breathy) and violin. */
+  held(t, freq, dur, vol, type, cutoff, breath) {
+    const ctx = this.ctx;
+    const end = t + Math.max(0.1, dur);
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq * 0.965, t);
+    o.frequency.exponentialRampToValueAtTime(freq, t + 0.07);
+    const vib = ctx.createOscillator();
+    vib.frequency.value = 5.4;
+    const vg = ctx.createGain();
+    vg.gain.setValueAtTime(0, t);
+    vg.gain.linearRampToValueAtTime(freq * 0.011, t + Math.min(0.4, dur));
+    vib.connect(vg).connect(o.frequency);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = cutoff;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.06, dur * 0.4));
+    g.gain.setValueAtTime(vol, Math.max(t + 0.07, end - 0.06));
+    g.gain.exponentialRampToValueAtTime(0.0001, end + 0.05);
+    o.connect(f).connect(g).connect(this.mOut);
+    g.connect(this.radio.delay);
+    for (const x of [o, vib]) {
+      x.start(t);
+      x.stop(end + 0.08);
+    }
+    if (breath) this.noiseBurst(this.mOut, t, Math.min(1.6, dur + 0.05), 'bandpass', freq * 2, 2.5, vol * breath, 0.04);
+  }
+
+  ney(t, freq, dur, vol = 0.07) {
+    this.held(t, freq, dur, vol, 'triangle', 2400, 0.55);
+  }
+
+  violin(t, freq, dur, vol = 0.05) {
+    this.held(t, freq, dur, vol, 'sawtooth', 2900, 0);
+  }
+
+  /** Goblet drum: 'tom' in the middle of the skin, 'bak' at the rim. */
+  tombak(t, kind, vol = 0.4) {
+    if (kind === 'tom') {
+      this.tone(this.mOut, t, 128, 0.26, 'sine', vol, 0.002, 82);
+      this.noiseBurst(this.mOut, t, 0.03, 'lowpass', 900, 0.7, vol * 0.4);
+    } else {
+      this.tone(this.mOut, t, 420, 0.07, 'triangle', vol * 0.6, 0.001, 330);
+      this.noiseBurst(this.mOut, t, 0.05, 'bandpass', 2300, 1.4, vol);
+    }
+  }
+
+  /** Frame drum with its rings. */
+  daf(t, vol = 0.3) {
+    this.tone(this.mOut, t, 105, 0.32, 'sine', vol, 0.003, 70);
+    this.noiseBurst(this.mOut, t + 0.01, 0.16, 'highpass', 6200, 0.8, vol * 0.35, 0.01);
+  }
+
   crackle(t) {
     this.noiseBurst(this.mOut, t + Math.random() * 0.1, 0.01, 'highpass', 3000, 1, 0.04);
   }
@@ -913,12 +1122,15 @@ export class AudioSystem {
   }
 
   serialize() {
-    return { radio: this.stationIndex };
+    return { station: STATIONS[this.stationIndex]?.id || 'off' };
   }
 
   load(data) {
-    if (typeof data.radio === 'number') {
-      this.stationIndex = data.radio % (STATIONS.length + 1);
+    // (Saves from before v1.15 hold the number of a station in the old list: 3 was "off".)
+    const id = data.station || (data.radio === 3 ? 'off' : null);
+    if (id) {
+      const i = STATIONS.findIndex((s) => s.id === id);
+      this.stationIndex = i < 0 ? STATIONS.length : i;
       if (this.radio && this.stationIndex < STATIONS.length) this.radio.setStation(this.stationIndex);
     }
   }

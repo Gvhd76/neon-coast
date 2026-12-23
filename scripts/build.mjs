@@ -17,6 +17,7 @@ export const common = {
   format: 'iife',
   target: ['es2022', 'safari15', 'chrome100'],
   legalComments: 'none',
+  define: { GAME_VERSION: JSON.stringify(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version) },
   banner: { js: '/*! Neon Coast | three.js (c) 2010-2026 three.js authors, MIT License | see THIRD_PARTY_LICENSES.txt */' },
   logLevel: 'info',
 };

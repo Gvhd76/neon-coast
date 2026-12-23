@@ -112,11 +112,6 @@ function detectQuality() {
   return 'medium';
 }
 
-function detectLanguage() {
-  const lang = (typeof navigator !== 'undefined' && (navigator.language || '')) || '';
-  return lang.toLowerCase().startsWith('fa') ? 'fa' : 'en';
-}
-
 export const DEFAULTS = {
   quality: 'medium',
   musicVolume: 0.55,
@@ -130,7 +125,7 @@ export const DEFAULTS = {
   chaos: 'medium', // city events (chases, robberies, fights): 'low', 'medium', 'high'
   driveLayout: 'pedals', // 'pedals': gas / brake on the left, steering on the right; 'classic': the reverse
   driveAssist: true, // stability control and speed-sensitive steering for the player's car
-  language: 'en',
+  language: 'fa', // English is still there for the menus; names are always Persian
   controlsScale: 1,
   controlsOpacity: 0.55,
   cameraFar: false,
@@ -142,7 +137,10 @@ export class Settings {
   constructor(bus) {
     this.bus = bus;
     const saved = readJSON(KEY, null);
-    this.values = { ...DEFAULTS, quality: detectQuality(), language: detectLanguage(), ...(saved || {}) };
+    this.values = { ...DEFAULTS, quality: detectQuality(), ...(saved || {}) };
+    // The game starts in Persian for everyone. (Before v1.15 the language came from the phone.)
+    if (saved && !saved.persian) this.values.language = 'fa';
+    this.values.persian = true;
     if (!QUALITY[this.values.quality]) this.values.quality = 'medium';
     this.shed = 0; // automatic quality steps in force (see SHED); cleared when quality is chosen
     this._shedCache = new Map();

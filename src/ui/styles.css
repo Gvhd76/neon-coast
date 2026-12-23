@@ -31,6 +31,14 @@
   font-weight: 700;
   font-display: swap;
 }
+/* The heavy cut for headings and numbers in Persian, whatever weight they ask for. */
+@font-face {
+  font-family: 'Vazirmatn Heavy';
+  src: url('../assets/fonts/vazirmatn-arabic-900-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF;
+}
 
 :root {
   --pink: #ff3d8b;
@@ -47,7 +55,7 @@
   --sr: env(safe-area-inset-right, 0px);
   --st: env(safe-area-inset-top, 0px);
   --sb: env(safe-area-inset-bottom, 0px);
-  --display: 'Russo One', 'Vazirmatn', 'Arial Black', Impact, sans-serif;
+  --display: 'Russo One', 'Vazirmatn Heavy', 'Vazirmatn', 'Arial Black', Impact, sans-serif;
   --body: 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   /* Logical viewport units. Viewport.js sets them in px; they swap when the game is turned. */
   --vw: 1vw;
@@ -1088,22 +1096,20 @@ html[data-drive='classic'] .hud.driving .fps {
 }
 .logo {
   display: flex;
-  flex-direction: column;
-  line-height: 0.92;
+  align-items: baseline;
+  gap: 0.28em;
+  line-height: 1.25;
   font-family: var(--display);
-  direction: ltr;
+  direction: rtl;
+  font-size: clamp(48px, calc(17 * var(--vh)), 104px);
 }
 .logo-neon {
-  font-size: clamp(48px, calc(15 * var(--vh)), 96px);
   color: #fff;
   text-shadow: 0 0 6px #fff, 0 0 18px var(--pink), 0 0 42px var(--pink);
-  letter-spacing: 0.04em;
 }
 .logo-coast {
-  font-size: clamp(38px, calc(11.5 * var(--vh)), 74px);
   color: var(--aqua);
   text-shadow: 0 3px 0 #0b4d6e, 0 0 24px rgba(46, 230, 214, 0.55);
-  letter-spacing: 0.12em;
 }
 .screen-loading {
   flex-direction: column;
@@ -1752,17 +1758,19 @@ input[type='range'] {
 [data-lang='fa'] .map-legend,
 [data-lang='fa'] .confirm,
 [data-lang='fa'] .tagline,
-[data-lang='fa'] .load-text {
+[data-lang='fa'] .load-text,
+[data-lang='fa'] .money,
+[data-lang='fa'] .mextra,
+[data-lang='fa'] .radio-name,
+[data-lang='fa'] .bigmsg,
+[data-lang='fa'] .drift,
+[data-lang='fa'] .area,
+[data-lang='fa'] .credit {
   direction: rtl;
 }
-[data-lang='fa'] .bm-title {
-  font-family: 'Vazirmatn', var(--display);
-  font-weight: 700;
-}
-[data-lang='fa'] .panel-title,
-[data-lang='fa'] .stats-title {
-  font-family: 'Vazirmatn', var(--display);
-  font-weight: 700;
+/* Space between letters would pull joined Persian letters apart. */
+[data-lang='fa'] * {
+  letter-spacing: 0 !important;
 }
 
 /* Short landscape screens (logical height <= 380px, class set by Viewport.js). */

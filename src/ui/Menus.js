@@ -1,12 +1,17 @@
 import { ICONS } from './icons.js';
-import { t, getLanguage } from '../core/i18n.js';
+import { t, getLanguage, num, localizeDigits } from '../core/i18n.js';
+import { GAME } from '../config/names.js';
 import { drawBlip, drawArrow, drawRoute, MAP_VIEW } from './Minimap.js';
 import { inWorld } from '../world/CityLayout.js';
 import { formatMoney, formatTime } from '../core/math.js';
 import { viewport } from './Viewport.js';
 import { HERO_SPLASH } from './heroArt.js';
 
-const LOGO = `<div class="logo"><span class="logo-neon">NEON</span><span class="logo-coast">COAST</span></div>`;
+/* global GAME_VERSION */
+const VERSION = typeof GAME_VERSION === 'string' ? GAME_VERSION : 'dev';
+// The first word of the game's name is painted, the rest glows.
+const [WORD, ...REST] = GAME.title.split(' ');
+const LOGO = `<div class="logo"><span class="logo-coast">${WORD}</span><span class="logo-neon">${REST.join(' ')}</span></div>`;
 
 /**
  * Menu screens: loading, start, pause, settings, how-to-play, full map and confirm dialog.
@@ -79,7 +84,7 @@ export class Menus {
             <button class="seg ${getLanguage() === 'en' ? 'on' : ''}" data-set="language" data-val="en">EN</button>
             <button class="seg ${getLanguage() === 'fa' ? 'on' : ''}" data-set="language" data-val="fa">فا</button>
           </div>
-          <div class="credit">v1.7 · Three.js</div>
+          <div class="credit">${GAME.title} · ${VERSION}</div>
         </div>`;
     } else if (name === 'pause') {
       const st = g.stats();
@@ -100,8 +105,8 @@ export class Menus {
               <div class="stats">
                 <div class="stats-title">${t('stats')}</div>
                 <div class="stat"><span>${t('playTime')}</span><b>${formatTime(st.playTime)}</b></div>
-                <div class="stat"><span>${t('distance')}</span><b>${(st.distance / 1000).toFixed(1)} km</b></div>
-                <div class="stat"><span>${t('bestDrift')}</span><b>${Math.round(st.bestDrift).toLocaleString('en-US')}</b></div>
+                <div class="stat"><span>${t('distance')}</span><b>${(st.distance / 1000).toFixed(1)} ${t('km')}</b></div>
+                <div class="stat"><span>${t('bestDrift')}</span><b>${num(st.bestDrift)}</b></div>
                 <div class="stat"><span>${t('missionsDone')}</span><b>${st.missions}</b></div>
                 <div class="stat"><span>${t('packages')}</span><b>${st.stashes}</b></div>
               </div>
@@ -151,6 +156,7 @@ export class Menus {
       html = '';
     }
     this.el.innerHTML = html;
+    localizeDigits(this.el);
     this.el.classList.toggle('active', name !== 'none');
     if (name === 'map') this.setupMap();
     this.game.onMenuChanged?.(name);
@@ -194,6 +200,7 @@ export class Menus {
     const d = document.createElement('div');
     d.className = 'confirm';
     d.innerHTML = `<div class="panel small"><div class="confirm-text">${text}</div><div class="panel-foot"><button class="mbtn danger small" data-c="yes">${t('yes')}</button><button class="mbtn small" data-c="no">${t('no')}</button></div></div>`;
+    localizeDigits(d);
     d.addEventListener('click', (e) => {
       const b = e.target.closest('[data-c]');
       if (!b) return;
@@ -426,7 +433,7 @@ export class Menus {
     const st = this.game.mapState();
     ctx.save();
     const size = Math.round((zoom > 1 ? 11 : 8.5) * dpr);
-    ctx.font = `600 ${size}px "Russo One", "Vazirmatn", sans-serif`;
+    ctx.font = `700 ${size}px "Vazirmatn", sans-serif`;
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 2.5 * dpr;
@@ -436,9 +443,9 @@ export class Menus {
     const taken = st.blips.map((b) => project(b.x, b.z)).map((p) => [p.x - r, p.y - r, p.x + r, p.y + r]);
     for (const l of this.game.mapRenderer.labels) {
       const p = project(l.x, l.z);
-      const text = l.text.toUpperCase();
+      const text = l.text;
       const half = ctx.measureText(text).width / 2 + 3 * dpr;
-      for (const dy of [0, 13 * dpr, -13 * dpr, 22 * dpr]) {
+      for (const dy of [0, 13 * dpr, -13 * dpr, 22 * dpr, -20 * dpr, 30 * dpr]) {
         const box = [p.x - half, p.y + dy - size, p.x + half, p.y + dy + 4 * dpr];
         if (taken.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
         taken.push(box);

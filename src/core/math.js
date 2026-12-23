@@ -1,3 +1,5 @@
+import { digits } from './i18n.js';
+
 // Small, allocation-free math helpers shared by every system.
 
 export const TAU = Math.PI * 2;
@@ -63,14 +65,12 @@ export function hash2(x, z) {
 /** Signed angle (radians) of a 2D direction using the game's heading convention (0 = +Z). */
 export const headingOf = (dx, dz) => Math.atan2(dx, dz);
 
-export function formatMoney(v) {
-  return '$' + Math.round(v).toLocaleString('en-US');
-}
+export { formatMoney } from './i18n.js';
 
 export function formatTime(sec) {
   sec = Math.max(0, sec);
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
   const cs = Math.floor((sec * 10) % 10);
-  return `${m}:${s.toString().padStart(2, '0')}.${cs}`;
+  return digits(`${m}:${s.toString().padStart(2, '0')}.${cs}`);
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SERVICES, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
 import { pointInCollider } from '../physics/Collision.js';
-import { t, addStrings } from '../core/i18n.js';
+import { t, addStrings, num } from '../core/i18n.js';
 import { formatMoney } from '../core/math.js';
 import { VEHICLES } from '../vehicles/VehicleCatalog.js';
 import { PAINTS, PRICES, REWARDS } from '../config/tuning.js';
@@ -60,7 +60,7 @@ const STASH_SPOTS = [
 ];
 
 /**
- * Money sinks and sources: the gas station, Coast Customs (repair, respray, clears the wanted
+ * Money sinks and sources: the gas station, the garage (repair, respray, clears the wanted
  * level when unseen), the 24/7 store and the hospital, all through the context action button;
  * hidden cash stashes; drift scoring that pays out; and a bonus for shaking off the police.
  */
@@ -294,7 +294,7 @@ export class EconomySystem {
     if (pts >= 150) {
       const cash = Math.round(pts / REWARDS.driftPointsPerDollar);
       g.addMoney(cash, 'drift');
-      g.hud.toast(`${t('driftBank')} ${pts.toLocaleString('en-US')}  +${formatMoney(cash)}`, 'money', 2000);
+      g.hud.toast(`${t('driftBank')} ${num(pts)}  +${formatMoney(cash)}`, 'money', 2000);
       g.audio?.play('cash');
       if (pts > g.statsData.bestDrift) g.statsData.bestDrift = pts;
     }

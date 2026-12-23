@@ -4,11 +4,12 @@ import { t, addStrings, carName } from '../core/i18n.js';
 import { formatMoney, clamp } from '../core/math.js';
 import { ICONS } from '../ui/icons.js';
 import { PAINTS, PRICES } from '../config/tuning.js';
+import { SHOPS } from '../config/names.js';
 import { UPGRADE_KINDS, MAX_LEVEL, levelsOf, upgradedSpec, upgradePrice } from '../vehicles/Upgrades.js';
 import { dropVehicleGeometry } from '../vehicles/VehicleModels.js';
 
 addStrings('en', {
-  dealerName: 'Coast Motors',
+  dealerName: SHOPS.motors,
   dealerOpen: 'Car showroom',
   dealerHint: 'Drag to turn the car',
   dealerDrive: 'Drive it',
@@ -51,7 +52,7 @@ addStrings('en', {
   wheelieHint: 'Hold gas + the wheelie button to lift the front wheel',
 });
 addStrings('fa', {
-  dealerName: 'نمایشگاه ساحل',
+  dealerName: SHOPS.motors,
   dealerOpen: 'نمایشگاه ماشین',
   dealerHint: 'برای چرخاندن ماشین بکش',
   dealerDrive: 'سوار شو',
@@ -333,7 +334,7 @@ export class DealerSystem {
       }).join('')}</div>${own ? '' : `<div class="dl-hint">${t('upNeedOwn')}</div>`}`;
     } else {
       body = `<div class="dl-stats">
-            ${bar('top', t('statTop'), `${Math.round(spec.maxSpeed * 3.6 * 0.94)} km/h`)}
+            ${bar('top', t('statTop'), `${Math.round(spec.maxSpeed * 3.6 * 0.94)} ${t('speedUnit')}`)}
             ${bar('accel', t('statAccel'))}
             ${bar('handling', t('statHandling'))}
             ${bar('brakes', t('statBrakes'))}

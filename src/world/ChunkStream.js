@@ -9,7 +9,7 @@ import { WORLD } from './CityLayout.js';
 export const CHUNK = 120;
 const FACADE = { atlas: 4, seed: 1 };
 
-/** The kinds of mesh in a chunk: material, vertex layout, shadows; near: only close by; fog: not drawn beyond the fog. */
+/** The kinds of mesh in a chunk: material, vertex layout, shadows; near: only close by (a number: that part of the distance); fog: not drawn beyond the fog. */
 const LAYERS = [
   { key: 'ground', mat: 'ground', make: () => new MeshBuilder({ uv: true }), receive: true },
   { key: 'paver', mat: 'paver', make: () => new MeshBuilder({ uv: true }), receive: true, fog: true },
@@ -18,6 +18,8 @@ const LAYERS = [
   { key: 'buildings', mat: 'buildings', make: () => new MeshBuilder({ uv: true, extra: FACADE }), receive: true, cast: true },
   { key: 'marble', mat: 'marble', make: () => new MeshBuilder({ uv: true, extra: { glow: 1 } }), receive: true, cast: true },
   { key: 'details', mat: 'props', make: () => new MeshBuilder(), receive: true, cast: true, near: true },
+  // Small things by the shops and on the roofs: many triangles, so no shadows and only close by.
+  { key: 'goods', mat: 'props', make: () => new MeshBuilder(), receive: true, near: 0.6 },
   { key: 'neon', mat: 'neon', make: () => new MeshBuilder(), fog: true },
   { key: 'signs', mat: 'signs', make: () => new MeshBuilder({ uv: true }), near: true },
 ];
@@ -57,7 +59,7 @@ export function makeMeshes(builders, mats, group, shadows, keys = null) {
     m.matrixAutoUpdate = false;
     m.updateMatrix();
     group.add(m);
-    out.push({ m, near: !!l.near, fog: !!l.fog, cast: !!l.cast });
+    out.push({ m, near: l.near === true ? 1 : l.near || 0, fog: !!l.fog, cast: !!l.cast });
   }
   return out;
 }
@@ -152,9 +154,8 @@ export class ChunkStream {
         continue;
       }
       if (c.state === READY) {
-        const near = c.d < detail;
         for (const e of c.meshes) {
-          if (e.near) e.m.visible = near;
+          if (e.near) e.m.visible = c.d < detail * e.near;
           else if (e.fog) e.m.visible = c.d < fog;
         }
         continue;

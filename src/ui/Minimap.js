@@ -1,4 +1,5 @@
-import { surfaceAt, WORLD, WORLD_CENTER, V_ROADS, H_ROADS, BLOCKS, ROUNDABOUTS, BRIDGES, CANAL, PROMENADE, TEHRAN_X, districtAt, inWorld, isStreet } from '../world/CityLayout.js';
+import { surfaceAt, WORLD, WORLD_CENTER, V_ROADS, H_ROADS, BLOCKS, ROUNDABOUTS, BRIDGES, CANAL, PROMENADE, districtIdAt, inWorld, isStreet } from '../world/CityLayout.js';
+import { PLACES } from '../config/names.js';
 import { SQUARE, sqPoint } from '../world/SquareLayout.js';
 import { obbCorners } from '../physics/Collision.js';
 
@@ -141,13 +142,14 @@ export class MapRenderer {
     const at = new Map();
     for (const b of BLOCKS) {
       if (b.square) continue;
-      const text = districtAt(b.cx, b.cz);
-      if (!at.has(text)) at.set(text, []);
-      at.get(text).push(b);
+      const id = districtIdAt(b.cx, b.cz);
+      if (!at.has(id)) at.set(id, []);
+      at.get(id).push(b);
     }
-    for (const [text, list] of at) {
+    for (const [id, list] of at) {
+      const text = PLACES[id];
       // Tehran is on both sides of its square.
-      const parts = text === districtAt(TEHRAN_X + 30, -240) ? [list.filter((b) => b.cz < SQUARE.z), list.filter((b) => b.cz > SQUARE.z)] : [list];
+      const parts = id === 'tehran' ? [list.filter((b) => b.cz < SQUARE.z), list.filter((b) => b.cz > SQUARE.z)] : [list];
       for (const part of parts) {
         if (!part.length) continue;
         const mx = part.reduce((s, b) => s + b.cx, 0) / part.length;
@@ -158,7 +160,11 @@ export class MapRenderer {
     }
     this.labels.push({ x: SQUARE.x, z: SQUARE.z - SQUARE.b - 8, text: SQUARE.name });
     for (const o of ROUNDABOUTS) this.labels.push({ x: o.x, z: o.z - o.r - 6, text: o.name });
-    this.labels.push({ x: 60, z: CANAL.z, text: 'Neon Canal' });
+    this.labels.push({ x: 60, z: CANAL.z, text: PLACES.canal });
+    // Where names would cover each other the first in this list wins.
+    const first = ['square', 'circle', 'downtown', 'apartments', 'hotels', 'police', 'parking'].map((id) => PLACES[id]);
+    const rank = (l) => (first.includes(l.text) ? first.indexOf(l.text) : first.length);
+    this.labels.sort((a, b) => rank(a) - rank(b));
   }
 
   /**
@@ -337,10 +343,10 @@ export class Minimap {
     ctx.arc(np.x, np.y, 7.5 * dpr, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.font = `bold ${10 * dpr}px sans-serif`;
+    ctx.font = `700 ${11 * dpr}px Vazirmatn, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('N', np.x, np.y + 0.5);
+    ctx.fillText('ش', np.x, np.y + 0.5);
     ctx.restore();
     // Player arrow.
     const pa = rot + Math.atan2(Math.cos(state.heading), Math.sin(state.heading)) + Math.PI / 2;

@@ -341,7 +341,7 @@ function tailLamp(L, P, c, s) {
 
 function plateOn(L, P, y, z, tilt = -0.25) {
   P.body.box([0, y, z], [0.2, 0.15, 0.008], col('#f2f2f2'), [tilt, 0, 0]);
-  if (L.near) for (let j = 0; j < 2; j++) for (let k = 0; k < 3; k++) P.body.box([-0.055 + k * 0.055, y + 0.032 - j * 0.064, z - 0.006], [0.036, 0.04, 0.006], col('#23314f'), [tilt, 0, 0]);
+  (P.body.plates ||= []).push({ y, z: z - 0.0065, f: -1, tilt, w: 0.2, h: 0.15 }); // the numbers: Plates.js
 }
 
 function pegs(L, g, [x, y, z], c = col(BLACK)) {
@@ -623,6 +623,7 @@ function template(model) {
     yBase: 0.2,
     head: [hy, hz],
     lamps: D.lamps,
+    plates: N.body.plates,
     axis: [0, Math.cos(D.rake), -Math.sin(D.rake)],
     ride: { ...D.ride, seatTop: D.seatTop },
   };

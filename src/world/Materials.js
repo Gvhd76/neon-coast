@@ -21,7 +21,7 @@ export function createMaterials(displayFont = 'sans-serif', quality = null) {
   const tex = {
     facade: atlas.map,
     facadeMask: atlas.emissive,
-    signs: createSignAtlas(displayFont),
+    signs: createSignAtlas(),
     detail: createDetailTexture(),
     paver: createPaverTexture(),
     marble: createMarbleTexture(),

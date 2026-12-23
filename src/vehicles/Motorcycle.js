@@ -268,6 +268,7 @@ export class Motorcycle extends Vehicle {
       _m.premultiply(this.root.matrixWorld);
       this.setWheel(i, _m);
     }
+    if (this.plateSlots) this.sys.plates.place(this.plateSlots, this.bodyGroup.matrixWorld);
   }
 
   /** The two grips, turning with the bars (bike frame). */

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { MeshBuilder, col } from './MeshBuilder.js';
-import { atlasRect, TILE, signUV } from './Textures.js';
+import { atlasRect, TILE } from './Textures.js';
+import { signUV, CITY_SHOPS } from './Signs.js';
+import { JOOY, hasJooy, hasPlanes, roadAlong, jooyBand, bandEnd, dressShop, kiosk, vendor, coolers, streetPlates, guideSigns } from './StreetLife.js';
 import { makeOBB, makeCircle } from '../physics/Collision.js';
 import { RNG } from '../core/math.js';
 import {
@@ -129,6 +131,8 @@ export class CityBuilder {
     this.group = new THREE.Group();
     this.stream = new ChunkStream(this, this.group, materials);
     this.taxiSpots = []; // taxi ranks round the Azadi square
+    this.shopDoors = []; // { x, z, nx, nz } of every shop front
+    this.scenes = []; // { kind, x, z, nx, nz, w }: places where street life goes on (StreetScenes.js)
     this.landmarks = []; // tall features (e.g. the Neon Circle spire)
   }
 
@@ -167,6 +171,15 @@ export class CityBuilder {
   /** A job that is nothing but geometry (no data to collect at start-up). */
   geoJob(box, fn) {
     this.stream.add({ fn, s: 0, box });
+  }
+
+  /** Note a place for street life (only while data is collected, not when geometry is replayed). */
+  scene(kind, x, z, nx, nz, w = 0) {
+    if (this.physics !== NO_PHYSICS) this.scenes.push({ kind, x, z, nx, nz, w });
+  }
+
+  roundabout(x, z) {
+    return ROUNDABOUTS.some((o) => o.x === x && o.z === z);
   }
 
   /** Run a job again, this time for its geometry only. */
@@ -319,7 +332,7 @@ export class CityBuilder {
   }
 
   /** Sign quad on a wall facing outward normal (nx,nz). */
-  sign(x, y, z, nx, nz, id, height, maxWidth = 20) {
+  sign(x, y, z, nx, nz, id, height, maxWidth = 20, lit = true) {
     const C = this.chunk(x, z);
     const uv = signUV(id);
     let w = height * uv.aspect;
@@ -335,7 +348,7 @@ export class CityBuilder {
     const oz = z + nz * 0.06;
     const hw = w / 2;
     const white = col('#ffffff');
-    if (y < 12) {
+    if (lit && y < 12) {
       let hsh = 0;
       for (let i = 0; i < id.length; i++) hsh = (hsh * 31 + id.charCodeAt(i)) | 0;
       const nc = col(NEONS[Math.abs(hsh) % NEONS.length]);
@@ -489,10 +502,16 @@ export class CityBuilder {
     const sw = col('#c6bfb4');
     const P = this.paver;
     // Sidewalk ring (only on sides that face a road; elsewhere the lot reaches the edge).
-    if (sides.z0) P.flat(x0, z0, x1, L.z0, CURB, sw, 4);
-    if (sides.z1) P.flat(x0, L.z1, x1, z1, CURB, sw, 4);
-    if (sides.x0) P.flat(x0, L.z0, L.x0, L.z1, CURB, sw, 4);
-    if (sides.x1) P.flat(L.x1, L.z0, x1, L.z1, CURB, sw, 4);
+    const j = {};
+    for (const s of ['z0', 'z1', 'x0', 'x1']) j[s] = sides[s] && hasJooy(block, s) ? JOOY.band : 0;
+    if (sides.z0) P.flat(x0, z0 + j.z0, x1, L.z0, CURB, sw, 4);
+    if (sides.z1) P.flat(x0, L.z1, x1, z1 - j.z1, CURB, sw, 4);
+    if (sides.x0) P.flat(x0 + j.x0, L.z0, L.x0, L.z1, CURB, sw, 4);
+    if (sides.x1) P.flat(L.x1, L.z0, x1 - j.x1, L.z1, CURB, sw, 4);
+    if (j.z0) jooyBand(this, block, 'z0', x0, x1, sw);
+    if (j.z1) jooyBand(this, block, 'z1', x0, x1, sw);
+    if (j.x0) jooyBand(this, block, 'x0', L.z0, L.z1, sw);
+    if (j.x1) jooyBand(this, block, 'x1', L.z0, L.z1, sw);
     // Curb edge highlight.
     const edge = col('#c9c3b8');
     const e = 0.35;
@@ -563,7 +582,28 @@ export class CityBuilder {
     while (a1 - a0 > Math.PI) a1 -= Math.PI * 2;
     while (a0 - a1 > Math.PI) a1 += Math.PI * 2;
     this.markings.ring(o.x, o.z, R, R + e, CURB + 0.003, edge, 16, Math.min(a0, a1), Math.max(a0, a1));
-    this.paver.poly(poly, CURB, col('#c6bfb4'), 4);
+    // The pavement, less the bands along the kerb that hold a water channel.
+    const sw = col('#c6bfb4');
+    const j = {};
+    for (const s of ['z0', 'z1', 'x0', 'x1']) j[s] = hasJooy(block, s) ? JOOY.band : 0;
+    this.paver.poly(rectMinusDisk(x0 + j.x0, z0 + j.z0, x1 - j.x1, z1 - j.z1, o, R, 16), CURB, sw, 4);
+    for (const s in j) {
+      if (!j[s]) continue;
+      const horiz = s[0] === 'z';
+      const [a, b] = horiz ? [x0, x1] : [z0, z1];
+      const c = horiz ? o.x : o.z;
+      const d = Math.abs(block[s] - (horiz ? o.z : o.x));
+      if (d >= R) {
+        jooyBand(this, block, s, a, b, sw);
+        continue;
+      }
+      // Up to the ring, then whatever the curve leaves.
+      const reach = Math.sqrt(R * R - d * d) + 1;
+      const from = (a + b) / 2 < c ? c - reach : c + reach;
+      if (from < c) jooyBand(this, block, s, a, from, sw);
+      else jooyBand(this, block, s, from, b, sw);
+      bandEnd(this, block, s, from, o, sw);
+    }
     // The lot keeps a sidewalk's width from the ring.
     const L = block.lot;
     const lot = rectMinusDisk(L.x0, L.z0, L.x1, L.z1, o, R + SIDEWALK, 16);
@@ -1119,7 +1159,7 @@ export class CityBuilder {
     for (const dx of [-0.8, 0.8]) for (const dz of [-0.8, 0.8]) C.details.box(wx + dx, top + 1, wz + dz, 0.15, 2, 0.15, col('#5d4a3a'));
     C.details.cylinder(wx, top + 2, wz, 1.3, 1.3, 2.2, 8, col('#8a6a4c'));
     C.details.cylinder(wx, top + 4.2, wz, 0.1, 1.4, 0.8, 8, col('#6b4f38'));
-    C.details.box(x0 + 2, top + 0.6, z1 - 2, 1.6, 1.2, 1.2, col('#c4c4c4'));
+    coolers(this, C.goods, x0, z0, x1, z1, top);
     if (shopGround && opts.signId !== false) this.storeFront(block, poly, CURB, opts.signId);
     return top;
   }
@@ -1128,7 +1168,7 @@ export class CityBuilder {
   storeFront(block, poly, y0, signId, signFace = null) {
     const front = this.frontFn(block);
     const r = this.rng;
-    const shopSigns = this.shopSigns || ['diner', 'bar', 'surf', 'pizza', 'arcade', 'laundry', 'cafe', 'books', 'records', 'gym', 'tacos', 'bank', 'cinema'];
+    const shopSigns = this.shopSigns || CITY_SHOPS;
     for (let i = 0; i < poly.length; i++) {
       const p0 = poly[i];
       const p1 = poly[(i + 1) % poly.length];
@@ -1157,7 +1197,8 @@ export class CityBuilder {
       // A named sign goes on the first street edge, or on the edge facing signFace when given.
       const named = signId && (!signFace || nx * signFace[0] + nz * signFace[1] > 0.7);
       const id = named ? signId : r.pick(shopSigns);
-      (this.shopDoors ||= []).push({ x: (p0[0] + p1[0]) / 2, z: (p0[1] + p1[1]) / 2, nx, nz });
+      if (this.physics !== NO_PHYSICS) this.shopDoors.push({ x: (p0[0] + p1[0]) / 2, z: (p0[1] + p1[1]) / 2, nx, nz });
+      dressShop(this, id, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, nx, nz, L);
       this.sign((p0[0] + p1[0]) / 2, y0 + 3.45, (p0[1] + p1[1]) / 2, nx, nz, id, 0.75, Math.min(L - 1, 9));
       if (named) signId = null;
     }
@@ -1186,7 +1227,7 @@ export class CityBuilder {
     this.parapet(C, poly, top, tint, 1.1);
     this.neonFront(block, C, poly, CURB, top, floors > 1 ? 4.5 : 4.35);
     this.storeFront(block, poly, CURB, signId, signFace);
-    C.details.box((x0 + x1) / 2, top + 0.6, (z0 + z1) / 2, 2, 1.2, 1.5, col('#bdbdbd'));
+    coolers(this, C.goods, x0, z0, x1, z1, top);
     return top;
   }
 
@@ -1236,17 +1277,26 @@ export class CityBuilder {
       }
       // Trees/palms in between, set back from the kerb.
       const tree = opts.tree || 'palm';
+      const planes = hasPlanes(block, s.side);
       for (let d = 26; d < L - 12; d += 30) {
         const [x, z] = at(d + r.range(-1, 1), 1.7);
         if (opts.noTrees) break;
-        this.props.add(tree, x, z, r.range(0, 6), { scale: r.range(0.85, 1.1) });
+        this.props.add(planes ? 'chenar' : tree, x, z, r.range(0, 6), { scale: r.range(0.85, 1.1) });
+      }
+      // Valiasr Street is known for its planes: two more between each pair of lamps.
+      if (planes && !opts.noTrees && roadAlong(block, s.side)?.id === 'central') {
+        for (let d = 18.5; d < L - 12; d += 15) {
+          if (opts.busStop === s.side && Math.abs(d - L / 2) < 4) continue;
+          const [x, z] = at(d, 1.7);
+          this.props.add('chenar', x, z, d, { scale: 0.85 + ((d * 7) % 5) * 0.05 });
+        }
       }
       // A little street furniture, against the building side of the footpath.
       const furniture = ['bench', 'bin', 'news', 'planter', 'bin', 'hydrant'];
       for (let d = 16; d < L - 12; d += r.range(16, 24)) {
         if (r.chance(0.65)) continue;
         const kind = r.pick(furniture);
-        const inset = kind === 'bench' ? 3.3 : kind === 'hydrant' ? 1.3 : 3.1;
+        const inset = kind === 'bench' ? 3.3 : kind === 'hydrant' && !hasJooy(block, s.side) ? 1.3 : 3.1;
         const [x, z] = at(d, inset);
         this.props.add(kind, x, z, rot); // benches face the street
       }
@@ -1428,7 +1478,7 @@ export class CityBuilder {
         c,
       );
     }
-    // NEON COAST gateway on the north side.
+    // The gateway with the town's name, on the north side.
     const gz = L.z0 + 3;
     for (const x of [fx - 8, fx + 8]) {
       D.box(x, CURB + 3.5, gz, 0.9, 7, 0.9, col('#f4efe6'));
@@ -1440,8 +1490,10 @@ export class CityBuilder {
     this.sign(fx, CURB + 6.75, gz - 0.42, 0, -1, 'neoncoast', 1.35, 15);
     this.neonOutline(C, [[fx - 8.75, gz + 0.42], [fx + 8.75, gz + 0.42]], CURB + 8.2, '#25f4ee', [0], 0);
     // Kiosks and planters (keep the south-east valet bay clear for the starter car).
-    this.kioskPlaza(L.x0 + 5, L.z1 - 6, 'cola');
-    this.kioskPlaza(L.x0 + 5, L.z0 + 8, 'fm');
+    kiosk(this, L.x0 + 5, L.z1 - 6, 1, 0);
+    this.kioskPlaza(L.x0 + 5, L.z0 + 8, 'cola');
+    vendor(this, L.x0 + 14, L.z0 + 1.2, 0, -1);
+    vendor(this, L.x1 - 12, L.z1 - 1.2, 0, 1);
     for (const [x, z] of [[L.x1 - 4, L.z0 + 4], [L.x0 + 4, fz], [L.x1 - 4, fz - 8]]) this.props.add('planter', x, z, 0);
     this.streetProps(b, { tree: 'palm', busStop: 'z1', noTrees: true });
   }
@@ -1493,9 +1545,12 @@ export class CityBuilder {
       const x = r.range(L.x0 + 2, L.x1 - 2);
       const z = r.range(L.z0 + 2, L.z1 - 2);
       if (Math.abs(x - b.cx) < 4 || Math.abs(z - b.cz) < 4) continue;
+      if (z < L.z0 + 4.5 && Math.abs(x - b.cx) < 12) continue;
       if (Math.hypot(x - px, z - pz) < 9 || Math.hypot(x - gx, z - gz) < 6 || Math.hypot(x - sx, z - sz) < 7) continue;
       this.props.add(r.chance(0.7) ? 'tree' : 'bush', x, z, r.range(0, 6), { scale: r.range(0.8, 1.25) });
     }
+    kiosk(this, b.cx + 9, L.z0 + 1.4, 0, -1);
+    vendor(this, b.cx - 9, L.z0 + 0.4, 0, -1);
     for (const [x, z, rot] of [[b.cx - 6, b.cz - 3, 0], [b.cx + 6, b.cz + 3, Math.PI], [b.cx + 3, b.cz - 6, Math.PI / 2], [b.cx - 3, b.cz + 6, -Math.PI / 2]]) this.props.add('bench', x, z, rot);
     this.streetProps(b, { tree: 'tree' });
   }
@@ -1534,7 +1589,7 @@ export class CityBuilder {
     this.streetProps(b, { tree: 'tree', noTrees: false });
   }
 
-  /** Coast Motors: a turntable pad ringed in neon, a sales kiosk and a pylon sign. */
+  /** The car showroom: a turntable pad ringed in neon, a sales kiosk and a pylon sign. */
   buildDealer(b, C) {
     const L = b.lot;
     const D = C.details;
@@ -1752,6 +1807,8 @@ export class CityBuilder {
     buildIsland(this);
     buildTower(this);
     buildVerges(this);
+    streetPlates(this);
+    guideSigns(this);
     onProgress(0.3);
     await tick();
 

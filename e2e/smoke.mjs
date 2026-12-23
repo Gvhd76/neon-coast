@@ -566,6 +566,84 @@ try {
   check('city chaos: robbery, street fight and police chase take place', ['robbery', 'brawl', 'chase'].every((k) => chaos[k] && chaos[k].people > 0) && chaos.robbery.cops > 0 && chaos.robbery.busy && chaos.brawl.busy && chaos.chase.cops > 0 && chaos.left === 0, JSON.stringify(chaos));
   await sleep(2500);
 
+  // Everything on the screen is Persian (the settings above were saved by an older, English version).
+  const words = await game(() => {
+    const bad = new Set();
+    const g = __game;
+    const read = () => {
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) {
+        const el = w.currentNode.parentElement;
+        if (!el || ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) || el.closest('.fps')) continue;
+        const s = w.currentNode.data.trim();
+        if (/[A-Za-z]/.test(s) && !['EN', 'English', 'N', 'R'].includes(s)) bad.add(s.slice(0, 40));
+      }
+    };
+    read();
+    for (const id of ['start', 'pause', 'settings', 'help', 'missions', 'map']) {
+      g.menus.show(id);
+      read();
+    }
+    g.menus.show('none');
+    return { bad: [...bad], lang: g.settings.get('language'), area: g.mapRenderer.labels.map((l) => l.text).filter((t) => /[A-Za-z]/.test(t)) };
+  });
+  check('all texts and map names are Persian', words.lang === 'fa' && !words.bad.length && !words.area.length, JSON.stringify(words));
+
+  // Street life: a queue at the bakery that moves, and runs from danger; vendors; number plates.
+  const street = await game(() => {
+    const g = __game;
+    const S = g.peds.scenes;
+    if (g.player.vehicle) g.player.forceExitVehicle();
+    g.world.hours = 11;
+    const b = S.scenes.filter((s) => s.kind === 'bakery').sort((a, c) => Math.hypot(a.x, a.z) - Math.hypot(c.x, c.z))[0];
+    g.player.spawn(b.x + b.nx * 9, b.z + b.nz * 9, 0);
+    b.quietT = 20; // (a scare from before must not outlive a restart)
+    g.peds.reset();
+    g.peds.populate();
+    const run = (sec) => {
+      for (let i = 0; i < sec * 60; i++) {
+        g.world.hours = 11;
+        g.update(1 / 60);
+      }
+    };
+    const inQueue = () => b.slots.filter((k) => k.ped).length;
+    run(1);
+    const first = b.slots[0].ped;
+    const out = { queue: inQueue(), people: g.peds.list.length, max: g.peds.targetCount() };
+    run(30);
+    out.moved = b.slots[0].ped !== first;
+    g.peds.panic(b.x, b.z, 25, 5);
+    run(2);
+    out.scared = inQueue();
+    const v = g.vehicles.spawn('peyk', b.x + b.nx * 14, b.z + b.nz * 14, 0, { parked: true });
+    run(0.5);
+    out.plates = !!v.plateSlots && g.vehicleSystem.plates.mesh.count > 0;
+    g.world.hours = 3;
+    S.update(1);
+    out.night = inQueue();
+    return out;
+  });
+  check('street life: bakery queue moves on and scatters, plates on cars', street.queue >= 3 && street.moved && street.scared === 0 && street.plates && street.night === 0 && street.people <= street.max + 6, JSON.stringify(street));
+
+  // Radio: old saves keep "off", the Iranian stations play.
+  const radio = await game(() => {
+    const a = __game.audio;
+    a.load({ radio: 3 });
+    const off = a.serialize().station;
+    a.load({ radio: 1 });
+    const kept = a.serialize().station;
+    const played = [];
+    for (const id of ['sonnati', 'shad', 'neon', 'chill']) {
+      a.load({ station: id });
+      if (a.radio) for (let i = 0; i < 130; i++) a.radio.playStep(i, a.ctx.currentTime + 0.1, 0.01);
+      played.push(a.serialize().station);
+    }
+    a.load({ station: 'sonnati' });
+    for (const n of ['vendor', 'talk']) a.play(n, __game.player.x, __game.player.z);
+    return { off, kept, played };
+  });
+  check('radio: four stations play, old saves understood', radio.off === 'off' && radio.kept === 'off' && radio.played.join() === 'sonnati,shad,neon,chill', JSON.stringify(radio));
+
   // Software rendering runs at ~20 FPS, so adaptive resolution should have stepped down.
   const dyn = await game(() => ({ scale: __game.engine.dynScale, pr: __game.engine.renderer.getPixelRatio() }));
   check('adaptive resolution reacts to a low frame rate', dyn.scale < 1, `scale ${dyn.scale}, pixel ratio ${dyn.pr.toFixed(2)}`);

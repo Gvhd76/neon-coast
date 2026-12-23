@@ -1363,8 +1363,8 @@ function plate(body, caster, ax, y) {
 function plateAt(body, y, z, f) {
   body.box([0, y, z + f * 0.004], [0.54, 0.125, 0.012], col('#1d1f24'));
   body.box([0, y, z + f * 0.009], [0.51, 0.104, 0.012], col('#f2f2f2'));
-  const ink = col('#23314f');
-  for (let k = 0; k < 6; k++) body.box([-0.19 + k * 0.076 + (k > 2 ? 0.02 : 0), y, z + f * 0.013], [0.044, 0.062, 0.008], ink);
+  // What is written on it is drawn by Plates.js.
+  (body.plates ||= []).push({ y, z: z + f * 0.0185, f, w: 0.51, h: 0.104 });
 }
 
 /** Door panel geometry (relative to the hinge) and its hinge x. */
@@ -2112,6 +2112,7 @@ function template(model) {
     doorLen: dz1 - dz0,
     head: D.head,
     tail: D.tail,
+    plates: nearM.body.plates,
     front,
     rear,
     yBase,

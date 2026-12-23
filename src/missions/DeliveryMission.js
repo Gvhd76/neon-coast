@@ -2,18 +2,19 @@ import { Mission } from './Mission.js';
 import { formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
 import { MISSIONS, REWARDS } from '../config/tuning.js';
+import { DROPS as NAMES } from '../config/names.js';
 
 /** Curbside drop-off points (on the right-hand lane of quiet streets). */
-const DROPS = [
-  { x: -33, z: -128, name: 'Palm St' },
-  { x: 95, z: 64, name: 'Harbor St' },
-  { x: 31.5, z: 130, name: 'Central Ave' },
-  { x: -68, z: 35, name: 'Marina St' },
-  { x: 125, z: -93, name: 'Coral St' },
-  { x: 157, z: 0, name: 'Eastline Rd' },
-  { x: -105.6, z: 128, name: 'Ocean Dr' },
-  { x: -4, z: 163, name: 'South Shore Rd' },
-  { x: 60, z: -157, name: 'North Shore Rd' },
+export const DROPS = [
+  { x: -33, z: -128, name: NAMES.palm },
+  { x: 95, z: 64, name: NAMES.harbor },
+  { x: 31.5, z: 130, name: NAMES.central },
+  { x: -68, z: 35, name: NAMES.marina },
+  { x: 125, z: -93, name: NAMES.coral },
+  { x: 157, z: 0, name: NAMES.eastline },
+  { x: -105.6, z: 128, name: NAMES.ocean },
+  { x: -4, z: 163, name: NAMES.south },
+  { x: 60, z: -157, name: NAMES.north },
 ];
 const VAN_AT = { x: -4, z: 35, h: Math.PI / 2 };
 const DROP_R = 6.5;
