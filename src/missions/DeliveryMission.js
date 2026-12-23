@@ -115,6 +115,6 @@ export class DeliveryMission extends Mission {
   }
 
   blips(list) {
-    if (this.van && this.game.player.vehicle !== this.van) list.push({ x: this.van.x, z: this.van.z, type: 'square', color: '#59c3ff', size: 5, edge: true });
+    if (this.van && this.game.player.vehicle !== this.van) list.push({ x: this.van.x, z: this.van.z, symbol: 'ride', state: 'active', size: 8, edge: true });
   }
 }

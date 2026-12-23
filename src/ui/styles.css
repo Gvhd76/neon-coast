@@ -1285,18 +1285,14 @@ html[data-drive='classic'] .hud.driving .fps {
   text-align: start;
 }
 .mission-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: var(--mc);
-  color: #14112b;
-  display: grid;
-  place-items: center;
+  width: 52px;
+  height: 52px;
   float: inline-end;
 }
-.mission-icon svg {
-  width: 26px;
-  height: 26px;
+.sym {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .mission-desc {
   margin: 0 0 12px;
@@ -1490,18 +1486,9 @@ html[data-drive='classic'] .hud.driving .fps {
   border-inline-start: 4px solid var(--mc);
 }
 .mrow-icon {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   flex: none;
-  border-radius: 50%;
-  background: var(--mc);
-  color: #14112b;
-  display: grid;
-  place-items: center;
-}
-.mrow-icon svg {
-  width: 20px;
-  height: 20px;
 }
 .mrow-text {
   flex: 1;
@@ -1671,46 +1658,200 @@ input[type='range'] {
   flex-direction: column;
   justify-content: space-between;
 }
-.map-hint {
-  align-self: center;
-  padding: 6px 14px;
-  border-radius: 12px;
-  background: rgba(10, 8, 28, 0.75);
-  font-size: 14px;
-  font-weight: 700;
-}
-.map-legend {
+.map-side {
   position: absolute;
   left: calc(var(--sl) + 12px);
-  bottom: calc(var(--sb) + 12px);
+  top: calc(var(--st) + 10px);
+  width: 148px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 12px;
+  align-items: stretch;
+  gap: 7px;
+  pointer-events: auto;
+}
+.map-hint {
+  padding: 6px 10px;
   border-radius: 12px;
   background: rgba(10, 8, 28, 0.75);
-  font-size: 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  pointer-events: none;
 }
-.map-legend span {
+.map-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mchip {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 42px;
+  padding: 4px 10px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-radius: 13px;
+  background: rgba(10, 8, 28, 0.78);
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: start;
 }
-.lg {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid #0b0d18;
+.mchip.on {
+  border-color: #fff;
+  color: #fff;
 }
-.lg-you {
-  background: #fff;
+.mchip .sym {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  opacity: 0.4;
 }
-.lg-mission {
-  background: var(--gold);
+.mchip.on .sym {
+  opacity: 1;
 }
-.lg-service {
-  background: #ffb02e;
-  border-radius: 3px;
+.mchip:not(.on) span {
+  text-decoration: line-through;
+}
+.mchip span {
+  flex: 1;
+}
+.mchip i {
+  width: 18px;
+  height: 18px;
+}
+.mchip i svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.map-side .map-legbtn {
+  justify-content: center;
+  background: rgba(10, 8, 28, 0.78);
+}
+.map-card,
+.map-legend {
+  position: absolute;
+  background: rgba(14, 11, 36, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  pointer-events: auto;
+}
+.map-card {
+  right: calc(var(--sr) + 12px);
+  top: calc(var(--st) + 66px);
+  width: 262px;
+  max-height: calc(100% - var(--st) - var(--sb) - 74px);
+  overflow-y: auto;
+  padding: 10px 14px 12px;
+}
+.map-card[hidden],
+.map-legend[hidden] {
+  display: none;
+}
+.mc-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.mc-head .sym {
+  width: 46px;
+  height: 46px;
+  flex: none;
+}
+.mc-head b {
+  flex: 1;
+}
+.mc-x {
+  width: 40px;
+  height: 40px;
+  margin: -6px;
+  padding: 10px;
+  flex: none;
+  border: 0;
+  background: none;
+  color: #fff;
+}
+.mc-x svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+.map-card p {
+  margin: 5px 0 7px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.85);
+}
+.map-card .mission-meta {
+  font-size: 13px;
+  gap: 4px;
+}
+.map-card .mission-meta div {
+  padding: 5px 10px;
+}
+.map-card .mission-meta span {
+  flex: none;
+}
+.map-card .mission-meta b {
+  min-width: 0;
+}
+.map-card .mbtn {
+  width: 100%;
+  margin-top: 8px;
+  justify-content: center;
+}
+.map-legend {
+  inset: calc(var(--st) + 10px) calc(var(--sr) + 12px) calc(var(--sb) + 10px) calc(var(--sl) + 12px);
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+}
+.ml-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+.ml-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  align-content: start;
+  gap: 0 14px;
+}
+.ml-body h4 {
+  margin: 6px 0 4px;
+  font-size: 13px;
+  color: var(--gold);
+}
+.ml-body section > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.ml-body .sym {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.ml-body em.blink {
+  animation: symblink 0.8s ease-in-out infinite alternate;
+}
+@keyframes symblink {
+  to {
+    transform: scale(1.18);
+    filter: brightness(1.5);
+  }
 }
 .map-btns {
   align-self: flex-end;
@@ -1755,6 +1896,8 @@ input[type='range'] {
 [data-lang='fa'] .objective,
 [data-lang='fa'] .prompt,
 [data-lang='fa'] .map-hint,
+[data-lang='fa'] .mchip,
+[data-lang='fa'] .map-card,
 [data-lang='fa'] .map-legend,
 [data-lang='fa'] .confirm,
 [data-lang='fa'] .tagline,

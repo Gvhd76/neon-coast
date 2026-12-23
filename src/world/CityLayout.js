@@ -467,6 +467,9 @@ export const POI = {
   plaza: { x: B(1, 2).cx, z: B(1, 2).cz },
   pier: { x: -182, z: -60 },
   arms: { x: B(3, 3).x0 + 13, z: B(3, 3).z1 - 2 },
+  // The player's flat: a green door on the Valiasr side of the apartment block south of the canal,
+  // between two plane trees.
+  home: { x: B(1, 4).lot.x1 + 1.2, z: B(1, 4).z0 + 29.8 },
   // Clothes boutique on the east side of the market block (shop front faces +x).
   clothes: { x: B(1, 3).x1 - 2, z: (B(1, 3).lot.z0 + 16 + B(1, 3).lot.z1) / 2 },
   // Car dealer: a forecourt at the east end of Central Parking with a turntable pad.
@@ -477,10 +480,11 @@ export const POI = {
 export const SERVICES = [
   { id: 'gas', kind: 'fuel', x: POI.gas.x, z: POI.gas.z, r: 9, vehicle: true },
   { id: 'garage', kind: 'repair', x: B(3, 2).x0 + 20, z: B(3, 2).cz, r: 5.5, vehicle: true },
-  { id: 'store', kind: 'shop', x: POI.store.x, z: POI.store.z, r: 2.2, vehicle: false },
+  { id: 'food', kind: 'shop', x: POI.store.x, z: POI.store.z, r: 2.2, vehicle: false },
   { id: 'hospital', kind: 'heal', x: POI.hospital.x, z: POI.hospital.z - 8, r: 2.2, vehicle: false },
   { id: 'arms', kind: 'arms', x: POI.arms.x, z: POI.arms.z, r: 2.4, vehicle: false },
   { id: 'clothes', kind: 'clothes', x: POI.clothes.x, z: POI.clothes.z, r: 2.6, vehicle: false, face: [1, 0] },
+  { id: 'home', kind: 'home', x: POI.home.x, z: POI.home.z, r: 2.4, vehicle: false },
   { id: 'dealer', kind: 'dealer', x: POI.dealer.x - 1.2, z: POI.dealer.z + 7.2, r: 2.4, vehicle: false },
 ];
 

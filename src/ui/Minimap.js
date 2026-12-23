@@ -1,3 +1,4 @@
+import { drawSymbol, spread } from './Symbols.js';
 import { surfaceAt, WORLD, WORLD_CENTER, V_ROADS, H_ROADS, BLOCKS, ROUNDABOUTS, BRIDGES, CANAL, PROMENADE, districtIdAt, inWorld, isStreet } from '../world/CityLayout.js';
 import { PLACES } from '../config/names.js';
 import { SQUARE, sqPoint } from '../world/SquareLayout.js';
@@ -194,8 +195,8 @@ export class MapRenderer {
   }
 }
 
-/** Icon shapes for blips. */
-export function drawBlip(ctx, p, type, color, size = 7, label = '') {
+/** Plain shapes for things that move or are small (places and missions have symbols: Symbols.js). */
+export function drawBlip(ctx, p, type, color, size = 7) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.lineWidth = 2;
@@ -225,13 +226,6 @@ export function drawBlip(ctx, p, type, color, size = 7, label = '') {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-  }
-  if (label) {
-    ctx.fillStyle = '#0b0d18';
-    ctx.font = `bold ${Math.round(size * 1.25)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, 0, type === 'pin' ? -size * 1.6 : 0.5);
   }
   ctx.restore();
 }
@@ -275,6 +269,9 @@ export function drawRoute(ctx, project, pts, color = '#b45cff', width = 4) {
   ctx.restore();
 }
 
+/** Half the width of a symbol on the minimap, in CSS pixels. */
+const SYMBOL = 9.5;
+
 /** Rotating minimap in the HUD corner. */
 export class Minimap {
   constructor(canvas, mapRenderer) {
@@ -295,7 +292,7 @@ export class Minimap {
     }
   }
 
-  /** state: { x, z, heading, camYaw, speed, blips: [{x,z,type,color,label,edge}], route } */
+  /** state: { x, z, heading, camYaw, speed, blips: [{ x, z, edge, symbol, state } or { x, z, edge, type, color, size }], route, time } */
   draw(dt, state) {
     this.timer -= dt;
     if (this.timer > 0) return;
@@ -319,6 +316,8 @@ export class Minimap {
     const project = this.map.drawBase(ctx, { cx: state.x, cz: state.z, rot, scale, w: s, h: s });
     if (state.route) drawRoute(ctx, project, state.route, '#c06bff', 3.2 * dpr);
     const R = s / 2 - 9 * dpr;
+    // Symbols first gathered, then moved apart where they would cover each other, then drawn on top.
+    const marks = [];
     for (const b of state.blips) {
       let p = project(b.x, b.z);
       const dx = p.x - s / 2;
@@ -328,8 +327,11 @@ export class Minimap {
         if (!b.edge) continue;
         p = { x: s / 2 + (dx / d) * R, y: s / 2 + (dy / d) * R };
       }
-      drawBlip(ctx, p, b.type, b.color, (b.size || 6) * dpr, b.label || '');
+      if (b.symbol) marks.push({ b, p });
+      else drawBlip(ctx, p, b.type, b.color, (b.size || 6) * dpr);
     }
+    const at = spread(marks.map((m) => m.p), 2 * SYMBOL * dpr);
+    marks.forEach(({ b }, i) => drawSymbol(ctx, at[i], b.symbol, b.state || 'ready', (b.size || SYMBOL) * dpr, state.time));
     // North marker.
     const n = project(state.x, state.z - 1000);
     const ndx = n.x - s / 2;

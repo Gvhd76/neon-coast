@@ -1,5 +1,8 @@
+import { drawSymbol, spread, symbolSVG } from './Symbols.js';
+import { MAP_PLACES, placeAbout, placeCost } from './MapPlaces.js';
+import { MISSIONS, rewardText } from '../missions/MissionSystem.js';
 import { ICONS } from './icons.js';
-import { t, getLanguage, num, localizeDigits } from '../core/i18n.js';
+import { t, getLanguage, digits, num, localizeDigits } from '../core/i18n.js';
 import { GAME } from '../config/names.js';
 import { drawBlip, drawArrow, drawRoute, MAP_VIEW } from './Minimap.js';
 import { inWorld } from '../world/CityLayout.js';
@@ -12,6 +15,15 @@ const VERSION = typeof GAME_VERSION === 'string' ? GAME_VERSION : 'dev';
 // The first word of the game's name is painted, the rest glows.
 const [WORD, ...REST] = GAME.title.split(' ');
 const LOGO = `<div class="logo"><span class="logo-coast">${WORD}</span><span class="logo-neon">${REST.join(' ')}</span></div>`;
+
+/** The kinds in the map's filter: [id, a symbol that stands for it, its name]. */
+const MAP_KINDS = [
+  ['mission', 'race', 'catMission'],
+  ['shop', 'clothes', 'catShop'],
+  ['service', 'garage', 'catService'],
+];
+
+const distanceText = (m) => (m < 950 ? `${num(Math.max(10, Math.round(m / 10) * 10))} ${t('metre')}` : `${digits((m / 1000).toFixed(1))} ${t('km')}`);
 
 /**
  * Menu screens: loading, start, pause, settings, how-to-play, full map and confirm dialog.
@@ -139,17 +151,18 @@ export class Menus {
         <div class="screen screen-map">
           <canvas class="bigmap"></canvas>
           <div class="map-ui">
-            <div class="map-hint">${t('setWaypoint')}</div>
-            <div class="map-legend">
-              <span><i class="lg lg-you"></i>${t('legendYou')}</span>
-              <span><i class="lg lg-mission"></i>${t('legendMission')}</span>
-              <span><i class="lg lg-service"></i>${t('legendService')}</span>
+            <div class="map-side">
+              <div class="map-hint">${t('setWaypoint')}</div>
+              <div class="map-chips"></div>
+              <button class="mbtn small map-legbtn" data-act="maplegend">${t('legend')}</button>
             </div>
+            <div class="map-card" hidden></div>
             <div class="map-btns">
               <button class="mbtn small map-zoom" data-act="mapzoom" aria-label="zoom">+</button>
               <button class="mbtn small" data-act="clearwp">${t('clearWaypoint')}</button>
               <button class="mbtn primary small" data-act="back">${ICONS.close}<span>${t('back')}</span></button>
             </div>
+            <div class="map-legend" hidden></div>
           </div>
         </div>`;
     } else if (name === 'none') {
@@ -263,6 +276,31 @@ export class Menus {
           break;
         case 'clearwp':
           g.clearWaypoint();
+          this.drawMap();
+          break;
+        case 'mapfilter': {
+          const hide = this.mapHidden();
+          if (hide.has(a.dataset.id)) hide.delete(a.dataset.id);
+          else hide.add(a.dataset.id);
+          g.settings.set('mapHide', [...hide].join(','));
+          if (this.mapPick && hide.has(this.mapPick.cat)) this.mapPick = null;
+          this.renderChips();
+          this.renderCard();
+          this.drawMap();
+          break;
+        }
+        case 'maplegend':
+          this.toggleLegend();
+          break;
+        case 'mapgo':
+          if (this.mapPick) g.setWaypoint(this.mapPick.x, this.mapPick.z);
+          this.mapPick = null;
+          this.renderCard();
+          this.drawMap();
+          break;
+        case 'mapcardx':
+          this.mapPick = null;
+          this.renderCard();
           this.drawMap();
           break;
         case 'mapzoom':
@@ -400,6 +438,20 @@ export class Menus {
       if (dragged) return;
       const p = viewport.local(e, c);
       const v = this.mapView;
+      // A symbol under the finger opens its card; a tap beside an open card only closes it.
+      let hit = null;
+      let best = 24 * dpr;
+      for (const m of this.mapMarks) {
+        const d = Math.hypot(m.x - p.x * dpr, m.y - p.y * dpr);
+        if (d < best) (best = d), (hit = m.b);
+      }
+      if (hit || this.mapPick) {
+        this.mapPick = hit;
+        this.game.audio?.play('ui');
+        this.renderCard();
+        this.drawMap();
+        return;
+      }
       const x = (p.x * dpr - v.w / 2) / v.scale + v.cx;
       const z = (p.y * dpr - v.h / 2) / v.scale + v.cz;
       if (inWorld(x, z)) {
@@ -407,7 +459,81 @@ export class Menus {
         this.drawMap();
       }
     });
+    this.mapPick = null;
+    this.mapMarks = [];
+    this.renderChips();
     this.drawMap();
+    // Something on the map blinks: keep drawing (the game itself stands still meanwhile).
+    clearInterval(this.mapTimer);
+    this.mapTimer = setInterval(() => {
+      if (this.current !== 'map') clearInterval(this.mapTimer);
+      else if (this.mapBlinks) this.drawMap();
+    }, 90);
+  }
+
+  /** The kinds switched off in the filter. */
+  mapHidden() {
+    return new Set((this.game.settings.get('mapHide') || '').split(',').filter((k) => MAP_KINDS.some(([id]) => id === k)));
+  }
+
+  renderChips() {
+    const hide = this.mapHidden();
+    this.el.querySelector('.map-chips').innerHTML = MAP_KINDS.map(([id, sym, label]) => {
+      const on = !hide.has(id);
+      return `<button class="mchip ${on ? 'on' : ''}" data-act="mapfilter" data-id="${id}" aria-pressed="${on}">${symbolSVG(sym)}<span>${t(label)}</span><i>${on ? ICONS.check : ''}</i></button>`;
+    }).join('');
+  }
+
+  /** Name, one line, distance, reward or price and the button that shows the way. */
+  renderCard() {
+    const el = this.el.querySelector('.map-card');
+    const b = this.mapPick;
+    el.hidden = !b;
+    if (!b) return;
+    const g = this.game;
+    const id = b.mission || b.place.id;
+    const route = g.routeTo(b.x, b.z);
+    let len = 0;
+    for (let i = 1; i < route.length; i++) len += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z);
+    const row = (k, v) => (v ? `<div><span>${k}</span><b>${v}</b></div>` : '');
+    const locked = b.state === 'locked';
+    const about = b.mission ? t(`m_${id}_s`) : placeAbout(id);
+    el.innerHTML = `
+      <div class="mc-head">${symbolSVG(b.symbol, b.state === 'active' ? 'ready' : b.state)}<b>${b.mission ? t('m_' + id) : b.place.name}</b>
+        <button class="mc-x" data-act="mapcardx" aria-label="${t('close')}">${ICONS.close}</button></div>
+      <p>${locked ? t('lockedBy', { n: MISSIONS[id].needs }) : about}</p>
+      <div class="mission-meta">
+        ${b.mission ? row(t('state'), t(`st_${b.state}`)) : ''}
+        ${row(t('distance'), distanceText(len))}
+        ${b.mission ? row(t('reward'), rewardText(id)) : row(t('cost'), placeCost(id))}
+      </div>
+      ${b.state === 'active' ? '' : `<button class="mbtn primary small" data-act="mapgo">${ICONS.waypoint}<span>${t('navigate')}</span></button>`}`;
+    localizeDigits(el);
+  }
+
+  toggleLegend() {
+    const el = this.el.querySelector('.map-legend');
+    el.hidden = !el.hidden;
+    if (el.hidden) return;
+    const item = (sym, text) => `<span>${sym}${text}</span>`;
+    const shape = (d) => `<svg class="sym" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+    const places = (cat) => MAP_PLACES.filter((p) => p.cat === cat).map((p) => item(symbolSVG(p.symbol), p.name)).join('');
+    const missions = Object.keys(MISSIONS);
+    el.innerHTML = `
+      <div class="ml-head"><b>${t('legend')}</b><button class="mc-x" data-act="maplegend" aria-label="${t('close')}">${ICONS.close}</button></div>
+      <div class="ml-body">
+        <section><h4>${t('catMission')}</h4>${missions.map((id) => item(symbolSVG(id), t('m_' + id))).join('')}</section>
+        <section><h4>${t('state')}</h4>${['ready', 'active', 'done', 'locked'].map((st) => item(`<em class="${st === 'active' ? 'blink' : ''}">${symbolSVG(missions[0], st)}</em>`, t('st_' + st))).join('')}
+          <h4>${t('catShop')}</h4>${places('shop')}</section>
+        <section><h4>${t('catService')}</h4>${places('service')}</section>
+        <section><h4>${t('catOther')}</h4>
+          ${item(shape('<path d="M12 2l7 18-7-4.500L5 20z" fill="#fff" stroke="#0b0d18" stroke-width="2"/>'), t('lgYou'))}
+          ${item(shape('<path d="M12 22L6 12a7 7 0 1112 0z" fill="#c06bff" stroke="#0b0d18" stroke-width="2"/>'), t('lgWaypoint'))}
+          ${item(shape('<path d="M5 5h7v14H5z" fill="#ff3b4f"/><path d="M12 5h7v14h-7z" fill="#3d7bff"/><path d="M5 5h14v14H5z" fill="none" stroke="#0b0d18" stroke-width="2"/>'), t('lgPolice'))}
+          ${item(symbolSVG('event'), t('lgEvent'))}${item(symbolSVG('ride'), t('lgRide'))}
+          ${item(shape('<circle cx="12" cy="12" r="5" fill="#59ff8a"/>'), t('lgCash'))}</section>
+      </div>`;
+    localizeDigits(el);
   }
 
   drawMap() {
@@ -439,8 +565,16 @@ export class Menus {
     ctx.lineWidth = 2.5 * dpr;
     ctx.strokeStyle = 'rgba(240, 240, 235, 0.75)';
     ctx.fillStyle = 'rgba(20, 24, 40, 0.9)';
-    const r = 8 * dpr;
-    const taken = st.blips.map((b) => project(b.x, b.z)).map((p) => [p.x - r, p.y - r, p.x + r, p.y + r]);
+    // Symbols: the kinds that are switched on, moved apart where they would cover each other.
+    const hide = this.mapHidden();
+    const r = (zoom > 1 ? 13 : 11) * dpr;
+    const seen = st.blips.filter((b) => !b.symbol || !b.cat || b.state === 'active' || !hide.has(b.cat));
+    const marks = seen.filter((b) => b.symbol);
+    const spots = marks.map((b) => project(b.x, b.z));
+    const at = spread(spots, r * 2);
+    this.mapMarks = marks.map((b, i) => ({ b, x: at[i].x, y: at[i].y })).filter((m) => m.b.cat);
+    this.mapBlinks = marks.some((b) => b.state === 'active');
+    const taken = at.map((p) => [p.x - r, p.y - r, p.x + r, p.y + r]);
     for (const l of this.game.mapRenderer.labels) {
       const p = project(l.x, l.z);
       const text = l.text;
@@ -456,7 +590,33 @@ export class Menus {
     }
     ctx.restore();
     if (st.route) drawRoute(ctx, project, st.route, '#c06bff', 4 * dpr);
-    for (const b of st.blips) drawBlip(ctx, project(b.x, b.z), b.type, b.color, (b.size || 6) * dpr * 1.3, b.label || '');
+    for (const b of seen) if (!b.symbol) drawBlip(ctx, project(b.x, b.z), b.type, b.color, (b.size || 6) * dpr * 1.3);
+    // A symbol that had to move keeps a line to its true place.
+    ctx.save();
+    ctx.lineWidth = 1.6 * dpr;
+    ctx.strokeStyle = ctx.fillStyle = 'rgba(10, 12, 24, 0.85)';
+    marks.forEach((b, i) => {
+      if (Math.hypot(at[i].x - spots[i].x, at[i].y - spots[i].y) < r * 0.75) return;
+      ctx.beginPath();
+      ctx.moveTo(at[i].x, at[i].y);
+      ctx.lineTo(spots[i].x, spots[i].y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(spots[i].x, spots[i].y, 2.4 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+    const pick = this.mapPick;
+    const same = (b) => pick && (pick.mission ? pick.mission === b.mission : pick.place === b.place && !b.mission);
+    marks.forEach((b, i) => {
+      if (same(b)) {
+        ctx.beginPath();
+        ctx.arc(at[i].x, at[i].y, r * 1.55, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.fill();
+      }
+      drawSymbol(ctx, at[i], b.symbol, b.state || 'ready', same(b) ? r * 1.2 : r, st.time);
+    });
     const pa = Math.atan2(Math.cos(st.heading), Math.sin(st.heading)) + Math.PI / 2;
     drawArrow(ctx, project(st.x, st.z), pa, 11 * dpr);
   }

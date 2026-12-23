@@ -1529,7 +1529,7 @@ export class ChaosSystem {
     for (const ev of this.events) {
       if (ev.phase === 'end' || ev.phase === 'approach' || !ev.announced || ev.withPlayer) continue;
       const D = { chase: '#ff8c2e', robbery: '#ff3b4f', brawl: '#ffd23f', rage: '#ffd23f' }[ev.type];
-      list.push({ x: ev.x, z: ev.z, type: 'diamond', color: flash ? D : '#ffffff', size: 5.5, edge: true });
+      list.push({ x: ev.x, z: ev.z, symbol: 'event', state: 'active', size: 8, edge: true });
       for (const u of ev.units) if (u.side === 'cop' && u.v.active && u.state !== 'gone') list.push({ x: u.v.x, z: u.v.z, type: 'square', color: '#3d7bff', size: 3.6, edge: false });
       for (const a of ev.agents) if (a.ped && !a.out) list.push({ x: a.ped.ch.x, z: a.ped.ch.z, type: 'dot', color: a.side === 'cop' ? '#3d7bff' : D, size: 2.6, edge: false });
     }

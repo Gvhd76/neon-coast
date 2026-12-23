@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { groundHeightAt } from '../world/CityLayout.js';
+import { symbolCanvas } from '../ui/Symbols.js';
 
 const additive = (color, opacity) =>
   new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
@@ -106,7 +107,7 @@ export class Checkpoint {
 
 /** Mission start marker: a tall coloured beam with a spinning icon disc and a ground ring. */
 export class StartMarker {
-  constructor(scene, x, z, color, iconCanvas) {
+  constructor(scene, x, z, color, symbol) {
     this.x = x;
     this.z = z;
     this.shown = true;
@@ -118,13 +119,25 @@ export class StartMarker {
     const beam = new THREE.Mesh(columnGeometry(1.4, 16, 20), this.beamMat);
     const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3, 36).rotateX(-Math.PI / 2), additive(color, 0.8));
     ring.position.y = 0.05;
-    const tex = new THREE.CanvasTexture(iconCanvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    iconCanvas.addEventListener('update', () => (tex.needsUpdate = true));
-    this.icon = new THREE.Mesh(new THREE.CircleGeometry(0.9, 28), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
+    this.symbol = symbol;
+    this.beam = beam;
+    this.icon = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
+    this.setState('ready');
     this.icon.position.y = 2.4;
     this.group.add(beam, ring, this.icon);
     scene.add(this.group);
+  }
+
+  /** The disc shows the same symbol as the map: grey with a lock, in colour, or with a tick. */
+  setState(state) {
+    if (state === this.state) return;
+    this.state = state;
+    const m = this.icon.material;
+    m.map?.dispose();
+    m.map = new THREE.CanvasTexture(symbolCanvas(this.symbol, state, 128));
+    m.map.colorSpace = THREE.SRGBColorSpace;
+    m.needsUpdate = true;
+    this.beam.visible = state !== 'locked';
   }
 
   setVisible(v) {
@@ -140,27 +153,4 @@ export class StartMarker {
     this.icon.position.y = 2.4 + Math.sin(time * 2.2 + this.x) * 0.15;
     this.beamMat.opacity = 0.32 + Math.sin(time * 3 + this.z) * 0.08;
   }
-}
-
-/** Round icon texture for a start marker (an SVG icon drawn on a coloured disc). */
-export function iconCanvas(svg, color) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 128;
-  const c = cv.getContext('2d');
-  c.fillStyle = color;
-  c.beginPath();
-  c.arc(64, 64, 60, 0, Math.PI * 2);
-  c.fill();
-  c.lineWidth = 6;
-  c.strokeStyle = 'rgba(255,255,255,0.9)';
-  c.stroke();
-  const img = new Image();
-  // Standalone SVG: explicit size, namespace and a dark stroke instead of currentColor.
-  const src = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"').replace(/currentColor/g, '#14112b');
-  img.onload = () => {
-    c.drawImage(img, 28, 28, 72, 72);
-    cv.dispatchEvent(new Event('update'));
-  };
-  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
-  return cv;
 }

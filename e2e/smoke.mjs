@@ -243,6 +243,61 @@ try {
   const wp = await game(() => __game.waypoint);
   check('tapping the map sets a waypoint', !!wp, wp ? `${wp.x.toFixed(0)}, ${wp.z.toFixed(0)}` : '');
   await page.screenshot({ path: join(shots, '08-map.png') });
+
+  // Symbols: a tap opens the card, the button shows the way; filter, legend and states.
+  const symbolAt = async (sym) => {
+    const p = await game((sym) => {
+      const M = __game.menus;
+      const m = M.mapMarks.find((m) => m.b.symbol === sym);
+      return { x: m.x / M.mapDpr, y: m.y / M.mapDpr };
+    }, sym);
+    const at = toScreen(p.x, p.y);
+    await page.mouse.click(at.x, at.y);
+    await sleep(80);
+  };
+  const cardText = () => game(() => (document.querySelector('.map-card').hidden ? '' : document.querySelector('.map-card').innerText.replace(/\s+/g, ' ')));
+  const marks = await game(() => {
+    const M = __game.menus;
+    const a = M.mapMarks;
+    let gap = Infinity;
+    a.forEach((p, i) => a.slice(i + 1).forEach((q) => (gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y) / M.mapDpr))));
+    return { n: a.length, kinds: new Set(a.map((m) => m.b.symbol)).size, gap };
+  });
+  check('every place and mission has its own symbol and none overlap', marks.n === 13 && marks.kinds === 13 && marks.gap > 21, JSON.stringify(marks));
+  await symbolAt('hospital');
+  const c1 = await cardText();
+  await symbolAt('race');
+  const c2 = await cardText();
+  await page.screenshot({ path: join(shots, '08b-card.png') });
+  check('tapping a symbol opens its card', /بیمارستان/.test(c1) && /فاصله/.test(c1) && /مسیریابی/.test(c1) && /جایزه/.test(c2) && /آماده/.test(c2) && !/[A-Za-z]/.test(c1 + c2), c2);
+  await symbolAt('home');
+  await game(() => (__game.waypoint = null));
+  await page.locator('[data-act="mapgo"]').click();
+  const go = await game(() => ({ wp: __game.waypoint, home: __game.collectBlips().find((b) => b.symbol === 'home'), n: __game.route?.length || 0 }));
+  check('the card button shows the way there', go.wp && Math.hypot(go.wp.x - go.home.x, go.wp.z - go.home.z) < 1 && go.n >= 2, `${go.n} points`);
+  await page.locator('[data-act="mapfilter"][data-id="shop"]').click();
+  const f1 = await game(() => __game.menus.mapMarks.filter((m) => m.b.cat === 'shop').length + '/' + __game.menus.mapMarks.length);
+  await page.locator('[data-act="mapfilter"][data-id="shop"]').click();
+  const f2 = await game(() => __game.menus.mapMarks.filter((m) => m.b.cat === 'shop').length);
+  await page.locator('.map-side [data-act="maplegend"]').click();
+  const lg = await game(() => document.querySelectorAll('.map-legend .sym').length);
+  await page.screenshot({ path: join(shots, '08c-legend.png') });
+  await page.locator('.map-legend [data-act="maplegend"]').click();
+  check('filter and legend work', f1 === '0/9' && f2 === 4 && lg >= 20 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
+  const states = await game(() => {
+    const M = __game.missions;
+    const keep = M.records;
+    const out = [M.state('race')];
+    M.records = { race: { done: 1 } };
+    out.push(M.state('race'));
+    M.activeId = 'race';
+    out.push(M.state('race'));
+    M.activeId = null;
+    M.records = keep;
+    M.refreshMarkers();
+    return out.join();
+  });
+  check('a mission is ready, done or active on the map', states === 'ready,done,active', states);
   await page.locator('[data-act="back"]').click();
   await sleep(1500);
   const route = await game(() => (__game.route ? __game.route.length : 0));
@@ -254,12 +309,29 @@ try {
   const life = await game(() => ({ peds: __game.peds.list.length, states: [...new Set(__game.peds.list.map((p) => p.state))].join(','), traffic: __game.traffic.list.length }));
   check('pedestrians and traffic populate the city', life.peds > 4 && life.traffic > 3, `${life.peds} peds (${life.states}), ${life.traffic} cars`);
 
+  // ---- home: rest and save
+  const home = await game(() => {
+    const g = __game;
+    const at = g.collectBlips().find((b) => b.symbol === 'home');
+    const was = { x: g.player.x, z: g.player.z, h: g.world.hours };
+    if (g.player.vehicle) return { car: true };
+    g.player.ch.teleport(at.x, at.z, 0);
+    g.player.health = 30;
+    const c = g.economy.context();
+    c?.run?.();
+    const out = { label: c?.label, hp: g.player.health, slept: (g.world.hours - was.h + 24) % 24, saved: Math.abs(JSON.parse(localStorage['neoncoast.save.v1']).hours - g.world.hours) < 0.01 };
+    g.world.hours = was.h;
+    g.player.ch.teleport(was.x, was.z, 0);
+    return out;
+  });
+  check('resting at home heals, passes time and saves', home.hp === 100 && Math.abs(home.slept - 8) < 0.01 && home.saved, JSON.stringify(home));
+
   // ---- service via the action button: drive into the gas station and refuel
   await game(() => {
     const g = __game;
     const v = g.vehicles.list.find((c) => c.starter);
     g.player.warpInto(v);
-    const f = g.collectBlips().find((b) => b.label === 'F');
+    const f = g.collectBlips().find((b) => b.symbol === 'gas');
     v.fuel = 0.3;
     v.x = f.x;
     v.z = f.z;
@@ -430,7 +502,7 @@ try {
     const g = __game;
     g.police.reset();
     g.money = Math.max(g.money, 2000);
-    const shop = g.collectBlips().find((b) => b.label === 'W');
+    const shop = g.collectBlips().find((b) => b.symbol === 'arms');
     g.player.spawn(shop.x, shop.z, 0);
   });
   await gameSleep(0.6);
@@ -457,9 +529,8 @@ try {
     const g = __game;
     g.police.reset();
     g.money = 9000;
-    const l = [];
-    g.dealer.blips(l);
-    g.player.spawn(l[0].x - 1.2, l[0].z + 7.2, 0);
+    const d = g.collectBlips().find((b) => b.symbol === 'dealer');
+    g.player.spawn(d.x, d.z, 0);
   });
   await gameSleep(0.6);
   await tapEl('.tb-action');

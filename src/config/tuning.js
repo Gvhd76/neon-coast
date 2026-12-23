@@ -266,3 +266,6 @@ export const STREET_LIFE = {
   // ساعت کار (از، تا)
   hours: { bakery: [5.5, 21.5], fruit: [8, 23], vendor: [9, 23.5], teahouse: [8, 24], grill: [11, 24] },
 };
+
+/** خانه: با استراحت، ساعت بازی این‌قدر جلو می‌رود. */
+export const HOME = { restHours: 8 };

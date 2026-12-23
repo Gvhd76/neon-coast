@@ -131,6 +131,7 @@ export const DEFAULTS = {
   cameraFar: false,
   cameraCockpit: false, // driver's-seat view while driving
   vibration: true,
+  mapHide: '', // kinds switched off in the map's filter, e.g. 'shop,service'
 };
 
 export class Settings {

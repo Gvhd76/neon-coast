@@ -185,7 +185,7 @@ through its scope.
   - **5 arched bridges** over the canal, with raised footpaths, balustrades, neon strips and lamps;
   - a park, a central plaza with a fountain, a parking lot and a police station;
   - Coast Fuel (gas station), Coast Customs (repair and respray), Coast Motors (car showroom,
-    v1.6), Neon Arms (gun shop), a store and a hospital.
+    v1.6), Neon Arms (gun shop), a kebab house, the player's home and a hospital.
 - Varied procedural buildings, both modern and art-deco, with lit windows at night.
 - Wide streets (v1.6.1): four-lane main roads 20 m across and two-lane side streets 15 m across,
   with a bigger Neon Circle. The kerbs are kept fairly clear: street lamps and trees every 30 m,
@@ -224,7 +224,7 @@ through its scope.
   arm hair. His chest hair, brows (hair by hair) and muscle shading are painted into a large
   texture, his thick swept-back hair is a volume covered in locks, hair and beard are matte, and
   a warm rim light picks him out at night. The picture itself appears on the start screen and as the HUD portrait.
-- **Coast Threads** (پوشاک ساحل), the clothing shop in the market block (the purple **C** on the
+- **Coast Threads** (پوشاک ساحل), the clothing shop in the market block (the T-shirt on the
   map): press the hand button at the door to open the fitting room. The camera circles the hero
   while you try things on. There are 7 slots (top, jacket, trousers, shoes, hat, glasses,
   extras) and 37 items (30 to buy), from tees, polos, a Hawaiian shirt, a flannel, a hoodie and a suit
@@ -232,7 +232,7 @@ through its scope.
   sunglasses, a watch and a chain. Buy once, then wear or swap for free. The wardrobe and outfit
   are saved with the game.
 - **Coast Motors** (نمایشگاه ساحل, v1.6), the car showroom at the east end of Central Parking
-  (the cyan **M** on the map): press the hand button by the kiosk. The car stands on a neon
+  (the square car symbol on the map): press the hand button by the kiosk. The car stands on a neon
   turntable; ◀ ▶ step through 12 cars, dragging turns the car (it also turns slowly by itself),
   bars compare top speed, acceleration, handling and brakes, and the swatches repaint it. Buy
   with your money; cars you own stay yours (with their colour, saved with the game) and *Drive
@@ -417,7 +417,7 @@ through its scope.
 
 **UI and audio**
 - Mobile HUD:
-  - live rotating minimap with blips and the GPS route;
+  - live rotating minimap with symbols and the GPS route;
   - health, fuel and car-damage bars;
   - money, wanted stars and a speedometer;
   - mission objective and timer;
@@ -425,6 +425,14 @@ through its scope.
 - Touch controls you can resize and make more or less transparent. They switch between the
   on-foot and driving layouts, and supports multi-touch.
 - Menus: start, pause (with stats), settings, mission list and a full-screen map.
+- Map symbols (v1.16, `src/ui/Symbols.js`): every place and mission has its own picture, colour and
+  plate (missions round, shops square, services six-sided). A mission's symbol shows its state:
+  locked (grey with a lock), ready, active (blinking) or done (tick). Tap a symbol on the big map
+  for a card with its name, one line about it, the distance, the reward or price and a *Navigate*
+  button. The map has a filter (missions, shops, services) and a legend, and symbols that would
+  cover each other are moved apart with a line to their true place.
+- Home (v1.16): the green door on Valiasr Street, south of the canal. Rest there to save, get
+  your health back and let eight hours pass.
 - Fullscreen in landscape (with an orientation lock where the browser allows it). On a portrait
   screen the whole game is turned to landscape by `ui/Viewport.js`, which also maps touches,
   sliders and scrolling to the turned layout. Respects iPhone safe areas.
@@ -501,7 +509,7 @@ src/
   audio/               Audio (WebAudio engine & SFX), Radio (procedural music)
   camera/              CameraRig
   input/               Input (keyboard + virtual axes)
-  ui/                  HUD, Minimap, TouchControls, Menus, Viewport (landscape turn), icons, styles.css
+  ui/                  HUD, Minimap, Symbols, MapPlaces, TouchControls, Menus, Viewport (landscape turn), icons, styles.css
   assets/fonts/        Russo One, Vazirmatn (woff2, OFL)
 public/                index.html, manifest, service worker template, icons, assets/hero.glb
 tools/hero/            Python pipeline that builds hero.glb (body, rig, textures, hair cards),

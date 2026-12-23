@@ -325,10 +325,6 @@ export class WardrobeSystem {
   }
 
   // ------------------------------------------------------------------ system hooks
-  blips(list) {
-    for (const s of SERVICES) if (s.kind === 'clothes') list.push({ x: s.x, z: s.z, type: 'square', color: '#c9a2ff', label: 'C', size: 6, edge: false });
-  }
-
   serialize() {
     return { wardrobe: { owned: [...this.owned], worn: { ...this.worn } } };
   }

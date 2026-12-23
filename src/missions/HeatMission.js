@@ -47,6 +47,6 @@ export class HeatMission extends Mission {
   }
 
   blips(list) {
-    if (this.car && this.car.active && this.game.player.vehicle !== this.car && this.t < 30) list.push({ x: this.car.x, z: this.car.z, type: 'square', color: '#59c3ff', size: 5, edge: false });
+    if (this.car && this.car.active && this.game.player.vehicle !== this.car && this.t < 30) list.push({ x: this.car.x, z: this.car.z, symbol: 'ride', state: 'active', size: 8, edge: false });
   }
 }

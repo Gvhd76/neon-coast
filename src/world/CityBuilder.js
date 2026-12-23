@@ -1164,6 +1164,22 @@ export class CityBuilder {
     return top;
   }
 
+  /** The player's front door on a wall that faces +x: frame, green door, step, roof and a sign. */
+  homeDoor(x, z) {
+    const D = this.chunk(x, z).details;
+    const y = CURB;
+    D.box(x + 0.1, y + 1.45, z, 0.2, 2.9, 2.3, col('#d9cfba'));
+    D.box(x + 0.16, y + 1.25, z, 0.2, 2.5, 1.7, col('#1f6b3a'));
+    for (const dz of [-0.42, 0.42]) {
+      D.box(x + 0.27, y + 1.75, z + dz, 0.03, 1.1, 0.6, col('#2f8a50'));
+      D.box(x + 0.27, y + 0.6, z + dz, 0.03, 0.75, 0.6, col('#2f8a50'));
+    }
+    D.box(x + 0.3, y + 1.15, z + 0.08, 0.06, 0.28, 0.05, col('#e0b84a'));
+    D.box(x + 0.4, y + 0.07, z, 0.8, 0.14, 2.2, col('#a7a197'));
+    D.box(x + 0.55, y + 3.02, z, 1.1, 0.12, 2.7, col('#1f6b3a'));
+    this.sign(x + 0.02, y + 3.2, z, 1, 0, 'home', 0.62, 2.6);
+  }
+
   /** Awnings and a sign on every street-facing ground floor edge. */
   storeFront(block, poly, y0, signId, signFace = null) {
     const front = this.frontFn(block);
@@ -1372,6 +1388,7 @@ export class CityBuilder {
           this.apartment(b, ax, L.z0, ax + w, mz - 2.5, r.int(3, 7));
           this.apartment(b, ax, mz + 2.5, ax + w, L.z1, r.int(3, 7));
         }
+        if (b.id === 'b14') this.homeDoor(fitFootprint(L.x1 - w, mz + 2.5, L.x1, L.z1)[2], POI.home.z);
         this.props.add('dumpster', L.x0 + w + 1.5, mz, Math.PI / 2);
         this.streetProps(b, { tree: r.chance(0.5) ? 'tree' : 'palm' });
         break;

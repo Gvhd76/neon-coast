@@ -12,6 +12,7 @@ const STYLES = {
   starlite: ['#ffd166'],
   tides: ['#55c8ff'],
   ocean: ['#7cf7ff'],
+  home: ['#ffffff', '#23873f'],
   mart: ['#ffde3b', '#c3262e'],
   fuel: ['#ffffff', '#0f7d74'],
   customs: ['#ffb23f', '#20242c'],
@@ -80,7 +81,7 @@ const STYLES = {
 export const SHOP_KIND = {
   fa_nan: 'bakery',
   nan2: 'bakery',
-  mart: 'market',
+  mart: 'kebab',
   fa_super: 'market',
   super2: 'market',
   diner: 'kebab',

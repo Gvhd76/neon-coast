@@ -453,10 +453,6 @@ export class DealerSystem {
   }
 
   // ------------------------------------------------------------------ system hooks
-  blips(list) {
-    for (const s of SERVICES) if (s.kind === 'dealer') list.push({ x: POI.dealer.x, z: POI.dealer.z, type: 'square', color: '#22e0ff', label: 'M', size: 6, edge: false });
-  }
-
   serialize() {
     return { dealer: { owned: { ...this.owned }, up: { ...this.up } } };
   }

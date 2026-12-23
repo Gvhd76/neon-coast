@@ -4,12 +4,18 @@ import { pointInCollider } from '../physics/Collision.js';
 import { t, addStrings, num } from '../core/i18n.js';
 import { formatMoney } from '../core/math.js';
 import { VEHICLES } from '../vehicles/VehicleCatalog.js';
-import { PAINTS, PRICES, REWARDS } from '../config/tuning.js';
+import { PLACES } from '../config/names.js';
+import { StartMarker } from '../missions/Markers.js';
+import { HOME, PAINTS, PRICES, REWARDS } from '../config/tuning.js';
 
 addStrings('en', {
   svcRefuel: 'Refuel',
   svcRepair: 'Repair & respray',
-  svcSnack: 'Buy a snack (+35 health)',
+  svcSnack: 'Eat a kebab (+35 health)',
+  svcHome: 'Save and rest',
+  homeRested: 'Saved. You rested {n} hours',
+  homeWanted: 'The police are after you: you cannot go home',
+  homeMission: 'Finish the mission first',
   svcHeal: 'Treatment (full health)',
   tankFull: 'Tank is full',
   healthFull: 'Health is full',
@@ -27,7 +33,11 @@ addStrings('en', {
 addStrings('fa', {
   svcRefuel: 'سوخت‌گیری',
   svcRepair: 'تعمیر و رنگ',
-  svcSnack: 'خرید خوراکی (+۳۵ سلامتی)',
+  svcSnack: 'یک سیخ کباب (+۳۵ سلامتی)',
+  svcHome: 'ذخیره و استراحت',
+  homeRested: 'ذخیره شد. {n} ساعت استراحت کردی',
+  homeWanted: 'پلیس دنبالت است؛ الان نمی‌شود رفت خانه',
+  homeMission: 'اول مأموریت را تمام کن',
   svcHeal: 'درمان (سلامتی کامل)',
   tankFull: 'باک پر است',
   healthFull: 'سلامتی کامل است',
@@ -71,6 +81,9 @@ export class EconomySystem {
     this.drift = { active: false, points: 0, time: 0, calm: 0, mult: 1 };
     this.lastStars = 0;
     this.buildStashes();
+    const home = SERVICES.find((s) => s.kind === 'home');
+    this.homeMark = new StartMarker(game.scene, home.x, home.z, '#49d17a', 'home');
+    this.homeMark.group.scale.setScalar(0.65);
     game.bus.on('wanted', ({ stars, reason }) => {
       if (stars > 0) this.lastStars = stars;
       else if (reason === 'lost' && this.lastStars > 0) {
@@ -197,6 +210,8 @@ export class EconomySystem {
           return this.offer(`${t('svcSnack')} — ${formatMoney(PRICES.snack)}`, PRICES.snack, () => this.heal(PRICES.snackHeal, PRICES.snack));
         case 'heal':
           return this.offer(`${t('svcHeal')} — ${formatMoney(PRICES.hospital)}`, PRICES.hospital, () => this.heal(100, PRICES.hospital));
+        case 'home':
+          return { label: t('svcHome'), prompt: `${PLACES.home} — ${t('svcHome')}`, run: () => this.rest() };
         default:
           break;
       }
@@ -250,6 +265,19 @@ export class EconomySystem {
     } else g.hud.toast(`${t('repaired')}  -${formatMoney(cost)}`, 'repair', 2000);
     g.bus.emit('service', { kind: 'repair' });
     g.save.saveNow('reward');
+  }
+
+  /** Home: full health, a few hours pass, and the game is saved on the doorstep. */
+  rest() {
+    const g = this.game;
+    if (g.police?.stars > 0) return g.hud.toast(t('homeWanted'), 'bad', 2200);
+    if (g.missions?.active) return g.hud.toast(t('homeMission'), 'bad', 2200);
+    g.player.heal(100);
+    g.world.hours = (g.world.hours + HOME.restHours) % 24;
+    g.audio?.play('door', g.player.x, g.player.z);
+    g.save.saveNow('home');
+    g.hud.toast(t('homeRested', { n: num(HOME.restHours) }), 'good', 2600);
+    g.bus.emit('service', { kind: 'home' });
   }
 
   heal(amount, cost) {
@@ -313,6 +341,7 @@ export class EconomySystem {
 
   // ------------------------------------------------------------------ system hooks
   update(dt) {
+    this.homeMark.update(this.game.world.time, this.game.camRig.yaw, this.game.camRig.pos);
     this.updateStashes(dt);
     this.updateDrift(dt);
   }

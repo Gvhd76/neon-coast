@@ -1150,7 +1150,6 @@ export class CombatSystem {
 
   blips(list) {
     const p = this.game.player;
-    for (const s of SERVICES) if (s.kind === 'arms') list.push({ x: s.x, z: s.z, type: 'square', color: '#ff3d8b', label: 'W', size: 6, edge: false });
     for (const pk of this.pickups) {
       if (pk.type === 'cash' || Math.hypot(pk.x - p.x, pk.z - p.z) > 40) continue;
       list.push({ x: pk.x, z: pk.z, type: 'dot', color: '#ff7ab8', size: 3, edge: false });

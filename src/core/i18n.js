@@ -86,7 +86,7 @@ const en = {
     'Slide your thumb from GAS onto HANDBRAKE in a turn, then back onto GAS to hold the drift. Long drifts pay cash.',
     'Crimes raise your wanted level. Break line of sight and hide to lose the police.',
     'The garage (wrench) repairs and resprays your car and clears your wanted level.',
-    'The petrol station (pump) refuels. The supermarket and the hospital restore health.',
+    'The petrol station (pump) refuels. The kebab house and the hospital restore health. At home (house symbol) you can save and rest.',
     'The car showroom (M on the map) sells cars: drag to turn them, pick a colour, buy and drive.',
     'Coloured markers on the map start missions. Progress saves automatically.',
   ],

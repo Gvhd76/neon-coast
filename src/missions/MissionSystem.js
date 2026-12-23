@@ -1,8 +1,9 @@
 import { MISSION_STARTS } from '../world/CityLayout.js';
 import { ICONS } from '../ui/icons.js';
-import { t, addStrings } from '../core/i18n.js';
+import { symbolSVG } from '../ui/Symbols.js';
+import { t, addStrings, num } from '../core/i18n.js';
 import { formatMoney, formatTime } from '../core/math.js';
-import { Checkpoint, StartMarker, iconCanvas } from './Markers.js';
+import { Checkpoint, StartMarker } from './Markers.js';
 import { RaceMission } from './RaceMission.js';
 import { DeliveryMission } from './DeliveryMission.js';
 import { TimedMission, TIMED_MEDALS } from './TimedMission.js';
@@ -13,15 +14,19 @@ import { PLACES, STREETS } from '../config/names.js';
 addStrings('en', {
   m_race: 'Neon Sprint',
   m_race_d: 'Street race around the city against three local drivers. Hit every checkpoint and finish in the top three.',
+  m_race_s: 'Beat three local drivers around the city',
   m_race_r: '1st {a} · 2nd {b} · 3rd {c}',
   m_delivery: 'Coastal Courier',
   m_delivery_d: 'Take the parcel van and deliver three packages across town before time runs out. Every bump damages the cargo and cuts your pay.',
+  m_delivery_s: 'Three parcels, one van, not much time',
   m_delivery_r: 'Up to {a} + time bonus',
   m_timed: 'Sunset Rush',
   m_timed_d: 'Checkpoint sprint down the coast road and over the canal bridges. Each gate adds a few seconds — keep the clock alive.',
+  m_timed_s: 'A sprint against the clock along the sea',
   m_timed_r: 'Gold {a} · Silver {b} · Bronze {c}',
   m_heat: 'Hot Pursuit',
   m_heat_d: 'Start with three wanted stars outside the police station. Grab the car and lose the cops within three minutes.',
+  m_heat_s: 'Shake off three stars of police',
   m_heat_r: '{a} + escape bonus',
   missionStart: 'Start mission',
   missionsTitle: 'Missions',
@@ -65,15 +70,19 @@ addStrings('en', {
 addStrings('fa', {
   m_race: 'مسابقه نئون',
   m_race_d: `مسابقه خیابانی دور شهر با سه راننده محلی، از میان ${PLACES.circle}. از همه ایست‌ها رد شو و جزو سه نفر اول باش.`,
+  m_race_s: 'از سه راننده‌ی محلی دور شهر جلو بزن',
   m_race_r: 'اول {a} · دوم {b} · سوم {c}',
   m_delivery: 'پیک ساحلی',
   m_delivery_d: 'با ون پست سه بسته را قبل از تمام شدن وقت در شهر تحویل بده. هر ضربه به بار آسیب می‌زند و دستمزد را کم می‌کند.',
+  m_delivery_s: 'سه بسته را با ون به‌موقع و سالم برسان',
   m_delivery_r: 'تا {a} + جایزه زمان',
   m_timed: 'شتاب غروب',
   m_timed_d: `مسابقه با زمان در ${STREETS.ocean}، از روی پل‌های ${PLACES.canal} و دور ${PLACES.circle}. هر دروازه چند ثانیه وقت اضافه می‌دهد.`,
+  m_timed_s: 'کنار ساحل از زمان جلو بزن',
   m_timed_r: 'طلا {a} · نقره {b} · برنز {c}',
   m_heat: 'تعقیب داغ',
   m_heat_d: `با سه ستاره تحت تعقیب جلوی ${PLACES.police} شروع کن. ماشین را بردار و ظرف سه دقیقه پلیس را گم کن.`,
+  m_heat_s: 'پلیس سه‌ستاره را گم کن',
   m_heat_r: '{a} + جایزه فرار',
   missionStart: 'شروع مأموریت',
   missionsTitle: 'مأموریت‌ها',
@@ -115,11 +124,15 @@ addStrings('fa', {
   newRecord: 'رکورد جدید!',
 });
 
+/**
+ * Each mission's symbol on the map has the mission's own id (Symbols.js). `needs`: how many other
+ * missions must be finished before this one opens.
+ */
 export const MISSIONS = {
-  race: { cls: RaceMission, color: '#ffd23f', icon: 'flag' },
-  delivery: { cls: DeliveryMission, color: '#59c3ff', icon: 'box' },
-  timed: { cls: TimedMission, color: '#ff9f1c', icon: 'timer' },
-  heat: { cls: HeatMission, color: '#ff3b4f', icon: 'siren' },
+  race: { cls: RaceMission, color: '#ffd23f' },
+  delivery: { cls: DeliveryMission, color: '#59c3ff' },
+  timed: { cls: TimedMission, color: '#ff9f1c' },
+  heat: { cls: HeatMission, color: '#ff3b4f' },
 };
 
 /** What a mission pays, in words, from the amounts in config/tuning.js. */
@@ -146,11 +159,31 @@ export class MissionSystem {
     for (const id in MISSIONS) {
       const m = MISSIONS[id];
       const at = MISSION_STARTS[id];
-      this.markers[id] = new StartMarker(game.scene, at.x, at.z, m.color, iconCanvas(ICONS[m.icon], m.color));
+      this.markers[id] = new StartMarker(game.scene, at.x, at.z, m.color, id);
     }
     game.missions = this;
     game.bus.on('player-dead', () => this.active && this.active.fail('failWasted'));
     game.bus.on('player-busted', () => this.active && this.active.fail('failBusted'));
+  }
+
+  // ------------------------------------------------------------------ states
+  /** 'locked', 'ready', 'active' or 'done'. */
+  state(id) {
+    if (this.activeId === id) return 'active';
+    if (this.records[id]?.done) return 'done';
+    return this.finished < (MISSIONS[id].needs || 0) ? 'locked' : 'ready';
+  }
+
+  /** How many different missions have been finished. */
+  get finished() {
+    let n = 0;
+    for (const id in MISSIONS) if (this.records[id]?.done) n++;
+    return n;
+  }
+
+  /** The markers in the streets show the same state as the map. */
+  refreshMarkers() {
+    for (const id in this.markers) this.markers[id].setState(this.state(id));
   }
 
   // ------------------------------------------------------------------ markers & context
@@ -171,6 +204,7 @@ export class MissionSystem {
     if (p.state !== 'foot' && p.state !== 'drive') return null;
     const id = this.nearMarker();
     if (!id) return null;
+    if (this.state(id) === 'locked') return { label: '', prompt: `${t('m_' + id)} — ${t('lockedBy', { n: num(MISSIONS[id].needs) })}` };
     return { label: t('start'), prompt: `${t('m_' + id)} — ${t('missionStart')}`, run: () => this.openIntro(id) };
   }
 
@@ -187,7 +221,7 @@ export class MissionSystem {
     return `
       <div class="screen screen-mission">
         <div class="panel mission-panel" style="--mc:${m.color}">
-          <div class="mission-icon">${ICONS[m.icon]}</div>
+          <div class="mission-icon">${symbolSVG(id, this.state(id))}</div>
           <div class="panel-title">${t('m_' + id)}</div>
           <p class="mission-desc">${t('m_' + id + '_d')}</p>
           <div class="mission-meta">
@@ -207,9 +241,10 @@ export class MissionSystem {
       .map((id) => {
         const m = MISSIONS[id];
         const rec = this.records[id];
-        const status = rec?.done ? `${t('completedTimes')}: ${rec.done}${rec.best ? ' · ' + t('bestRecord') + ' ' + formatTime(rec.best) : ''}` : t('notPlayed');
+        const state = this.state(id);
+        const status = state === 'locked' ? t('lockedBy', { n: num(m.needs) }) : rec?.done ? `${t('completedTimes')}: ${rec.done}${rec.best ? ' · ' + t('bestRecord') + ' ' + formatTime(rec.best) : ''}` : t('notPlayed');
         return `<div class="mrow" style="--mc:${m.color}">
-          <div class="mrow-icon">${ICONS[m.icon]}</div>
+          <div class="mrow-icon">${symbolSVG(id, state)}</div>
           <div class="mrow-text"><b>${t('m_' + id)}</b><span>${status}</span></div>
           <button class="mbtn small" data-act="mgps" data-id="${id}">${ICONS.waypoint}<span>${t('gpsTo')}</span></button>
         </div>`;
@@ -246,7 +281,7 @@ export class MissionSystem {
   // ------------------------------------------------------------------ lifecycle
   start(id) {
     const g = this.game;
-    if (this.active) return;
+    if (this.active || this.state(id) === 'locked') return;
     g.clearWaypoint();
     const M = MISSIONS[id];
     this.activeId = id;
@@ -299,6 +334,7 @@ export class MissionSystem {
     g.hud.setMissionTimer('');
     g.hud.setMissionExtra('');
     for (const k in this.markers) this.markers[k].setVisible(true);
+    this.refreshMarkers();
   }
 
   update(dt) {
@@ -310,15 +346,17 @@ export class MissionSystem {
   }
 
   blips(list) {
+    const id = this.activeId;
     if (this.active) {
-      for (const c of this.checkpoints) if (c.group.visible) list.push({ x: c.x, z: c.z, type: 'circle', color: c === this.checkpoints[0] ? '#ffd23f' : 'rgba(255,210,63,0.5)', size: c === this.checkpoints[0] ? 6 : 4, edge: c === this.checkpoints[0] });
+      // The next goal carries the mission's own symbol, blinking; the one after it is a dot.
+      const [now, then] = this.checkpoints;
+      if (then.group.visible) list.push({ x: then.x, z: then.z, type: 'dot', color: '#ffd23f', size: 7, edge: false });
+      const at = now.group.visible ? now : MISSION_STARTS[id];
+      list.push({ x: at.x, z: at.z, symbol: id, state: 'active', mission: id, cat: 'mission', edge: now.group.visible });
       this.active.blips(list);
       return;
     }
-    for (const id in MISSIONS) {
-      const at = MISSION_STARTS[id];
-      list.push({ x: at.x, z: at.z, type: 'circle', color: MISSIONS[id].color, size: 6, edge: false, label: '' });
-    }
+    for (const k in MISSIONS) list.push({ x: MISSION_STARTS[k].x, z: MISSION_STARTS[k].z, symbol: k, state: this.state(k), mission: k, cat: 'mission', edge: false });
   }
 
   onRespawn() {
@@ -328,6 +366,7 @@ export class MissionSystem {
   reset() {
     if (this.active) this.end();
     this.records = {};
+    this.refreshMarkers();
   }
 
   serialize() {
@@ -336,6 +375,7 @@ export class MissionSystem {
 
   load(data) {
     this.records = data?.missions && typeof data.missions === 'object' ? data.missions : {};
+    this.refreshMarkers();
   }
 }
 

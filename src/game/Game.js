@@ -37,17 +37,12 @@ import { ChaosSystem } from '../ai/ChaosSystem.js';
 import { CombatSystem } from '../combat/CombatSystem.js';
 import { Weather } from '../fx/Weather.js';
 import { MODEL_DEFS } from '../vehicles/VehicleModels.js';
-import { POI, SERVICES, MISSION_STARTS, districtAt, streetNameAt } from '../world/CityLayout.js';
+import { formatMoney } from '../core/i18n.js';
+import { MAP_PLACES } from '../ui/MapPlaces.js';
+import { POI, districtAt, streetNameAt } from '../world/CityLayout.js';
 import { PRICES, RIDING } from '../config/tuning.js';
 
 const START_MONEY = PRICES.startMoney;
-
-const SERVICE_BLIPS = {
-  fuel: { type: 'square', color: '#ffb02e', label: 'F' },
-  repair: { type: 'square', color: '#5ad1ff', label: 'R' },
-  shop: { type: 'square', color: '#7cf07c', label: '$' },
-  heal: { type: 'square', color: '#ff6b81', label: '+' },
-};
 
 /**
  * Top-level orchestrator: owns the engine, world, player, vehicles, camera and UI, runs the
@@ -584,14 +579,14 @@ export class Game {
     this.camRig.snapBehind(at.heading);
     this.touch.setMode('foot');
     this.hud.hideBig();
-    this.hud.toast(`${kind === 'hospital' ? t('hospitalFee') : t('bailFee')}: -$${fee}`, 'bad', 3000);
+    this.hud.toast(`${kind === 'hospital' ? t('hospitalFee') : t('bailFee')}: -${formatMoney(fee)}`, 'bad', 3000);
     this.save.saveNow('respawn');
   }
 
   setWaypoint(x, z) {
     this.waypoint = { x, z };
     this.routeTimer = 0;
-    this.route = null;
+    this.route = this.missionTarget ? this.route : this.routeTo(x, z);
     this.hud?.toast(t('waypointSet'), '', 1200);
   }
 
@@ -607,17 +602,7 @@ export class Game {
   /** Blips shared by the minimap and the full map. Systems add their own. */
   collectBlips() {
     const blips = [];
-    for (const s of SERVICES) {
-      const b = SERVICE_BLIPS[s.kind];
-      if (!b) continue;
-      blips.push({ x: s.x, z: s.z, type: b.type, color: b.color, label: b.label, size: 6, edge: false });
-    }
-    if (!this.systems.some((s) => s.providesMissionBlips)) {
-      for (const k in MISSION_STARTS) {
-        const m = MISSION_STARTS[k];
-        blips.push({ x: m.x, z: m.z, type: 'circle', color: '#ffd23f', size: 6, edge: false });
-      }
-    }
+    for (const p of MAP_PLACES) blips.push({ x: p.x, z: p.z, symbol: p.symbol, place: p, cat: p.cat });
     for (const s of this.systems) s.blips?.(blips);
     if (this.waypoint) blips.push({ x: this.waypoint.x, z: this.waypoint.z, type: 'pin', color: '#c06bff', size: 7, edge: true });
     return blips;
@@ -634,6 +619,7 @@ export class Game {
       speed: v ? v.speed : 0,
       blips: this.collectBlips(),
       route: this.route,
+      time: performance.now() / 1000, // for blinking symbols (the game's own clock stops in the menus)
     };
   }
 
@@ -862,9 +848,17 @@ export class Game {
     this.routeTimer -= dt;
     if (this.routeTimer > 0) return;
     this.routeTimer = 1;
+    this.route = this.routeTo(target.x, target.z);
+  }
+
+  /** The way there along the streets, from where the player is now: [{ x, z }]. */
+  routeTo(x, z) {
+    const p = this.player;
     const v = p.driving;
-    const pts = this.world.roads.route(p.x, p.z, target.x, target.z, v ? v.h : null);
-    this.route = [{ x: p.x, z: p.z }, ...pts.map(([x, z]) => ({ x, z }))];
+    const roads = this.world.roads;
+    // Two steps away on foot: straight there.
+    const pts = v ? roads.route(p.x, p.z, x, z, v.h) : Math.hypot(x - p.x, z - p.z) < 25 ? [[x, z]] : roads.walk(p.x, p.z, x, z);
+    return [{ x: p.x, z: p.z }, ...pts.map(([x, z]) => ({ x, z }))];
   }
 
   updateArea(dt) {

@@ -377,6 +377,34 @@ export class RoadNetwork {
     const fz = heading === null ? 0 : Math.cos(heading);
     const a = (heading !== null && this.nearestLane(x0, z0, (e, l, dx, dz) => dx * fx + dz * fz > -0.2)) || this.nearestLane(x0, z0);
     const b = this.nearestLane(x1, z1);
+    return this.connect(a, b, x1, z1);
+  }
+
+  /** The way on foot: either side of the street will do at both ends, so take the shortest. */
+  walk(x0, z0, x1, z1) {
+    const sides = (x, z) => {
+      const a = this.nearestLane(x, z);
+      if (!a) return [];
+      const l = a.edge.lanes[a.lane];
+      const back = this.nearestLane(x, z, (e, k, dx, dz) => dx * (l.ex - l.sx) + dz * (l.ez - l.sz) < 0);
+      return back ? [a, back] : [a];
+    };
+    let best = [[x1, z1]];
+    let len = Infinity;
+    const ends = sides(x1, z1);
+    for (const a of sides(x0, z0)) {
+      for (const b of ends) {
+        const pts = this.connect(a, b, x1, z1);
+        let d = Math.hypot(pts[0][0] - x0, pts[0][1] - z0);
+        for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        if (d < len) (len = d), (best = pts);
+      }
+    }
+    return best;
+  }
+
+  /** From one lane point to another, then on to (x1, z1). */
+  connect(a, b, x1, z1) {
     if (!a || !b) return [[x1, z1]];
     const pts = [[a.x, a.z]];
     const la = a.edge.lanes[a.lane];
