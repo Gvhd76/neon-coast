@@ -263,7 +263,7 @@ try {
     a.forEach((p, i) => a.slice(i + 1).forEach((q) => (gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y) / M.mapDpr))));
     return { n: a.length, kinds: new Set(a.map((m) => m.b.symbol)).size, gap };
   });
-  check('every place and mission has its own symbol and none overlap', marks.n === 20 && marks.kinds === 20 && marks.gap > 21, JSON.stringify(marks));
+  check('every place and mission has its own symbol and none overlap', marks.n === 23 && marks.kinds === 23 && marks.gap > 21, JSON.stringify(marks));
   await symbolAt('hospital');
   const c1 = await cardText();
   await symbolAt('race');
@@ -283,7 +283,7 @@ try {
   const lg = await game(() => document.querySelectorAll('.map-legend .sym').length);
   await page.screenshot({ path: join(shots, '08c-legend.png') });
   await page.locator('.map-legend [data-act="maplegend"]').click();
-  check('filter and legend work', f1 === '0/16' && f2 === 4 && lg >= 20 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
+  check('filter and legend work', f1 === '0/19' && f2 === 4 && lg >= 20 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
   const states = await game(() => {
     const M = __game.missions;
     const keep = M.records;
@@ -442,11 +442,11 @@ try {
   await game(() => { for (let i = 0; i < 5; i++) document.querySelector('.screen-pause [data-secret]').click(); });
   await page.waitForSelector('.screen-test', { timeout: 5000 });
   const testRows = await game(() => ({ missions: document.querySelectorAll('.screen-test .mrow').length, buttons: document.querySelectorAll('.screen-test [data-act="mtest"]').length }));
-  check('five taps on the pause title open the test menu', testRows.missions === 11 && testRows.buttons > 45, JSON.stringify(testRows));
+  check('five taps on the pause title open the test menu', testRows.missions === 14 && testRows.buttons > 45, JSON.stringify(testRows));
   await page.screenshot({ path: join(shots, '16-test-menu.png') });
   await page.locator('.screen-test [data-act="back"]').click();
   await page.locator('[data-act="resume"]').click();
-  for (const id of ['taxi', 'courier', 'vanet', 'wedding', 'thief', 'stolen', 'nightrace']) {
+  for (const id of ['taxi', 'courier', 'vanet', 'wedding', 'thief', 'stolen', 'nightrace', 'tail', 'defend', 'azadi']) {
     await game((id) => {
       const g = __game;
       const m = g.missions.markers[id];
@@ -458,20 +458,21 @@ try {
     await game((id) => __game.missions.openIntro(id), id);
     await page.waitForSelector('.story .brief p', { timeout: 5000 });
     await page.screenshot({ path: join(shots, `16-${id}-intro.png`) });
-    // (The race is only at night: the briefing offers to wait.)
+    // (Two of them are only at night: the briefing offers to wait.)
     const wait = page.locator('[data-act="mnight"]');
-    if (id === 'nightrace' && (await wait.count())) await wait.click();
+    if (await wait.count()) await wait.click();
     await page.locator('[data-act="mstart"]').click();
     const board = await game(() => ({ id: __game.missions.activeId, goal: document.querySelector('.objective').textContent }));
     await game(() => __game.missions.active.riding || __game.player.warpInto(__game.missions.active.ride));
-    const under = await waitFor(() => __game.missions.active?.index === 1 && (__game.missions.activeId === 'nightrace' ? __game.world.hours > 20 && __game.missions.active.rivals.length === 3 : __game.missions.activeId === 'stolen' || document.querySelectorAll('.gauge').length > 0), 10000, 'first stage ' + id);
+    const under = await waitFor(() => __game.missions.active?.index === 1 && (__game.missions.activeId === 'nightrace' ? __game.world.hours > 20 && __game.missions.active.rivals.length === 3 
+      : ['stolen', 'defend'].includes(__game.missions.activeId) || document.querySelectorAll('.gauge').length > 0), 10000, 'first stage ' + id);
     const cp = await game((id) => __game.missions.saved[id]?.stage === 1 && (localStorage.getItem('neoncoast.save.v1') || '').includes('missionPoints'), id);
     check(`${id}: offered by a person, starts, shows its gauge and saves its point`, giver && board.id === id && /[آ-ی]/.test(board.goal) && under && cp, JSON.stringify({ ...board, giver, under, cp }));
     await game((id) => __game.missions.test(id, 2, 'lose'), id);
     await page.waitForSelector('.screen-lost [data-act="mretry"]', { timeout: 10000 });
     if (id === 'taxi') await page.screenshot({ path: join(shots, '16-lost.png') });
     await page.locator('.screen-lost [data-act="mretry"]').click();
-    const again = await game((id) => __game.state === 'playing' && __game.missions.activeId === id && __game.missions.active.index >= 1 && __game.player.state === 'drive', id);
+    const again = await game((id) => __game.state === 'playing' && __game.missions.activeId === id && __game.missions.active.index >= 1 && __game.player.state === (['tail', 'azadi'].includes(id) ? 'foot' : 'drive'), id);
     check(`${id}: losing offers the save point and goes on at once`, again);
     const money = await game(() => __game.money);
     await game((id) => __game.missions.test(id, 0, 'win'), id);
@@ -491,6 +492,42 @@ try {
     return { y, model };
   });
   check('the stolen car stands on the upper deck of the car park', deck.y > 5 && deck.model === 'rakhsh', JSON.stringify(deck));
+
+  // The shop defence and the last night: people to fight, and somebody who gives up in the end.
+  const fight = await game(() => {
+    const g = __game;
+    const M = g.missions;
+    const out = {};
+    M.test('defend', 3);
+    let m = M.active;
+    const step = (n, until) => {
+      for (let i = 0; i < n && !until(); i++) g.update(1 / 60);
+    };
+    step(60 * 30, () => m.foes.length === 3);
+    out.wave = m.foes.length;
+    for (const f of [...m.foes]) if (f.ped) g.peds.damage(f.ped, 500, 1, 0, true, 'melee');
+    step(60 * 5, () => m.index === 4);
+    out.next = m.index;
+    M.test('azadi', 3);
+    m = M.active;
+    g.update(1 / 60);
+    const boss = m.boss;
+    g.peds.damage(boss.ped, 5000, 1, 0, true, 'bullet');
+    out.alive = boss.ped.health > 0 && boss.yielded;
+    g.player.spawn(boss.ch.x + 1, boss.ch.z, 0);
+    step(60 * 3, () => m.index === 4);
+    out.over = m.index;
+    out.stars = g.wanted;
+    m.fail('missionAbort');
+    out.left = g.peds.list.filter((p) => p.outlaw && p.agent).length;
+    // (What they lent is not part of the next checks.)
+    for (const id of ['bat', 'pistol']) g.combat.owned.delete(id);
+    g.combat.ammo.pistol = g.combat.clip.pistol = 0;
+    g.combat.select('fist');
+    g.world.hours = 12;
+    return out;
+  });
+  check('waves come and go, the boss gives up instead of dying, and nobody is left behind', fight.wave === 3 && fight.next === 4 && fight.alive && fight.over === 4 && fight.stars === 0 && fight.left === 0, JSON.stringify(fight));
 
   // ---- combat: punch a pedestrian, shoot with a pistol, buy a gun at the shop
   await game(() => __game.player.exitVehicle());

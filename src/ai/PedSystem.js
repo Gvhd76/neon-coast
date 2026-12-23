@@ -156,6 +156,7 @@ export class PedSystem {
       lastZ: 0,
       detourT: 0,
       extra: false,
+      outlaw: false, // one of those a mission is about: nobody calls the police for them
       far: false,
       deadT: 0,
       gang: null,
@@ -425,7 +426,7 @@ export class PedSystem {
     p.hitCd = 0.6;
     p.health -= Math.max(10, (speed - 2) * 9);
     // (In the city's own quarrels nobody dies; they are out of it.)
-    if (p.agent && v.driver !== 'player') p.health = Math.max(12, p.health);
+    if (p.agent) p.health = Math.max(p.agent.spare || (v.driver !== 'player' ? 12 : -1), p.health);
     const ch = p.ch;
     ch.ignoreVehicle = v;
     ch.vx = v.vx * 0.75 + nx * 2.5;
@@ -458,7 +459,7 @@ export class PedSystem {
   reportAttack(p, dead) {
     const g = this.game;
     const now = g.world.time;
-    if (!dead && now - p.crimeAt < 4) return;
+    if (p.outlaw || (!dead && now - p.crimeAt < 4)) return;
     p.crimeAt = now;
     g.bus.emit('crime', { type: dead ? 'kill' : 'assault', x: p.ch.x, z: p.ch.z, victim: 'ped' });
   }
@@ -470,7 +471,7 @@ export class PedSystem {
     if (p.state === 'sit') this.standUp(p);
     else if (p.state === 'toBench') this.abandonBench(p);
     p.health -= amount;
-    if (p.agent && !byPlayer) p.health = Math.max(12, p.health);
+    if (p.agent) p.health = Math.max(p.agent.spare || (byPlayer ? -999 : 12), p.health);
     const dead = p.health <= 0;
     if (dead || knock) {
       const f = kind === 'bullet' ? 1.8 : kind === 'bat' ? 4.2 : 3.2;

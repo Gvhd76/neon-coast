@@ -133,7 +133,7 @@ export class CityBuilder {
     this.group = new THREE.Group();
     this.stream = new ChunkStream(this, this.group, materials);
     this.taxiSpots = []; // taxi ranks round the Azadi square
-    this.shopDoors = []; // { x, z, nx, nz } of every shop front
+    this.shopDoors = []; // { x, z, nx, nz, id (its sign), w } of every shop front
     this.scenes = []; // { kind, x, z, nx, nz, w }: places where street life goes on (StreetScenes.js)
     this.landmarks = []; // tall features (e.g. the Neon Circle spire)
   }
@@ -1215,7 +1215,7 @@ export class CityBuilder {
       // A named sign goes on the first street edge, or on the edge facing signFace when given.
       const named = signId && (!signFace || nx * signFace[0] + nz * signFace[1] > 0.7);
       const id = named ? signId : r.pick(shopSigns);
-      if (this.physics !== NO_PHYSICS) this.shopDoors.push({ x: (p0[0] + p1[0]) / 2, z: (p0[1] + p1[1]) / 2, nx, nz });
+      if (this.physics !== NO_PHYSICS) this.shopDoors.push({ x: (p0[0] + p1[0]) / 2, z: (p0[1] + p1[1]) / 2, nx, nz, id, w: L });
       dressShop(this, id, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, nx, nz, L);
       this.sign((p0[0] + p1[0]) / 2, y0 + 3.45, (p0[1] + p1[1]) / 2, nx, nz, id, 0.75, Math.min(L - 1, 9));
       if (named) signId = null;

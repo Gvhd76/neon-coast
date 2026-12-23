@@ -30,7 +30,7 @@ export const isNight = (h) => h >= STORY.night[0] || h < STORY.night[1];
 const rideAt = (roads, data) => STEPS[data.stages[1].do].spot?.(data, data.stages[1], {}) || kerbStop(roads, ...data.ride.at);
 
 /** Everybody with a part in the stages of a mission. */
-export const peopleOf = (data) => [...new Set(data.stages.flatMap((s) => [s.who, ...(s.stops || []).map((o) => o.who)]).filter(Boolean))];
+export const peopleOf = (data) => [...new Set(data.stages.flatMap((s) => [s.who, s.with, ...[...(s.stops || []), ...(s.men || []), ...(s.cars || []).flatMap((c) => c.men || [])].map((o) => o.who)]).filter(Boolean))];
 
 /** 1 to 3 stars from the average result (0..1) of a mission. */
 export const starsFor = (data, score) => 1 + data.stars.filter((s) => score >= s - 1e-9).length;
@@ -54,6 +54,8 @@ export class StoryMission extends Mission {
     this.pilots = []; // the drivers of the other cars in it
     this.pests = [];
     this.props = [];
+    this.cast = []; // people who play a part for longer than one stage
+    this.foes = [];
   }
 
   // ------------------------------------------------------------------ start and stages
@@ -67,9 +69,13 @@ export class StoryMission extends Mission {
     const at = snap?.ride || rideAt(g.world.roads, data);
     if (data.night && !isNight(g.world.hours)) g.world.hours = STORY.nightAt;
     if (data.traffic) g.traffic.density = data.traffic;
+    // (Some stages are played on foot, and begin so.)
+    const foot = snap && this.step.onFoot ? this.stage.foot || data.foot : null;
     if (snap || inCar) {
       // (Far away: the city around the save point has to be there first.)
-      g.player.spawn(at.x, at.z, at.h);
+      g.player.spawn(...(foot || [at.x, at.z, at.h]));
+      // The cars of the last try would only be in the way.
+      for (const v of [...g.vehicles.list]) if (v.leftover && v !== g.player.vehicle) g.vehicles.remove(v);
     }
     this.ride = this.spawnCar(r.model, at.x, at.z, at.h, r.color ? { color: r.color } : {});
     if (snap?.ride?.health) this.ride.health = Math.max(600, snap.ride.health);
@@ -78,7 +84,8 @@ export class StoryMission extends Mission {
     if (r.prop) this.prop = new PROPS[r.prop](this.ride, data.crates);
     this.prop?.set(this.mem.crates);
     if (this.mem.heat && snap) this.mem.heat = this.mem.heat.map((h) => (h < 0 ? h : Math.max(h, data.keepWarm)));
-    if (snap || inCar) {
+    if (foot) g.camRig.snapBehind(foot[2]);
+    else if (snap || inCar) {
       g.player.warpInto(this.ride);
       this.riding = true;
       g.camRig.snapBehind(at.h);
@@ -397,10 +404,12 @@ export class StoryMission extends Mission {
   cleanup() {
     for (const off of this.offs || []) off();
     this.sys.hideDrops();
-    const actors = [this.passenger, this.st.actor, ...(this.st.stops || []).map((k) => k.actor), ...this.leaving];
+    const actors = [this.passenger, this.st.actor, ...(this.st.stops || []).map((k) => k.actor), ...this.leaving, this.man, ...this.cast, ...this.foes];
     for (const a of actors) a?.letGo();
     this.passenger = null;
-    this.leaving.length = 0;
+    this.leaving.length = this.cast.length = 0;
+    this.foes = [];
+    this.man = null;
     this.st = {};
     this.prop?.dispose();
     this.prop = null;
@@ -412,7 +421,10 @@ export class StoryMission extends Mission {
       p.release();
     }
     this.pilots.length = 0;
-    for (const v of this.ownCars) if (v.reservedBy === this) v.reservedBy = null;
+    for (const v of this.ownCars) {
+      if (v.reservedBy === this) v.reservedBy = null;
+      v.frail = 1;
+    }
     if (this.data.traffic) this.game.traffic.density = 1;
     super.cleanup();
   }

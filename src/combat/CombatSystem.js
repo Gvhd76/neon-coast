@@ -429,7 +429,7 @@ export class CombatSystem {
       for (const p of g.peds.list) {
         if (!p.active || p.state === 'dead') continue;
         const a = p.actor || (p.actor = { kind: 'ped', ref: p, ch: p.ch });
-        a.hostile = p.state === 'fight';
+        a.hostile = p.state === 'fight' || !!p.agent?.hostile;
         a.down = p.state === 'down' || p.state === 'knocked';
         out.push(a);
       }
@@ -535,7 +535,7 @@ export class CombatSystem {
     else if (a.kind === 'cop') g.police.damageOfficer(a.ref, amount, dx, dz, byPlayer, kind, knock);
     else if (a.kind === 'player') {
       const p = g.player;
-      p.hurt(amount, kind === 'bullet' ? 'gun' : 'melee');
+      p.hurt(amount * (byPlayer ? 1 : g.missions?.active?.data?.armour ?? 1), kind === 'bullet' ? 'gun' : 'melee');
       if (knock && p.state === 'foot') p.knock(dx * 3.5, dz * 3.5, 2.6);
       g.camRig.shake(kind === 'bullet' ? 0.12 : 0.2);
       if (g.settings.get('vibration')) navigator.vibrate?.(25);
@@ -703,6 +703,7 @@ export class CombatSystem {
     this.gunfireT -= 1;
     if (this.gunfireT > 0) return;
     this.gunfireT = 3;
+    if (g.missions?.active?.data?.selfDefence) return; // (the police know what is going on)
     let witnesses = 0;
     if (g.peds) for (const p of g.peds.list) if (p.active && p.state !== 'dead' && Math.hypot(p.ch.x - x, p.ch.z - z) < 40) witnesses++;
     if (witnesses > 0 || g.police?.copNear(x, z, 60)) g.bus.emit('crime', { type: 'gunfire', x, z });
@@ -725,7 +726,8 @@ export class CombatSystem {
       if (d > range || d < 0.05) continue;
       const ang = Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw));
       const cone = melee ? 1.5 : 0.62 + 0.5 * clamp(1 - d / 12, 0, 1);
-      if (ang > cone) continue;
+      // (Somebody who attacks within arm's reach counts even from behind the camera.)
+      if (ang > cone && !(a.hostile && !a.down && d < 3.2)) continue;
       let score = -ang * 2.2 - (d / range) * 1.2;
       if (a.hostile) score += 1.6;
       if (a.down) score -= 2.5;

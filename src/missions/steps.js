@@ -3,6 +3,8 @@ import { t, num } from '../core/i18n.js';
 import { Actor } from './Actor.js';
 import { standSpot } from './stops.js';
 import { ACTION_STEPS } from './action.js';
+import { STEALTH_STEPS } from './stealth.js';
+import { FIGHT_STEPS } from './fights.js';
 
 // The kinds of stages a mission can be made of (`do:` in the data files). Each has
 //   enter(m, s)       the stage begins
@@ -272,4 +274,6 @@ export const STEPS = {
 
   // With other drivers in them, or on foot: action.js.
   ...ACTION_STEPS,
+  ...STEALTH_STEPS,
+  ...FIGHT_STEPS,
 };

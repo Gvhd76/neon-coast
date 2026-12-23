@@ -31,7 +31,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const word = (w) => (typeof w === 'string' ? w : w[getLanguage()] ?? w.fa);
 
 /** One of the other cars of a mission, `side` metres left of the track at s. */
-function carAt(m, track, s, side, { model, color }, o) {
+export function carAt(m, track, s, side, { model, color }, o) {
   const p = track.at(s, P);
   const v = m.spawnCar(model, p.x + Math.cos(p.h) * side, p.z - Math.sin(p.h) * side, p.h, { color, npcDriver: true, parked: false });
   const pilot = new Pilot(m.game, v, track, s, o);
@@ -41,7 +41,7 @@ function carAt(m, track, s, side, { model, color }, o) {
 }
 
 /** Gone, or left standing if somebody is looking. */
-function dropCar(m, pilot) {
+export function dropCar(m, pilot) {
   const g = m.game;
   const { v } = pilot;
   if (g.isVisible(v.x, 1, v.z, 3) && dist(v, g.player) < 90) return false;
@@ -457,7 +457,7 @@ const search = {
 };
 
 /** Take the car where it belongs, in one piece, with somebody after it. */
-const escape = {
+export const escape = {
   keeps: 'car',
   spot(data, s) {
     const cars = data.stages.find((k) => k.do === 'search').cars;
@@ -528,7 +528,7 @@ const escape = {
     if (ride.speed > STORY.stopSpeed) return m.hint('objStopHere');
     st.held = (st.held || 0) + dt;
     if (st.held < 0.5) return false;
-    m.mem.marks.push(clamp(m.mem.gauge / 100 - (m.mem.wrong || 0) * m.data.gauge.wrong, 0, 1));
+    m.mem.marks.push(clamp(m.mem.gauge / 100 - (m.mem.wrong || 0) * (m.data.gauge.wrong || 0), 0, 1));
     return true;
   },
   hit(m, s, speed, e) {
@@ -541,7 +541,7 @@ const escape = {
     if (speed <= G.softHit || m.hitT > 0) return;
     m.hitT = 0.4;
     m.mem.gauge = Math.max(0, m.mem.gauge - (speed - G.softHit) * G.hit);
-    if (m.mem.gauge <= 0) m.lose('failCarRuined');
+    if (m.mem.gauge <= 0) m.lose(s.ruined || 'failCarRuined');
   },
   bars: (m) => [{ label: t('carBar'), k: m.mem.gauge / 100 }],
   goal: (m, s) => (m.hunters.some((h) => h.mode !== 'off' && !h.done) ? t('objShake', { place: m.words('{place}', s) }) : m.words(s.goal, s)),

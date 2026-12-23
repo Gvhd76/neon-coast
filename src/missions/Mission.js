@@ -85,6 +85,7 @@ export class Mission {
     this.clearTarget();
     g.player.locked = false;
     for (const v of this.ownCars) {
+      v.leftover = !v.ownedCar; // (gone before the next try)
       if (v === g.player.vehicle || !v.active) continue;
       if (g.isVisible(v.x, 1, v.z, 3) && Math.hypot(v.x - g.player.x, v.z - g.player.z) < 60) {
         // In view: leave it parked rather than popping out of existence.
@@ -95,6 +96,7 @@ export class Mission {
         v.throttle = 0;
         v.brake = 1;
         v.handbrake = true;
+        v.stray = true; // (cleared away once nobody sees it)
       } else g.vehicles.remove(v);
     }
     this.ownCars.length = 0;

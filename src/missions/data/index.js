@@ -7,5 +7,8 @@ import wedding from './wedding.js';
 import thief from './thief.js';
 import stolen from './stolen.js';
 import nightrace from './nightrace.js';
+import tail from './tail.js';
+import defend from './defend.js';
+import azadi from './azadi.js';
 
-export const STORY_MISSIONS = [taxi, courier, vanet, wedding, thief, stolen, nightrace];
+export const STORY_MISSIONS = [taxi, courier, vanet, wedding, thief, stolen, nightrace, tail, defend, azadi];

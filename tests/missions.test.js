@@ -48,6 +48,7 @@ test('every mission file is complete and refers to things that exist', () => {
       for (const [who, line] of [...(s.raid || []), ...(s.hunters?.say || [])]) (text(line), assert.ok(PEOPLE[who], who));
       for (const c of [...(s.cars || []), ...(s.pests || []), ...(s.hunters?.cars || [])]) assert.ok(VEHICLES[c.model], c.model);
       for (const [who, line] of s.stops ? [] : s.say || []) (text(line), assert.ok(PEOPLE[who], who));
+      for (const [who, line] of [...(s.words || []), ...(s.come || []), ...(s.gives || []), ...(s.help?.say || [])]) (text(line), assert.ok(PEOPLE[who], who));
       for (const [at, who, line] of s.ride || []) (text(line), assert.ok(at > 0 && PEOPLE[who], who));
     }
   }
@@ -68,7 +69,7 @@ test('missions start on the pavement and every stop is at a kerb', () => {
 
 test('missions are long enough for three minutes of driving', () => {
   for (const d of STORY_MISSIONS) {
-    if (d.tracks) continue;
+    if (d.tracks && d.id !== 'defend') continue;
     let [x, z] = d.ride.at;
     let len = 0;
     for (const s of d.stages) {
@@ -77,7 +78,7 @@ test('missions are long enough for three minutes of driving', () => {
         [x, z] = at;
       }
     }
-    assert.ok(len > 1500 && len < 4500, `${d.id}: ${Math.round(len)} m`);
+    assert.ok(len > (d.id === 'defend' ? 800 : 1500) && len < 4500, `${d.id}: ${Math.round(len)} m`);
   }
 });
 
@@ -109,7 +110,8 @@ test('a save point can be made for every stage and only good ones are taken back
 test('the tracks of convoy, thief and race follow the streets', () => {
   for (const d of STORY_MISSIONS.filter((k) => k.tracks)) {
     const own = d.stages.filter((s) => s.from !== undefined);
-    assert.ok(own.length);
+    // (The shop's tracks are only the last stretch of the men who come for it.)
+    assert.ok(own.length || d.stages.some((s) => s.cars?.every((c) => d.tracks[c.way])));
     own.forEach((s, i) => {
       const T = trackOf(d, s.way);
       assert.ok(s.from < T.length && (s.to ?? 0) <= T.length, `${d.id}: ${T.length}`);
@@ -126,11 +128,37 @@ test('the tracks of convoy, thief and race follow the streets', () => {
         if (!onRoad(p.x, p.z)) off++;
         assert.ok(waterDepthAt(p.x, p.z) === 0, `${d.id} ${n} ${k}`);
       }
-      assert.ok(off * 2.5 < (d.id === 'thief' ? 330 : 1), `${d.id}: ${off * 2.5} m off the road`);
-      assert.ok(Math.abs(T.find(T.at(100, {}).x, T.at(100, {}).z, 90) - 100) < 1);
+      assert.ok(off * 2.5 < ({ thief: 330, azadi: 30 }[d.id] || 1), `${d.id}: ${off * 2.5} m off the road`);
+      if (own.length) assert.ok(Math.abs(T.find(T.at(100, {}).x, T.at(100, {}).z, 90) - 100) < 1);
     });
-    assert.ok(total > 1300, `${d.id}: ${total}`);
+    // (Following somebody slowly takes its time, and goes on on foot.)
+    if (own.length) assert.ok(total > (d.id === 'tail' ? 850 : 1300), `${d.id}: ${total}`);
   }
+});
+
+test('the fights: never too many at once, close to the shop or on the square', () => {
+  const d = STORY_MISSIONS.find((k) => k.id === 'defend');
+  const waves = d.stages.filter((s) => s.do === 'defend');
+  assert.equal(waves.length, 3);
+  let last = 0;
+  for (const w of waves) {
+    const men = w.cars.flatMap((c) => c.men);
+    assert.ok(men.length > last - 1 && men.length <= 5);
+    last = men.length;
+    for (const c of w.cars) {
+      const T = trackOf(d, c.way);
+      const p = T.at(T.length, {});
+      assert.ok(Math.hypot(p.x - d.shop.x, p.z - d.shop.z) < 26, 'they stop near the shop');
+    }
+  }
+  const a = STORY_MISSIONS.find((k) => k.id === 'azadi');
+  assert.equal(a.needs, 6);
+  for (const s of a.stages.filter((k) => k.do === 'arena')) {
+    const men = [...s.men, ...(s.help?.men || [])];
+    assert.ok(men.length <= 5);
+    for (const m of men) assert.ok(!onRoad(...m.at) && Math.hypot(m.at[0] - a.centre[0], m.at[1] - a.centre[1]) < a.stay, `${m.at}`);
+  }
+  assert.ok(a.stages.some((s) => s.men?.some((m) => m.boss && m.spare > 0)));
 });
 
 test('the car park: two decks that a car can climb to, with a place for every car of the mission', () => {

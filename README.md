@@ -428,6 +428,12 @@ through its scope.
      on the right car on the top deck of the car park, then bring it home with two cars after you.
   7. **کورس شبانه** (night race): only at night, against a clean, a dirty and a wild driver. The police
      arrive half-way.
+  8. **سایه‌به‌سایه** (v1.20, the shadow): follow Shapour's bookkeeper unseen, first by car (he looks in
+     his mirror; other cars hide you), then on foot, and listen to what he says.
+  9. **دفاع از مغازه** (shop defence): fetch boards, then beat back three waves of thugs who arrive by
+     car. Whoever smashes the shop turns on you once you hit them.
+  10. **شب آزادی** (Azadi night): opens after 6 missions. Chase Shapour to the square, fight his people
+     and him under the tower, and get away with the evidence.
 - The central car park is a real one (v1.19, `world/ParkingLayout.js`): two decks joined by ramps.
 - Hidden test menu: tap the title of the pause menu (or the version on the start screen) five times
   within three seconds. It starts any mission at any stage, or ends it as won or lost.
@@ -597,7 +603,9 @@ licenses/              third-party licence texts
   stars, dialogue) like `taxi.js`, and add it to `data/index.js`. Its symbol comes from
   `ui/Symbols.js` under the same id, names from `config/names.js`, looks of people from
   `data/people.js`. A stage is one of the steps in `missions/steps.js`: board, drive, pickup, drop,
-  visit, load, unload, or in `missions/action.js`: convoy, chase, grab, meet, search, escape, race
+  visit, load, unload, or in `missions/action.js`: convoy, chase, grab, meet, search, escape, race;
+  in `missions/stealth.js`: follow, shadow, listen; in `missions/fights.js`: defend, pursuit, arena,
+  flee, whose people are `missions/Foe.js` (numbers: `FOES` in `config/tuning.js`)
   (their other cars are driven by `missions/Pilot.js` along a `missions/Track.js`). Raise `rev` when the stages change, so that old save points are dropped.
 - **New mission with its own code**:
   1. Subclass `missions/Mission.js`. It gives you `spawnCar`, `target`, `pass`, `fail`, timers

@@ -32,13 +32,13 @@ const smooth = (k) => k * k * (3 - 2 * k);
  * being an ordinary passer-by when their part is over.
  */
 export class Actor {
-  /** who: an id from data/people.js. */
+  /** who: an id from data/people.js, or a look made elsewhere. */
   constructor(game, who, x, z, h = 0) {
     this.game = game;
     this.story = true;
     this.name = who;
     const peds = game.peds;
-    const p = peds.obtain(x, z, false, castLook(who));
+    const p = peds.obtain(x, z, false, typeof who === 'string' ? castLook(who) : who);
     this.ped = p;
     p.agent = this;
     p.state = 'chaos';

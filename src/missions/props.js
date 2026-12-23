@@ -199,4 +199,44 @@ export class BagProp {
   }
 }
 
+/** Planks nailed over a shop front; they fly off as it is smashed up. shop: { x, z, nx, nz, w }. */
+export class Boards {
+  constructor(scene, { x, z, nx, nz, w }) {
+    const cols = Math.max(2, Math.round(w / 2.4));
+    this.n = cols * 3;
+    const wide = w / cols;
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(wide * 1.04, 0.24, 0.05), new THREE.MeshStandardMaterial({ map: crateTexture(), roughness: 0.9 }), this.n);
+    const g = groundHeightAt(x + nx, z + nz);
+    this.at = [];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < cols; c++) this.at.push([(c + 0.5) * wide - w / 2, g + 0.7 + r * 0.62 + (((c * 7 + r * 3) % 5) - 2) * 0.03, (((c * 5 + r * 11) % 7) - 3) * 0.022]);
+    // (They do not come off one after the other: some here, some there.)
+    this.order = this.at.map((_, i) => (i * 7 + 3) % this.n);
+    if (new Set(this.order).size < this.n) this.order = this.at.map((_, i) => i);
+    this.mesh.position.set(x + nx * 0.16, 0, z + nz * 0.16);
+    this.mesh.rotation.y = Math.atan2(nx, nz);
+    scene.add(this.mesh);
+    this.set(1);
+  }
+
+  set(k) {
+    const on = Math.ceil(k * this.n - 1e-6);
+    if (on === this.on) return;
+    this.on = on;
+    this.order.forEach((i, rank) => {
+      const [x, y, tilt] = this.at[i];
+      this.mesh.setMatrixAt(i, M.compose(P.set(x, y, 0), Q.setFromEuler(E.set(0, 0, tilt)), S.setScalar(rank < on ? 1 : 0)));
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.computeBoundingSphere();
+  }
+
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.map?.dispose();
+    this.mesh.material.dispose();
+    this.mesh.dispose();
+  }
+}
+
 export const PROPS = { foodbox: FoodBox, crates: Crates, flowers: Flowers };
