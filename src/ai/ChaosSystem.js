@@ -1,4 +1,5 @@
 import { gangAppearance, policeAppearance, prepareLook } from '../entities/CharacterModel.js';
+import { coverSpot, flankPoint } from './Tactics.js';
 import { PathFollower, steerTo, speedControl, obstacleAhead } from './Driver.js';
 import { WEAPONS, holdWeapon } from '../combat/Weapons.js';
 import { RNG, clamp, damp, lerp, wrapAngle, formatMoney } from '../core/math.js';
@@ -672,7 +673,7 @@ export class ChaosSystem {
       if (ev.alarmT <= 0) {
         ev.alarmT = 1.05;
         g.audio?.play('alarm', ev.shop.x, ev.shop.z);
-        g.peds.panic(ev.x, ev.z, 20, 5);
+        g.peds.panic(ev.x, ev.z, 24, 5, false, 'alarm');
       }
       if (ev.phaseT > 2.5) this.callCops(ev, g.settings.preset.policeCap >= 5 ? 2 : 1);
       const hit = C.some((a) => a.hate);
@@ -740,7 +741,7 @@ export class ChaosSystem {
     ev.panicT = (ev.panicT || 0) - dt;
     if (ev.panicT <= 0) {
       ev.panicT = 3;
-      g.peds.panic(ev.x, ev.z, 10, 4);
+      g.peds.panic(ev.x, ev.z, 16, 4, false, 'fight');
     }
     if (ev.phaseT > 6 && !ev.copsCalled) this.callCops(ev);
     // The police arrive (or it has gone on long enough): some give up, the others run.
@@ -1161,7 +1162,10 @@ export class ChaosSystem {
         const f = this.foe(a) || (this.nearestCop(a) && { ...this.nearestCop(a), y: 1.3 });
         // Nerves go with time, wounds and officers closing in.
         a.nerve -= dt * 0.028;
-        if (p.health < 50) a.nerve -= dt * 0.12;
+        if (p.health < 50) {
+          a.nerve -= dt * 0.12;
+          this.cryHelp(a);
+        }
         if (!f || a.nerve <= 0.1 || (f.d < 5 && a.t > 3)) {
           calm();
           a.state = f && this.rng.chance(0.65) ? 'surrender' : 'flee';
@@ -1177,6 +1181,10 @@ export class ChaosSystem {
         holdWeapon(ch, null);
         a.weapon = null;
         s.mode = 'surrender';
+        if (!a.saidUp) {
+          a.saidUp = true;
+          g.talk?.say('surrender', ch, true);
+        }
         // Nobody comes for them: they slip away.
         if (a.t > 20 && (!this.nearestCop(a) || this.nearestCop(a).d > 30)) a.state = 'flee';
         break;
@@ -1300,18 +1308,42 @@ export class ChaosSystem {
     } else job.out = job.out || job.ped.state !== 'chaos';
   }
 
-  /** Steps round walls: when blocked, turn the way by degrees until it goes on. */
+  /**
+   * Steps round walls and posts: when blocked, turn towards the open side; blocked again soon
+   * after, turn further and for longer, and in the end try the other side.
+   */
   around(p, vx, vz) {
-    if (p.ch.blocked) {
-      p.turnT = 0.7;
-      p.turnSide = p.turnSide || (this.rng.chance(0.5) ? 1 : -1);
+    const ch = p.ch;
+    const now = this.game.world.time;
+    if (ch.blocked && !(p.turnT > 0.25)) {
+      const again = now - (p.turnAt ?? -9) < 2.2;
+      p.turnN = again ? (p.turnN || 0) + 1 : 0;
+      p.turnAt = now;
+      if (!again || !p.turnSide) p.turnSide = this.openTo(ch, vx, vz);
+      else if (p.turnN === 5) {
+        p.turnSide = -p.turnSide;
+        p.turnN = 1;
+      }
+      p.turnT = 0.55 + p.turnN * 0.3;
     } else if (p.turnT > 0) p.turnT -= 1 / 60;
-    else p.turnSide = 0;
-    if (!(p.turnT > 0) && waterDepthAt(p.ch.x + vx * 0.4, p.ch.z + vz * 0.4) < 0.5) return [vx, vz];
-    const k = (p.turnSide || 1) * 1.15;
+    if (!(p.turnT > 0) && waterDepthAt(ch.x + vx * 0.4, ch.z + vz * 0.4) < 0.5) return [vx, vz];
+    const k = (p.turnSide || 1) * Math.min(2.3, 1.05 + (p.turnN || 0) * 0.35);
     const c = Math.cos(k);
     const s = Math.sin(k);
     return [vx * c - vz * s, vx * s + vz * c];
+  }
+
+  /** Which way round is freer: +1 or -1 (the sign of the turn in around()). */
+  openTo(ch, vx, vz) {
+    const l = Math.hypot(vx, vz) || 1;
+    const free = (k) => {
+      const c = Math.cos(k);
+      const s = Math.sin(k);
+      return this.game.physics.raycast(ch.x, ch.y + 0.8, ch.z, ch.x + ((vx * c - vz * s) / l) * 4, ch.y + 0.8, ch.z + ((vx * s + vz * c) / l) * 4, 0.3);
+    };
+    const a = free(1.15) + free(0.6);
+    const b = free(-1.15) + free(-0.6);
+    return Math.abs(a - b) < 0.08 ? (this.rng.chance(0.5) ? 1 : -1) : a > b ? 1 : -1;
   }
 
   nearestCop(a) {
@@ -1335,35 +1367,46 @@ export class ChaosSystem {
     return { x: v.x + lx * c + lz * s, z: v.z - lx * s + lz * c };
   }
 
-  /** The nearest place behind a car, out of the line of fire of `from`. Kept in a.cover. */
-  findCover(a, from) {
-    const ch = a.ped.ch;
-    let best = null;
-    let bd = 15;
-    for (const v of this.game.vehicles.near(ch.x, ch.z, 15, VEH)) {
-      if (v.speed > 1 || v.bike || v.driver === 'player') continue;
-      const dx = v.x - from.x;
-      const dz = v.z - from.z;
-      const l = Math.hypot(dx, dz);
-      if (l < 3) continue;
-      const ux = dx / l;
-      const uz = dz / l;
-      const f = Math.abs(ux * Math.sin(v.h) + uz * Math.cos(v.h));
-      const r = Math.abs(ux * Math.cos(v.h) - uz * Math.sin(v.h));
-      const ext = Math.min(v.halfLength / Math.max(0.001, f), v.halfWidth / Math.max(0.001, r)) + 0.65;
-      // (Side by side, when two hide behind the same car.)
-      const side = (a.ev.agents.filter((b) => b.side === a.side).indexOf(a) - 0.5) * 1.1;
-      const x = v.x + ux * ext - uz * side;
-      const z = v.z + uz * ext + ux * side;
-      const d = Math.hypot(x - ch.x, z - ch.z);
-      if (d < bd && waterDepthAt(x, z) < 0.2 && this.game.physics.lineOfSight(ch.x, ch.y + 1.2, ch.z, x, ch.y + 1.2, z)) {
-        bd = d;
-        best = { x, z, v };
+  /** A passer-by has rung about what is going on at (x, z). */
+  reported(x, z) {
+    for (const ev of this.events) {
+      if (ev.copsCalled || ev.phase === 'end' || ev.phase === 'approach' || Math.hypot(ev.x - x, ev.z - z) > 35) continue;
+      this.callCops(ev);
+    }
+  }
+
+  /** Wounded: calls out. A partner on the run turns round and covers them. */
+  cryHelp(a) {
+    if (a.cried) return;
+    a.cried = true;
+    const g = this.game;
+    g.talk?.say('gangWeak', a.ped.ch, true);
+    for (const b of a.ev.agents) {
+      if (b === a || b.side !== a.side || !b.ped || b.out || b.caught || b.weapon !== 'pistol') continue;
+      if (dist(b.ped.ch, a.ped.ch) > 28) continue;
+      b.nerve = Math.min(1, b.nerve + 0.3);
+      if (b.state === 'flee' && b.ped.health > 50) {
+        b.state = 'cover';
+        b.t = 0;
+        g.talk?.say('gangHelp', b.ped.ch, true);
       }
     }
+  }
+
+  /** The nearest place behind a car, out of the line of fire of `from`. Kept in a.cover. */
+  findCover(a, from) {
+    // (Side by side, when two hide behind the same car.)
+    const best = coverSpot(this.game, a.ped.ch, from, (a.ev.agents.filter((b) => b.side === a.side).indexOf(a) - 0.5) * 1.1);
     a.cover = best;
     a.coverT = 2.5;
     return best;
+  }
+
+  /** Is this the second man of a side (then: the partner who leads), or the lead (null)? */
+  flanker(a) {
+    const mates = a.ev.agents.filter((b) => b.side === a.side && b.ped && !b.out && !b.caught && (b.state === 'cover' || b.state === 'engage'));
+    const i = mates.indexOf(a);
+    return i % 2 === 1 ? mates[i - 1] : null;
   }
 
   /** Shooting it out: duck behind something, pop up, a couple of shots, down again. */
@@ -1392,10 +1435,20 @@ export class ChaosSystem {
       a.peekT -= dt;
       if (a.peekT <= 0) {
         a.up = !a.up;
+        if (!a.up && a.side === 'crook' && this.rng.chance(0.3)) g.talk?.say('gangCover', ch);
         a.peekT = a.up ? 1.3 + this.rng.next() * 0.9 : 0.9 + this.rng.next() * 1.3;
         a.fireT = 0.45;
       }
       hid = !a.up;
+    } else if (f.d > 6 && this.flanker(a)) {
+      // Nothing to hide behind: one keeps them busy, the other comes round the side.
+      const lead = this.flanker(a).ped.ch;
+      const t = flankPoint(f, Math.atan2(lead.x - f.x, lead.z - f.z), p.laneOff > 0.3 ? 1.35 : -1.35, Math.min(12, f.d));
+      out = go(t.x, t.z, 4.2, 1.2);
+      if (!a.saidFlank) {
+        a.saidFlank = true;
+        g.talk?.say(a.side === 'cop' ? 'copFlank' : 'gangFlank', ch);
+      }
     } else if (f.d > 18) out = go(f.x, f.z, 3.4);
     else {
       const side = Math.sin(g.world.time * 0.9 + p.laneOff * 20) > 0 ? 1.2 : -1.2;
@@ -1413,6 +1466,7 @@ export class ChaosSystem {
       a.los = f.d < 40 && g.combat.clearShot(ch.x, ch.y + 1.4, ch.z, f.x, f.y, f.z, f.v || a.cover?.v || null);
     }
     a.fireT -= dt;
+    if (a.los && a.fireT <= 0 && f.player && !g.turns.ask('shoot', a, g.world.time, 2.2, 1.4)) a.fireT = 0.25; // (a few at a time)
     if (a.los && a.fireT <= 0 && Math.abs(wrapAngle(ch.heading - p.faceH)) < 0.35) {
       a.fireT = w.rate + 0.35 + this.rng.next() * 0.6;
       let ax = f.x;
@@ -1445,6 +1499,12 @@ export class ChaosSystem {
     const reach = w.range * 0.88;
     if (f.d > reach) out = go(f.x, f.z, f.d > 3 ? 4.4 : 2.2, 0.1);
     else if (a.atkCd > 0.5 && a.atkT < 0) out = [(-(f.x - ch.x) / (f.d || 1)) * 0.7, (-(f.z - ch.z) / (f.d || 1)) * 0.7];
+    if (f.player && f.d < 4.5 && a.atkT < 0 && !g.turns.ask('melee', a, g.world.time, 2.4, 1.2)) {
+      // Not their turn: circle just out of reach.
+      const k = p.laneOff > 0.3 ? 1 : -1;
+      const w2 = clamp((f.d - 3.2) * 1.6, -2.4, 2.4);
+      return [((f.x - ch.x) / (f.d || 1)) * w2 - ((f.z - ch.z) / (f.d || 1)) * k, ((f.z - ch.z) / (f.d || 1)) * w2 + ((f.x - ch.x) / (f.d || 1)) * k];
+    }
     if (f.d < w.range + 0.2 && a.atkCd <= 0 && a.atkT < 0) {
       a.atkCd = 1 + this.rng.next() * 0.9;
       a.atkName = this.rng.pick(MELEE[w.id] || MELEE.fist);

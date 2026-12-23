@@ -144,3 +144,61 @@ export function obstacleAhead(v, vehicles, people, range = 28, width = 1.9) {
   }
   return best ? { gap: bg, other: best } : null;
 }
+
+/**
+ * Is the strip `lat` metres to the left (+) or right (-) of the car clear, for passing something?
+ * `front` metres ahead for cars going our way, twice that and more for oncoming ones, `back` metres
+ * behind for faster cars coming up. `skip` is left out (the thing being passed is not in it anyway).
+ */
+export function sideFree(v, lat, vehicles, front, back, skip = null) {
+  const fx = Math.sin(v.h);
+  const fz = Math.cos(v.h);
+  for (const o of vehicles) {
+    if (o === v || o === skip || !o.active) continue;
+    const rx = o.x - v.x;
+    const rz = o.z - v.z;
+    if (Math.abs(rx) > 90 || Math.abs(rz) > 90) continue;
+    const along = rx * fx + rz * fz;
+    const left = rx * fz - rz * fx;
+    const same = Math.cos(o.h - v.h);
+    const wide = o.halfWidth + Math.abs(Math.sin(o.h - v.h)) * (o.halfLength - o.halfWidth);
+    if (Math.abs(left - lat) > v.halfWidth + wide + 0.45) continue;
+    const vAlong = (o.vx || 0) * fx + (o.vz || 0) * fz;
+    if (along >= 0) {
+      // Oncoming traffic closes in quickly; a car going our way only matters when it is slower.
+      if (along < (same < -0.3 && vAlong < -0.5 ? front * 1.4 + (v.speed - vAlong) * 1.8 : front)) return false;
+    } else if (-along < v.halfLength + o.halfLength + 1.5 || -along < back + Math.max(0, vAlong - v.speed) * 2) return false;
+  }
+  return true;
+}
+
+/**
+ * Something cutting across: the vehicle or person whose path meets ours within `horizon` seconds.
+ * Returns { gap, other, t } or null.
+ */
+export function crossingAhead(v, others, horizon = 1.7) {
+  const fx = Math.sin(v.h);
+  const fz = Math.cos(v.h);
+  let best = null;
+  for (const o of others) {
+    if (o === v || o.active === false) continue;
+    const rx = o.x - v.x;
+    const rz = o.z - v.z;
+    if (rx * rx + rz * rz > 26 * 26) continue;
+    const along = rx * fx + rz * fz;
+    if (along < v.halfLength * 0.5) continue;
+    const left = rx * fz - rz * fx;
+    const vl = (o.vx || 0) * fz - (o.vz || 0) * fx;
+    if (Math.abs(vl) < 1.2 || left * vl > 0) continue; // not coming into our way
+    const r = o.halfWidth ? o.halfWidth + 0.3 + Math.abs(Math.sin(o.h - v.h)) * (o.halfLength - o.halfWidth) : 0.45;
+    const need = Math.abs(left) - v.halfWidth - r;
+    if (need <= 0) continue; // already in it: obstacleAhead's business
+    const t = need / Math.abs(vl);
+    if (t > horizon) continue;
+    const va = (o.vx || 0) * fx + (o.vz || 0) * fz;
+    const gap = along + va * t - v.speed * t - v.halfLength - r;
+    if (gap > 5 || gap < -v.halfLength * 2 - 2) continue; // through before or well after
+    if (!best || t < best.t) best = { gap: along - v.halfLength - r, other: o, t };
+  }
+  return best;
+}

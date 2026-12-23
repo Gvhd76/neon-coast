@@ -2453,3 +2453,45 @@ input[type='range'] {
     bottom: calc(57 * var(--vh));
   }
 }
+
+/* ---- what people say, over their heads ---- */
+.talk {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 190px;
+  padding: 3px 10px 4px;
+  border-radius: 11px;
+  background: rgba(250, 248, 242, 0.94);
+  color: #16181d;
+  font: 600 12.5px/1.5 Vazirmatn, sans-serif;
+  direction: rtl;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  visibility: hidden;
+  transform-origin: 50% 100%;
+  transition: opacity 0.16s;
+  will-change: transform;
+}
+.bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-bottom: 0;
+  border-top-color: rgba(250, 248, 242, 0.94);
+}
+.bubble.on {
+  opacity: 1;
+  visibility: visible;
+}

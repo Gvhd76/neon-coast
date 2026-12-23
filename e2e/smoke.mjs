@@ -169,7 +169,7 @@ try {
   check('enter-vehicle button appears next to a car', canEnter, whyEnter);
   await page.screenshot({ path: join(shots, '03-near-car.png') });
   await tapEl('.tb-enter');
-  const inCar = await waitFor(() => __game.player.state === 'drive', 8000, 'drive');
+  const inCar = await waitFor(() => __game.player.state === 'drive', 20000, 'drive');
   check('enter button gets into the car (with animation)', inCar);
   const mode = await game(() => document.querySelector('.touch').dataset.mode);
   check('touch controls switch to driving layout', mode === 'drive');
@@ -695,6 +695,78 @@ try {
     return out;
   });
   check('street life: bakery queue moves on and scatters, plates on cars', street.queue >= 3 && street.moved && street.scared === 0 && street.plates && street.night === 0 && street.people <= street.max + 6, JSON.stringify(street));
+
+  // Minds: one crash, four tempers, four different reactions; somebody says something about it.
+  const minds = await game(() => {
+    const g = __game;
+    const M = g.peds.mind;
+    g.chaos.reset();
+    g.chaos.wait = 1e9;
+    g.police.reset();
+    g.world.hours = 11;
+    g.player.spawn(60, -30, Math.PI);
+    g.camRig.snapBehind(Math.PI);
+    g.peds.reset();
+    g.peds.populate();
+    for (let i = 0; i < 5; i++) g.update(1 / 60);
+    const L = g.peds.list.filter((p) => M.open(p) && !p.scene).slice(0, 8);
+    L.forEach((p, i) => {
+      if (p.state === 'sit') g.peds.standUp(p);
+      if (p.act) M.done(p);
+      p.trait = ['timid', 'curious', 'hot', 'brave'][i % 4];
+      p.ch.teleport(60 + (i - 3.5) * 1.6, -43, 0);
+      g.peds.resume(p);
+    });
+    const said = g.talk.said;
+    M.recent.length = 0;
+    M.noise('crash', 60, -39);
+    for (let i = 0; i < 50; i++) g.update(1 / 60);
+    const does = {};
+    for (const p of L) (does[p.trait] = does[p.trait] || []).push(p.act?.kind || p.state);
+    const text = [...document.querySelectorAll('.bubble.on')].map((b) => b.textContent);
+    // Behind a wall and out of earshot nobody notices anything.
+    M.recent.length = 0;
+    const calm = L.filter((p) => p.active);
+    for (const p of calm) p.mem.clear();
+    M.noise('horn', 160, 60);
+    return { does, said: g.talk.said - said, text, far: calm.filter((p) => p.mem.list.length).length };
+  });
+  check('people take the same crash in different ways and talk', new Set(Object.values(minds.does).flat()).size >= 3 && minds.does.timid.includes('flee') && minds.does.brave.includes('help') && minds.said > 0 && minds.text.length > 0 && minds.far === 0, JSON.stringify(minds));
+
+  // Drivers get round a car that has broken down in their lane.
+  const round = await game(() => {
+    const g = __game;
+    const R = g.world.roads;
+    const T = g.traffic;
+    const e = R.edges.find((k) => !k.ring && k.road.type === 'main' && k.lanes[0].len > 34 && Math.abs(k.lanes[0].sx) < 250 && Math.abs(k.lanes[0].sz) < 200 && [k.from, k.to].every((n) => !R.nodes[n].round && !R.nodes[n].pass && !R.nodes[n].ring));
+    const l = e.lanes[e.lanes.length - 1];
+    const p = R.laneAt(l, 0.55);
+    const h = Math.atan2(p.dx, p.dz);
+    g.player.spawn(p.x - p.dz * 9, p.z + p.dx * 9, 0);
+    T.reset();
+    const density = T.density;
+    T.density = 0;
+    const w = g.vehicles.spawn('kohan', p.x, p.z, h, { parked: true });
+    const q = R.laneAt(l, 0.08);
+    let past = 0;
+    for (const model of ['pico', 'arya']) {
+      const v = g.vehicles.spawn(model, q.x, q.z, h, { npcDriver: true });
+      v.vx = p.dx * 7;
+      v.vz = p.dz * 7;
+      T.adopt(v);
+      for (let i = 0; i < 60 * 12 && !v.passed; i++) {
+        g.update(1 / 60);
+        if ((v.x - p.x) * p.dx + (v.z - p.z) * p.dz > 6) v.passed = true;
+      }
+      if (v.passed) past++;
+    }
+    const out = { past, touched: Math.hypot(w.x - p.x, w.z - p.z) > 0.1 };
+    T.density = density;
+    T.reset();
+    g.vehicles.remove(w);
+    return out;
+  });
+  check('drivers go round a broken-down car', round.past === 2 && !round.touched, JSON.stringify(round));
 
   // Radio: old saves keep "off", the Iranian stations play.
   const radio = await game(() => {

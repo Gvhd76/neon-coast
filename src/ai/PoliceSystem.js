@@ -7,19 +7,38 @@ import { DIRS } from '../world/RoadNetwork.js';
 import { WORLD, roadDistance } from '../world/CityLayout.js';
 import { t } from '../core/i18n.js';
 import { WEAPONS, holdWeapon } from '../combat/Weapons.js';
-import { POLICE } from '../config/tuning.js';
+import { POLICE, AI } from '../config/tuning.js';
+import { canSee } from './Mind.js';
+import { view } from './PedMind.js';
+import { coverSpot, sendRound, flankGoal } from './Tactics.js';
 
 const TMP = { x: 0, z: 0 };
 const TMP2 = { x: 0, z: 0 };
-const NEAR = [];
+
+const VIEW = Object.fromEntries(['cop', 'copSearch', 'copCar', 'copCarSearch'].map((k) => [k, view(AI.view[k])]));
+const EYE = { x: 0, y: 0, z: 0 };
+const AT = { x: 0, y: 0, z: 0 };
 
 const { units: UNITS, crimes: CRIMES, accuracy: ACCURACY, officerRun: OFFICER_RUN } = POLICE;
+
+// (The walking helpers of the pedestrians keep their detour in these fields.)
+const patrolBody = (o) => {
+  if (o.turnT === undefined) (o.turnT = 0), (o.turnSide = 0);
+  return o;
+};
+const letGo = (g, o) => {
+  g.turns?.drop(o);
+  g.talk?.hush(o.ch);
+};
 
 /**
  * Wanted level (1-5 stars) and the arcade police response: pursuit cars that route through the
  * streets and ram at higher levels, officers who get out to arrest you, roadblocks from three
- * stars and a helicopter with a searchlight from four. Break line of sight long enough and the
- * stars start flashing; stay hidden and they clear.
+ * stars and a helicopter with a searchlight from four. They work as a group: one car stays on the
+ * player's tail while others cut off the streets ahead and behind; on foot they come round from the
+ * sides and only a few shoot at a time. They have to see the player themselves (a view cone, no
+ * looking through walls). Out of sight long enough and the stars start flashing while they comb the
+ * streets round the last place they saw; stay hidden and they give up.
  */
 export class PoliceSystem {
   constructor(game) {
@@ -43,6 +62,11 @@ export class PoliceSystem {
     this.patrolT = 4;
     this.carPatrolT = 6;
     this.patrolLookT = 0;
+    this.planT = 0;
+    this.unreported = null; // a crime nobody has rung the police about yet
+    this.trail = { x: 0, z: 0 }; // which way the player was going when last seen
+    this.trailV = 0;
+    this.places = []; // where they are looking
     game.police = this;
     const bus = game.bus;
     bus.on('crime', (e) => this.onCrime(e));
@@ -82,7 +106,12 @@ export class PoliceSystem {
     const g = this.game;
     if (!g.player.alive || g.player.state === 'busted') return;
     const witnessed = this.stars > 0 || this.copNear(e.x, e.z, 55) || this.rng.next() < c[2];
-    if (!witnessed) return;
+    if (!witnessed) {
+      // Not yet - but somebody who saw it may still make the call (PedMind).
+      this.unreported = { type: e.type, t: g.world.time };
+      return;
+    }
+    this.unreported = null;
     const before = this.stars;
     this.heat = clamp(Math.max(this.heat + c[1], c[0] + 0.02), 0, 5.99);
     this.lastKnown.x = g.player.x;
@@ -98,6 +127,151 @@ export class PoliceSystem {
       }
       g.bus.emit('wanted', { stars: this.stars });
     }
+  }
+
+  /** A passer-by has rung the police about what the player did. */
+  report(x, z) {
+    const u = this.unreported;
+    this.unreported = null;
+    const now = this.game.world.time;
+    this.game.chaos?.reported(x, z);
+    if (!u || now - u.t > 40 || this.stars > 0) return false;
+    const c = CRIMES[u.type];
+    this.heat = clamp(Math.max(this.heat + c[1], c[0] + 0.02), 0, 5.99);
+    // They come to where it happened, not to wherever the player is by now.
+    this.lastKnown.x = x;
+    this.lastKnown.z = z;
+    this.unseenT = POLICE.loseSight;
+    this.trailV = 0;
+    this.chases++;
+    this.spawnT = 1;
+    this.game.audio?.play('star');
+    this.game.hud.toast(t('wantedToast'), 'bad', 1800);
+    this.game.bus.emit('wanted', { stars: this.stars });
+    return true;
+  }
+
+  /** Shots, a fight or a crash within earshot of a foot patrol: they go and look. */
+  hear(type, x, z, loud) {
+    if (type === 'horn') return;
+    for (const o of this.officers) {
+      if (o.state !== 'patrol' || Math.hypot(o.ch.x - x, o.ch.z - z) > loud * 1.2) continue;
+      if (o.check && o.check.sev > (type === 'gun' ? 2 : 1)) continue;
+      o.check = { x, z, t: 14, sev: type === 'gun' || type === 'explosion' ? 2 : 1 };
+    }
+  }
+
+  say(topic, who, urgent) {
+    return this.game.talk?.say(topic, who, urgent);
+  }
+
+  /** Can someone at (x, y, z) looking along `heading` see the player? */
+  spots(x, y, z, heading, v) {
+    const p = this.game.player;
+    (EYE.x = x), (EYE.y = y), (EYE.z = z);
+    (AT.x = p.x), (AT.y = (p.driving ? p.driving.y : p.ch.y) + 1.2), (AT.z = p.z);
+    return canSee(this.game.physics, EYE, heading, AT, v);
+  }
+
+  // ------------------------------------------------------------------ the pursuit as a group
+  /**
+   * Hands out the jobs: the nearest car stays on the player's tail, the second makes for the next
+   * junction ahead, the fourth for a street to the side or behind, the rest follow. While they are
+   * searching, each gets its own streets to comb.
+   */
+  plan() {
+    const p = this.game.player;
+    const L = this.units.filter((u) => u.state === 'pursue');
+    if (this.searching) {
+      this.planSearch(L);
+      return;
+    }
+    this.places.length = 0;
+    for (const u of L) u.search = null;
+    if (!this.seen) return; // (they only know what they saw)
+    const d = (u) => Math.hypot(u.v.x - p.x, u.v.z - p.z);
+    L.sort((a, b) => d(a) - d(b));
+    const pv = p.driving;
+    const sp = pv ? pv.speed : 0;
+    const exits = this.exits(sp > 6 ? Math.atan2(pv.vx, pv.vz) : null);
+    L.forEach((u, i) => {
+      u.cutT = Math.max(0, (u.cutT || 0) - 0.8);
+      const at = i % 2 === 0 || i > 3 || u.cutT > 0 ? null : exits[(i - 1) / 2];
+      const job = at ? 'cut' : 'chase';
+      if (job === 'cut' && u.job !== 'cut') this.say('copFlank', u.v);
+      u.job = job;
+      if (at && (!u.at || Math.hypot(u.at.x - at.x, u.at.z - at.z) > 6)) {
+        u.at = { x: at.x, z: at.z };
+        u.routeT = 0;
+      } else if (!at) u.at = null;
+    });
+  }
+
+  /**
+   * The junctions the player can get away through, the likeliest first: along the way they are
+   * driving (`h`, null when they stand still), then to the sides and behind.
+   */
+  exits(h) {
+    const p = this.game.player;
+    const out = [];
+    for (const n of this.roads.nodes) {
+      if (n.pass || n.ring) continue;
+      const dx = n.x - p.x;
+      const dz = n.z - p.z;
+      const d = Math.hypot(dx, dz);
+      const near = h === null ? 14 : 45;
+      if (d < near || d > (h === null ? 120 : 170)) continue;
+      const a = Math.atan2(dx, dz);
+      const off = h === null ? 0 : Math.abs(wrapAngle(a - h));
+      out.push({ x: n.x, z: n.z, a, score: off * 55 + Math.abs(d - (h === null ? 40 : 95)) });
+    }
+    out.sort((a, b) => a.score - b.score);
+    // One per direction.
+    const pick = [];
+    for (const e of out) {
+      if (pick.length >= 3) break;
+      if (pick.every((k) => Math.abs(wrapAngle(k.a - e.a)) > 0.7)) pick.push(e);
+    }
+    return pick;
+  }
+
+  /** Every car looks somewhere else, starting where the player was last seen heading. */
+  planSearch(L) {
+    if (!this.places.length) {
+      const { x, z } = this.lastKnown;
+      this.places.push({ x, z, done: false });
+      const N = this.roads.nodes.filter((n) => !n.pass && !n.ring);
+      const score = (n) => {
+        const dx = n.x - x;
+        const dz = n.z - z;
+        const d = Math.hypot(dx, dz) || 1;
+        return d - ((dx * this.trail.x + dz * this.trail.z) / d) * 45;
+      };
+      N.sort((a, b) => score(a) - score(b));
+      for (const n of N.slice(0, 9)) this.places.push({ x: n.x, z: n.z, done: false });
+    }
+    for (const u of L) {
+      const s = u.search;
+      if (s && Math.hypot(u.v.x - s.x, u.v.z - s.z) < 14) {
+        s.done = true;
+        if (this.rng.chance(0.6)) this.say('copSearch', u.v);
+        u.search = null;
+      }
+      if (!u.search) {
+        const free = this.places.filter((k) => !k.done && !L.some((o) => o !== u && o.search === k));
+        if (!free.length) for (const k of this.places) k.done = false;
+        u.search = free[0] || this.places[0];
+        u.job = 'search';
+        u.routeT = 0;
+      }
+    }
+  }
+
+  /** On foot: who comes from the front and who from the sides. */
+  planOfficers() {
+    const p = this.game.player;
+    const L = this.officers.filter((o) => o.state === 'chase');
+    for (const o of sendRound(p, L, this.game.world.time, 1.35, 2.7)) this.say('copFlank', o.ch);
   }
 
   copNear(x, z, r) {
@@ -116,6 +290,12 @@ export class PoliceSystem {
     this.escape = 0;
     this.searching = false;
     this.bust = 0;
+    this.places.length = 0;
+    this.unreported = null;
+    if (reason === 'lost') {
+      const o = this.officers.find((k) => k.state === 'chase') || this.units[0]?.v;
+      if (o) this.say('copQuit', o.ch || o, true);
+    }
     for (const u of this.units) this.dismiss(u);
     for (const o of this.officers) if (o.state === 'chase') o.state = 'return';
     if (this.heli.active) this.heli.leave();
@@ -237,7 +417,7 @@ export class PoliceSystem {
     o.weapon = this.stars >= 5 && this.rng.chance(0.45) ? 'm4' : this.stars >= 4 && this.rng.chance(0.45) ? 'smg' : 'pistol';
     holdWeapon(o.ch, o.weapon);
     Object.assign(o.ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0 });
-    Object.assign(o, { patrol: false, fireT: 0.6 + this.rng.next(), los: false, losT: 0, dropped: false });
+    Object.assign(o, { patrol: false, fireT: 0.6 + this.rng.next(), los: false, losT: 0, dropped: false, sees: true, seeT: 0, flank: null, check: null, cover: null, coverT: 0, look: null, wait: 0 });
     return o;
   }
 
@@ -259,6 +439,7 @@ export class PoliceSystem {
     u.out.push(o);
     this.officers.push(o);
     if (u.out.length === 1) v.setDriverVisible(false);
+    this.say('copSee', o.ch, u.out.length === 1);
     g.audio?.play('door', x, z);
     return o;
   }
@@ -273,6 +454,7 @@ export class PoliceSystem {
       if (!o.unit.out.length && o.unit.v.active) o.unit.v.setDriverVisible(true);
     }
     o.unit = null;
+    letGo(this.game, o);
     o.ch.setVisible(false);
     o.ch.ignoreVehicle = null;
     this.officerPool.push(o);
@@ -358,11 +540,9 @@ export class PoliceSystem {
     this.patrolLookT -= dt;
     if (this.stars > 0 && g.traffic && this.patrolLookT <= 0) {
       this.patrolLookT = 0.4;
-      const py = p.driving ? p.driving.y : p.ch.y;
       for (const ai of [...g.traffic.list]) {
         if (!ai.patrol || ai.v.wrecked) continue;
-        const d = Math.hypot(ai.v.x - p.x, ai.v.z - p.z);
-        if (d < 12 || (d < 50 && g.physics.lineOfSight(ai.v.x, ai.v.y + 1.4, ai.v.z, p.x, py + 1.2, p.z))) {
+        if (this.spots(ai.v.x, ai.v.y + 1.4, ai.v.z, ai.v.h, VIEW.copCarSearch)) {
           g.traffic.release(ai);
           this.addUnit(ai.v, 'pursue');
         }
@@ -389,9 +569,24 @@ export class PoliceSystem {
   }
 
   /** Stroll from node to node of the sidewalk graph. Returns the desired velocity. */
-  walkPatrol(o) {
+  walkPatrol(o, dt) {
     const graph = this.game.peds.graph;
     const ch = o.ch;
+    if (o.check) {
+      // Something is going on round the corner.
+      const c = o.check;
+      c.t -= dt;
+      const d = Math.hypot(c.x - ch.x, c.z - ch.z);
+      if (c.t <= 0) {
+        o.check = null;
+        o.node = graph.nearestNode(ch.x, ch.z).id;
+        this.say('copWalk', ch);
+      }
+      if (c.t > 0 && d > 3.5) return this.game.peds.mind.go(patrolBody(o), c.x, c.z, 4.2, 3);
+      ch.heading += Math.sin(this.game.world.time * 1.1) * 0.012; // having a look round
+      return [0, 0];
+    }
+    if (this.rng.next() < dt * 0.025) this.say('copWalk', ch);
     let n = graph.nodes[o.node];
     if (!n) {
       n = graph.nearestNode(ch.x, ch.z);
@@ -440,27 +635,50 @@ export class PoliceSystem {
     const alive = p.alive && p.state !== 'busted';
     // Perception: does any unit see the player?
     let seen = false;
-    const py = p.driving ? p.driving.y : p.ch.y;
     for (const u of this.units) {
       if (u.state === 'leave') continue;
       u.seeT -= dt;
       if (u.seeT <= 0) {
         u.seeT = 0.3;
-        const d = Math.hypot(u.v.x - p.x, u.v.z - p.z);
-        // Searching units scan the area and see less far than units in hot pursuit.
-        const range = this.searching ? 50 : 80;
-        u.sees = d < 14 || (d < range && g.physics.lineOfSight(u.v.x, u.v.y + 1.4, u.v.z, p.x, py + 1.2, p.z));
+        // Searching units see less far than units in hot pursuit.
+        u.sees = this.spots(u.v.x, u.v.y + 1.4, u.v.z, u.v.h, this.searching ? VIEW.copCarSearch : VIEW.copCar);
       }
       if (u.sees) seen = true;
     }
-    for (const o of this.officers) if (o.state === 'chase' && Math.hypot(o.ch.x - p.x, o.ch.z - p.z) < 35) seen = true;
+    for (const o of this.officers) {
+      if (o.state !== 'chase') continue;
+      o.seeT -= dt;
+      if (o.seeT <= 0) {
+        o.seeT = 0.25;
+        o.sees = this.spots(o.ch.x, o.ch.y + 1.6, o.ch.z, o.ch.heading, this.searching ? VIEW.copSearch : VIEW.cop);
+      }
+      if (o.sees) seen = true;
+    }
     const heliSees = this.heli.update(dt, this.lastKnown.x, this.lastKnown.z, g.world.night, g.world.time);
     if (heliSees && Math.hypot(this.heli.x - p.x, this.heli.z - p.z) < 60) seen = true;
+    if (seen && !this.seen && stars > 0 && alive) {
+      const o = this.officers.find((k) => k.state === 'chase' && k.sees) || this.units.find((k) => k.sees)?.v;
+      if (o) this.say('copSee', o.ch || o, true);
+      this.planT = 0;
+    }
     this.seen = seen;
+    if (g.turns) g.turns.limits.shoot = AI.turns.shoot + (stars >= 4 ? 1 : 0);
+    if (stars > 0 && alive) {
+      this.planT -= dt;
+      if (this.planT <= 0) {
+        this.planT = 0.8;
+        this.plan();
+        this.planOfficers();
+      }
+    }
     if (stars > 0 && alive) {
       if (seen) {
         this.lastKnown.x = p.x;
         this.lastKnown.z = p.z;
+        const b = p.driving || p.ch;
+        const sp = Math.hypot(b.vx, b.vz);
+        this.trailV = sp;
+        if (sp > 1) (this.trail.x = b.vx / sp), (this.trail.z = b.vz / sp);
         this.unseenT = 0;
         this.escape = 0;
         this.searching = false;
@@ -468,7 +686,12 @@ export class PoliceSystem {
         this.unseenT += dt;
         const lose = POLICE.loseSight + stars;
         const total = lose + POLICE.search + stars * POLICE.searchPerStar;
-        if (this.unseenT > lose) this.searching = true;
+        if (this.unseenT > lose && !this.searching) {
+          this.searching = true;
+          this.planT = 0;
+          const o = this.officers.find((k) => k.state === 'chase') || this.units.find((k) => k.state !== 'leave')?.v;
+          if (o) this.say('copLost', o.ch || o, true);
+        }
         this.escape = Math.min(1, this.unseenT / total); // shown under the stars
         if (this.unseenT > total) this.clear('lost');
       }
@@ -478,9 +701,8 @@ export class PoliceSystem {
       const chasing = this.units.filter((u) => u.state === 'pursue' || u.state === 'stopped').length;
       if (this.spawnT <= 0 && chasing < want) {
         this.spawnT = Math.max(1.2, 4 - stars * 0.5);
-        const ax = this.searching ? this.lastKnown.x : p.x;
-        const az = this.searching ? this.lastKnown.z : p.z;
-        this.spawnUnit(ax, az);
+        const at = this.target();
+        this.spawnUnit(at.x, at.z);
       }
       if (stars >= 3) {
         this.blockT -= dt;
@@ -539,7 +761,11 @@ export class PoliceSystem {
   /** Where the police think the player is. */
   target() {
     const p = this.game.player;
-    return this.searching || !this.seen ? this.lastKnown : { x: p.x, z: p.z };
+    if (this.seen) return { x: p.x, z: p.z };
+    if (this.searching) return this.lastKnown;
+    // Just out of sight: they reckon with the player going on the same way.
+    const k = Math.min(75, this.trailV * this.unseenT);
+    return { x: this.lastKnown.x + this.trail.x * k, z: this.lastKnown.z + this.trail.z * k };
   }
 
   driveUnit(u, dt, dist) {
@@ -552,6 +778,12 @@ export class PoliceSystem {
       speedControl(v, 0);
       v.steer = 0;
       v.siren = true;
+      // (A car that has cut off a street the player no longer comes along joins the chase again.)
+      if (u.job === 'cut' && u.t > 5 && dist > 45) {
+        u.state = 'pursue';
+        u.job = null;
+        return;
+      }
       if ((dist < 26 && u.t > 3) || u.t > 45) {
         if (dist < 26 && stars > 0) u.state = 'pursue';
         else if (dist > 60) this.dismiss(u);
@@ -568,10 +800,22 @@ export class PoliceSystem {
       if (!u.out.length) u.state = stars > 0 ? 'pursue' : 'leave';
       return;
     }
-    const tg = u.state === 'leave' ? this.leavePoint(u) : this.target();
+    const close = u.sees && dist < 34;
+    const tg = u.state === 'leave' ? this.leavePoint(u) : u.search || (u.at && !close ? u.at : this.target());
     const dx = tg.x - v.x;
     const dz = tg.z - v.z;
     const d = Math.hypot(dx, dz);
+    if (u.at && !close && d < 13 && u.state === 'pursue') {
+      // At the junction in good time: across the road, and wait for them.
+      if (pv && pSpeed > 6 && dist > 40 && ((v.x - p.x) * pv.vx + (v.z - p.z) * pv.vz) / (dist * pSpeed) > 0.7) {
+        u.state = 'block';
+        u.t = 0;
+        this.cuts = (this.cuts || 0) + 1;
+        return;
+      }
+      u.at = null;
+      u.cutT = 10;
+    }
     // Close to a slow or on-foot player (or unable to reach them by car): send officers.
     u.stuckCount = Math.max(0, (u.stuckCount || 0) - dt * 0.08);
     const offRoad = roadDistance(tg.x, tg.z);
@@ -587,7 +831,7 @@ export class PoliceSystem {
     let ax;
     let az;
     // Head straight for the target when close, or when it is off the road network (beach, plaza).
-    const direct = u.state === 'pursue' && ((d < 42 && u.sees) || d < 14 || (offRoad > 6 && d < 75 && u.sees));
+    const direct = u.state === 'pursue' && !u.search && (!u.at || close) && ((d < 42 && u.sees) || d < 14 || (offRoad > 6 && d < 75 && u.sees));
     if (direct) {
       const pvx = pv ? pv.vx : p.ch.vx;
       const pvz = pv ? pv.vz : p.ch.vz;
@@ -616,10 +860,11 @@ export class PoliceSystem {
     // Overtake slower traffic (not the player: that one gets rammed).
     const ob = obstacleAhead(v, g.vehicles.list, null, 22, 2.0);
     if (ob && ob.other !== pv && ob.gap < 16) {
-      const lx = Math.cos(v.h);
-      const lz = -Math.sin(v.h);
-      ax += lx * 3.6;
-      az += lz * 3.6;
+      // On whichever side it leaves more room.
+      const o = ob.other;
+      const sd = (o.x - v.x) * Math.cos(v.h) - (o.z - v.z) * Math.sin(v.h) > 0.6 ? -1 : 1;
+      ax += Math.cos(v.h) * 3.6 * sd;
+      az -= Math.sin(v.h) * 3.6 * sd;
       desired = Math.min(desired, Math.max(7, ob.gap * 1.4));
     }
     // Stuck: back up and try again.
@@ -671,10 +916,13 @@ export class PoliceSystem {
         s.aim = 0;
         // A foot patrol that spots a wanted player gives chase.
         o.losT -= dt;
-        if (this.stars > 0 && d0 < 45 && o.losT <= 0) {
+        if (this.stars > 0 && d0 < 48 && o.losT <= 0) {
           o.losT = 0.4;
-          if (d0 < 10 || g.physics.lineOfSight(ch.x, ch.y + 1.6, ch.z, p.x, (p.driving ? p.driving.y : p.ch.y) + 1.2, p.z)) {
+          if (this.spots(ch.x, ch.y + 1.6, ch.z, ch.heading, VIEW.cop)) {
             o.state = 'chase';
+            o.check = null;
+            o.sees = true;
+            this.say('copSee', ch, true);
             break;
           }
         }
@@ -682,7 +930,7 @@ export class PoliceSystem {
           this.releaseOfficer(o);
           return false;
         }
-        [tvx, tvz] = this.walkPatrol(o);
+        [tvx, tvz] = this.walkPatrol(o, dt);
         break;
       }
       case 'chase': {
@@ -692,6 +940,24 @@ export class PoliceSystem {
           s.aim = 0;
           break;
         }
+        s.duck = Math.max(0, (s.duck || 0) - dt * 5);
+        if (!o.sees && !this.seen) {
+          // Lost them: comb the spot on foot, each a different corner.
+          s.aim = 0;
+          const k = this.lastKnown;
+          if (!o.look || Math.hypot(o.look.x - ch.x, o.look.z - ch.z) < 1.4 || (o.wait += dt) > 7) {
+            const first = !o.look;
+            const a = this.rng.next() * Math.PI * 2;
+            const r = first ? 1 : 5 + Math.min(22, this.unseenT * 1.4) * (0.4 + this.rng.next() * 0.6);
+            o.look = { x: k.x + Math.sin(a) * r, z: k.z + Math.cos(a) * r };
+            o.wait = 0;
+            if (!first) this.say('copSearch', ch);
+          }
+          if (Math.hypot(k.x - ch.x, k.z - ch.z) > 90) o.state = 'return';
+          [tvx, tvz] = g.peds.mind.go(patrolBody(o), o.look.x, o.look.z, this.searching ? 3.2 : 5, 1);
+          break;
+        }
+        o.look = null;
         // Officers shoot from three stars, or from two at a driver or at someone holding a gun,
         // when they have a clear line of fire. Otherwise they come to make the arrest.
         const pvs = p.driving;
@@ -706,7 +972,34 @@ export class PoliceSystem {
             o.losT = 0.4;
             o.los = combat.clearShot(ch.x, ch.y + 1.4, ch.z, p.x, py, p.z, pvs || null);
           }
-          if (o.los) {
+          // Sent round the side: get there first.
+          const go = !pvs && flankGoal(o, p, clamp(d0, 6, 13), g.world.time);
+          if (go) {
+            s.aim = 0;
+            [tvx, tvz] = g.peds.mind.go(patrolBody(o), go.x, go.z, 5.4, 0.5);
+            if (tvx || tvz) break;
+          }
+          // A few at a time; the others take cover.
+          const turn = o.los && g.turns.ask('shoot', o, g.world.time, 2.2, 1.4);
+          if (o.los && !turn && !pvs) {
+            s.aim = 0;
+            o.coverT -= dt;
+            if (o.coverT <= 0) {
+              o.coverT = 2.5;
+              o.cover = combat?.armed() ? coverSpot(g, ch, p, o.side * 0.55, 10) : null;
+            }
+            if (o.cover) {
+              if (Math.hypot(o.cover.x - ch.x, o.cover.z - ch.z) > 0.7) [tvx, tvz] = g.peds.mind.go(patrolBody(o), o.cover.x, o.cover.z, 5, 0.5);
+              else {
+                s.duck = Math.min(1, s.duck + dt * 9);
+                ch.heading = dampAngle(ch.heading, Math.atan2(p.x - ch.x, p.z - ch.z), 8, dt);
+              }
+              break;
+            }
+            ch.heading = dampAngle(ch.heading, Math.atan2(p.x - ch.x, p.z - ch.z), 10, dt);
+            break;
+          }
+          if (turn) {
             const w = WEAPONS[o.weapon || 'pistol'];
             const face = Math.atan2(p.x - ch.x, p.z - ch.z);
             ch.heading = dampAngle(ch.heading, face, 12, dt);
@@ -755,14 +1048,19 @@ export class PoliceSystem {
         const d = Math.hypot(dx, dz);
         const reach = pv ? 1.2 : 1.35;
         if (d > reach) {
-          tvx = (dx / d) * OFFICER_RUN;
-          tvz = (dz / d) * OFFICER_RUN;
+          // Closing in from different sides, so that there is nowhere to run.
+          if (!pv && o.flank && d > 4.5) {
+            const f = { x: p.x + Math.sin(o.flank.a) * Math.min(3, d * 0.5), z: p.z + Math.cos(o.flank.a) * Math.min(3, d * 0.5) };
+            tx = f.x;
+            tz = f.z;
+          }
+          [tvx, tvz] = g.peds.mind.go(patrolBody(o), tx, tz, OFFICER_RUN, 0.2);
         } else {
           ch.heading = dampAngle(ch.heading, Math.atan2(p.x - ch.x, p.z - ch.z), 10, dt);
           if (!pv || pv.speed < 1.5) arrest = true;
           // Stun gun at 3+ stars.
           o.punchT -= dt;
-          if (!pv && this.stars >= 3 && o.punchT <= 0 && p.state === 'foot') {
+          if (!pv && this.stars >= 3 && o.punchT <= 0 && p.state === 'foot' && g.turns.ask('melee', o, g.world.time, 1.2, 0.6)) {
             o.punchT = 1.6;
             s.mode = 'punch';
             s.t = 0;
@@ -834,6 +1132,7 @@ export class PoliceSystem {
         break;
     }
     s.gesture = null;
+    if (o.state !== 'chase') s.duck = 0;
     if (!s.aim && Math.abs(tvx) + Math.abs(tvz) > 0.1) ch.heading = dampAngle(ch.heading, Math.atan2(tvx, tvz), 10, dt);
     if (ch.weaponMesh) ch.weaponMesh.visible = s.aim > 0;
     ch.vx = damp(ch.vx, tvx, 9, dt);
@@ -891,6 +1190,8 @@ export class PoliceSystem {
     this.searching = false;
     this.unseenT = 0;
     this.bust = 0;
+    this.places.length = 0;
+    this.unreported = null;
     for (const u of [...this.units]) this.removeUnit(u);
     for (const o of [...this.officers]) this.releaseOfficer(o);
     this.heli.active = false;

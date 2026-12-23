@@ -269,3 +269,49 @@ export const STREET_LIFE = {
 
 /** خانه: با استراحت، ساعت بازی این‌قدر جلو می‌رود. */
 export const HOME = { restHours: 8 };
+
+// ------------------------------------------------------------------ هوش آدم‌ها / people's minds
+export const AI = {
+  // دید: برد (متر)، زاویه‌ی کل (درجه)، و فاصله‌ای که از پشت سر هم متوجه می‌شوند
+  view: {
+    ped: { range: 32, angle: 150, near: 2.5 },
+    cop: { range: 48, angle: 140, near: 6 },
+    copSearch: { range: 34, angle: 120, near: 4 },
+    copCar: { range: 85, angle: 220, near: 16 },
+    copCarSearch: { range: 50, angle: 170, near: 7 },
+    crook: { range: 40, angle: 170, near: 5 },
+  },
+  // شنوایی: هر صدا تا چند متر شنیده می‌شود
+  loud: { horn: 14, crash: 30, fight: 16, theft: 18, gun: 48, explosion: 70, alarm: 24 },
+  wallMuffle: 0.6, // سهمی از این فاصله که از پشت دیوار هم شنیده می‌شود
+  memory: 40, // چند ثانیه یادشان می‌ماند
+  delay: [0.15, 0.6], // زمان واکنش (ثانیه)
+  watchers: 5, // بیشترین تعداد تماشاچی دور یک اتفاق
+  watchTime: [7, 15],
+  callTime: 4.5, // زنگ زدن به پلیس؛ تا قبلش می‌شود جلویش را گرفت
+  // نوبت حمله: هم‌زمان چند نفر به بازیکن شلیک کنند یا مشت بزنند
+  turns: { shoot: 2, melee: 1 },
+  // چه کسی دورتر از این (متر) باشد کمتر حساب می‌شود
+  far: 70,
+  mid: 42,
+  talk: { max: 4, range: 24, gap: 1.1, again: 7, time: [1.5, 0.05] }, // حباب‌های گفت‌وگو
+  // برنامه‌ی روز: [از ساعت، تا ساعت، سهم هر کار سر هر گره پیاده‌رو]
+  day: [
+    { from: 0, to: 6, shop: 0, sit: 0.05, chat: 0.15, taxi: 0.1, hurry: 0.3 },
+    { from: 6, to: 9, shop: 0.03, sit: 0.03, chat: 0.15, taxi: 0.12, hurry: 0.55 }, //   سر کار رفتن
+    { from: 9, to: 13, shop: 0.17, sit: 0.08, chat: 0.3, taxi: 0.05, hurry: 0.15 }, //  خرید
+    { from: 13, to: 17, shop: 0.08, sit: 0.2, chat: 0.3, taxi: 0.05, hurry: 0.05 }, //  استراحت
+    { from: 17, to: 22, shop: 0.15, sit: 0.15, chat: 0.5, taxi: 0.06, hurry: 0.1 }, //  گشت‌وگذار عصر
+    { from: 22, to: 24, shop: 0.02, sit: 0.08, chat: 0.25, taxi: 0.12, hurry: 0.25 },
+  ],
+  // راننده‌ها: سهم هر اخلاق، سرعت، حوصله (ثانیه تا بوق زدن)
+  drivers: {
+    calm: { w: 4.5, speed: [0.82, 0.95], patience: 5 },
+    hurried: { w: 2.5, speed: [1, 1.15], patience: 2.5 },
+    hot: { w: 1.8, speed: [0.95, 1.12], patience: 1.4 },
+    timid: { w: 1.2, speed: [0.72, 0.85], patience: 9 },
+  },
+  // خلافکارها: زیر این سلامتی عقب می‌کشند؛ چند نفر به کمک می‌آیند
+  weakHealth: 45,
+  helpers: 2,
+};

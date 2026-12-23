@@ -30,6 +30,7 @@ import { EconomySystem } from '../systems/EconomySystem.js';
 import { WardrobeSystem } from '../systems/WardrobeSystem.js';
 import { DealerSystem } from '../systems/DealerSystem.js';
 import { MissionSystem } from '../missions/MissionSystem.js';
+import { Talk } from '../ai/Talk.js';
 import { TrafficSystem } from '../ai/TrafficSystem.js';
 import { PedSystem } from '../ai/PedSystem.js';
 import { PoliceSystem } from '../ai/PoliceSystem.js';
@@ -170,6 +171,7 @@ export class Game {
   installSystems() {
     this.audio = new AudioSystem(this);
     this.effects = new VehicleEffects(this);
+    this.talk = new Talk(this);
     this.traffic = new TrafficSystem(this);
     this.peds = new PedSystem(this);
     this.police = new PoliceSystem(this);
@@ -180,7 +182,7 @@ export class Game {
     this.wardrobe = new WardrobeSystem(this);
     this.dealer = new DealerSystem(this);
     this.missions = new MissionSystem(this);
-    this.systems.push(this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer);
+    this.systems.push(this.talk, this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer);
   }
 
   async loadFonts() {
@@ -776,6 +778,7 @@ export class Game {
     if (p.vehicle && (p.state === 'drive' || (p.state === 'enter' && p.phase === 'close') || (p.state === 'exit' && p.phase === 'open'))) p.seatSync();
     this.camRig.update(dt, p, input);
     this.updateFrustum();
+    this.talk.place(dt);
     this.focus.set(p.x, 0, p.z);
     this.world.update(dt, this.focus, this.camera.position, true);
     this.updateAtmosphere(dt);

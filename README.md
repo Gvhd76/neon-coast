@@ -105,6 +105,7 @@ The site is rebuilt and updated automatically on every push to `main`
 > پلیس؛ نئون یکدست، بازتاب رنگی روی خیابان خیس و صدای موتور هماهنگ با دور موتور؛ دکمه‌های حداقل
 > ۴۸ پیکسلی؛ و تنظیم خودکار کیفیت برای نزدیک ماندن به ۵۰ فریم. همهٔ عددهای قابل تنظیم (سرعت،
 > چسبندگی، قیمت‌ها، پلیس) در `src/config/tuning.js` و `src/vehicles/VehicleCatalog.js` هستند.
+> حرف‌هایی که مردم می‌زنند در `src/config/dialogue.js` است.
 
 ---
 
@@ -431,6 +432,20 @@ through its scope.
   for a card with its name, one line about it, the distance, the reward or price and a *Navigate*
   button. The map has a filter (missions, shops, services) and a legend, and symbols that would
   cover each other are moved apart with a line to their true place.
+- Minds (v1.17, `src/ai/Mind.js`, `PedMind.js`, `Tactics.js`; numbers in `AI` in `config/tuning.js`):
+  everybody has eyes (angle and distance, no looking through walls), ears (horns, crashes, fights,
+  shots), a short memory and a temper — timid, curious, hot or brave — so the same crash makes one run,
+  one film it, one shout and one help. People follow the hours of the day: shopping, the bakery
+  queue, benches, a chat, hailing a taxi that really stops for them. An unseen crime reaches the police
+  when a witness gets to finish the phone call.
+- Drivers have tempers too: they overtake, go round broken-down cars, brake hard for whoever jumps out,
+  stop after a crash and turn back from blocked streets and shots.
+- Police work as a group: one car follows, one cuts off the junction ahead, officers come from
+  several sides; out of sight they reckon where you went, then comb the streets one each.
+- Gangs and crooks take cover, come round the side, call for help and run when badly hurt. Only a
+  few attack at the same time; the others wait for their turn.
+- Short Persian lines over people's heads (`src/ai/Talk.js`); all of them are in
+  `src/config/dialogue.js`, sorted by situation, ready to be changed.
 - Home (v1.16): the green door on Valiasr Street, south of the canal. Rest there to save, get
   your health back and let eight hours pass.
 - Fullscreen in landscape (with an orientation lock where the browser allows it). On a portrait
@@ -500,7 +515,8 @@ src/
   physics/             Collision (OBB/circle), PhysicsWorld (grid, raycast, character/vehicle)
   entities/            Character, CharacterModel, CharacterAnimator, Player, Helicopter
   vehicles/            VehicleCatalog (specs), VehicleModels, Vehicle (physics), VehicleManager
-  ai/                  Driver (path following), TrafficSystem, PedGraph, PedSystem, PoliceSystem,
+  ai/                  Mind, PedMind, Tactics, Talk (what people notice, decide and say),
+                       Driver (path following), TrafficSystem, PedGraph, PedSystem, PoliceSystem,
                        ChaosSystem (chases, robberies, fights)
   combat/              Weapons (table and models), CombatSystem (fighting, shooting, gun shop)
   missions/            Mission (base), MissionSystem, Race/Delivery/Timed/Heat, Markers
@@ -579,7 +595,7 @@ PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned
 ```
 
 The e2e smoke test loads the built game in a landscape phone viewport, then plays it with real
-touch events. It currently covers 42 checks:
+touch events. It currently covers 56 checks:
 
 - **Screen**: the game is turned on a portrait screen and not turned in landscape.
 - **On foot**: walking, camera drag, jumping.
@@ -597,6 +613,7 @@ touch events. It currently covers 42 checks:
   - buying, upgrading and painting a car in the garage;
   - riding a motorcycle, a wheelie and a fall;
   - a robbery, a street fight and a police chase;
+  - four tempers reacting to one crash, drivers going round a broken-down car;
   - automatic quality.
 
 The test fails on any console error and saves screenshots to `e2e/shots/`. It needs Playwright

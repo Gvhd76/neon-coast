@@ -1,16 +1,22 @@
 import { VEHICLES, pickTrafficModel } from '../vehicles/VehicleCatalog.js';
-import { PathFollower, steerTo, speedControl, obstacleAhead } from './Driver.js';
+import { PathFollower, steerTo, speedControl, obstacleAhead, sideFree, crossingAhead } from './Driver.js';
+import { AI } from '../config/tuning.js';
+import { groundHeightAt } from '../world/CityLayout.js';
 import { TrafficLights } from '../world/TrafficLights.js';
 import { SQUARE } from '../world/SquareLayout.js';
-import { RNG } from '../core/math.js';
+import { RNG, damp } from '../core/math.js';
 
 const TMP = { x: 0, z: 0 };
+const TMP2 = { x: 0, z: 0 };
+const desired0 = (ai) => ai.lastEdge.speed * ai.speedF;
 const TURN_WEIGHTS = { straight: 5, right: 3, left: 2, uturn: 1 };
 
 /**
  * Ambient traffic. Cars are spawned on lanes around the player (out of sight), follow the
  * lane graph with pure pursuit, obey the traffic signals, yield at busy intersections,
- * keep their distance, honk when blocked and are recycled when far away.
+ * keep their distance and are recycled when far away. Every driver has a temper (AI.drivers): how
+ * fast, how patient, how ready to overtake. They pass what is slow or broken down, brake hard for
+ * whoever jumps out, stop after a crash, turn round where the road is blocked or shots are fired.
  */
 export class TrafficSystem {
   constructor(game) {
@@ -27,6 +33,7 @@ export class TrafficSystem {
         v.ai.angry = 6;
         if (Math.random() < 0.7) this.honk(v.ai, true);
       }
+      for (const c of [v, other]) if (c?.ai?.kind === 'traffic' && other && speed > 3.5) this.crashed(c.ai, c === v ? other : v, speed);
     });
   }
 
@@ -46,36 +53,223 @@ export class TrafficSystem {
       if (!g.vehicles.isClear(lp.x, lp.z, 11)) continue;
       const e = lp.edge;
       if (this.roads.nodes[e.to].round && lp.lane !== 0) continue;
-      const model = forceModel || pickTrafficModel(() => this.rng.next());
-      const spec = VEHICLES[model];
-      const v = g.vehicles.spawn(model, lp.x, lp.z, lp.h, {
-        color: spec.colors[Math.floor(this.rng.next() * spec.colors.length)],
-        npcDriver: true,
-        parked: false,
-        fuel: 1,
-      });
-      const ai = {
-        kind: 'traffic',
-        v,
-        follower: new PathFollower(),
-        lastEdge: e,
-        lastLane: lp.lane,
-        speedF: 0.82 + this.rng.next() * 0.25,
-        stuck: 0,
-        honkT: 0,
-        reverseT: 0,
-        angry: 0,
-      };
-      if (e.ring) ai.leave = lp.lane === 2; // the outer lane leads out at the next mouth
-      this.follow(ai, e, e.lanes[lp.lane], lp.t);
-      this.extend(ai);
-      v.ai = ai;
-      v.driver = ai;
-      const sp = e.speed * 0.6;
-      v.vx = Math.sin(v.h) * sp;
-      v.vz = Math.cos(v.h) * sp;
-      this.list.push(ai);
+      return this.place(forceModel || pickTrafficModel(() => this.rng.next()), e, lp.lane, lp.t, lp.h, lp.x, lp.z);
+    }
+    return null;
+  }
+
+  /** A new car with its driver in lane `lane` of edge `e`, fraction `t` along; `via` = the street it takes next. */
+  place(model, e, lane, t, h, x, z, via = null) {
+    const spec = VEHICLES[model];
+    const v = this.game.vehicles.spawn(model, x, z, h, {
+      color: spec.colors[Math.floor(this.rng.next() * spec.colors.length)],
+      npcDriver: true,
+      parked: false,
+      fuel: 1,
+    });
+    const ai = {
+      kind: 'traffic',
+      v,
+      follower: new PathFollower(),
+      lastEdge: e,
+      lastLane: lane,
+      via,
+      stuck: 0,
+      honkT: 0,
+      reverseT: 0,
+      angry: 0,
+    };
+    this.temper(ai);
+    if (e.ring) ai.leave = lane === 2; // the outer lane leads out at the next mouth
+    this.follow(ai, e, e.lanes[lane], t);
+    this.extend(ai);
+    v.ai = ai;
+    v.driver = ai;
+    const sp = e.speed * 0.6;
+    v.vx = Math.sin(v.h) * sp;
+    v.vz = Math.cos(v.h) * sp;
+    this.list.push(ai);
+    return ai;
+  }
+
+  /** What kind of driver this is. */
+  temper(ai) {
+    const D = Object.entries(AI.drivers);
+    let x = this.rng.next() * D.reduce((s, [, d]) => s + d.w, 0);
+    const [name, d] = D.find(([, k]) => (x -= k.w) <= 0) || D[0];
+    ai.mood = name;
+    ai.speedF = d.speed[0] + this.rng.next() * (d.speed[1] - d.speed[0]);
+    ai.patience = d.patience * (0.8 + this.rng.next() * 0.5);
+    ai.pass = null;
+    ai.off = 0; // how far left of the lane they are driving (overtaking)
+    ai.blockT = ai.crashT = ai.scareT = ai.brakeT = ai.lookT = 0;
+    ai.skipT = 0;
+    ai.id = this.nextId = (this.nextId || 0) + 1;
+  }
+
+  // ------------------------------------------------------------------ what happens around them
+  /** After a crash the driver stops and takes stock; the hot ones have something to say. */
+  crashed(ai, other, speed) {
+    if (ai.crashT > 0 || ai.blindT > 0 || ai.slowT > 0 || ai.patrol) return;
+    const hurried = ai.mood === 'hot' || ai.mood === 'hurried';
+    ai.crashT = (speed > 9 ? 5 : 2.5) + this.rng.next() * (hurried ? 1.5 : 5);
+    ai.crashSay = 0.6;
+    ai.pass = null;
+  }
+
+  /** A shot, an explosion or a crash within earshot. */
+  hear(type, x, z, loud) {
+    for (const ai of this.list) {
+      const v = ai.v;
+      const d = Math.hypot(v.x - x, v.z - z);
+      if (d > loud || ai.patrol || ai.blindT > 0) continue;
+      const ahead = (x - v.x) * Math.sin(v.h) + (z - v.z) * Math.cos(v.h) > 0;
+      if (type === 'crash') {
+        if (ahead && d < 26) ai.lookT = 5; // drive past slowly and stare
+        continue;
+      }
+      if (ai.scareT > 0) continue;
+      ai.scareT = 7 + this.rng.next() * 5;
+      if (ahead && d > 9 && v.speed < 16 && !v.bike) {
+        // Not that way.
+        ai.fleeT = 0.3 + this.rng.next() * 0.5;
+      }
+    }
+  }
+
+  /** Someone at the kerb waves: a free taxi close by, coming their way on the near side, stops. */
+  hail(p, x, z) {
+    for (const ai of this.list) {
+      const v = ai.v;
+      if (v.model !== 'taxi' || ai.pickup || ai.fare > 0 || ai.crashT > 0 || ai.scareT > 0 || ai.pass) continue;
+      const rx = x - v.x;
+      const rz = z - v.z;
+      const along = rx * Math.sin(v.h) + rz * Math.cos(v.h);
+      const right = -rx * Math.cos(v.h) + rz * Math.sin(v.h);
+      if (along < 9 + v.speed * 0.9 || along > 48 || right < 1 || right > 7.5) continue;
+      ai.pickup = { p, x, z, t: 0, here: false };
       return ai;
+    }
+    return null;
+  }
+
+  /** A free taxi comes along the street of someone who is waiting for one (in place of the next car). */
+  sendCab(x, z) {
+    const g = this.game;
+    const n = this.roads.nearestLane(x, z);
+    const e = n?.edge;
+    if (!e || e.ring || n.dist > 6) return null;
+    // Back along the streets that lead here, up to three junctions away; `way` = the streets to take.
+    let tier = [{ e, way: [] }];
+    for (let depth = 0; depth < 4 && tier.length; depth++) {
+      const up = [];
+      for (const { e: f, way } of tier) {
+        const l = f.lanes[f.lanes.length - 1];
+        for (const at of [0.85, 0.5, 0.15]) {
+          if (!depth && (n.t - at) * l.len < 26) continue;
+          const p = this.roads.laneAt(l, at);
+          if (Math.hypot(p.x - g.player.x, p.z - g.player.z) < 30 || g.isVisible(p.x, 1, p.z, 4) || !g.vehicles.isClear(p.x, p.z, 9)) continue;
+          return this.place('taxi', f, l.k, at, Math.atan2(p.dx, p.dz), p.x, p.z, way);
+        }
+        const node = this.roads.nodes[f.from];
+        if (node.round) continue;
+        for (const dir in node.inc) {
+          const k = this.roads.edges[node.inc[dir]];
+          const o = !k.ring && this.roads.nextOptions(k).find((q) => q.edge === f);
+          if (o && (o.turn === 'straight' || o.turn === 'right')) up.push({ e: k, way: [f, ...way] });
+        }
+      }
+      tier = up;
+    }
+    return null;
+  }
+
+  /** Is this vehicle not going anywhere: broken down, parked, or standing there with the player in it? */
+  dead(o) {
+    if (o.speed > 0.7) return false;
+    if (!o.ai || o.wrecked) return true;
+    return o.ai.kind === 'traffic' ? o.ai.crashT > 0 || !!o.ai.pickup : o.ai.state === 'stop' || o.ai.state === 'stopped' || o.ai.state === 'empty';
+  }
+
+  /** Room to go round `o`? Returns how far to the left (+) or right (-), or 0. */
+  wayRound(ai, o, front) {
+    const g = this.game;
+    const v = ai.v;
+    const fx = Math.sin(v.h);
+    const fz = Math.cos(v.h);
+    const rx = o.x - v.x;
+    const rz = o.z - v.z;
+    const along = rx * fx + rz * fz;
+    const left = rx * fz - rz * fx;
+    const turn = Math.abs(Math.sin((o.h || 0) - v.h));
+    const need = (o.halfWidth || 0.4) + turn * ((o.halfLength || 0.4) - (o.halfWidth || 0.4)) + v.halfWidth + 0.55;
+    for (const side of [1, -1]) {
+      const lat = left + side * need;
+      if (Math.abs(lat) > 5.4) continue;
+      // Road all the way (never over the pavement), nothing solid, nobody coming.
+      let ok = true;
+      for (let k = 0; k <= along + 6 && ok; k += 3) {
+        for (const e of [lat - v.halfWidth, lat + v.halfWidth]) if (groundHeightAt(v.x + fx * k + fz * e, v.z + fz * k - fx * e) > 0.08) ok = false;
+      }
+      if (!ok || !sideFree(v, lat, g.vehicles.list, Math.max(front, along + 7), 6, o)) continue;
+      const x0 = v.x + fz * lat;
+      const z0 = v.z - fx * lat;
+      if (g.physics.raycast(x0, 0.7, z0, x0 + fx * (along + 6), 0.7, z0 + fz * (along + 6), 0.4) < 1) continue;
+      return lat;
+    }
+    return 0;
+  }
+
+  /** Decides on overtaking and keeps the manoeuvre going. Returns the thing being passed, if any. */
+  overtake(ai, ob, desired, stopIn, dt) {
+    const v = ai.v;
+    const P = ai.pass;
+    if (P) {
+      P.t += dt;
+      const o = P.o;
+      const along = (o.x - v.x) * Math.sin(v.h) + (o.z - v.z) * Math.cos(v.h);
+      const past = along < -((o.halfLength || 0.5) + v.halfLength + 1);
+      if (past || P.t > 14 || o.active === false || (o.speed || 0) > v.speed + 6) ai.pass = null;
+      return ai.pass?.o || null;
+    }
+    if (!ob || ai.pickup || ai.lastEdge.ring || v.reservedBy) {
+      ai.blockT = Math.max(0, ai.blockT - dt * 2);
+      return null;
+    }
+    const o = ob.other;
+    const car = !!o.halfLength;
+    const os = car ? o.speed : o.horizontalSpeed || 0;
+    const gone = car ? this.dead(o) : os < 0.3 && ai.blockT > 5;
+    const slow = car && !gone && os > 0.8 && os < desired0(ai) * 0.62 && Math.cos(o.h - v.h) > 0.7;
+    if (!gone && !slow) {
+      ai.blockT = Math.max(0, ai.blockT - dt);
+      return null;
+    }
+    ai.blockT += dt;
+    const wait = gone ? (o === this.game.player.vehicle ? ai.patience : 0.6 + ai.patience * 0.12) : ai.patience * 0.7;
+    if (ai.blockT < wait || ob.gap > 24) return null;
+    // Not just before the lights, unless the way is really blocked.
+    if (slow && (stopIn < 32 || ai.mood === 'timid')) return null;
+    if (gone && ob.gap < 3.4 && v.speed < 1) {
+      // Too close to swing out: a little backwards first, when there is room.
+      if (ai.reverseT <= 0 && !(ai.backT > 0) && sideFree(v, 0, this.game.vehicles.list, 0, 4.5, o)) {
+        ai.reverseT = 1.15;
+        ai.straight = true;
+        ai.backT = 4;
+      }
+      return null;
+    }
+    const lat = this.wayRound(ai, o, slow ? 24 : 10);
+    if (lat) {
+      ai.pass = { o, lat, t: 0 };
+      ai.blockT = 0;
+      this.passes = (this.passes || 0) + 1;
+      return o;
+    }
+    // No way past at all: turn round.
+    if (gone && ai.blockT > 5 + ai.patience * 1.5) {
+      ai.blockT = -6;
+      if (this.turnBack(ai)) ai.turnT = 7;
     }
     return null;
   }
@@ -86,7 +280,8 @@ export class TrafficSystem {
     const fz = Math.cos(v.h);
     const n = this.roads.nearestLane(v.x, v.z, (e, l, dx, dz) => dx * fx + dz * fz > 0.2);
     if (!n || n.dist > 12) return false;
-    const ai = { kind: 'traffic', v, follower: new PathFollower(), lastEdge: n.edge, lastLane: n.lane, speedF: 0.95, stuck: 0, honkT: 0, reverseT: 0, angry: 0 };
+    const ai = { kind: 'traffic', v, follower: new PathFollower(), lastEdge: n.edge, lastLane: n.lane, stuck: 0, honkT: 0, reverseT: 0, angry: 0 };
+    this.temper(ai);
     if (n.edge.ring) ai.leave = n.lane === 2;
     this.follow(ai, n.edge, n.edge.lanes[n.lane], n.t);
     this.extend(ai);
@@ -136,6 +331,11 @@ export class TrafficSystem {
       for (const o of opts) total += TURN_WEIGHTS[o.turn];
       let x = this.rng.next() * total;
       let pick = opts[0];
+      if (ai.via?.length) {
+        const next = ai.via.shift();
+        pick = opts.find((o) => o.edge === next) || pick;
+        x = 1e9;
+      }
       for (const o of opts) {
         x -= TURN_WEIGHTS[o.turn];
         if (x <= 0) {
@@ -177,6 +377,7 @@ export class TrafficSystem {
 
   honk(ai, force = false) {
     if (!force && ai.honkT > 0) return;
+    this.game.peds?.mind.noise('horn', ai.v.x, ai.v.z);
     ai.honkT = 3 + Math.random() * 3;
     this.game.audio?.play('horn', ai.v.x, ai.v.z);
   }
@@ -206,7 +407,14 @@ export class TrafficSystem {
     if (f.remaining() < 10) this.extend(ai);
     ai.honkT -= dt;
     ai.angry = Math.max(0, ai.angry - dt);
-    let desired = ai.lastEdge.speed * ai.speedF * (ai.angry > 0 ? 1.25 : 1);
+    ai.scareT = Math.max(0, ai.scareT - dt);
+    ai.lookT = Math.max(0, ai.lookT - dt);
+    ai.backT = Math.max(0, (ai.backT || 0) - dt);
+    if (ai.fare > 0) ai.fare -= dt;
+    if (ai.fleeT > 0 && (ai.fleeT -= dt) <= 0 && this.turnBack(ai)) ai.turnT = 6;
+    let desired = desired0(ai) * (ai.angry > 0 ? 1.25 : 1) * (ai.scareT > 0 ? 1.35 : 1);
+    if (ai.lookT > 0) desired = Math.min(desired, 6.5);
+    let stopIn = 99;
     // Upcoming stop line (signals / yielding).
     const P = f.pts;
     for (let k = f.i; k < Math.min(P.length, f.i + 10); k++) {
@@ -217,6 +425,7 @@ export class TrafficSystem {
       if (d > 45) break;
       const node = p.stop.node;
       if (node.pass) continue; // the middle of a bridge, not a junction
+      stopIn = d;
       let stop = false;
       if (node.signal) {
         const st = R.signalFor(node, p.stop.dir, this.clock);
@@ -261,25 +470,82 @@ export class TrafficSystem {
       desired = Math.min(9, Math.max(desired, 7));
     }
     // Keep distance from whatever is ahead.
-    const ob = obstacleAhead(v, blind ? this.game.vehicles.list.filter((o) => o !== ai.blindTo) : this.game.vehicles.list, people, 30, v.bike ? 1.3 : 2.1);
+    const all = this.game.vehicles.list;
+    let ob = obstacleAhead(v, blind ? all.filter((o) => o !== ai.blindTo) : all, people, 30, v.bike ? 1.3 : 2.1);
+    const passing = blind ? null : this.overtake(ai, ob, desired, stopIn, dt);
+    if (passing) {
+      if (ob?.other === passing) {
+        // Still behind it: slowly out to the side.
+        desired = Math.min(desired, Math.max(3.2, Math.min(8, (passing.speed || 0) + ob.gap * 0.6)));
+        if (ob.gap < 0.7) desired = 0;
+        ob = null;
+      } else desired = Math.min(desired * 1.15, (passing.speed || 0) + 8);
+      // Somebody has turned up on that side after all.
+      if (!sideFree(v, ai.pass.lat - ai.off, all, 7, 0, passing) && Math.abs(ai.off) < 1) ai.pass = null;
+    }
+    ai.off = damp(ai.off, ai.pass ? ai.pass.lat : 0, ai.pass ? 2.6 : 1.8, dt);
     let blockedByPlayer = false;
     if (ob) {
       desired = Math.min(desired, Math.max(0, (ob.gap - 2.2) * 0.85), Math.sqrt(2 * 4.5 * Math.max(0, ob.gap - 2)));
       if (ob.gap < 1.2) desired = 0;
       blockedByPlayer = ob.other === this.game.player.vehicle || ob.other === this.game.player.ch;
     }
+    // Emergency stop: something is right in front, or about to be.
+    let hard = false;
+    if (v.speed > 4 && !blind) {
+      if (ob) {
+        const o = ob.other;
+        const os = (o.vx || 0) * Math.sin(v.h) + (o.vz || 0) * Math.cos(v.h);
+        const closing = v.speed - os;
+        hard = closing > 3 && ob.gap - 0.8 < (closing * closing) / 13;
+      }
+      const cut = !hard && crossingAhead(v, this.crossers(people));
+      if (cut) {
+        desired = Math.min(desired, Math.max(0, (cut.gap - 1.5) * 1.1));
+        if (cut.gap < 3 + v.speed * 0.75) (hard = true), (ob = cut);
+      }
+      if (hard && ai.brakeT <= 0) {
+        ai.brakeT = 2.5;
+        this.brakes = (this.brakes || 0) + 1;
+        if (ai.mood !== 'timid') this.honk(ai);
+        this.game.talk?.say(ob.other.halfLength ? 'driverHot' : 'driverPed', v);
+      }
+    }
+    ai.brakeT = Math.max(0, ai.brakeT - dt);
+    // After a crash: stop, a word or two, then on with it.
+    if (ai.crashT > 0) {
+      ai.crashT -= dt;
+      desired = 0;
+      if (ai.crashSay > 0 && (ai.crashSay -= dt) <= 0 && ai.mood !== 'timid') this.game.talk?.say('driverCrash', v);
+    }
+    // A fare at the kerb.
+    let kerb = 0;
+    if (ai.pickup) {
+      const k = ai.pickup;
+      k.t += dt;
+      const along = (k.x - v.x) * Math.sin(v.h) + (k.z - v.z) * Math.cos(v.h) + v.halfLength * 0.22;
+      kerb = 1.1;
+      desired = Math.min(desired, Math.sqrt(2 * 3 * Math.max(0, along)));
+      if (v.speed < 0.7 && (along < 1.4 || (along < 7 && k.t > 7))) k.here = true; // (or as near as they can get)
+      if (k.here) desired = 0;
+      if (k.t > 24 || along < -4 || k.p.act?.cab !== ai) ai.pickup = null;
+    }
     // Stuck handling: honk at the player, back up from walls, or give up when unseen.
     if (desired > 2 && v.speed < 0.6 && !ob) ai.stuck += dt;
     else if (blockedByPlayer && v.speed < 0.6) {
       ai.stuck += dt * 0.5;
-      if (ai.stuck > 2.5) this.honk(ai);
+      if (ai.stuck > ai.patience * 0.5) {
+        if (ai.honkT <= 0) this.game.talk?.say('driverHot', v);
+        this.honk(ai);
+      }
     } else ai.stuck = Math.max(0, ai.stuck - dt * 2);
     if (ai.reverseT > 0) {
       ai.reverseT -= dt;
       v.throttle = 0;
       v.brake = 0.8;
       v.handbrake = false;
-      v.steer = -steerTo(v, f.next ? f.next.x : v.x, f.next ? f.next.z : v.z);
+      v.steer = ai.straight ? 0 : -steerTo(v, f.next ? f.next.x : v.x, f.next ? f.next.z : v.z);
+      if (ai.reverseT <= 0) ai.straight = false;
       return;
     }
     if ((ai.stuck > 4 && !ob) || (ai.still > 32 && ai.still % 8 < dt * 1.5)) {
@@ -296,7 +562,24 @@ export class TrafficSystem {
     }
     if (pull) desired = Math.min(desired, 3.5);
     speedControl(v, desired);
+    if (hard) {
+      v.throttle = 0;
+      v.brake = 1;
+    }
     const la = f.lookahead(v, 4.5 + v.speed * 0.45, TMP);
+    if (Math.abs(ai.off) > 0.05) {
+      // Out of the lane to pass something, along the direction the lane runs here.
+      const far = f.lookahead(v, 14 + v.speed * 0.5, TMP2);
+      const l = Math.hypot(far.x - v.x, far.z - v.z) || 1;
+      const px = l > 4 ? (far.x - v.x) / l : Math.sin(v.h);
+      const pz = l > 4 ? (far.z - v.z) / l : Math.cos(v.h);
+      la.x += pz * ai.off;
+      la.z -= px * ai.off;
+    }
+    if (kerb) {
+      la.x -= Math.cos(v.h) * kerb;
+      la.z += Math.sin(v.h) * kerb;
+    }
     if (v.bike && !pull) {
       // Riders keep to the right of their lane.
       la.x -= Math.cos(v.h) * 0.8;
@@ -307,6 +590,18 @@ export class TrafficSystem {
       la.z += Math.sin(v.h) * 1.8;
     }
     v.steer = steerTo(v, la.x, la.z, 2.3);
+  }
+
+  /** What may cut across a driver's path: people on the road and the player's car. */
+  crossers(people) {
+    const out = this.crossBuf || (this.crossBuf = []);
+    if (this.crossAt === this.frame) return out;
+    this.crossAt = this.frame;
+    out.length = 0;
+    for (const c of people) if (c.horizontalSpeed > 1.2) out.push(c);
+    const pv = this.game.player.driving;
+    if (pv && pv.speed > 1.5) out.push(pv);
+    return out;
   }
 
   intersectionBusy(node, self) {
@@ -355,7 +650,17 @@ export class TrafficSystem {
       this.spawnTimer = 0.25;
       this.spawnOne();
     }
+    const w = g.peds?.mind.waiting();
+    if (w) {
+      // The taxi takes the place of a car nobody is looking at.
+      if (this.list.length >= target) {
+        const far = this.list.filter((a) => !a.patrol && !a.pickup && !(a.blindT > 0) && !(a.slowT > 0) && Math.hypot(a.v.x - p.x, a.v.z - p.z) > 60 && !g.isVisible(a.v.x, 1, a.v.z, 3));
+        if (far.length) this.despawn(far[0]);
+      }
+      w.sent = this.sendCab(w.x, w.z);
+    }
     const people = this.people();
+    this.frame = (this.frame || 0) + 1;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const ai = this.list[i];
       const v = ai.v;
@@ -383,7 +688,12 @@ export class TrafficSystem {
         this.despawn(ai);
         continue;
       }
-      this.drive(ai, dt, people);
+      // Cars far off are steered every third frame.
+      ai.skipT += dt;
+      if (d < 95 || (this.frame + ai.id) % 3 === 0) {
+        this.drive(ai, ai.skipT, people);
+        ai.skipT = 0;
+      }
     }
   }
 

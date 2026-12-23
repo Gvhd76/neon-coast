@@ -1,11 +1,13 @@
 import { StreetScenes } from './StreetScenes.js';
+import { PedMind } from './PedMind.js';
+import { coverSpot, sendRound, flankGoal } from './Tactics.js';
 import { Character } from '../entities/Character.js';
 import { randomAppearance, gangAppearance, applyLook, prepareLook, archetypeWeight, ARCHETYPES } from '../entities/CharacterModel.js';
 import { WEAPONS } from '../combat/Weapons.js';
 import { holdWeapon } from '../combat/Weapons.js';
 import { PedGraph } from './PedGraph.js';
 import { RNG, clamp, damp, dampAngle, wrapAngle } from '../core/math.js';
-import { MELEE } from '../config/tuning.js';
+import { MELEE, AI } from '../config/tuning.js';
 import { groundHeightAt, waterDepthAt, PROMENADE, SERVICES, GANG_TURFS } from '../world/CityLayout.js';
 
 const RUN = 5.0;
@@ -16,8 +18,9 @@ const IDLE_GESTURES = ['phone', 'cross', 'talk', null, null];
 
 /**
  * Ambient pedestrians. They stroll the sidewalk network, wait for the walk signal at crossings,
- * sit on benches, jump out of the way of cars, panic at crashes and explosions, and can be
- * knocked down (which counts as a crime when the player is driving). Characters are pooled.
+ * sit on benches, jump out of the way of cars and can be knocked down (which counts as a crime when
+ * the player is driving). What they notice and how each of them takes it is up to their mind
+ * (PedMind.js). Characters are pooled.
  */
 export class PedSystem {
   constructor(game) {
@@ -32,12 +35,13 @@ export class PedSystem {
     this.yelpT = 0;
     this.frame = 0;
     game.peds = this;
+    this.mind = new PedMind(this);
+    this.nextId = 0;
     this.scenes = new StreetScenes(game);
     this.gangs = GANG_TURFS.map((t, i) => ({ id: i, x: t.x, z: t.z, members: [], hostile: false, cool: 0, placed: false }));
     const bus = game.bus;
     bus.on('character-hit', (e) => e.ch.ped && this.onHit(e.ch.ped, e.v, e.speed, e.nx, e.nz));
     bus.on('explosion', ({ x, z }) => this.onExplosion(x, z));
-    bus.on('impact', ({ x, z, speed }) => speed > 9 && this.panic(x, z, 18, 5));
     bus.on('carjack', ({ v }) => this.onCarjack(v));
     bus.on('rider-thrown', (e) => this.throwRider(e));
   }
@@ -169,11 +173,22 @@ export class PedSystem {
       phone: this.rng.chance(0.1),
       idleGesture: this.rng.pick(IDLE_GESTURES),
     });
+    p.id = this.nextId++;
+    p.skipT = 0;
+    p.brokeAt = 0;
+    p.saidCover = p.arriving = p.helped = false;
+    p.flank = null;
+    p.cover = null;
+    p.coverT = 0;
+    this.mind.init(p);
     this.list.push(p);
     return p;
   }
 
   release(p) {
+    this.mind.drop(p);
+    this.mind.turns.drop(p);
+    this.game.talk?.hush(p.ch);
     if (p.agent) this.game.chaos.onReleased(p);
     if (p.bench) this.benchUsers.delete(p.bench);
     p.bench = null;
@@ -230,6 +245,7 @@ export class PedSystem {
   reset() {
     for (const p of [...this.list]) this.release(p);
     this.scenes.reset();
+    this.mind.reset();
     this.benchUsers.clear();
     for (const t of this.gangs) {
       t.members.length = 0;
@@ -261,8 +277,9 @@ export class PedSystem {
     const n = N[p.node];
     p.cross = null;
     p.hurry = false;
-    // Sometimes take a seat on a free bench nearby.
-    if (this.rng.chance(0.16)) {
+    if (this.mind.routine(p, n)) return;
+    // Sometimes take a seat on a free bench nearby (after lunch more than in the rush hour).
+    if (this.rng.chance(this.mind.day().sit)) {
       const b = this.freeBench(n.x, n.z, 9);
       if (b) {
         p.bench = b;
@@ -290,12 +307,16 @@ export class PedSystem {
     const n = this.graph.nodes[p.node];
     let opts = n.links.filter((l) => l.to !== p.prev && !(avoidCrossing && l.cross));
     if (!opts.length) opts = n.links;
+    // Not back to where something frightening happened a moment ago.
+    const N = this.graph.nodes;
+    const now = this.clock;
+    const weight = (l) => (l.cross ? 0.7 : 1) * (p.mem.list.length ? 1.02 - p.mem.danger(N[l.to].x, N[l.to].z, now) : 1);
     let total = 0;
-    for (const l of opts) total += l.cross ? 0.7 : 1;
+    for (const l of opts) total += weight(l);
     let x = this.rng.next() * total;
     let pick = opts[0];
     for (const l of opts) {
-      x -= l.cross ? 0.7 : 1;
+      x -= weight(l);
       if (x <= 0) {
         pick = l;
         break;
@@ -357,18 +378,16 @@ export class PedSystem {
     if (p.state !== 'dodge') p.state = 'flee';
   }
 
-  /** Everyone nearby runs away; with `gun` (the player shooting) gangs nearby join the fight. */
-  panic(x, z, radius, time, gun = false) {
+  /**
+   * Shots or worse: everyone within `radius` takes notice, each in their own way; with `gun` (the
+   * player shooting) gangs nearby join the fight.
+   */
+  panic(x, z, radius, time, gun = false, type = 'gun') {
     const r2 = radius * radius;
-    for (const p of this.list) {
-      const d2 = (p.ch.x - x) ** 2 + (p.ch.z - z) ** 2;
-      if (d2 >= r2) continue;
-      if (p.gang) {
-        if (gun && d2 < 28 * 28 && p.state !== 'dead') this.gangAlert(p.gang);
-        continue;
-      }
-      this.flee(p, x, z, time);
+    if (gun) {
+      for (const p of this.list) if (p.gang && p.state !== 'dead' && (p.ch.x - x) ** 2 + (p.ch.z - z) ** 2 < Math.min(r2, 28 * 28)) this.gangAlert(p.gang);
     }
+    this.mind.noise(type, x, z, { loud: radius, who: gun ? 'player' : null });
   }
 
   dodge(p, dx, dz, v) {
@@ -379,7 +398,8 @@ export class PedSystem {
     p.dodgeZ = dz;
     p.fleeX = v.x;
     p.fleeZ = v.z;
-    p.fleeT = v.driver === 'player' ? 4 + this.rng.next() * 3 : 0;
+    p.fleeT = v.driver === 'player' && p.trait === 'timid' ? 4 + this.rng.next() * 3 : 0;
+    p.dodged = v.driver === 'player' ? 'player' : 'car';
     if (this.yelpT <= 0) {
       this.yelpT = 0.4;
       this.game.audio?.play('yelp', p.ch.x, p.ch.z);
@@ -428,7 +448,7 @@ export class PedSystem {
       if (p.gang) this.gangAlert(p.gang);
     }
     if (p.health <= 0) this.onKilled(p);
-    this.panic(ch.x, ch.z, 24, 7);
+    this.mind.noise('hurt', ch.x, ch.z, { victim: p, who: byPlayer ? 'player' : null, loud: 24 });
   }
 
   // ------------------------------------------------------------------ fighting
@@ -472,7 +492,9 @@ export class PedSystem {
       g.audio?.play('yelp', ch.x, ch.z);
     }
     if (dead) this.onKilled(p);
-    this.panic(ch.x, ch.z, kind === 'bullet' ? 26 : 12, 7);
+    if (kind === 'bullet') this.panic(ch.x, ch.z, 26, 7);
+    else this.mind.noise('fight', ch.x, ch.z, { victim: p, who: byPlayer ? 'player' : null });
+    if (byPlayer) p.mem.add('attack', ch.x, ch.z, this.clock, 'player');
     if (p.agent) {
       g.chaos.onHurt(p, amount, dead, byPlayer);
       return;
@@ -506,7 +528,8 @@ export class PedSystem {
     }
     const pl = this.game.player;
     const armed = this.game.combat?.weapon.kind === 'gun';
-    if (p.look.temper === 'fight' && kind !== 'bullet' && !armed && p.health > 30) this.startFight(p);
+    const tough = p.look.temper === 'fight' ? p.trait !== 'timid' : p.trait === 'hot' || (p.trait === 'brave' && this.rng.chance(0.5));
+    if (tough && kind !== 'bullet' && !armed && p.health > 30) this.startFight(p);
     else {
       p.provoked = false;
       this.flee(p, pl.x, pl.z, 9);
@@ -530,6 +553,8 @@ export class PedSystem {
 
   endFight(p) {
     this.clearCombatAnim(p);
+    this.mind.turns.drop(p);
+    p.ch.animState.duck = 0;
     if (p.gang) {
       p.state = 'toSpot';
       p.tx = p.spotX;
@@ -564,9 +589,61 @@ export class PedSystem {
       this.endFight(p);
       return [0, 0];
     }
+    // Badly hurt: this one has had enough.
+    if (p.health < AI.weakHealth && !p.brokeAt) {
+      p.brokeAt = p.fightT || 0.01;
+      this.lose(p);
+      return [0, 0];
+    }
     p.faceH = Math.atan2(dx, dz);
+    const mind = this.mind;
+    const now = this.clock;
+    s.duck = Math.max(0, (s.duck || 0) - dt * 5);
     let tvx = 0;
     let tvz = 0;
+    // Sent round the side: get there first.
+    const side = !inCar && p.atkT < 0 ? flankGoal(p, pl, w.kind === 'gun' ? clamp(d, 7, 13) : 3.2, now) : null;
+    if (side && d < 32) {
+      s.aim = 0;
+      s.guard = false;
+      const v = mind.go(p, side.x, side.z, 5, 0.5);
+      if (v[0] || v[1]) {
+        p.faceH = undefined;
+        return v;
+      }
+    }
+    // Only a couple of them attack at a time; the others hide, come round the side or wait.
+    const wantTurn = w.kind === 'gun' ? d < w.range * 0.85 : d < 7 && !inCar;
+    const turn = p.atkT >= 0 || (wantTurn && mind.turns.ask(w.kind === 'gun' ? 'shoot' : 'melee', p, now, w.kind === 'gun' ? 2.4 : 2.8, w.kind === 'gun' ? 1.6 : 1.2));
+    if (!turn && wantTurn) {
+      s.aim = 0;
+      if (w.kind === 'gun') {
+        p.coverT -= dt;
+        if (p.coverT <= 0) {
+          p.coverT = 2.5;
+          p.cover = coverSpot(g, ch, pl, (p.id % 3 - 1) * 1.1, 11);
+        }
+        if (p.cover) {
+          if (Math.hypot(p.cover.x - ch.x, p.cover.z - ch.z) > 0.7) {
+            p.faceH = undefined;
+            return mind.go(p, p.cover.x, p.cover.z, 4.8, 0.5);
+          }
+          if (!p.saidCover) {
+            p.saidCover = true;
+            mind.say('gangCover', ch, true);
+          }
+          s.duck = Math.min(1, s.duck + dt * 9);
+          return [0, 0];
+        }
+      } else {
+        // Circling with the fists up, out of reach.
+        s.guard = d < 6;
+        const side = p.id % 2 ? 1 : -1;
+        const want = clamp((d - 3.4) * 1.6, -2.4, 3.4);
+        if (d < 5 && this.rng.next() < dt * 0.12) mind.say('gangTaunt', ch);
+        return [(dx / d) * want + (-dz / d) * 1.1 * side, (dz / d) * want + (dx / d) * 1.1 * side];
+      }
+    }
     if (w.kind === 'gun') {
       s.aim = w.hands === 1 ? 1 : 2;
       s.guard = false;
@@ -641,10 +718,82 @@ export class PedSystem {
     return [tvx, tvz];
   }
 
+  /** Too badly hurt to go on: calls for the others and runs for it. */
+  lose(p) {
+    const pl = this.game.player;
+    const turf = p.gang;
+    this.clearCombatAnim(p);
+    p.ch.animState.duck = 0;
+    this.mind.turns.drop(p);
+    p.state = 'walk';
+    p.provoked = false;
+    if (turf) {
+      this.mind.say('gangWeak', p.ch, true);
+      this.callHelp(turf);
+      const k = turf.members.indexOf(p);
+      if (k >= 0) turf.members.splice(k, 1);
+      p.gang = null;
+      p.weapon = null;
+      holdWeapon(p.ch, null);
+    } else this.mind.say('surrender', p.ch, true);
+    this.flee(p, pl.x, pl.z, 12);
+  }
+
+  /** Friends from round the corner (in place of passers-by further off, never on top of them). */
+  callHelp(turf) {
+    if (turf.helped) return;
+    turf.helped = true;
+    turf.helpT = 3.5;
+    turf.helpers = AI.helpers;
+  }
+
+  bringHelp(turf) {
+    const g = this.game;
+    const px = g.player.x;
+    const pz = g.player.z;
+    for (let tries = 0; tries < 14; tries++) {
+      const pt = this.graph.randomPoint(() => this.rng.next(), px, pz);
+      const d = Math.hypot(pt.x - px, pt.z - pz);
+      if (d < 24 || d > 60 || g.isVisible(pt.x, 1, pt.z, 1.5)) continue;
+      if (this.list.length >= this.targetCount()) {
+        let far = null;
+        let best = 20;
+        for (const q of this.list) {
+          if (q.gang || q.agent || q.scene || q.state === 'fight') continue;
+          const qd = Math.hypot(q.ch.x - px, q.ch.z - pz);
+          if (qd > best && !g.isVisible(q.ch.x, 1, q.ch.z, 1.2)) (best = qd), (far = q);
+        }
+        if (!far) return;
+        this.release(far);
+      }
+      const p = this.obtain(pt.x, pt.z, true);
+      p.gang = turf;
+      p.health = 110;
+      p.spotX = turf.x + this.rng.range(-1.5, 1.5);
+      p.spotZ = turf.z + this.rng.range(-1.5, 1.5);
+      p.weapon = this.rng.chance(0.5) ? 'pistol' : 'bat';
+      holdWeapon(p.ch, p.weapon);
+      p.ch.teleport(pt.x, pt.z, Math.atan2(px - pt.x, pz - pt.z));
+      turf.members.push(p);
+      this.startFight(p);
+      p.arriving = true;
+      turf.helpers--;
+      return;
+    }
+  }
+
+  /** Who goes in from the front and who comes round the sides. */
+  planFight(turf) {
+    const L = turf.members.filter((m) => m.state === 'fight');
+    for (const m of sendRound(this.game.player, L, this.clock)) this.mind.say('gangFlank', m.ch);
+  }
+
   // ------------------------------------------------------------------ gangs
   gangAlert(turf) {
     if (turf.hostile) return;
     turf.hostile = true;
+    turf.planT = 0;
+    if (turf.members[0]) this.mind.say('gangAlert', turf.members[0].ch, true);
     for (const m of turf.members) this.startFight(m);
     const m0 = turf.members[0];
     if (m0 && this.yelpT <= 0) {
@@ -687,12 +836,34 @@ export class PedSystem {
       turf.cool -= dt;
       const d = Math.hypot(turf.x - px, turf.z - pz);
       if (!turf.members.length) {
-        turf.hostile = false;
+        turf.hostile = turf.helped = false;
+        turf.helpers = 0;
         if (d < 85 && d > 30 && turf.cool <= 0 && !g.isVisible(turf.x, 1, turf.z, 3)) this.spawnGang(turf);
         continue;
       }
       const alive = turf.members.filter((m) => m.state !== 'dead');
       if (!alive.length) turf.cool = 240;
+      if (turf.hostile) {
+        turf.planT -= dt;
+        if (turf.planT <= 0) {
+          turf.planT = 1.5;
+          this.planFight(turf);
+          if (alive.length < turf.members.length) this.callHelp(turf); // one of them is down
+          if (alive.length && !alive.some((m) => m.state === 'fight' || m.state === 'knocked' || m.state === 'down' || m.state === 'getup') && d > 45) turf.hostile = false;
+        }
+        if (turf.helpers > 0 && alive.length) {
+          turf.helpT -= dt;
+          if (turf.helpT <= 0) {
+            turf.helpT = 1.2;
+            this.bringHelp(turf);
+          }
+        }
+        for (const m of alive) {
+          if (!m.arriving || Math.hypot(m.ch.x - px, m.ch.z - pz) > 18) continue;
+          m.arriving = false;
+          this.mind.say('gangHelp', m.ch, true);
+        }
+      }
       // Gone out of range: everyone goes home (released when unseen).
       if (d > 130) {
         for (const m of [...turf.members]) if (!g.isVisible(m.ch.x, 1, m.ch.z, 1.2)) this.release(m);
@@ -790,7 +961,6 @@ export class PedSystem {
       this.yelpT = 0.4;
       g.audio?.play('yelp', x, z);
     }
-    this.panic(x, z, 16, 5);
   }
 
   // ------------------------------------------------------------------ per-frame
@@ -808,6 +978,7 @@ export class PedSystem {
     }
     this.updateGangs(dt);
     this.scenes.update(dt);
+    this.mind.update(dt);
     const visDist = Math.min(120, g.settings.preset.drawDistance * 0.5);
     const standing = this.standing;
     standing.length = 0;
@@ -822,9 +993,18 @@ export class PedSystem {
         this.release(p);
         continue;
       }
-      p.far = d > 70;
-      this.think(p, dt);
-      this.move(p, dt);
+      // Far away people live at a slower beat: every fourth frame, or every second one half-way.
+      p.far = d > AI.far;
+      p.mid = d > AI.mid;
+      p.skipT += dt;
+      const calm = p.state === 'walk' || p.state === 'wait' || p.state === 'idle' || p.state === 'sit' || p.state === 'hang' || p.state === 'act' || p.state === 'toBench' || p.state === 'toSpot';
+      if (!calm || !p.mid || (this.frame + p.id) % (p.far ? 4 : 2) === 0) {
+        const step = Math.min(0.1, p.skipT);
+        p.skipT = 0;
+        this.think(p, step);
+        if (p.active) this.move(p, step);
+        if (!p.active) continue;
+      }
       // Visuals with distance-based animation rate.
       ch.group.visible = d < visDist;
       if (ch.group.visible) {
@@ -858,9 +1038,10 @@ export class PedSystem {
     // Watch for danger (staggered).
     p.senseT -= dt;
     if (p.senseT <= 0 && !p.far) {
-      p.senseT = 0.12;
+      p.senseT = p.mid ? 0.3 : 0.12;
       if (p.state !== 'knocked' && p.state !== 'down' && p.state !== 'dead' && p.state !== 'getup' && p.state !== 'dodge' && p.state !== 'fight' && (p.state !== 'hang' || p.scene) && p.state !== 'chaos') this.sense(p);
     }
+    this.mind.think(p, dt);
     switch (p.state) {
       case 'walk':
       case 'toBench':
@@ -926,6 +1107,12 @@ export class PedSystem {
             p.tz = p.spotZ;
             break;
           }
+          if (p.helped) {
+            p.helped = false;
+            p.fleeT = 0;
+            this.resume(p);
+            break;
+          }
           if (p.fleeT <= 0) p.fleeT = 6;
           p.fleeX = p.fleeX || ch.x;
           p.state = 'flee';
@@ -942,7 +1129,7 @@ export class PedSystem {
     else p.waitT = 0;
     // Body language.
     const st = p.state;
-    if (st === 'chaos') return; // (posed by the ChaosSystem)
+    if (st === 'chaos' || st === 'act') return; // (posed by the ChaosSystem and the PedMind)
     if (st === 'fight' || st === 'knocked' || st === 'down' || st === 'dead') s.gesture = null;
     else if (st === 'hang' || st === 'idle' || st === 'wait') s.gesture = p.idleGesture;
     else if (st === 'walk' || st === 'toBench' || st === 'toSpot') s.gesture = p.phone ? 'phone' : null;
@@ -959,14 +1146,21 @@ export class PedSystem {
     const g = this.game;
     const ch = p.ch;
     for (const v of g.vehicles.near(ch.x, ch.z, 16, VEH)) {
+      if (p.act?.cab?.v === v) continue; // their taxi pulling up
       const sp2 = v.vx * v.vx + v.vz * v.vz;
       const rx = ch.x - v.x;
       const rz = ch.z - v.z;
       if (v.driver === 'player' && v.horn && sp2 < 400) {
         const fx = Math.sin(v.h);
         const fz = Math.cos(v.h);
-        if (rx * fx + rz * fz > 0 && rx * rx + rz * rz < 140) {
-          this.flee(p, v.x, v.z, 2.5);
+        if (rx * fx + rz * fz > 0 && rx * rx + rz * rz < 196) this.mind.notice(p, 'horn', v.x, v.z, 'player');
+      }
+      // A car creeping up on them: a step to the side is enough.
+      if (sp2 > 0.5 && sp2 < 9 && !(p.act?.kind === 'aside') && !p.stim && this.mind.open(p) && p.state !== 'sit' && !p.scene) {
+        const sp = Math.sqrt(sp2);
+        const ahead = (rx * v.vx + rz * v.vz) / sp;
+        if (ahead > 0 && ahead < v.halfLength + 2.2 && Math.abs(rx * v.vz - rz * v.vx) / sp < v.halfWidth + 0.5) {
+          this.mind.begin(p, { what: 'aside', type: 'horn', x: v.x, z: v.z, who: v.driver === 'player' ? 'player' : null, sev: 1, n: 1 });
           return;
         }
       }
@@ -990,6 +1184,7 @@ export class PedSystem {
       this.dodge(p, dx / l, dz / l, v);
       return;
     }
+    this.mind.watchPlayer(p);
   }
 
   move(p, dt) {
@@ -1036,6 +1231,11 @@ export class PedSystem {
       accel = 10;
     } else if (state === 'fight') {
       [tvx, tvz] = this.updateFight(p, dt);
+      if (!p.active) return;
+      accel = 10;
+    } else if (state === 'act') {
+      [tvx, tvz] = this.mind.steer(p, dt);
+      if (!p.active) return;
       accel = 10;
     } else if (state === 'hang') {
       const t = p.gang;
@@ -1053,14 +1253,15 @@ export class PedSystem {
       }
     } else if (state === 'walk' || state === 'toBench') {
       speed = p.hurry ? 2.8 : p.walk;
-      const dx = p.tx - ch.x;
-      const dz = p.tz - ch.z;
-      const dist = Math.hypot(dx, dz);
+      let dx = p.tx - ch.x;
+      let dz = p.tz - ch.z;
+      let dist = Math.hypot(dx, dz);
       // Arrived (or walked past the node).
       const passed = state === 'walk' && (dx * p.dirX + dz * p.dirZ < 0 || dist < 0.55);
       if (state === 'toBench' && dist < 0.45) {
         p.state = 'sit';
         p.t = SIT_TIME[0] + this.rng.next() * (SIT_TIME[1] - SIT_TIME[0]);
+        if (this.rng.chance(0.4)) this.mind.say('sit', ch);
         return;
       }
       if (passed) {
@@ -1073,8 +1274,24 @@ export class PedSystem {
         const w = roads.pedWindow(roads.nodes[p.cross.cross.node], p.cross.cross.axis, this.clock);
         p.hurry = w === 0 || (w > 0 && w < dist / p.walk);
       }
+      // Round a parked car or somebody standing in the way.
+      p.wayT -= dt;
+      if (p.wayT <= 0) {
+        p.wayT = p.mid ? 0.6 : 0.2;
+        this.findWay(p, dist);
+      }
+      if (p.wx !== undefined) {
+        dx = p.wx - ch.x;
+        dz = p.wz - ch.z;
+        dist = Math.hypot(dx, dz);
+        if (dist < 0.3) p.wx = undefined;
+      }
       tvx = (dx / (dist || 1)) * speed;
       tvz = (dz / (dist || 1)) * speed;
+      if (ch.blocked && !(p.detourT > 0) && dist > 0.8) {
+        p.detourT = 0.8;
+        p.detourSide = this.openSide(p, dx / dist, dz / dist);
+      }
       if (p.detourT > 0) {
         p.detourT -= dt;
         tvx += -tvz * 0.9 * p.detourSide;
@@ -1095,7 +1312,11 @@ export class PedSystem {
         accel = 16;
         if (p.t <= 0) {
           if (p.fleeT > 0) p.state = 'flee';
-          else this.resume(p);
+          else {
+            this.resume(p);
+            if (p.dodged) this.mind.notice(p, 'near', p.fleeX, p.fleeZ, p.dodged);
+          }
+          p.dodged = null;
         }
       } else {
         const dx = ch.x - p.fleeX;
@@ -1118,7 +1339,7 @@ export class PedSystem {
       tvx = ux * speed;
       tvz = uz * speed;
     }
-    if (state === 'fight' || state === 'hang' || (state === 'chaos' && p.faceH !== undefined)) {
+    if (state === 'fight' || state === 'hang' || ((state === 'chaos' || state === 'act') && p.faceH !== undefined)) {
       if (p.faceH !== undefined) ch.heading = dampAngle(ch.heading, p.faceH, state === 'hang' ? 4 : 12, dt);
     } else if (Math.abs(tvx) + Math.abs(tvz) > 0.05) ch.heading = dampAngle(ch.heading, Math.atan2(tvx, tvz), state === 'dodge' ? 14 : 8, dt);
     ch.vx = damp(ch.vx, tvx, accel, dt);
@@ -1154,6 +1375,45 @@ export class PedSystem {
         p.lastZ = ch.z;
       }
     }
+  }
+
+  /** The next point to walk to on the way to the target, when a car or a person stands in between. */
+  findWay(p, dist) {
+    const ch = p.ch;
+    p.wx = undefined;
+    if (p.far) return;
+    const w = this.game.chaos.roundCars(ch, p.tx, p.tz);
+    if (w.x !== p.tx || w.z !== p.tz) {
+      p.wx = w.x;
+      p.wz = w.z;
+      return;
+    }
+    const ux = (p.tx - ch.x) / (dist || 1);
+    const uz = (p.tz - ch.z) / (dist || 1);
+    const check = (o) => {
+      const rx = o.x - ch.x;
+      const rz = o.z - ch.z;
+      const along = rx * ux + rz * uz;
+      if (along < 0.2 || along > Math.min(2.4, dist - 0.4)) return false;
+      const lat = rx * uz - rz * ux; // (+ = to the left of the way)
+      if (Math.abs(lat) > 0.62) return false;
+      const sd = lat > 0 ? -1 : 1;
+      p.wx = o.x + uz * 0.85 * sd;
+      p.wz = o.z - ux * 0.85 * sd;
+      return true;
+    };
+    const pl = this.game.player;
+    if (!pl.inVehicle && pl.ch.horizontalSpeed < 0.6 && check(pl.ch)) return;
+    for (const c of this.standing) if (c !== ch && c.horizontalSpeed < 0.4 && check(c)) return;
+  }
+
+  /** Which side of a wall or post is open: +1 or -1 (for the detour). */
+  openSide(p, ux, uz) {
+    const ch = p.ch;
+    const free = (sd) => this.game.physics.raycast(ch.x, ch.y + 0.8, ch.z, ch.x + (ux * 0.7 - uz * sd) * 1.8, ch.y + 0.8, ch.z + (uz * 0.7 + ux * sd) * 1.8, 0.3);
+    const l = free(1);
+    const r = free(-1);
+    return Math.abs(l - r) < 0.05 ? (this.rng.chance(0.5) ? 1 : -1) : l > r ? 1 : -1;
   }
 
   abandonBench(p) {
@@ -1209,6 +1469,10 @@ export class PedSystem {
           a.z += (dz / d) * push * 0.8;
           pch.x -= (dx / d) * push * 0.2;
           pch.z -= (dz / d) * push * 0.2;
+          if (pch.horizontalSpeed > 1.8 && L[i].ch.horizontalSpeed < 4 && !(L[i].bumpT > this.clock)) {
+            L[i].bumpT = this.clock + 2;
+            this.mind.notice(L[i], 'bump', pch.x, pch.z, 'player');
+          }
           // Sprinting into someone knocks them over.
           if (pch.horizontalSpeed > 5.5 && L[i].state !== 'knocked' && L[i].state !== 'down') {
             const p = L[i];

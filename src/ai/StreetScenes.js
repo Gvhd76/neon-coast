@@ -148,6 +148,7 @@ export class StreetScenes {
           if (p && p.state === 'hang' && s.d < 45 && now - (this.lastCall ?? -9) > 4) {
             this.lastCall = now;
             g.audio?.play('vendor', p.ch.x, p.ch.z);
+            g.talk?.say(s.kind === 'fruit' ? 'fruit' : 'vendor', p.ch);
           }
         }
       } else if (s.kind === 'grill' && s.d < 45 && this.open('grill')) {
@@ -171,6 +172,8 @@ export class StreetScenes {
     s.serve -= dt;
     if (s.serve > 0) return;
     s.serve = T.serve[0] + this.rng.next() * (T.serve[1] - T.serve[0]);
+    const talker = q[Math.floor(this.rng.next() * q.length)].ped;
+    if (talker?.state === 'hang') this.game.talk?.say('queue', talker.ch);
     if (q[0].ped?.state === 'hang') this.dismiss(q[0]);
     for (let i = 1; i < q.length; i++) {
       const p = q[i].ped;
