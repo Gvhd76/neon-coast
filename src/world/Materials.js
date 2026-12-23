@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LOOK } from '../config/tuning.js';
 import {
   createFacadeAtlas,
   createSignAtlas,
@@ -17,6 +18,8 @@ export function createMaterials(displayFont = 'sans-serif', quality = null) {
   const night = { value: 0 };
   // Wet ground (rain): shared uniforms, driven by the weather.
   const wet = quality?.wet ? { uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 } } : null;
+  // The sky, for its mirror image in the windows (World hands over the sky's own colours).
+  const sky = { uTop: { value: null }, uHorizon: { value: null }, uSunColor: { value: null }, uSunDir: { value: null } };
   const atlas = createFacadeAtlas();
   const tex = {
     facade: atlas.map,
@@ -37,7 +40,7 @@ export function createMaterials(displayFont = 'sans-serif', quality = null) {
     emissive: 0xffffff,
   });
   buildings.onBeforeCompile = (shader) => {
-    shader.uniforms.uNight = night;
+    Object.assign(shader.uniforms, sky, { uNight: night });
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -46,14 +49,16 @@ attribute vec4 atlas;
 attribute float seed;
 varying vec4 vAtlas;
 varying vec2 vTile;
-varying float vSeed;`,
+varying float vSeed;
+varying float vUpY;`,
       )
       .replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
 vAtlas = atlas;
 vTile = uv;
-vSeed = seed;`,
+vSeed = seed;
+vUpY = position.y;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -63,6 +68,11 @@ uniform float uNight;
 varying vec4 vAtlas;
 varying vec2 vTile;
 varying float vSeed;
+varying float vUpY;
+uniform vec3 uTop;
+uniform vec3 uHorizon;
+uniform vec3 uSunColor;
+uniform vec3 uSunDir;
 // Sin-free hash (stable at any precision) so every window gets one constant value.
 float nhash(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -76,7 +86,9 @@ float nhash(vec2 p) {
 vec2 gdx = dFdx(vTile) * vAtlas.zw;
 vec2 gdy = dFdy(vTile) * vAtlas.zw;
 vec4 texelColor = textureGrad(map, tUv, gdx, gdy);
-diffuseColor *= texelColor;`,
+diffuseColor *= texelColor;
+// Walls get darker towards the pavement, where less of the sky reaches them.
+diffuseColor.rgb *= mix(0.74, 1.0, smoothstep(0.0, 5.0, vUpY));`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -88,7 +100,15 @@ float r1 = nhash(cell);
 float r2 = nhash(cell + 7.31);
 float lit = step(0.45, r1) * uNight;
 vec3 wcol = mix(vec3(1.0, 0.74, 0.42), vec3(0.72, 0.86, 1.0), step(0.72, r2));
-totalEmissiveRadiance = wcol * wmask * lit * 1.5;`,
+totalEmissiveRadiance = wcol * wmask * lit * 1.5;
+// The panes mirror the sky, each hung a little differently; the sun flashes in some of them.
+vec3 toEye = normalize(vViewPosition);
+vec3 mir = inverseTransformDirection(reflect(-toEye, normal), viewMatrix);
+mir = normalize(mir + (vec3(r1, r2, nhash(cell + 3.7)) - 0.5) * 0.09);
+float fres = 0.22 + 0.78 * pow(1.0 - abs(dot(toEye, normal)), 3.0);
+vec3 seen = mix(uHorizon * 0.55, mix(uHorizon, uTop, sqrt(max(mir.y, 0.0))), smoothstep(-0.12, 0.06, mir.y));
+seen += uSunColor * pow(max(dot(mir, uSunDir), 0.0), 220.0) * 4.0 * (1.0 - uNight);
+totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.toFixed(2)};`,
       );
   };
   buildings.customProgramCacheKey = () => 'nc-buildings';
@@ -162,7 +182,7 @@ totalEmissiveRadiance = wcol * wmask * lit * 1.5;`,
     lamps.color.setScalar(0.55 + f * 1.8);
     signs.emissiveIntensity = 0.25 + f * 1.45;
     glowPoints.opacity = Math.max(0, f - 0.1) * 0.9;
-    lightPool.opacity = Math.max(0, f - 0.15) * 0.55 * (lightPool.userData.wetBoost || 1);
+    lightPool.opacity = Math.max(0, f - 0.15) * LOOK.lampPool * (lightPool.userData.wetBoost || 1);
   }
   setNight(0);
 
@@ -188,7 +208,7 @@ totalEmissiveRadiance = wcol * wmask * lit * 1.5;`,
     }
   }
 
-  return { tex, night, wet, buildings, marble, ground, paver, markings, props, neon, lamps, signs, glowPoints, lightPool, setNight, setRainLook, setEnvMap };
+  return { tex, night, wet, sky, buildings, marble, ground, paver, markings, props, neon, lamps, signs, glowPoints, lightPool, setNight, setRainLook, setEnvMap };
 }
 
 const WET_COMMON = /* glsl */ `

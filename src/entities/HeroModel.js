@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BONES, PARENT, B } from './HeroRig.js';
 import { MAT, makeChunk, prepareBody, firmSkin } from './HeroMesh.js';
-import { buildOutfit } from './HeroClothes.js';
+import { buildOutfit, buildVest, vestSize } from './HeroClothes.js';
 
 // The playable hero as a realistic skinned model (assets/hero.glb, made by tools/hero from the
 // CC0 MakeHuman base): one continuous body mesh with hands, fingers and toes, a painted PBR skin
@@ -836,10 +836,39 @@ function addShadowBody(mesh, look) {
   mesh.userData.shadowBody = s;
 }
 
+/** The bulletproof vest, cut once for each thickness of clothes under it and level of detail. */
+const VESTS = new Map();
+function vestGeometry(look, lod) {
+  const l = Math.max(1, lod); // (it is plain enough for the middle level of detail)
+  const key = vestSize(look) + '|' + l;
+  if (!VESTS.has(key)) VESTS.set(key, merge(buildVest(bodyFor(1), look, l, bodyFor(1))));
+  return VESTS.get(key);
+}
+
+/** Puts the vest on over whatever he wears, or takes it off. */
+export function showVest(mesh, look, on) {
+  if (!mesh.userData.hero) return;
+  let m = mesh.userData.vest;
+  if (on) {
+    const g = vestGeometry(look, mesh.userData.shown);
+    if (!m) {
+      m = mesh.userData.vest = new THREE.SkinnedMesh(g, ASSET.materials);
+      m.name = 'vest';
+      m.bind(mesh.skeleton, mesh.bindMatrix);
+      m.frustumCulled = false;
+      m.receiveShadow = mesh.receiveShadow;
+      mesh.add(m);
+    }
+    m.geometry = g;
+  }
+  if (m) m.visible = on;
+}
+
 /** Builds the levels of detail of a look that play switches between. */
 export function prepareHero(look) {
   heroGeometry(look, 1);
   shadowGeometry(look);
+  vestGeometry(look, 1); // (so that picking one up does not stop the picture)
 }
 
 /** Changes the level of detail in place: same bones, same materials. */
@@ -848,6 +877,7 @@ export function setHeroDetail(mesh, look, lod) {
   mesh.userData.shown = lod;
   mesh.geometry = heroGeometry(look, lod);
   wearGarments(mesh, mesh.geometry);
+  if (mesh.userData.vest?.visible) showVest(mesh, look, true);
 }
 
 export { B as HERO_BONES };

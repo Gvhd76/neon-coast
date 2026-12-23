@@ -1,6 +1,6 @@
 import { B } from './HeroRig.js';
 import { MAT, MeshBuilder, circle, clamp, firmSkin, flags, lerp, loft, makeChunk, norm3, patUV, rectProfile, regions, rgb, rigid, scale3, sheet, skinOf, sstep } from './HeroMesh.js';
-import { TOPS, JACKETS, measure, cutTrousers, cutTop, cutTie } from './HeroTailor.js';
+import { TOPS, JACKETS, measure, cutTrousers, cutTop, cutTie, VEST_CUT } from './HeroTailor.js';
 
 // Clothes for the hero model, fitted to his body when he dresses.
 //
@@ -893,6 +893,20 @@ function chain(C) {
  */
 /** Detail of the cut by the hero's level of detail. */
 const DETAIL = [0.8, 0.52, 0.4];
+
+/** What the vest goes over: the ease of the outermost layer (0 = bare, 1 = shirt, 2 = jacket). */
+export const vestSize = (look) => (look.jacket || look.top === 'suit' || look.top === 'hoodie' ? 2 : look.top && look.top !== 'bare' ? 1 : 0);
+
+/** The bulletproof vest by itself, so that it can be put on without cutting all the clothes anew. */
+export function buildVest(body, look, lod = 0, fit = body) {
+  const rg = regions(body);
+  const C = { body, rg, fit, M: measure(fit, regions(fit)), skin: measure(body, rg), q: DETAIL[lod], look, cover: new Uint8Array(body.nw), firm: new Float32Array(body.nw), garments: {} };
+  C.put = (name, ch) => ch && ch.ni && (C.garments[name] ??= []).push(ch);
+  C.add = (ch) => C.put('vest', ch);
+  const more = [0, 0.008, 0.018][vestSize(look)];
+  cutTop(C, { ...VEST_CUT, ease: VEST_CUT.ease.map((e) => e + more) }, { color: rgb(VEST_CUT.color), name: 'vest' });
+  return C.garments.vest;
+}
 
 /** Everything he wears: chunks by garment, and the skin it hides. */
 export function buildOutfit(body, look, lm, lod = 0, fit = body) {

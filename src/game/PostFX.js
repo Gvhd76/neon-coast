@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LOOK } from '../config/tuning.js';
 
 // Post-processing for the medium and high presets: the scene is rendered into a half-float
 // (HDR, multisampled) target, bright light (neon, lamps, headlights, the sun) blooms through a
@@ -75,6 +76,7 @@ uniform float uTime;
 uniform float uVignette;
 uniform float uSat;
 uniform float uContrast;
+uniform float uGamma;
 uniform vec3 uShadowTint;
 uniform vec3 uHighTint;
 uniform float uAspect;
@@ -104,6 +106,8 @@ float ncHash(vec2 p) {
 void main() {
   vec3 hdr = texture2D(tScene, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloom;
   vec3 c = ncSRGB(ncAces(hdr));
+  // Open up the shadows (the film curve above is hard on them).
+  c = pow(c, vec3(uGamma));
   // Grade: split toning by luminance, saturation and an S-curve of contrast.
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c += uShadowTint * (1.0 - l) * (1.0 - l) + uHighTint * l * l;
@@ -146,6 +150,7 @@ export class PostFX {
       uVignette: { value: 0.32 },
       uSat: { value: 1.0 },
       uContrast: { value: 0.12 },
+      uGamma: { value: LOOK.gamma },
       uShadowTint: { value: new THREE.Vector3(-0.01, 0.012, 0.028) },
       uHighTint: { value: new THREE.Vector3(0.03, 0.012, -0.02) },
       uAspect: { value: 1 },

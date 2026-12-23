@@ -58,6 +58,11 @@ export class CameraRig {
     this.subject = null;
   }
 
+  /** How far the view is raised above the horizon (rad). */
+  get lookUp() {
+    return this.aimMode ? this.aimPitch : 0.08 - this.pitch;
+  }
+
   enterAim(scope, fov = 50) {
     if (!this.aimMode) {
       this.aimYaw = this.yaw;
@@ -93,7 +98,7 @@ export class CameraRig {
     const zoom = this.camera.fov / 62;
     this.aimManual = Math.abs(look.x) + Math.abs(look.y) > 1.5;
     this.aimYaw = wrapAngle(this.aimYaw - look.x * 0.0048 * sens * zoom);
-    this.aimPitch = clamp(this.aimPitch - look.y * 0.0042 * sens * zoom, -1.05, 1.0);
+    this.aimPitch = clamp(this.aimPitch - look.y * 0.0042 * sens * zoom, -1.05, 1.25);
     const hs = ch.look?.height || 1;
     const ex = ch.x;
     const ey = ch.visY + 1.56 * hs;

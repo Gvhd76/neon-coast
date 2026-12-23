@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { lerp, smoothstep } from '../core/math.js';
-import { MeshBuilder, col } from './MeshBuilder.js';
-import { RNG } from '../core/math.js';
+import { LOOK } from '../config/tuning.js';
 
 // Lighting keyframes over a 24h day. Sun rises over the hills (east) and sets over the ocean (west).
 const KEYS = [
@@ -12,15 +11,14 @@ const KEYS = [
   { t: 8, top: '#3f86de', hor: '#bfe0f2', gnd: '#7a8a8a', sun: '#fff0d8', sunI: 2.6, hs: '#b9d6f2', hg: '#7a6a55', hI: 1.05, fog: '#b6d6ea', night: 0 },
   { t: 12, top: '#2a78e4', hor: '#a8d6f4', gnd: '#7a8a8a', sun: '#ffffff', sunI: 3.0, hs: '#bfdcf7', hg: '#7d6e58', hI: 1.15, fog: '#acd2ec', night: 0 },
   { t: 16.3, top: '#3579d2', hor: '#cfe1ea', gnd: '#7a8080', sun: '#fff1d2', sunI: 2.7, hs: '#bcd5ea', hg: '#806a52', hI: 1.05, fog: '#c4dae6', night: 0 },
-  { t: 18.2, top: '#4a62ad', hor: '#ffa25e', gnd: '#6a5048', sun: '#ffa055', sunI: 2.2, hs: '#c494a6', hg: '#6a4a3a', hI: 1.35, fog: '#eaa077', night: 0.1 },
-  { t: 19.1, top: '#2b2c6e', hor: '#ff5c6c', gnd: '#3a2840', sun: '#ff6a4a', sunI: 1.25, hs: '#a884bc', hg: '#5a4454', hI: 2.3, fog: '#a15a78', night: 0.55 },
+  { t: 18.2, top: '#4a62ad', hor: '#ffa25e', gnd: '#6a5048', sun: '#ffa055', sunI: 2.3, hs: '#a7a4cc', hg: '#6a4a3a', hI: 1.35, fog: '#eaa077', night: 0.1 },
+  { t: 19.1, top: '#2b2c6e', hor: '#ff5c6c', gnd: '#3a2840', sun: '#ff6a4a', sunI: 1.4, hs: '#8a88c8', hg: '#5a4454', hI: 1.9, fog: '#a15a78', night: 0.55 },
   { t: 20.1, top: '#141a4a', hor: '#4a3c84', gnd: '#1a1830', sun: '#9aaaf2', sunI: 0.8, hs: '#6a6aac', hg: '#36304a', hI: 0.95, fog: '#323066', night: 0.95 },
   { t: 21.5, top: '#0a1430', hor: '#33306e', gnd: '#10142a', sun: '#a8bcf4', sunI: 0.95, hs: '#6c84bc', hg: '#4a3c3a', hI: 1.05, fog: '#2b2c62', night: 1 },
 ];
 const COLOR_KEYS = ['top', 'hor', 'gnd', 'sun', 'hs', 'hg', 'fog'];
 const _grey = new THREE.Color();
 const _grey2 = new THREE.Color();
-const _cloud = new THREE.Color();
 for (const k of KEYS) for (const c of COLOR_KEYS) k[c] = new THREE.Color(k[c]);
 
 function sampleKeys(hours) {
@@ -69,6 +67,8 @@ uniform vec3 uMoonDir;
 uniform float uNight;
 uniform float uTime;
 uniform float uCloud;
+uniform float uCover;
+uniform sampler2D uClouds;
 varying vec3 vDir;
 float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
 void main() {
@@ -91,6 +91,26 @@ void main() {
     star *= 0.55 + 0.45 * sin(uTime * 2.5 + s * 90.0);
     col += vec3(star);
   }
+  // Clouds: two layers of one noise texture on a dome that drifts by, lit from the side of the sun.
+  if (h > 0.015) {
+    vec2 q = d.xz / (h + 0.22);
+    vec2 drift = vec2(uTime * 0.0011, uTime * 0.0004);
+    vec2 toSun = uSunDir.xz * 0.02;
+    float detail = texture2D(uClouds, q * 0.31 - drift * 1.7).g;
+    float n0 = texture2D(uClouds, q * 0.085 + drift).r * 0.72 + detail * 0.28;
+    float n1 = texture2D(uClouds, q * 0.085 + drift + toSun).r * 0.72 + detail * 0.28;
+    float edge = mix(0.72, 0.36, max(uCover, uCloud));
+    float dens = smoothstep(edge, edge + 0.16, n0) * smoothstep(0.015, 0.16, h);
+    float thick = smoothstep(edge, edge + 0.42, n1);
+    vec3 bright = mix(vec3(1.0), uSunColor, 0.45) * 1.08 + uSunColor * pow(sd, 8.0) * 0.5;
+    vec3 shade = mix(uTop, uHorizon, 0.65) * 0.8 + 0.12;
+    vec3 cl = mix(bright, shade, thick * 0.8);
+    cl = mix(cl, mix(uTop, uHorizon, 0.75) * mix(1.5, 1.05, thick) + vec3(0.012), uNight);
+    cl = mix(cl, mix(uTop, uHorizon, 0.5) * (1.12 - thick * 0.3), uCloud * 0.85);
+    // Those far off fade into the haze.
+    cl = mix(uHorizon, cl, smoothstep(0.0, 0.3, h));
+    col = mix(col, cl, dens * mix(0.92, 0.7, uNight));
+  }
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -111,6 +131,8 @@ export class Sky {
       uNight: { value: 0 },
       uTime: { value: 0 },
       uCloud: { value: 0 },
+      uCover: { value: LOOK.clouds },
+      uClouds: { value: cloudTexture() },
     };
     // Rain clouds (0..1), set by the weather: greyer, darker sky, hidden stars, closer fog.
     this.overcast = 0;
@@ -123,7 +145,8 @@ export class Sky {
       fog: false,
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), this.material);
-    this.dome.renderOrder = -10;
+    // Drawn after everything solid: the GPU then only paints the sky where it can be seen.
+    this.dome.renderOrder = 20;
     this.dome.frustumCulled = false;
     scene.add(this.dome);
 
@@ -135,9 +158,6 @@ export class Sky {
     scene.add(this.hemi);
     scene.fog = new THREE.Fog(0xaaccee, 80, 300);
     this.fogColor = scene.fog.color;
-
-    this.clouds = this.makeClouds();
-    scene.add(this.clouds);
 
     this.sunDir = new THREE.Vector3();
     this.lightDir = new THREE.Vector3();
@@ -167,34 +187,6 @@ export class Sky {
     this.onEnvChange = null;
   }
 
-  makeClouds() {
-    const b = new MeshBuilder();
-    const r = new RNG(5);
-    const ico = new THREE.IcosahedronGeometry(1, 0);
-    for (let i = 0; i < 22; i++) {
-      const a = r.range(0, Math.PI * 2);
-      const d = r.range(260, 420);
-      const cx = Math.cos(a) * d;
-      const cz = Math.sin(a) * d;
-      const cy = r.range(90, 150);
-      const n = r.int(3, 6);
-      for (let k = 0; k < n; k++) {
-        const s = r.range(10, 22);
-        const m = new THREE.Matrix4().compose(
-          new THREE.Vector3(cx + r.range(-25, 25), cy + r.range(-3, 5), cz + r.range(-12, 12)),
-          new THREE.Quaternion(),
-          new THREE.Vector3(s * 1.6, s * 0.55, s),
-        );
-        b.addGeometry(ico, m, col('#ffffff'), (p0, p1, p2) => ((p0[1] + p1[1] + p2[1]) / 3 > cy ? col('#ffffff') : col('#d9dde6')));
-      }
-    }
-    this.cloudMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.92, depthWrite: false });
-    const m = new THREE.Mesh(b.build(), this.cloudMat);
-    m.renderOrder = -9;
-    m.frustumCulled = false;
-    return m;
-  }
-
   setQuality(q) {
     this.quality = q;
     this.sun.castShadow = q.shadows;
@@ -214,7 +206,6 @@ export class Sky {
       cam.far = 400;
       cam.updateProjectionMatrix();
     }
-    this.clouds.visible = q.clouds;
     this.fogNear = q.drawDistance * 0.35;
     this.fogFar = q.drawDistance;
     this.scene.fog.near = this.fogNear;
@@ -248,8 +239,14 @@ export class Sky {
     this.sun.intensity = lerp(a.sunI, b.sunI, f);
     this.hemi.color.copy(a.hs).lerp(b.hs, f);
     this.hemi.groundColor.copy(a.hg).lerp(b.hg, f);
-    this.hemi.intensity = lerp(a.hI, b.hI, f);
+    this.hemi.intensity = lerp(a.hI, b.hI, f) * lerp(LOOK.fill, LOOK.fillNight, this.night);
     this.fogColor.copy(a.fog).lerp(b.fog, f);
+    // (The eye gets the brighter streets; the sky keeps its colour.)
+    const deep = lerp(LOOK.sky, 1, this.night);
+    U.uTop.value.multiplyScalar(deep * lerp(0.92, 1, this.night));
+    U.uHorizon.value.multiplyScalar(deep);
+    this.fogColor.multiplyScalar(deep);
+    this.hemi.groundColor.multiplyScalar(lerp(1.35, 1.1, this.night));
     const oc = this.overcast;
     U.uCloud.value = oc;
     if (oc > 0.001) {
@@ -289,11 +286,6 @@ export class Sky {
     this.sun.target.updateMatrixWorld();
 
     this.dome.position.copy(focus);
-    this.clouds.position.set(focus.x * 0.5, 0, focus.z * 0.5);
-    this.clouds.rotation.y += dt * 0.004;
-    const cloudTint = _cloud.setRGB(1, 1, 1).lerp(U.uSunColor.value, 0.35).lerp(U.uHorizon.value, this.night * 0.6);
-    this.cloudMat.color.copy(cloudTint).multiplyScalar((1 - this.night * 0.75) * (1 - this.overcast * 0.45));
-
     // Re-render the reflection environment when the light has changed noticeably.
     this.envTimer -= dt;
     if (q && q.reflections && (Math.abs(hours - this.envHours) > 0.35 || this.envHours < 0) && this.envTimer <= 0) {
@@ -322,8 +314,45 @@ export class Sky {
 
   /** Exposure tweak so nights are readable on phones. */
   exposure() {
-    return 1.0 + this.night * 0.32;
+    return LOOK.exposure + this.night * LOOK.nightExposure;
   }
+}
+
+/** Tiling cloud noise: r = the big shapes, g = the frayed edges. */
+function cloudTexture() {
+  const N = 256;
+  const data = new Uint8Array(N * N * 4);
+  let seed = 77;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const layers = [4, 8, 16, 32, 64].map((n) => ({ n, v: Float32Array.from({ length: n * n }, rnd) }));
+  const at = ({ n, v }, x, y) => {
+    const X = (x / N) * n;
+    const Y = (y / N) * n;
+    const i = Math.floor(X);
+    const j = Math.floor(Y);
+    const f = smoothstep(0, 1, X - i);
+    const g = smoothstep(0, 1, Y - j);
+    const p = (a, b) => v[(a % n) + (b % n) * n];
+    return lerp(lerp(p(i, j), p(i + 1, j), f), lerp(p(i, j + 1), p(i + 1, j + 1), f), g);
+  };
+  const [a, b, c, d, e] = layers;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const k = (x + y * N) * 4;
+      const big = at(a, x, y) * 0.42 + at(b, x, y) * 0.3 + at(c, x, y) * 0.17 + at(d, x, y) * 0.11;
+      const fine = at(b, x, y) * 0.3 + at(c, x, y) * 0.3 + at(d, x, y) * 0.24 + at(e, x, y) * 0.16;
+      data[k] = 255 * Math.min(1, Math.max(0, (big - 0.5) * 1.7 + 0.5));
+      data[k + 1] = 255 * Math.min(1, Math.max(0, (fine - 0.5) * 1.7 + 0.5));
+      data[k + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(data, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
 }
 
 /** Horizon band of lit windows, sodium glow and neon for the night reflection environment. */

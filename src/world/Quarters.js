@@ -1,3 +1,4 @@
+import { LOOK } from '../config/tuning.js';
 import * as THREE from 'three';
 import { col } from './MeshBuilder.js';
 import { TILE } from './Textures.js';
@@ -620,7 +621,7 @@ export function buildVerges(city) {
     if (a - z > 1) piece(z, a, { z1: true }, 1301 + z);
     if (e - b > 1) piece(b, e, { z0: true }, 1701 + z);
     city.geoJob([x, a, WORLD.x1, b], () => {
-      city.ground.flat(x, a, WORLD.x1 + 0.3, b, 0, col('#3d4046'), 9);
+      city.ground.flat(x, a, WORLD.x1 + 0.3, b, 0, col(LOOK.asphalt), 9);
       for (const s of [-1, 1]) city.stripe(x + 1, gate.z + s * 0.14, WORLD.x1, gate.z + s * 0.14, 0, 0.1, col('#d9a92c'));
     });
   }

@@ -1,13 +1,41 @@
 import { Radio, STATIONS } from './Radio.js';
 import { Voices } from './Voices.js';
-import { VOICE } from '../config/tuning.js';
+import { VOICE, AUDIO } from '../config/tuning.js';
 import { clamp } from '../core/math.js';
 import { t as tr } from '../core/i18n.js';
+
+// The short sounds that are kept once worked out: [seconds, versions, may vary in pitch].
+const BAKED = {
+  ui: [0.15, 1], door: [0.25, 1, 1], jump: [0.2, 1, 1], land: [0.15, 1, 1], thud: [0.35, 1, 1], metal: [1, 2, 1], horn: [0.45, 3, 1], alarm: [1, 1],
+  explosion: [1.8, 2, 1], cash: [0.55, 1], pickup: [0.55, 1], buy: [0.45, 1], checkpoint: [0.5, 1], countdown: [0.3, 1], go: [0.6, 1],
+  'mission-start': [0.8, 1], 'mission-pass': [1.7, 1], 'mission-fail': [1, 1], star: [0.45, 1], stinger: [2.4, 1], refuel: [0.75, 1], repair: [0.7, 1],
+  hit: [0.25, 2, 1], pistol: [0.55, 2, 1], smg: [0.3, 3, 1], m4: [0.4, 3, 1], sniper: [1.3, 1, 1], shotgun: [0.8, 2, 1], ricochet: [0.3, 3, 1],
+  reload: [0.25, 1, 1], empty: [0.1, 1], magout: [0.25, 1, 1], magin: [0.2, 1, 1], rack: [0.3, 1, 1], bolt: [0.45, 1, 1], shell: [0.18, 1, 1], pump: [0.3, 1, 1],
+  tink: [0.16, 3, 1], hulldrop: [0.12, 1, 1], magdrop: [0.17, 1, 1], swish: [0.26, 1, 1], punch: [0.22, 1, 1], bat: [0.25, 1, 1], plate: [0.4, 2, 1], hull: [0.45, 2, 1],
+  'step-hard': [0.12, 4, 1], 'step-sand': [0.16, 3, 1], 'step-wood': [0.16, 3, 1],
+};
+
+/** Straight up to 0.7, then bent towards (never over) full level. Input range: twice full level. */
+function softClip() {
+  const n = 1025;
+  const c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = ((i / (n - 1)) * 2 - 1) * 2;
+    const a = Math.abs(x);
+    c[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28));
+  }
+  return c;
+}
 
 /**
  * All game sound, synthesised with the Web Audio API (only the voices are recordings, see Voices.js):
  * engine (follows rpm, throttle and gear), tyre screech, horn, police siren, footsteps,
  * city / beach ambience, impacts, explosions, UI and mission jingles, plus the radio.
+ *
+ * A phone has little time to spare for sound: when it comes too late there is a crackle or a gap. So
+ * the short sounds and the songs of the radio are worked out beforehand (`render`) and only played
+ * back, loops that are silent are taken off the graph, and the loudest moments are rounded off
+ * instead of clipped.
  */
 export class AudioSystem {
   constructor(game) {
@@ -18,6 +46,10 @@ export class AudioSystem {
     this.paused = false;
     this.birdTimer = 2;
     this.ready = false;
+    this.loops = []; // everything that sounds on and on; silent ones are unplugged
+    this.aims = new Map(); // where each level or pitch is heading (see aim)
+    this.baked = new Map(); // short sounds, ready to play
+    this.shots = new Set(); // those playing now
     this.voices = new Voices(this);
     game.bus.on('settings', ({ key }) => {
       if (key === 'musicVolume' || key === 'sfxVolume' || key === 'voiceVolume') this.applyVolumes();
@@ -30,22 +62,72 @@ export class AudioSystem {
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
-        this.ctx = new AC({ latencyHint: 'interactive' });
+        // (A bigger buffer than for 'interactive': a few hundredths of a second later, but no gaps.)
+        this.ctx = new AC({ latencyHint: AUDIO.latency });
         this.build();
+        this.keepAlive();
       }
-      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      this.wake();
     } catch (_) {
       this.ctx = null;
     }
   }
 
+  /**
+   * A call, another app, headphones or a locked screen stop the sound of a page, and it does not come
+   * back by itself: it is started again as soon as the system allows, at the latest with the next touch.
+   */
+  keepAlive() {
+    this.ctx.onstatechange = () => setTimeout(() => this.wake(), 60);
+    if (this.watched) return;
+    this.watched = true;
+    const wake = () => this.wake();
+    for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, wake, { capture: true, passive: true });
+    for (const e of ['focus', 'pageshow']) window.addEventListener(e, wake);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.ctx?.suspend().catch(() => {});
+      else this.wake();
+    });
+  }
+
+  wake() {
+    const c = this.ctx;
+    if (!c || document.visibilityState === 'hidden') return;
+    if (c.state === 'closed') {
+      this.ctx = null;
+      this.ready = false;
+      this.unlock();
+    } else if (c.state !== 'running') c.resume().catch(() => {});
+  }
+
+  /** Every frame: has the sound stopped although it should be running? */
+  watch(dt) {
+    const c = this.ctx;
+    const moved = c.currentTime !== this.clock;
+    this.clock = c.currentTime;
+    this.stuckT = moved ? 0 : (this.stuckT || 0) + dt;
+    if (this.stuckT < AUDIO.stuck) return;
+    this.stuckT = 0;
+    if (c.state !== 'running') this.wake();
+    else c.suspend().then(() => this.wake()).catch(() => {});
+  }
+
   build() {
     const ctx = this.ctx;
+    this.loops = [];
+    this.aims.clear();
+    this.baked.clear();
+    this.shots.clear();
     this.master = ctx.createGain();
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 4;
-    this.master.connect(comp).connect(ctx.destination);
+    // What the compressor lets through is rounded off, so a gunfight never clips.
+    const half = ctx.createGain();
+    half.gain.value = 0.5;
+    const clip = ctx.createWaveShaper();
+    clip.curve = softClip();
+    this.master.connect(comp).connect(half).connect(clip).connect(ctx.destination);
     this.sfx = ctx.createGain();
     this.sfx.connect(this.master);
     this.musicBus = ctx.createGain();
@@ -57,19 +139,130 @@ export class AudioSystem {
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    this.brown = ctx.createBuffer(1, len, ctx.sampleRate);
+    // (Brown noise wanders: its end is blended into its beginning, or the loop would tick.)
+    const blen = ctx.sampleRate * 4;
+    const mix = Math.floor(ctx.sampleRate * 0.25);
+    this.brown = ctx.createBuffer(1, blen, ctx.sampleRate);
     const b = this.brown.getChannelData(0);
+    const extra = new Float32Array(mix);
     let last = 0;
-    for (let i = 0; i < len; i++) {
+    for (let i = -4000; i < blen + mix; i++) {
       last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-      b[i] = last * 3.5;
+      if (i >= blen) extra[i - blen] = last * 3.5;
+      else if (i >= 0) b[i] = last * 3.5;
+    }
+    for (let i = 0; i < mix; i++) {
+      const k = i / mix;
+      b[i] = b[i] * Math.sqrt(k) + extra[i] * Math.sqrt(1 - k);
     }
     this.buildEngine();
     this.buildLoops();
     this.radio = new Radio(this);
-    this.radio.setStation(this.stationIndex);
+    this.radio.setStation(Math.min(this.stationIndex, STATIONS.length - 1));
     this.applyVolumes();
     this.ready = true;
+  }
+
+  // ------------------------------------------------------------------ keeping it light
+  /** Sends a level or pitch towards `v`, but only when that is really somewhere else. */
+  aim(param, v, tc, step = 0.02) {
+    const last = this.aims.get(param);
+    if (v === last) return;
+    if (last !== undefined && v !== 0 && Math.abs(v - last) < step * Math.max(Math.abs(v), Math.abs(last))) return;
+    this.aims.set(param, v);
+    param.setTargetAtTime(v, this.ctx.currentTime, tc);
+  }
+
+  /** Registers something that sounds all the time: its loudness and the last node before the bus. */
+  loop(vol, out) {
+    const l = { vol, out, on: false, off: 0 };
+    this.loops.push(l);
+    return l;
+  }
+
+  /** Loudness of a loop. After it has faded out it is unplugged, and costs nothing any more. */
+  level(l, v, tc) {
+    if (v > 0) {
+      if (!l.on) {
+        l.on = true;
+        l.out.connect(this.sfx);
+      }
+      l.off = 0;
+    } else if (!l.on) return;
+    this.aim(l.vol, v, tc);
+    l.tc = tc;
+  }
+
+  unplug(dt) {
+    for (const l of this.loops) {
+      if (!l.on || this.aims.get(l.vol) !== 0) continue;
+      l.off += dt;
+      if (l.off < (l.tc || 0.1) * 7 + 0.1) continue;
+      l.on = false;
+      l.vol.cancelScheduledValues?.(0);
+      l.vol.value = 0;
+      l.out.disconnect(this.sfx);
+    }
+  }
+
+  /**
+   * Works out `seconds` of sound in the background. `make(synth, ctx)` gets a copy of this system that
+   * plays into a buffer, starting at time 0. Returns { start } → a promise of the buffer, or null.
+   */
+  offline(seconds) {
+    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OC) return null;
+    const rate = this.ctx.sampleRate;
+    const ctx = new OC(1, Math.ceil(seconds * rate), rate);
+    const synth = Object.create(this, { ctx: { value: ctx }, radio: { value: null, writable: true } });
+    const start = () =>
+      new Promise((ok, no) => {
+        ctx.oncomplete = (e) => ok(e.renderedBuffer);
+        ctx.startRendering()?.then?.(ok, no);
+      });
+    return { ctx, synth, start };
+  }
+
+  /** Has one (more) version of a short sound made for the next time it is needed. */
+  bake(name, had) {
+    const [len] = BAKED[name];
+    had.busy = true;
+    try {
+      const job = this.offline(len);
+      if (!job) return;
+      job.synth.synth(name, job.ctx.destination, 0);
+      job.start().then(
+        (buf) => {
+          had.push(buf);
+          had.busy = false;
+        },
+        () => {},
+      );
+    } catch (_) {
+      // (stays busy: the sound is made live every time)
+    }
+  }
+
+  /** Plays a ready-made sound through `out` (from `spatial`). */
+  shot(buf, out, rate) {
+    while (this.shots.size >= AUDIO.maxShots) {
+      const old = this.shots.values().next().value;
+      this.shots.delete(old);
+      old.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
+      old.src.stop(this.ctx.currentTime + 0.05);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    src.connect(out);
+    const s = { src, out };
+    this.shots.add(s);
+    src.onended = () => {
+      this.shots.delete(s);
+      out.disconnect();
+      out.pan?.disconnect();
+    };
+    src.start();
   }
 
   applyVolumes() {
@@ -101,13 +294,14 @@ export class AudioSystem {
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
-    src.loopStart = Math.random();
     const f = ctx.createBiquadFilter();
     f.type = filterType;
     f.frequency.value = freq;
     f.Q.value = q;
     const g = ctx.createGain();
     g.gain.value = 0;
+    // (Working out a filter anew for every single sample is the costliest thing here: once per block will do.)
+    f.frequency.automationRate = g.gain.automationRate = 'k-rate';
     src.connect(f).connect(g);
     src.start(0, Math.random() * 1.5);
     return { src, f, g };
@@ -155,10 +349,12 @@ export class AudioSystem {
       o.start();
       e.osc.push(o);
     }
-    e.shaper.connect(e.filter).connect(e.out).connect(this.sfx);
+    for (const a of [e.filter.frequency, ...e.osc.map((o) => o.frequency)]) a.automationRate = 'k-rate';
+    e.shaper.connect(e.filter).connect(e.out);
+    e.loop = this.loop(e.out.gain, e.out);
     // Intake / exhaust noise layer.
     e.rumble = this.loopNoise(this.brown, 'lowpass', 220, 1);
-    e.rumble.g.connect(this.sfx);
+    e.rumbleLoop = this.loop(e.rumble.g.gain, e.rumble.g);
     // Air through the intake, pulsed by the cylinders: opens up with the throttle.
     e.intake = this.loopNoise(this.noise, 'bandpass', 900, 0.8);
     const pulse = ctx.createGain();
@@ -168,17 +364,18 @@ export class AudioSystem {
     pd.gain.value = 0.5;
     e.pulse.connect(pd).connect(pulse.gain);
     e.pulse.start();
-    e.intake.g.connect(pulse).connect(this.sfx);
+    e.intake.g.connect(pulse);
+    e.intakeLoop = this.loop(e.intake.g.gain, pulse);
     e.popT = 0;
     this.engine = e;
     // The road: tyres on the surface, spray when wet, and the wind.
     this.roll = this.loopNoise(this.brown, 'bandpass', 420, 0.6);
-    this.roll.g.connect(this.sfx);
+    this.roll.loop = this.loop(this.roll.g.gain, this.roll.g);
     this.wind = this.loopNoise(this.noise, 'bandpass', 700, 0.5);
-    this.wind.g.connect(this.sfx);
+    this.wind.loop = this.loop(this.wind.g.gain, this.wind.g);
     // Brake pads on the discs.
     this.pads = this.loopNoise(this.noise, 'bandpass', 3100, 5);
-    this.pads.g.connect(this.sfx);
+    this.pads.loop = this.loop(this.pads.g.gain, this.pads.g);
     // Tyre screech.
     this.screech = this.loopNoise(this.noise, 'bandpass', 1900, 7);
     const s2 = this.ctx.createBiquadFilter();
@@ -187,7 +384,8 @@ export class AudioSystem {
     s2.gain.value = 9;
     this.screech.g.disconnect();
     this.screech.f.disconnect();
-    this.screech.f.connect(s2).connect(this.screech.g).connect(this.sfx);
+    this.screech.f.connect(s2).connect(this.screech.g);
+    this.screech.loop = this.loop(this.screech.g.gain, this.screech.g);
     // Horn (player): two detuned squares.
     this.horn = { g: ctx.createGain() };
     this.horn.g.gain.value = 0;
@@ -201,7 +399,8 @@ export class AudioSystem {
       o.connect(hf);
       o.start();
     }
-    hf.connect(this.horn.g).connect(this.sfx);
+    hf.connect(this.horn.g);
+    this.horn.loop = this.loop(this.horn.g.gain, this.horn.g);
     // Siren.
     const so = ctx.createOscillator();
     so.type = 'sawtooth';
@@ -218,18 +417,17 @@ export class AudioSystem {
     sg.gain.value = 0;
     this.sirenPan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     so.connect(sf).connect(sg);
-    if (this.sirenPan) sg.connect(this.sirenPan).connect(this.sfx);
-    else sg.connect(this.sfx);
+    if (this.sirenPan) sg.connect(this.sirenPan);
     so.start();
     lfo.start();
-    this.siren = { g: sg, lfo };
+    this.siren = { g: sg, lfo, loop: this.loop(sg.gain, this.sirenPan || sg) };
   }
 
   buildLoops() {
     this.city = this.loopNoise(this.brown, 'lowpass', 520, 0.7);
-    this.city.g.connect(this.sfx);
+    this.city.loop = this.loop(this.city.g.gain, this.city.g);
     this.traffic = this.loopNoise(this.brown, 'lowpass', 300, 1.2);
-    this.traffic.g.connect(this.sfx);
+    this.traffic.loop = this.loop(this.traffic.g.gain, this.traffic.g);
     // The hum of a crowd: a band of noise that rises and falls at the pace of talk.
     this.crowd = this.loopNoise(this.brown, 'bandpass', 480, 0.9);
     this.crowdLevel = this.ctx.createGain();
@@ -243,12 +441,13 @@ export class AudioSystem {
       o.connect(dg).connect(this.crowd.g.gain);
       o.start();
     }
-    this.crowd.g.connect(this.crowdLevel).connect(this.sfx);
+    this.crowd.g.connect(this.crowdLevel);
+    this.crowd.loop = this.loop(this.crowdLevel.gain, this.crowdLevel);
     this.waves = this.loopNoise(this.noise, 'lowpass', 700, 0.6);
     const wl = this.ctx.createGain();
     wl.gain.value = 0;
-    this.waves.g.connect(wl).connect(this.sfx);
-    this.wavesLevel = wl;
+    this.waves.g.connect(wl);
+    this.waves.loop = this.loop(wl.gain, wl);
     this.waveLfo = this.ctx.createOscillator();
     this.waveLfo.frequency.value = 0.11;
     const wd = this.ctx.createGain();
@@ -269,17 +468,21 @@ export class AudioSystem {
     chopLfo.start();
     this.heliLevel = ctx.createGain();
     this.heliLevel.gain.value = 0;
-    this.heliLoop.g.connect(this.heliLevel).connect(this.sfx);
+    this.heliLoop.g.connect(this.heliLevel);
+    this.heliLoop.loop = this.loop(this.heliLevel.gain, this.heliLevel);
     // Rain: a hiss of high noise and a softer patter band.
     this.rainHiss = this.loopNoise(this.noise, 'highpass', 1800, 0.4);
-    this.rainHiss.g.connect(this.sfx);
+    this.rainHiss.loop = this.loop(this.rainHiss.g.gain, this.rainHiss.g);
     this.rainPatter = this.loopNoise(this.noise, 'bandpass', 700, 0.6);
-    this.rainPatter.g.connect(this.sfx);
+    this.rainPatter.loop = this.loop(this.rainPatter.g.gain, this.rainPatter.g);
   }
 
   // ------------------------------------------------------------------ per frame
   update(dt) {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ctx) return;
+    this.watch(dt);
+    if (this.ctx.state !== 'running') return;
+    this.unplug(dt);
     const g = this.game;
     const t = this.ctx.currentTime;
     const p = g.player;
@@ -291,8 +494,8 @@ export class AudioSystem {
     // Rain, muffled inside a car (with drops drumming on the roof instead).
     const rain = g.weather?.rain || 0;
     if (this.rainHiss) {
-      this.rainHiss.g.gain.setTargetAtTime(rain * (v && !v.bike ? 0.03 : 0.085), t, 0.4);
-      this.rainPatter.g.gain.setTargetAtTime(rain * (v && !v.bike ? 0.1 : 0.06), t, 0.4);
+      this.level(this.rainHiss.loop, rain * (v && !v.bike ? 0.03 : 0.085), 0.4);
+      this.level(this.rainPatter.loop, rain * (v && !v.bike ? 0.1 : 0.06), 0.4);
     }
     const e = this.engine;
     // Engine of the player's car.
@@ -306,19 +509,19 @@ export class AudioSystem {
       }
       // A cylinder fires every other turn, so the wave repeats at half the crank speed.
       const cycle = (rpm / 120) * (eng.tone || 1);
-      e.osc[0].frequency.setTargetAtTime(cycle, t, 0.025);
-      e.osc[1].frequency.setTargetAtTime(cycle * 1.006, t, 0.025);
-      e.pulse.frequency.setTargetAtTime(cycle * cyl, t, 0.025);
+      this.aim(e.osc[0].frequency, cycle, 0.025, 0.004);
+      this.aim(e.osc[1].frequency, cycle * 1.006, 0.025, 0.004);
+      this.aim(e.pulse.frequency, cycle * cyl, 0.025, 0.004);
       const frac = clamp((rpm - eng.idle) / (eng.redline - eng.idle), 0, 1);
       const load = Math.max(v.gas, v.throttle * 0.4);
       const inside = g.camRig.cockpitOn ? 0.55 : 1;
-      e.filter.frequency.setTargetAtTime((300 + load * 1700 + frac * 1500) * inside * (eng.bright || 1), t, 0.05);
+      this.aim(e.filter.frequency, (300 + load * 1700 + frac * 1500) * inside * (eng.bright || 1), 0.05);
       const on = v.rpm > 50 ? 1 : 0;
-      e.out.gain.setTargetAtTime(on * (0.1 + load * 0.15 + frac * 0.07) * (eng.vol || 1), t, 0.05);
-      e.rumble.g.gain.setTargetAtTime(on * (0.05 + load * 0.08) * (eng.rough || 1), t, 0.08);
-      e.rumble.f.frequency.setTargetAtTime(110 + frac * 300, t, 0.1);
-      e.intake.g.gain.setTargetAtTime(on * load * (0.02 + frac * 0.06) * inside, t, 0.06);
-      e.intake.f.frequency.setTargetAtTime(500 + frac * 1500, t, 0.08);
+      this.level(e.loop, on * (0.1 + load * 0.15 + frac * 0.07) * (eng.vol || 1), 0.05);
+      this.level(e.rumbleLoop, on * (0.05 + load * 0.08) * (eng.rough || 1), 0.08);
+      this.aim(e.rumble.f.frequency, 110 + frac * 300, 0.1);
+      this.level(e.intakeLoop, on * load * (0.02 + frac * 0.06) * inside, 0.06);
+      this.aim(e.intake.f.frequency, 500 + frac * 1500, 0.08);
       // Lifting off at high revs: a few pops from the exhaust of the powerful cars.
       e.popT -= dt;
       if (e.lastLoad > 0.7 && load < 0.35 && frac > 0.55 && (eng.cyl >= 6 || eng.bright > 1.4)) e.pops = 2 + Math.floor(Math.random() * 3);
@@ -332,23 +535,23 @@ export class AudioSystem {
       const sp = v.speed;
       const wet = g.weather?.wet || 0;
       const soft = v.surface === 'grass' || v.surface === 'sand' ? 1.6 : 1;
-      this.roll.g.gain.setTargetAtTime(clamp(sp / 45, 0, 1) * 0.16 * soft, t, 0.1);
-      this.roll.f.frequency.setTargetAtTime(260 + sp * 9 + wet * 900, t, 0.1);
-      this.wind.g.gain.setTargetAtTime(clamp((sp - (v.bike ? 6 : 12)) / 50, 0, 1) ** 1.6 * (v.bike ? 0.24 : 0.15) * inside, t, 0.15);
-      this.wind.f.frequency.setTargetAtTime(500 + sp * 14, t, 0.15);
-      this.pads.g.gain.setTargetAtTime(v.forward > 3 ? v.brk * clamp(sp / 18, 0.2, 1) * 0.035 : 0, t, 0.05);
-      this.screech.g.gain.setTargetAtTime(clamp(v.screech || 0, 0, 1) * 0.22, t, 0.05);
+      this.level(this.roll.loop, clamp(sp / 45, 0, 1) * 0.16 * soft, 0.1);
+      this.aim(this.roll.f.frequency, 260 + sp * 9 + wet * 900, 0.1);
+      this.level(this.wind.loop, clamp((sp - (v.bike ? 6 : 12)) / 50, 0, 1) ** 1.6 * (v.bike ? 0.24 : 0.15) * inside, 0.15);
+      this.aim(this.wind.f.frequency, 500 + sp * 14, 0.15);
+      this.level(this.pads.loop, v.forward > 3 ? v.brk * clamp(sp / 18, 0.2, 1) * 0.035 : 0, 0.05);
+      this.level(this.screech.loop, clamp(v.screech || 0, 0, 1) * 0.22, 0.05);
       // Higher and thinner the faster the tyres slide.
-      this.screech.f.frequency.setTargetAtTime(1350 + clamp(sp / 40, 0, 1) * 900, t, 0.08);
+      this.aim(this.screech.f.frequency, 1350 + clamp(sp / 40, 0, 1) * 900, 0.08);
       const hornOn = v.horn && !v.police;
-      this.horn.g.gain.setTargetAtTime(hornOn ? 0.12 : 0, t, 0.015);
+      this.level(this.horn.loop, hornOn ? 0.12 : 0, 0.015);
     } else {
-      e.out.gain.setTargetAtTime(0, t, 0.15);
-      e.rumble.g.gain.setTargetAtTime(0, t, 0.15);
-      for (const n of [e.intake, this.roll, this.wind, this.pads]) n.g.gain.setTargetAtTime(0, t, 0.12);
+      this.level(e.loop, 0, 0.15);
+      this.level(e.rumbleLoop, 0, 0.15);
+      for (const l of [e.intakeLoop, this.roll.loop, this.wind.loop, this.pads.loop]) this.level(l, 0, 0.12);
       e.lastLoad = e.pops = 0;
-      this.screech.g.gain.setTargetAtTime(0, t, 0.05);
-      this.horn.g.gain.setTargetAtTime(0, t, 0.02);
+      this.level(this.screech.loop, 0, 0.05);
+      this.level(this.horn.loop, 0, 0.02);
     }
     // Siren: loudest active siren nearby (including the player's own police car).
     let best = 0;
@@ -360,22 +563,22 @@ export class AudioSystem {
       const k = Math.max(0, 1 - d / 150) ** 2;
       if (k > best) (best = k), (bx = o.x), (bz = o.z);
     }
-    this.siren.g.gain.setTargetAtTime(playing ? best * 0.11 : 0, t, 0.1);
-    if (this.sirenPan && best > 0) this.sirenPan.pan.setTargetAtTime(this.panFor(bx, bz) * 0.7, t, 0.1);
+    this.level(this.siren.loop, playing ? best * 0.11 : 0, 0.1);
+    if (this.sirenPan && best > 0) this.aim(this.sirenPan.pan, this.panFor(bx, bz) * 0.7, 0.1);
     // Police helicopter.
     const heli = g.police?.heli;
     const hk = heli && heli.active ? Math.max(0, 1 - Math.hypot(heli.x - p.x, heli.z - p.z) / 170) ** 1.4 : 0;
-    this.heliLevel.gain.setTargetAtTime(playing ? hk * 0.5 : 0, t, 0.3);
+    this.level(this.heliLoop.loop, playing ? hk * 0.5 : 0, 0.3);
     // Ambience.
     const night = g.world.night;
     const beach = clamp((-70 - p.x) / 45, 0, 1);
     // In the forest the city fades away; there are more birds, and wind in the leaves.
     const wild = clamp((p.x - 525) / 60, 0, 1);
-    this.city.g.gain.setTargetAtTime(playing ? 0.05 * (1 - wild * 0.55) * (1 - beach * 0.6) * (1 - night * 0.3) : 0.02, t, 0.5);
-    this.wavesLevel.gain.setTargetAtTime(playing ? 0.025 + beach * 0.11 : 0.04, t, 0.5);
+    this.level(this.city.loop, playing ? 0.05 * (1 - wild * 0.55) * (1 - beach * 0.6) * (1 - night * 0.3) : 0.02, 0.5);
+    this.level(this.waves.loop, playing ? clamp((170 - p.x) / 240, 0, 1) * 0.025 + beach * 0.11 : 0.04, 0.5);
     let moving = 0;
     for (const o of g.vehicles.list) if (o !== v && o.speed > 3 && Math.abs(o.x - p.x) < 40 && Math.abs(o.z - p.z) < 40) moving += Math.min(1, o.speed / 14);
-    this.traffic.g.gain.setTargetAtTime(playing ? Math.min(0.09, moving * 0.018) : 0, t, 0.3);
+    this.level(this.traffic.loop, playing ? Math.min(0.09, moving * 0.018) : 0, 0.3);
     // People about: the hum of the street, and now and then a voice that stands out.
     let people = 0;
     let voice = null;
@@ -385,7 +588,7 @@ export class AudioSystem {
       people += 1 - Math.sqrt(d2) / 30;
       if (d2 < 400 && Math.random() < 0.3) voice = o.ch;
     }
-    this.crowdLevel.gain.setTargetAtTime(playing ? Math.min(0.2, people * 0.035) * (v && !v.bike ? 0.35 : 1) : 0, t, 0.6);
+    this.level(this.crowd.loop, playing ? Math.min(0.2, people * 0.035) * (v && !v.bike ? 0.35 : 1) : 0, 0.6);
     this.talkT = (this.talkT ?? 3) - dt;
     if (playing && voice && this.talkT <= 0 && !(v && !v.bike)) {
       this.talkT = VOICE.overheard[0] + Math.random() * VOICE.overheard[1];
@@ -411,9 +614,9 @@ export class AudioSystem {
     // Radio: plays inside vehicles (and quietly in the pause menu).
     const radioOn = this.stationIndex < STATIONS.length;
     const audible = radioOn && (v || (g.state === 'paused' && p.vehicle));
-    this.radio.out.gain.setTargetAtTime(audible ? 0.9 : 0, t, 0.4);
-    this.radio.tone.frequency.setTargetAtTime(g.state === 'paused' ? 900 : 20000, t, 0.2);
-    this.radio.update(audible);
+    this.aim(this.radio.out.gain, audible ? 0.9 : 0, 0.4);
+    this.aim(this.radio.tone.frequency, g.state === 'paused' ? 900 : 20000, 0.2);
+    this.radio.update(audible, dt);
   }
 
   /** One faint sound from somewhere else in town. */
@@ -462,6 +665,7 @@ export class AudioSystem {
         const pan = ctx.createStereoPanner();
         pan.pan.value = this.panFor(x, z) * 0.6;
         g.connect(pan).connect(bus);
+        g.pan = pan;
       } else g.connect(bus);
     } else g.connect(bus);
     g.gain.value = vol * k;
@@ -561,10 +765,21 @@ export class AudioSystem {
   // ------------------------------------------------------------------ one-shots
   play(name, x, z, vol = 1) {
     if (!this.ctx || this.ctx.state !== 'running') return;
-    const t = this.ctx.currentTime;
-    const far = name === 'explosion' ? 220 : name === 'pistol' || name === 'smg' || name === 'shotgun' || name === 'm4' ? 150 : name === 'sniper' ? 260 : name === 'horn' || name === 'alarm' ? 90 : name === 'tink' || name === 'hulldrop' || name === 'magdrop' ? 22 : 60;
+    const far = name === 'explosion' ? 220 : name === 'pistol' || name === 'smg' || name === 'shotgun' || name === 'm4' ? 150 : name === 'sniper' ? 260 : name === 'horn' || name === 'alarm' ? 90 : name === 'hull' ? 130 : name === 'tink' || name === 'hulldrop' || name === 'magdrop' ? 22 : 60;
     const out = this.spatial(x, z, vol, far);
     if (!out) return;
+    const b = BAKED[name];
+    if (b) {
+      let had = this.baked.get(name);
+      if (!had) this.baked.set(name, (had = []));
+      if (had.length < b[1] && !had.busy) this.bake(name, had);
+      if (had.length) return this.shot(had[Math.floor(Math.random() * had.length)], out, b[2] ? 0.96 + Math.random() * 0.08 : 1);
+    }
+    this.synth(name, out, this.ctx.currentTime);
+  }
+
+  /** The recipes of the short sounds. */
+  synth(name, out, t) {
     switch (name) {
       case 'ui':
         this.tone(out, t, 880, 0.06, 'sine', 0.12);
@@ -743,6 +958,27 @@ export class AudioSystem {
         this.noiseBurst(out, t, 0.06, 'bandpass', 900, 1.5, 0.45);
         this.tone(out, t, 1500, 0.07, 'triangle', 0.08, 0.001, 1100);
         break;
+      case 'plate':
+        // A bullet stopped by the vest: a dull slap on cloth and a hard plate behind it.
+        this.noiseBurst(out, t, 0.09, 'lowpass', 1100, 1, 0.8, 0.001);
+        this.tone(out, t, 210, 0.14, 'triangle', 0.5, 0.001, 90);
+        this.tone(out, t + 0.004, 1650, 0.1, 'sine', 0.1, 0.001, 1300);
+        break;
+      case 'hull':
+        // Rounds through the thin skin of a helicopter.
+        this.noiseBurst(out, t, 0.06, 'bandpass', 2600, 1.2, 0.8, 0.001);
+        for (const [f, v] of [[640, 0.22], [1480, 0.12], [2350, 0.07]]) this.tone(out, t, f * (0.95 + Math.random() * 0.1), 0.28, 'triangle', v, 0.001);
+        break;
+      case 'step-sand':
+        this.noiseBurst(out, t, 0.09, 'lowpass', 900, 0.8, 0.8, 0.01);
+        break;
+      case 'step-wood':
+        this.noiseBurst(out, t, 0.06, 'bandpass', 500, 2, 0.8);
+        this.tone(out, t, 140, 0.08, 'sine', 0.5);
+        break;
+      case 'step-hard':
+        this.noiseBurst(out, t, 0.05, 'bandpass', 1400 + Math.random() * 600, 1.4, 0.9);
+        break;
       case 'swish':
         this.noiseBurst(out, t, 0.16, 'bandpass', 1200, 1.5, 0.18, 0.05).frequency.exponentialRampToValueAtTime(500, t + 0.16);
         break;
@@ -777,16 +1013,8 @@ export class AudioSystem {
 
   footstep(speed, x, z) {
     if (!this.ctx || this.ctx.state !== 'running' || this.game.state !== 'playing') return;
-    const t = this.ctx.currentTime;
-    const surf = this.game.player.ch.y > 0.3 && x < -110 ? 'wood' : null;
-    const s = surf || (x < -116 ? 'sand' : 'hard');
-    const vol = clamp(0.06 + speed * 0.025, 0.05, 0.25);
-    const out = this.spatial(undefined, undefined, vol);
-    if (s === 'sand') this.noiseBurst(out, t, 0.09, 'lowpass', 900, 0.8, 0.8, 0.01);
-    else if (s === 'wood') {
-      this.noiseBurst(out, t, 0.06, 'bandpass', 500, 2, 0.8);
-      this.tone(out, t, 140, 0.08, 'sine', 0.5);
-    } else this.noiseBurst(out, t, 0.05, 'bandpass', 1400 + Math.random() * 600, 1.4, 0.9);
+    const surf = this.game.player.ch.y > 0.3 && x < -110 ? 'wood' : x < -116 ? 'sand' : 'hard';
+    this.play('step-' + surf, undefined, undefined, clamp(0.06 + speed * 0.025, 0.05, 0.25));
   }
 
   bird() {

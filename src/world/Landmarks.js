@@ -1,3 +1,4 @@
+import { LOOK } from '../config/tuning.js';
 import * as THREE from 'three';
 import { MeshBuilder, col } from './MeshBuilder.js';
 import { makeOBB, makeCircle } from '../physics/Collision.js';
@@ -227,7 +228,7 @@ function buildBridge(city, b, neonColor) {
   const M = city.markings;
   const C = city.chunk(b.road.x, CANAL.z);
   const D = C.details;
-  const asphalt = col('#3d4046');
+  const asphalt = col(LOOK.asphalt);
   const pave = col('#e4ddd2');
   const kerb = col('#9d988e');
   const stoneC = col('#e9e2d6');

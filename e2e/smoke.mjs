@@ -882,8 +882,115 @@ try {
   });
   check('drivers go round a broken-down car', round.past === 2 && !round.touched, JSON.stringify(round));
 
+  // Six stars: the helicopter comes, can be lost under a roof, and can be shot down.
+  const sky = await game(() => {
+    const g = __game;
+    const p = g.player;
+    const P = g.police;
+    const H = P.heli;
+    const calm = g.chaos.wait;
+    const god = g.godMode;
+    g.chaos.reset();
+    g.chaos.wait = 1e9;
+    g.godMode = true;
+    const only = () => {
+      for (const u of [...P.units]) P.removeUnit(u);
+      for (const o of [...P.officers]) P.releaseOfficer(o);
+      P.spawnT = P.blockT = P.patrolT = P.carPatrolT = 1e9;
+    };
+    const chase = () => {
+      P.reset();
+      g.world.hours = 12;
+      p.spawn(40, -36, 0);
+      P.heat = 6.05;
+      Object.assign(P.lastKnown, { x: p.x, z: p.z });
+      let t = 0;
+      for (; t < 25 && !H.sees; t += 1 / 60) {
+        only();
+        g.update(1 / 60);
+      }
+      return t;
+    };
+    const out = { came: chase(), stars: P.stars };
+    out.hud = document.querySelectorAll('.star.on').length;
+    p.ch.teleport(-66.75, -61, 0); // under the roof of the petrol station
+    out.found = 0;
+    let t = 0;
+    for (; t < 70 && P.stars > 0; t += 1 / 60) {
+      only();
+      g.update(1 / 60);
+      if (t > 1 && H.sees) out.found++;
+    }
+    out.lost = t;
+    chase();
+    g.combat.give('m4', 300);
+    g.combat.select('m4');
+    const money = g.money;
+    const held = g.input.held;
+    g.input.held = (n) => n === 'aimHold' || n === 'attack' || held.call(g.input, n);
+    g.camRig.yaw = Math.atan2(H.x - p.x, H.z - p.z);
+    t = 0;
+    for (; t < 40 && H.state !== 'wreck'; t += 1 / 60) {
+      only();
+      g.update(1 / 60);
+    }
+    g.input.held = held;
+    out.down = t;
+    out.state = H.state;
+    out.paid = g.money - money;
+    P.reset();
+    g.godMode = god;
+    g.chaos.wait = calm;
+    return out;
+  });
+  check('six stars: the police helicopter finds the player', sky.came < 25 && sky.stars === 6 && sky.hud === 6, JSON.stringify(sky));
+  check('the helicopter loses a player who hides under a roof', sky.lost < 70 && sky.found === 0, `${sky.lost.toFixed(0)} s`);
+  check('the helicopter can be shot down and pays', sky.state === 'wreck' && sky.paid > 0, `${sky.down.toFixed(1)} s, +${sky.paid}`);
+
+  // The bulletproof vest: takes most of a bullet, is worn, bought, saved, and gone when used up.
+  const vest = await game(() => {
+    const g = __game;
+    const p = g.player;
+    const out = {};
+    const shot = () => {
+      p.health = 100;
+      p.hurt(20, 'gun');
+      return 100 - p.health;
+    };
+    p.setArmor(0);
+    out.bare = shot();
+    g.money = 100000;
+    g.combat.onMenuAct('armsvest');
+    out.armor = p.armor;
+    out.price = 100000 - g.money;
+    out.worn = p.ch.mesh.userData.hero ? !!p.ch.mesh.userData.vest?.visible : 'plain';
+    out.dressed = shot();
+    out.left = p.armor;
+    out.saved = g.combat.serialize().armor;
+    g.update(1 / 60);
+    out.bar = document.querySelector('.bar-vest').classList.contains('show');
+    for (let i = 0; i < 12; i++) shot();
+    out.gone = p.armor === 0 && !p.ch.mesh.userData.vest?.visible;
+    g.combat.load({ arsenal: g.combat.serialize().arsenal });
+    out.old = p.armor;
+    p.health = 100;
+    return out;
+  });
+  check('the vest stops bullets, wears out and is saved', vest.bare === 20 && vest.armor === 100 && vest.price > 0 && vest.worn && vest.dressed < 5 && vest.saved === Math.round(vest.left) && vest.bar && vest.gone && vest.old === 0, JSON.stringify(vest));
+
+  // Sound: after an interruption (a call, another app) it comes back by itself.
+  const sound = await game(async () => {
+    const a = __game.audio;
+    if (!a.ctx) return { none: true };
+    await a.ctx.suspend();
+    const off = a.ctx.state;
+    for (let i = 0; i < 60 && a.ctx.state !== 'running'; i++) await new Promise((r) => setTimeout(r, 100));
+    return { off, on: a.ctx.state };
+  });
+  check('sound wakes up after an interruption', sound.on === 'running', JSON.stringify(sound));
+
   // Radio: old saves keep "off", the Iranian stations play.
-  const radio = await game(() => {
+  const radio = await game(async () => {
     const a = __game.audio;
     a.load({ radio: 3 });
     const off = a.serialize().station;
@@ -892,8 +999,15 @@ try {
     const played = [];
     for (const id of ['sonnati', 'shad', 'neon', 'chill']) {
       a.load({ station: id });
-      if (a.radio) for (let i = 0; i < 130; i++) a.radio.playStep(i, a.ctx.currentTime + 0.1, 0.01);
-      played.push(a.serialize().station);
+      // Two pieces of music get ready in the background, one right after the other, and are not silent.
+      let ok = false;
+      for (let i = 0; a.radio && i < 100 && !ok; i++) {
+        a.radio.update(true, 0.1);
+        const [p, q] = a.radio.queue;
+        ok = !!q && Math.abs(q.at - p.end + 2.7) < 0.02 && /* (the echo rings on for 2.7 s) */ q.src.buffer.getChannelData(0).some((v) => Math.abs(v) > 0.02);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      played.push(a.serialize().station + (ok ? '' : ' silent'));
     }
     a.load({ station: 'sonnati' });
     for (const n of ['vendor', 'talk']) a.play(n, __game.player.x, __game.player.z);

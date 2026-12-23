@@ -15,7 +15,7 @@ import { Lines } from '../ai/Mind.js';
 import { STEPS } from './steps.js';
 import { Actor } from './Actor.js';
 import { standSpot } from './stops.js';
-import { REWARDS, STORY, VOICE } from '../config/tuning.js';
+import { POLICE, REWARDS, STORY, VEST, VOICE } from '../config/tuning.js';
 import { PEOPLE, PLACES, STREETS } from '../config/names.js';
 
 addStrings('en', {
@@ -98,6 +98,7 @@ addStrings('en', {
   tryAgain: 'Try again',
   leaveIt: 'Leave it',
   testMenu: 'Test menu',
+  testStars: '6 stars, rifle and vest',
   testNote: 'Start any mission, at any stage.',
   testStage: 'Stage {n}',
   testWin: 'Win now',
@@ -248,6 +249,7 @@ addStrings('fa', {
   tryAgain: 'دوباره',
   leaveIt: 'رها کردن',
   testMenu: 'منوی تست',
+  testStars: '۶ ستاره با اسلحه و جلیقه',
   testNote: 'هر مأموریت را از هر مرحله شروع کن.',
   testStage: 'مرحله‌ی {n}',
   testWin: 'برد فوری',
@@ -554,6 +556,7 @@ export class MissionSystem {
           <div class="mlist">${rows}</div>
           <div class="panel-foot">
             <button class="mbtn small ${this.unlocked ? 'primary' : ''}" data-act="munlock">${t('testUnlock')}</button>
+            <button class="mbtn small" data-act="mstars">${t('testStars')}</button>
             <button class="mbtn primary small" data-act="back">${t('back')}</button>
           </div>
         </div>
@@ -610,6 +613,12 @@ export class MissionSystem {
     } else if (act === 'mleave') {
       this.lost = null;
       g.resume();
+    } else if (act === 'mstars') {
+      g.resume();
+      g.combat.give('m4', 240);
+      g.player.setArmor(VEST.max);
+      Object.assign(g.police.lastKnown, { x: g.player.x, z: g.player.z });
+      g.police.heat = POLICE.maxStars + 0.5;
     } else if (act === 'munlock') {
       this.unlocked = !this.unlocked;
       this.refreshMarkers();

@@ -2,13 +2,13 @@ import { Character } from '../entities/Character.js';
 import { policeAppearance } from '../entities/CharacterModel.js';
 import { Helicopter } from '../entities/Helicopter.js';
 import { PathFollower, steerTo, speedControl, obstacleAhead } from './Driver.js';
-import { RNG, clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math.js';
+import { RNG, clamp, damp, dampAngle, lerp, wrapAngle, formatMoney } from '../core/math.js';
 import { DIRS } from '../world/RoadNetwork.js';
 import { WORLD, roadDistance } from '../world/CityLayout.js';
 import { inForest, forestLane } from '../world/Wilds.js';
 import { t } from '../core/i18n.js';
 import { WEAPONS, holdWeapon } from '../combat/Weapons.js';
-import { POLICE, AI } from '../config/tuning.js';
+import { POLICE, AI, HELI, REWARDS } from '../config/tuning.js';
 import { canSee } from './Mind.js';
 import { view } from './PedMind.js';
 import { coverSpot, sendRound, flankGoal } from './Tactics.js';
@@ -33,9 +33,9 @@ const letGo = (g, o) => {
 };
 
 /**
- * Wanted level (1-5 stars) and the arcade police response: pursuit cars that route through the
+ * Wanted level (1-6 stars) and the arcade police response: pursuit cars that route through the
  * streets and ram at higher levels, officers who get out to arrest you, roadblocks from three
- * stars and a helicopter with a searchlight from four. They work as a group: one car stays on the
+ * stars and a helicopter with a searchlight from four (a marksman on board at six). They work as a group: one car stays on the
  * player's tail while others cut off the streets ahead and behind; on foot they come round from the
  * sides and only a few shoot at a time. They have to see the player themselves (a view cone, no
  * looking through walls). Out of sight long enough and the stars start flashing while they comb the
@@ -58,7 +58,8 @@ export class PoliceSystem {
     this.blockT = 12;
     this.bust = 0;
     this.seen = false;
-    this.heli = new Helicopter(game.scene);
+    this.heli = new Helicopter(game);
+    this.heliT = 0; // until they can send another one
     this.chases = 0;
     this.patrolT = 4;
     this.carPatrolT = 6;
@@ -93,11 +94,12 @@ export class PoliceSystem {
       if (v?.police) this.onCrime({ type: 'destroy-police', x, z });
       else if (this.stars > 0 || this.copNear(x, z, 60)) this.onCrime({ type: 'explosion', x, z });
     });
+    bus.on('heli-down', ({ x, z }) => this.onHeliDown(x, z));
     bus.on('character-hit', ({ ch, v, speed, nx, nz }) => ch.officer && this.hitOfficer(ch.officer, v, speed, nx, nz));
   }
 
   get stars() {
-    return Math.min(5, Math.floor(this.heat));
+    return Math.min(POLICE.maxStars, Math.floor(this.heat));
   }
 
   // ------------------------------------------------------------------ crimes
@@ -114,7 +116,7 @@ export class PoliceSystem {
     }
     this.unreported = null;
     const before = this.stars;
-    this.heat = clamp(Math.max(this.heat + c[1], c[0] + 0.02), 0, 5.99);
+    this.heat = clamp(Math.max(this.heat + c[1], c[0] + 0.02), 0, POLICE.maxStars + 0.99);
     this.lastKnown.x = g.player.x;
     this.lastKnown.z = g.player.z;
     this.unseenT = 0;
@@ -130,6 +132,17 @@ export class PoliceSystem {
     }
   }
 
+  /** Their helicopter has been shot down: no other one for a while. */
+  onHeliDown(x, z) {
+    const g = this.game;
+    this.heliT = HELI.pause;
+    this.onCrime({ type: 'destroy-heli', x, z });
+    g.addMoney(REWARDS.heli, 'heli');
+    g.statsData.helis = (g.statsData.helis || 0) + 1;
+    g.hud.toast(t('heliDown', { m: formatMoney(REWARDS.heli) }), 'good', 4200);
+    g.save.saveNow('reward');
+  }
+
   /** A passer-by has rung the police about what the player did. */
   report(x, z) {
     const u = this.unreported;
@@ -138,7 +151,7 @@ export class PoliceSystem {
     this.game.chaos?.reported(x, z);
     if (!u || now - u.t > 40 || this.stars > 0) return false;
     const c = CRIMES[u.type];
-    this.heat = clamp(Math.max(this.heat + c[1], c[0] + 0.02), 0, 5.99);
+    this.heat = clamp(Math.max(this.heat + c[1], c[0] + 0.02), 0, POLICE.maxStars + 0.99);
     // They come to where it happened, not to wherever the player is by now.
     this.lastKnown.x = x;
     this.lastKnown.z = z;
@@ -299,7 +312,7 @@ export class PoliceSystem {
     }
     for (const u of this.units) this.dismiss(u);
     for (const o of this.officers) if (o.state === 'chase') o.state = 'return';
-    if (this.heli.active) this.heli.leave();
+    this.heli.leave();
     if (reason === 'lost') {
       this.game.hud.toast(t('wantedLost'), 'good', 2200);
       this.game.audio?.play('checkpoint');
@@ -656,8 +669,8 @@ export class PoliceSystem {
       }
       if (o.sees) seen = true;
     }
-    const heliSees = this.heli.update(dt, this.lastKnown.x, this.lastKnown.z, g.world.night, g.world.time);
-    if (heliSees && Math.hypot(this.heli.x - p.x, this.heli.z - p.z) < 60) seen = true;
+    const night = g.world.night;
+    if (this.heli.update(dt, this.target(), p, { searching: this.searching, night, time: g.world.time, gunner: stars >= HELI.gunStars })) seen = true;
     if (seen && !this.seen && stars > 0 && alive) {
       const o = this.officers.find((k) => k.state === 'chase' && k.sees) || this.units.find((k) => k.sees)?.v;
       if (o) this.say('copSee', o.ch || o, true);
@@ -690,6 +703,7 @@ export class PoliceSystem {
         const total = lose + POLICE.search + stars * POLICE.searchPerStar;
         if (this.unseenT > lose && !this.searching) {
           this.searching = true;
+          if (this.heli.flying) g.hud.toast(t('heliLost'), 'good', 2600);
           this.planT = 0;
           const o = this.officers.find((k) => k.state === 'chase') || this.units.find((k) => k.state !== 'leave')?.v;
           if (o) this.say('copLost', o.ch || o, true);
@@ -709,12 +723,16 @@ export class PoliceSystem {
       if (stars >= 3) {
         this.blockT -= dt;
         if (this.blockT <= 0) {
-          this.blockT = 26 - stars * 3;
+          this.blockT = Math.max(11, 26 - stars * 3);
           this.spawnRoadblock();
         }
       }
-      if (stars >= POLICE.heliStars && !this.heli.active) this.heli.launch(p.x, p.z);
-      else if (stars < POLICE.heliStars && this.heli.active && !this.heli.leaving) this.heli.leave();
+      this.heliT -= dt;
+      if (stars >= HELI.stars && !this.heli.active && this.heliT <= 0 && !this.searching) {
+        this.heli.launch(this.lastKnown.x, this.lastKnown.z);
+        g.hud.toast(t(this.toldHeli ? 'heliToast' : 'heliHelp'), 'bad', this.toldHeli ? 2000 : 6500);
+        this.toldHeli = true;
+      } else if (stars < HELI.stars) this.heli.leave();
     } else if (!alive && stars > 0) {
       for (const u of this.units) if (u.state === 'pursue') u.state = 'stopped';
     }
@@ -1180,7 +1198,7 @@ export class PoliceSystem {
       if (o.state === 'chase') list.push({ x: o.ch.x, z: o.ch.z, type: 'dot', color: '#3d7bff', size: 3, edge: false });
       else if (o.state === 'patrol') list.push({ x: o.ch.x, z: o.ch.z, type: 'dot', color: '#8fb0ff', size: 2.5, edge: false });
     }
-    if (this.heli.active) list.push({ x: this.heli.x, z: this.heli.z, type: 'diamond', color: flash ? '#ff3b4f' : '#3d7bff', size: 5, edge: false });
+    if (this.heli.flying) list.push({ x: this.heli.x, z: this.heli.z, type: 'heli', color: flash ? '#ff3b4f' : '#5b93ff', size: 6.5, edge: this.stars > 0 });
   }
 
   onRespawn() {
@@ -1196,8 +1214,8 @@ export class PoliceSystem {
     this.unreported = null;
     for (const u of [...this.units]) this.removeUnit(u);
     for (const o of [...this.officers]) this.releaseOfficer(o);
-    this.heli.active = false;
-    this.heli.setVisible(false);
+    this.heli.off();
+    this.heliT = 0;
     this.game.wanted = 0;
     this.game.wantedFlash = false;
   }

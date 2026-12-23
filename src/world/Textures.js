@@ -404,12 +404,20 @@ export function createDetailTexture() {
     img.data[i * 4 + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  // blotches and cracks
-  for (let i = 0; i < 60; i++) {
-    g.fillStyle = `rgba(0,0,0,${0.03 + rng.next() * 0.05})`;
-    g.beginPath();
-    g.arc(rng.next() * 256, rng.next() * 256, 6 + rng.next() * 22, 0, Math.PI * 2);
-    g.fill();
+  // soft blotches (drawn on all sides, so that the texture tiles) and cracks
+  for (let i = 0; i < 46; i++) {
+    const r = 14 + rng.next() * 40;
+    const [x, y, k] = [rng.next() * 256, rng.next() * 256, 0.03 + rng.next() * 0.05];
+    const tone = rng.next() < 0.65 ? '0,0,0' : '255,255,255';
+    for (const ox of [-256, 0, 256]) {
+      for (const oy of [-256, 0, 256]) {
+        const q = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        q.addColorStop(0, `rgba(${tone},${k})`);
+        q.addColorStop(1, `rgba(${tone},0)`);
+        g.fillStyle = q;
+        g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      }
+    }
   }
   g.strokeStyle = 'rgba(0,0,0,0.12)';
   for (let i = 0; i < 6; i++) {

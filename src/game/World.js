@@ -34,6 +34,7 @@ export class World {
     this.props.build(scene, q);
     onProgress(0.9);
     this.sky = new Sky(scene, renderer);
+    for (const k in this.mats.sky) this.mats.sky[k].value = this.sky.uniforms[k].value;
     this.ocean = new Ocean(scene);
     this.applyQuality();
     onProgress(0.95);

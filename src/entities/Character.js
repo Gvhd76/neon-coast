@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createCharacterMesh } from './CharacterModel.js';
+import { showVest } from './HeroModel.js';
 import { CharacterAnimator } from './CharacterAnimator.js';
 import { damp } from '../core/math.js';
 import { groundHeightAt } from '../world/CityLayout.js';
@@ -95,6 +96,7 @@ export class Character {
     old.skeleton?.dispose?.();
     this.group.add(mesh);
     this.mesh = mesh;
+    if (this.vest) showVest(mesh, look, true);
     const anim = new CharacterAnimator(mesh);
     anim.bulk = look.build || 1;
     anim.footstep = this.anim.footstep;
@@ -107,6 +109,12 @@ export class Character {
       holdWeapon(this, weaponId);
       if (this.weaponMesh) this.weaponMesh.visible = visible;
     }
+  }
+
+  /** The bulletproof vest over the clothes. */
+  wearVest(on) {
+    this.vest = on;
+    showVest(this.mesh, this.look, on);
   }
 
   /** Copies the physics state to the visual (smoothing small steps such as curbs). */

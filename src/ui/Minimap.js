@@ -291,6 +291,24 @@ export function drawBlip(ctx, p, type, color, size = 7) {
     ctx.rotate(Math.PI / 4);
     ctx.fillRect(-size * 0.8, -size * 0.8, size * 1.6, size * 1.6);
     ctx.strokeRect(-size * 0.8, -size * 0.8, size * 1.6, size * 1.6);
+  } else if (type === 'heli') {
+    // Seen from above, the rotor turning.
+    ctx.rotate(performance.now() / 90);
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = color;
+    for (let i = 0; i < 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-size, 0);
+      ctx.lineTo(size, 0);
+      ctx.stroke();
+      ctx.rotate(Math.PI / 2);
+    }
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(10, 12, 24, 0.9)';
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   } else if (type === 'dot') {
     ctx.beginPath();
     ctx.arc(0, 0, size * 0.55, 0, Math.PI * 2);

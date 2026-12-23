@@ -5,6 +5,9 @@ import { RADIO } from '../config/names.js';
 // on synthesised santur, tar, ney, violin, tombak and daf. The other two are the town's synth
 // stations, built from chord progressions and drum patterns. Station and song names: config/names.js.
 
+const RADIO_AHEAD = 5; // seconds of music kept ready
+const RADIO_TAIL = 2.7; // how long the last notes of a piece ring on
+
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 const QUALITIES = {
@@ -69,32 +72,34 @@ function rng(seed) {
   };
 }
 
-/** One station's sequencer. Schedules notes slightly ahead of the audio clock. */
+/**
+ * One station's sequencer. The songs are worked out in the background, a couple of bars at a time and
+ * a few seconds ahead: all the game has to do is play finished pieces one after another, so the music
+ * neither costs much nor stumbles when the picture does.
+ */
 export class Radio {
   constructor(audio) {
     this.audio = audio;
     this.ctx = audio.ctx;
+    this.synth = null; // who plays the notes of the piece in the making
     this.out = this.ctx.createGain();
     this.out.gain.value = 0;
-    // Shared echo for leads / arps.
-    this.delay = this.ctx.createDelay(1.5);
-    this.fb = this.ctx.createGain();
-    this.fb.gain.value = 0.32;
-    this.delayOut = this.ctx.createGain();
-    this.delayOut.gain.value = 0.35;
-    this.delay.connect(this.fb).connect(this.delay);
-    this.delay.connect(this.delayOut).connect(this.out);
     this.tone = this.ctx.createBiquadFilter();
     this.tone.type = 'lowpass';
     this.tone.frequency.value = 20000;
+    this.tone.frequency.automationRate = 'k-rate';
     this.out.connect(this.tone);
     this.tone.connect(audio.musicBus);
     this.stationIndex = 0;
-    this.nextTime = 0;
+    this.job = null; // the piece in the making
+    this.queue = []; // pieces on the air: { src, at, end, title }
+    this.ends = 0; // until when there is music
+    this.gen = 0; // counts up when everything made so far is void
+    this.quietT = 0;
     this.step = 0;
     this.songSeed = (Math.random() * 1e9) | 0;
-    this.on = false;
     this.newSong();
+    this.title = this.songTitle;
   }
 
   get station() {
@@ -108,7 +113,7 @@ export class Radio {
     this.rand = r;
     this.prog = S.progressions[Math.floor(r() * S.progressions.length)];
     this.transpose = [0, 2, -2, 3, -3, 5][Math.floor(r() * 6)];
-    this.title = S.songs[Math.floor(r() * S.songs.length)];
+    this.songTitle = S.songs[Math.floor(r() * S.songs.length)];
     this.bars = 24 + Math.floor(r() * 3) * 8;
     this.step = 0;
     // Melody motif: 16 sixteenth-steps, scale degrees or rests.
@@ -158,7 +163,7 @@ export class Radio {
   }
 
   playPersian(st, bar, t, sx) {
-    const A = this.audio;
+    const A = this.synth;
     const S = this.station;
     const r = this.rand;
     const base = S.root + this.transpose;
@@ -221,31 +226,104 @@ export class Radio {
   setStation(i) {
     this.stationIndex = i;
     this.newSong();
-    this.nextTime = this.ctx.currentTime + 0.1;
+    this.title = this.songTitle;
+    this.stop();
   }
 
-  /** Called every frame. Keeps ~0.25 s of notes scheduled. */
-  update(audible) {
+  /** Off the air: forgets everything that was ready to play. */
+  stop() {
+    this.gen++;
+    this.job = null;
+    this.ends = 0;
+    for (const q of this.queue) {
+      try {
+        q.src.stop();
+      } catch (_) {
+        // (over already)
+      }
+      q.src.disconnect();
+    }
+    this.queue.length = 0;
+  }
+
+  /** Called every frame. Keeps a few seconds of music ready. */
+  update(audible, dt = 1 / 60) {
     if (!audible) {
-      this.nextTime = 0;
+      this.quietT += dt;
+      if (this.quietT > 2 && (this.queue.length || this.job)) this.stop();
       return;
     }
-    const ctx = this.ctx;
-    if (this.nextTime < ctx.currentTime) this.nextTime = ctx.currentTime + 0.05;
-    const S = this.station;
-    const sixteenth = 60 / (S.bpm * (S.modes ? this.speed : 1)) / 4;
-    const steps = S.steps || 16;
-    while (this.nextTime < ctx.currentTime + 0.25) {
-      const st = this.step % steps;
-      const swing = st % 2 === 1 ? S.swing * sixteenth : 0;
-      this.playStep(this.step, this.nextTime + swing, sixteenth);
-      this.step++;
-      this.nextTime += sixteenth;
-      if (this.step >= this.bars * steps) {
-        this.newSong();
-        this.audio.onSong?.(S.name, this.title);
+    this.quietT = 0;
+    const now = this.ctx.currentTime;
+    while (this.queue.length && this.queue[0].end < now) this.queue.shift().src.disconnect();
+    const on = this.queue.find((q) => q.at <= now && !q.told);
+    if (on) {
+      on.told = true;
+      if (on.title !== this.title) {
+        this.title = on.title;
+        this.audio.onSong?.(on.station, on.title);
       }
     }
+    if (this.job) this.write(dt);
+    else if (this.ends - now < RADIO_AHEAD) this.begin();
+  }
+
+  /** Starts on the next piece: two bars, or one to be on the air quickly. */
+  begin() {
+    const S = this.station;
+    const sx = 60 / (S.bpm * (S.modes ? this.speed : 1)) / 4;
+    const bar = S.steps || 16;
+    const n = Math.min(this.queue.length > 1 ? bar * 2 : bar, this.bars * bar - this.step); // (short ones first: soon ready)
+    const len = n * sx + RADIO_TAIL;
+    const o = this.audio.offline(len);
+    if (!o) return;
+    // What the instruments play into, with an echo of a dotted eighth for the leads.
+    const { ctx, synth } = o;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(1, len - 0.25);
+    out.gain.linearRampToValueAtTime(0, len - 0.01);
+    out.connect(ctx.destination);
+    const delay = ctx.createDelay(1.5);
+    delay.delayTime.value = sx * 3;
+    const fb = ctx.createGain();
+    fb.gain.value = 0.32;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.35;
+    delay.connect(fb).connect(delay);
+    delay.connect(wet).connect(out);
+    synth.radio = { out, delay };
+    this.job = { ...o, n, sx, i: 0, len: n * sx, title: this.songTitle, station: S.name, swing: S.swing * sx, busy: false };
+  }
+
+  /** Writes a few more notes of the piece, so that no single frame has to pay for it. */
+  /** Writes some notes of the piece: one a frame, more when little is ready or frames are few. */
+  write(dt = 1 / 60) {
+    const j = this.job;
+    if (j.busy) return;
+    this.synth = j.synth;
+    const short = this.ends - this.ctx.currentTime < 2.5;
+    for (let k = Math.max(short ? 4 : 1, Math.min(8, Math.round(dt * 60))); k > 0 && j.i < j.n; k--, j.i++, this.step++) this.playStep(this.step, j.i * j.sx + (j.i % 2 ? j.swing : 0), j.sx);
+    this.synth = null;
+    if (j.i < j.n) return;
+    if (this.step >= this.bars * (this.station.steps || 16)) this.newSong();
+    j.busy = true;
+    const gen = this.gen;
+    j.start().then(
+      (buf) => gen === this.gen && this.air(j, buf),
+      () => gen === this.gen && (this.job = null),
+    );
+  }
+
+  /** A finished piece goes on right where the last one leaves off (its echoes run on under the next). */
+  air(j, buf) {
+    this.job = null;
+    const at = Math.max(this.ends, this.ctx.currentTime + 0.05);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.out);
+    src.start(at);
+    this.queue.push({ src, at, end: at + buf.duration, title: j.title, station: j.station });
+    this.ends = at + j.len;
   }
 
   chordAt(bar) {
@@ -268,7 +346,7 @@ export class Radio {
     const bar = Math.floor(step / 16);
     const section = Math.floor(bar / 8) % 3; // 0 intro-ish, 1 main, 2 variation
     const chord = this.chordAt(bar);
-    const A = this.audio;
+    const A = this.synth;
     const lastBar = bar === this.bars - 1;
     const r = this.rand;
     if (S.id === 'neon') {

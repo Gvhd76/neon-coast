@@ -1182,6 +1182,9 @@ export const JACKETS = {
   suit: { kind: 'suit', hem: 0.845, ease: [0.019, 0.027, 0.034], fall: 0.1, sl: [0.022, 0.02], cuff: 0.062, lapel: true, collar: 'suit', rough: 0.62, fold: 0.25, pat: 0, seam: 0, amp: 0.45, wall: 0.004 },
 };
 
+// A plate carrier, worn over everything: stiff, short, open at the sides of the neck and the arms.
+export const VEST_CUT = { kind: 'vest', color: '#4a4f45', hem: 1.02, sleeve: 'none', ease: [0.021, 0.031, 0.031], fall: 0.35, sl: [0.01, 0.01], neck: 1.32, scoop: 1.372, rough: 0.96, fold: 0.06, pat: 3, seam: 2, amp: 0.12, wall: 0.014 };
+
 /** The neck hole: an ellipse around the neck; size 1 is a crew neck. */
 const NECK = { z: 0.032, x: 0.088, front: 0.064, back: 0.062 };
 const neckIn = (x, z, k) => Math.hypot(x / (NECK.x * k), (z - NECK.z) / ((z > NECK.z ? NECK.front : NECK.back) * k));
@@ -1489,7 +1492,8 @@ export function cutTop(C, T, o) {
   if (gap) fs.push((x, y, z) => (z < 0.03 ? 1 : Math.abs(x) - gap(y)));
   if (T.vee) fs.push((x, y, z) => (z < 0.03 ? 1 : Math.max((T.vee[0] - y) * 0.8, Math.abs(x) - Math.max(0, y - T.vee[0]) * T.vee[1])));
   if (T.sleeve === 'none') {
-    fs.push((x, y) => (y < 1.2 ? 1 : lerp(0.172, 0.118, sstep(1.235, 1.36, y)) - Math.abs(x)));
+    if (T.kind === 'vest') fs.push((x, y) => lerp(0.2, 0.12, sstep(1.09, 1.24, y)) - Math.abs(x));
+    else fs.push((x, y) => (y < 1.2 ? 1 : lerp(0.172, 0.118, sstep(1.235, 1.36, y)) - Math.abs(x)));
     fs.push((x, y, z) => {
       const low = z > CZ ? T.scoop : 1.42;
       return Math.max(low - y, Math.abs(x) - 0.068 * Math.sqrt(clamp((y - low) / 0.05, 0, 1)));
@@ -1528,14 +1532,29 @@ export function cutTop(C, T, o) {
           { lift: 0.0026, wall: 0.0045 },
         );
     }
+    if (T.kind === 'vest') {
+      const panel = (cx, w, y0, y1, front = 1) => [(x, y, z) => (z * front > (front > 0 ? 0.03 : 0) ? w - Math.abs(x - cx) : -1), (x, y) => y1 - y, (x, y) => y - y0];
+      const dark = scale3(color, 0.62);
+      // The plates, front and back, the webbing across them, and three pouches in a row.
+      for (const s of [1, -1]) {
+        sew(panel(0, 0.118, 1.075, 1.345, s), { lift: 0.011, wall: 0.014, color: scale3(color, 0.9) });
+        for (const y of [1.285, 1.24, 1.195]) sew(panel(0, 0.11, y - 0.0115, y + 0.0115, s), { lift: 0.0155, wall: 0.005, color: scale3(color, 1.35) });
+      }
+      for (const x of [-0.078, 0, 0.078]) {
+        sew(panel(x, 0.034, 1.055, 1.168), { lift: 0.034, wall: 0.028, color: dark });
+        sew(panel(x, 0.035, 1.14, 1.172), { lift: 0.0385, wall: 0.034, color: scale3(color, 0.8) });
+      }
+      // The cummerbund round the waist.
+      sew([(x, y, z, part) => (part === PART.trunk ? 1.15 - y : -1), (x, y) => y - 1.045, (x) => Math.abs(x) - 0.112], { lift: 0.007, wall: 0.01, color: dark });
+    }
     if (T.kind === 'suit') lapels(C, G, R, gap, color, T);
     if (T.hood) hood(C, G, cols, nY, color, T, sew);
   }
   if (T.collar) collar(C, G, neck, T.collar, scale3(color, T.kind === 'suit' ? 0.94 : 1), T, gap, o.name);
   if (T.band) neckBand(C, G, neck, color, T, o.name);
-  // The skin under the garment.
+  // The skin under the garment. (Not under a vest: it comes off again.)
   const { wp, nw } = body;
-  for (let v = 0; v < nw; v++) {
+  for (let v = T.kind === 'vest' ? nw : 0; v < nw; v++) {
     const x = wp[3 * v];
     const y = wp[3 * v + 1];
     const z = wp[3 * v + 2];

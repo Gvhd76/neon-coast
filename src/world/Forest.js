@@ -707,8 +707,8 @@ vec3 landBump;`,
   vec2 rim = max(vec2(vLand.x - ${(GRID.x0 + GRID.nx * GRID.cell - 34).toFixed(1)}, abs(vLand.z) - 358.0), 0.0);
   float far = smoothstep(4.0, 46.0, length(rim));
   // Leaf litter and moss under the trees.
-  vec3 litter = mix(vec3(0.115, 0.074, 0.038), vec3(0.185, 0.125, 0.06), fine.g);
-  vec3 moss = mix(vec3(0.060, 0.098, 0.022), vec3(0.150, 0.190, 0.055), fine.r);
+  vec3 litter = mix(vec3(0.165, 0.112, 0.062), vec3(0.265, 0.188, 0.096), fine.g);
+  vec3 moss = mix(vec3(0.088, 0.140, 0.034), vec3(0.205, 0.262, 0.080), fine.r);
   vec3 c = mix(litter, moss, smoothstep(0.36, 0.62, mid.r * 0.7 + big.g * 0.3 + (fine.r - 0.5) * 0.22));
   c *= 0.72 + 0.56 * fine.g;
   float bump = 0.35;
@@ -741,7 +741,7 @@ vec3 landBump;`,
     c = mix(c, dirt, 1.0 - smoothstep(${(TRACK_HALF - 0.4).toFixed(2)}, ${(TRACK_HALF + 0.6).toFixed(2)}, t + (fine.g - 0.5) * 1.3));
     c = mix(c, dirt * 1.05, 1.0 - smoothstep(${(ROAD_HALF + 0.9).toFixed(2)}, ${(ROAD_HALF + 2.0).toFixed(2)}, d + (fine.r - 0.5) * 1.6));
     float road = 1.0 - smoothstep(${ROAD_HALF.toFixed(2)} - aa, ${ROAD_HALF.toFixed(2)} + aa, d);
-    vec3 tar = vec3(0.050, 0.053, 0.060) * (0.82 + 0.36 * fine.g) * (0.9 + 0.2 * mid.r);
+    vec3 tar = vec3(0.080, 0.085, 0.094) * (0.82 + 0.36 * fine.g) * (0.9 + 0.2 * mid.r);
     float open = smoothstep(0.02, 0.3, d); // the lookout's floor has no lines
     float edge = (1.0 - smoothstep(0.07 - 0.0, 0.07 + aa, abs(d - ${(ROAD_HALF - 0.34).toFixed(2)}))) * min(1.0, 0.16 / aa);
     float twin = abs(abs(side) - 0.14);

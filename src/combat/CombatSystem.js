@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { WEAPONS, ORDER, holdWeapon, createPickupMesh } from './Weapons.js';
 import { segmentVsCircle, segmentVsObb, pointInCollider } from '../physics/Collision.js';
 import { RNG, clamp, wrapAngle, formatMoney } from '../core/math.js';
-import { t, addStrings } from '../core/i18n.js';
+import { t, num, addStrings } from '../core/i18n.js';
 import { ICONS } from '../ui/icons.js';
+import { MeshBuilder } from '../world/MeshBuilder.js';
 import { Ejecta } from '../fx/Ejecta.js';
-import { MELEE } from '../config/tuning.js';
+import { MELEE, VEST, PRICES } from '../config/tuning.js';
 import { SHOPS } from '../config/names.js';
-import { SERVICES, WEAPON_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
+import { SERVICES, WEAPON_SPOTS, VEST_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
 
 addStrings('en', {
   w_fist: 'Fists',
@@ -31,6 +32,11 @@ addStrings('en', {
   noAmmo: 'Out of ammo',
   bought: 'Bought: {w}',
   weaponsTaken: 'The police took your guns',
+  vest: 'Bulletproof vest',
+  vestOn: 'You are wearing a bulletproof vest',
+  vestGone: 'Your vest is shot to pieces!',
+  vestFull: 'Good as new',
+  vestDesc: 'Stops {n}% of every bullet',
   damage: 'Damage',
   fireRate: 'Rate',
   rangeL: 'Range',
@@ -57,6 +63,11 @@ addStrings('fa', {
   noAmmo: 'فشنگ تمام شد',
   bought: 'خریدی: {w}',
   weaponsTaken: 'پلیس اسلحه‌هایت را گرفت',
+  vest: 'جلیقه‌ی ضدگلوله',
+  vestOn: 'جلیقه‌ی ضدگلوله پوشیدی',
+  vestGone: 'جلیقه‌ات از کار افتاد!',
+  vestFull: 'سالم است',
+  vestDesc: '{n}٪ از ضرب هر گلوله را می‌گیرد',
   damage: 'قدرت',
   fireRate: 'سرعت',
   rangeL: 'برد',
@@ -70,6 +81,26 @@ const BODY_H = 1.75;
 const HEAD_Y = 1.5; // hits above this (x height) are headshots
 const _dir = new THREE.Vector3();
 const _mz = new THREE.Vector3();
+
+/** A vest lying about: the plate carrier in small, with its pouches. */
+let VEST_GEO = null;
+function vestMesh() {
+  if (!VEST_GEO) {
+    const b = new MeshBuilder();
+    const c = (h) => new THREE.Color(h);
+    const [cloth, dark, strap] = [c('#2c3440'), c('#1c222b'), c('#46505e')];
+    for (const s of [-1, 1]) {
+      b.box(0, 0, s * 0.11, 0.42, 0.44, 0.07, cloth);
+      b.box(0, 0.12, s * 0.15, 0.3, 0.1, 0.02, strap);
+      for (const x of [-0.14, 0.14]) b.box(x, 0.27, s * 0.07, 0.07, 0.14, 0.05, dark);
+      b.box(s * 0.2, -0.08, 0, 0.05, 0.16, 0.2, dark);
+    }
+    for (const x of [-0.12, 0, 0.12]) b.box(x, -0.1, 0.165, 0.1, 0.17, 0.05, dark);
+    for (const x of [-0.14, 0.14]) b.box(x, 0.34, 0, 0.07, 0.04, 0.18, dark);
+    VEST_GEO = b.build();
+  }
+  return new THREE.Mesh(VEST_GEO, (vestMesh.mat ??= new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#1b3a5c', emissiveIntensity: 0.35 })));
+}
 
 /**
  * Weapons and fighting. The player carries fists plus any weapons found or bought, cycles them
@@ -120,7 +151,13 @@ export class CombatSystem {
       const [x, z] = this.freeSpot(s.x, s.z);
       return { id: i, x, z, weapon: s.weapon, respawnT: 0, pickup: null };
     });
+    for (const s of VEST_SPOTS) {
+      const [x, z] = this.freeSpot(s.x, s.z);
+      this.spots.push({ id: this.spots.length, x, z, vest: true, respawnT: 0, pickup: null });
+    }
+    game.bus.on('vest-gone', () => game.hud.toast(t('vestGone'), 'bad', 1800));
     game.bus.on('player-busted', () => {
+      game.player.setArmor(0);
       if (this.hasGuns()) {
         for (const id of ORDER) if (WEAPONS[id].kind === 'gun') this.owned.delete(id);
         this.select('fist');
@@ -306,6 +343,7 @@ export class CombatSystem {
     this.ringMats = {
       cash: new THREE.MeshBasicMaterial({ color: '#59ff8a', transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }),
       weapon: new THREE.MeshBasicMaterial({ color: '#ff3d8b', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
+      vest: new THREE.MeshBasicMaterial({ color: '#4aa8ff', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
       ammo: new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }),
     };
     this.ringGeo = ringGeo;
@@ -316,12 +354,13 @@ export class CombatSystem {
   }
 
   // ------------------------------------------------------------------ pickups
-  /** type: 'cash' | 'weapon' | 'ammo'. */
+  /** type: 'cash' | 'weapon' | 'ammo' | 'vest'. */
   dropPickup(type, x, z, data = {}) {
     const g = this.game;
     const grp = new THREE.Group();
     let item;
     if (type === 'cash') item = new THREE.Mesh(this.cashGeo, this.cashMat);
+    else if (type === 'vest') item = vestMesh();
     else if (type === 'ammo') item = new THREE.Mesh(this.ammoGeo, this.ammoMat);
     else item = createPickupMesh(data.weapon) || new THREE.Mesh(this.ammoGeo, this.ammoMat);
     item.position.y = 0.55;
@@ -342,7 +381,7 @@ export class CombatSystem {
     this.game.scene.remove(pk.grp);
     if (pk.spot) {
       pk.spot.pickup = null;
-      pk.spot.respawnT = SPOT_RESPAWN;
+      pk.spot.respawnT = pk.spot.vest ? VEST.respawn : SPOT_RESPAWN;
     }
   }
 
@@ -353,6 +392,11 @@ export class CombatSystem {
       g.hud.toast(`+${formatMoney(pk.amount)}`, 'money', 1200);
       g.fx?.burst('cash', pk.x, pk.y + 0.6, pk.z, 10);
       g.audio?.play('cash');
+    } else if (pk.type === 'vest') {
+      if (g.player.armor >= VEST.max) return false;
+      g.player.setArmor(VEST.max);
+      g.hud.toast(t('vestOn'), 'good', 1800);
+      g.audio?.play('pickup');
     } else {
       const id = pk.weapon;
       const w = WEAPONS[id];
@@ -381,7 +425,9 @@ export class CombatSystem {
     for (const s of this.spots) {
       if (s.pickup) continue;
       s.respawnT -= dt;
-      if (s.respawnT <= 0) s.pickup = this.dropPickup('weapon', s.x, s.z, { weapon: s.weapon, amount: WEAPONS[s.weapon].start || 0, life: Infinity, spot: s });
+      if (s.respawnT > 0) continue;
+      if (s.vest) s.pickup = this.dropPickup('vest', s.x, s.z, { life: Infinity, spot: s });
+      else s.pickup = this.dropPickup('weapon', s.x, s.z, { weapon: s.weapon, amount: WEAPONS[s.weapon].start || 0, life: Infinity, spot: s });
     }
     const onFoot = p.state === 'foot';
     for (let i = this.pickups.length - 1; i >= 0; i--) {
@@ -454,6 +500,17 @@ export class CombatSystem {
     return out;
   }
 
+  /** The police helicopter, while it can be shot at (as somebody `actors` does not list). */
+  sky() {
+    const h = this.game.police?.heli;
+    return h?.flying ? h : null;
+  }
+
+  /** Can `a` still be aimed at? */
+  valid(a) {
+    return a.kind === 'heli' ? a === this.sky() : a.ref.state !== 'dead' && this.actors().includes(a);
+  }
+
   /**
    * Casts a bullet from (ox, oy, oz) along the unit vector (dx, dy, dz). Returns the first thing
    * hit: { t (metres), actor | vehicle | null } (null = wall, ground or nothing).
@@ -502,6 +559,24 @@ export class CombatSystem {
       hitVehicle = v;
       hitActor = null;
     }
+    // The helicopter: a fat capsule from the nose to the tail (only the player shoots at it).
+    const H = ignoreCh === g.player.ch ? this.sky() : null;
+    if (H) {
+      const ux = Math.sin(H.h);
+      const uz = Math.cos(H.h);
+      for (const [k, r] of [[1.2, 1.7], [-1, 1.6], [-4, 0.9]]) {
+        const cx = H.x + ux * k - ox;
+        const cy = H.y + 0.2 - oy;
+        const cz = H.z + uz * k - oz;
+        const along = cx * dx + cy * dy + cz * dz;
+        if (along < 0 || along > best * range) continue;
+        const off = Math.sqrt(Math.max(0, cx * cx + cy * cy + cz * cz - along * along));
+        if (off > r) continue;
+        best = Math.max(0, along - Math.sqrt(r * r - off * off)) / range;
+        hitActor = H;
+        hitVehicle = null;
+      }
+    }
     return { t: best * range, actor: hitActor, vehicle: hitVehicle, x: ox + dx * best * range, y: oy + dy * best * range, z: oz + dz * best * range, clear: best >= 1 };
   }
 
@@ -522,7 +597,10 @@ export class CombatSystem {
   damage(a, amount, dx, dz, byPlayer, kind, knock = false) {
     const g = this.game;
     const ch = a.ch;
-    g.fx?.burst('hit', ch.x + dx * 0.1, ch.y + (a.down ? 0.3 : 1.25), ch.z + dz * 0.1, kind === 'bullet' ? 5 : 3, { vx: dx * 1.5, vz: dz * 1.5 });
+    const p = a.kind === 'player' ? g.player : null;
+    // A bullet that hits the vest leaves no wound.
+    if (p?.armor > 0 && kind === 'bullet') g.fx?.burst('sparks', ch.x + dx * 0.1, ch.y + 1.25, ch.z + dz * 0.1, 3);
+    else g.fx?.burst('hit', ch.x + dx * 0.1, ch.y + (a.down ? 0.3 : 1.25), ch.z + dz * 0.1, kind === 'bullet' ? 5 : 3, { vx: dx * 1.5, vz: dz * 1.5 });
     // The body reacts to where the blow came from, unless it goes down.
     const im = this.impact;
     if (!a.down) {
@@ -534,8 +612,7 @@ export class CombatSystem {
     }
     if (a.kind === 'ped') g.peds.damage(a.ref, amount, dx, dz, byPlayer, kind, knock);
     else if (a.kind === 'cop') g.police.damageOfficer(a.ref, amount, dx, dz, byPlayer, kind, knock);
-    else if (a.kind === 'player') {
-      const p = g.player;
+    else if (p) {
       p.hurt(amount * (byPlayer ? 1 : g.missions?.active?.data?.armour ?? 1), kind === 'bullet' ? 'gun' : 'melee');
       if (knock && p.state === 'foot') p.knock(dx * 3.5, dz * 3.5, 2.6);
       g.camRig.shake(kind === 'bullet' ? 0.12 : 0.2);
@@ -600,7 +677,10 @@ export class CombatSystem {
       dz /= dl;
       const hit = this.trace(ox, oy, oz, dx, dy, dz, w.range, shooterCh, opts.ignoreVehicle || null);
       const falloff = hit.t > w.range * 0.6 ? 0.7 : 1;
-      if (hit.actor) {
+      if (hit.actor?.kind === 'heli') {
+        hit.actor.hit(w.dmg * falloff, hit.x, hit.y, hit.z);
+        this.hitMarkT = 0.2;
+      } else if (hit.actor) {
         const a = hit.actor;
         // Headshots (player shots only) do much more damage.
         const head = byPlayer && !a.down && hit.y > a.ch.y + HEAD_Y * (a.ch.look?.height || 1);
@@ -638,6 +718,34 @@ export class CombatSystem {
     if (byPlayer) this.reportGunfire(mx, mz);
     else g.peds?.panic(mx, mz, 30, 7);
     return hitLiving;
+  }
+
+  /** A round fired at the player from the helicopter. */
+  skyShot(from, p, gun) {
+    const g = this.game;
+    const v = p.driving;
+    const oy = from.y - 1.2;
+    const at = v || p.ch;
+    // (The faster one moves, the wider the rounds go.)
+    const wide = gun.spread * (1 + Math.min(1.5, Math.hypot(at.vx, at.vz) / 14));
+    let dx = p.x + at.vx * 0.12 - from.x;
+    let dy = (v ? v.y + 0.8 : p.ch.y + 1.1) - oy;
+    let dz = p.z + at.vz * 0.12 - from.z;
+    const l = Math.hypot(dx, dy, dz) || 1;
+    dx = dx / l + (this.rng.next() - 0.5) * 2 * wide;
+    dy = dy / l + (this.rng.next() - 0.5) * wide;
+    dz = dz / l + (this.rng.next() - 0.5) * 2 * wide;
+    const n = Math.hypot(dx, dy, dz);
+    (dx /= n), (dy /= n), (dz /= n);
+    const hit = this.trace(from.x, oy, from.z, dx, dy, dz, l + 25);
+    if (hit.actor) this.damage(hit.actor, gun.dmg, dx, dz, false, 'bullet');
+    else if (hit.vehicle) {
+      hit.vehicle.damage(gun.dmg * 1.6);
+      g.fx?.burst('sparks', hit.x, hit.y, hit.z, 3);
+      if (hit.vehicle === v && this.rng.chance(0.2)) p.hurt(gun.dmg * 0.5, 'gun');
+    } else g.fx?.burst('dust', hit.x, hit.y, hit.z, 2, { spread: 0.3 });
+    this.addTracer(from.x, oy, from.z, hit.x, hit.y, hit.z, true);
+    g.audio?.play('m4', from.x, from.z, 0.8);
   }
 
   /**
@@ -735,6 +843,13 @@ export class CombatSystem {
       if (a === this.target) score += 0.9;
       cands.push({ a, score });
     }
+    // The helicopter: whoever looks up means it; else it comes after those who shoot from the ground.
+    const H = !melee && this.sky();
+    if (H) {
+      const d = Math.hypot(H.x - pch.x, H.y - pch.y, H.z - pch.z);
+      const ang = Math.abs(wrapAngle(Math.atan2(H.x - pch.x, H.z - pch.z) - yaw));
+      if (d < range && ang < 1.1) cands.push({ a: H, score: -ang * 1.6 - (d / range) * 0.6 + (H === this.target ? 0.9 : 0) + (g.camRig.lookUp > 0.1 ? 3 : 0.6) });
+    }
     cands.sort((p, q) => q.score - p.score);
     for (let i = 0; i < Math.min(4, cands.length); i++) {
       const a = cands[i].a;
@@ -745,6 +860,7 @@ export class CombatSystem {
 
   aimPoint(a) {
     const ch = a.ch;
+    if (a.kind === 'heli') return { x: a.x + a.vx * 0.03, y: a.y, z: a.z + a.vz * 0.03 };
     const hs = ch.look?.height || 1;
     return { x: ch.x + ch.vx * 0.05, y: ch.y + (a.down ? 0.3 : 1.25 * hs), z: ch.z + ch.vz * 0.05 };
   }
@@ -823,7 +939,7 @@ export class CombatSystem {
     if (tgt && this.aimT > 0 && !this.aiming) {
       const hs = tgt.ch.look?.height || 1;
       this.marker.visible = true;
-      this.marker.position.set(tgt.ch.x, tgt.ch.y + (tgt.down ? 0.9 : 2.05 * hs) + Math.sin(g.world.time * 6) * 0.05, tgt.ch.z);
+      this.marker.position.set(tgt.ch.x, tgt.ch.y + (tgt.down ? 0.9 : tgt.kind === 'heli' ? 3 : 2.05 * hs) + Math.sin(g.world.time * 6) * 0.05, tgt.ch.z);
       this.marker.rotation.y = g.world.time * 3;
       this.marker.material.color.set(tgt.hostile ? '#ff3b4f' : '#ff3d8b');
     } else this.marker.visible = false;
@@ -873,7 +989,7 @@ export class CombatSystem {
     const cam = g.camRig;
     this.emptyT -= dt;
     const L = this.lock;
-    if (L && (L.ref.state === 'dead' || !this.actors().includes(L) || Math.hypot(L.ch.x - ch.x, L.ch.z - ch.z) > w.range)) this.lock = null;
+    if (L && (!this.valid(L) || Math.hypot(L.ch.x - ch.x, L.ch.z - ch.z) > w.range)) this.lock = null;
     if (this.lock && cam.aimManual) this.lock = null;
     cam.aimLock = this.lock ? this.aimPoint(this.lock) : null;
     // Ray through the crosshair.
@@ -919,7 +1035,7 @@ export class CombatSystem {
       this.aimT -= dt;
       this.retargetT = 0;
     }
-    if (this.target && (this.target.ref.state === 'dead' || !this.actors().includes(this.target))) this.target = null;
+    if (this.target && !this.valid(this.target)) this.target = null;
     if (this.aimT <= 0) this.target = null;
     // Facing: towards the target, else where the camera looks.
     const tgt = this.target;
@@ -992,8 +1108,9 @@ export class CombatSystem {
     let lock = null;
     if (L) {
       const hs = L.ch.look?.height || 1;
-      const hp = L.kind === 'cop' ? (L.ref.health ?? 100) / 100 : (L.ref.health ?? 100) / 100;
-      lock = { x: L.ch.x, y: L.ch.y + 1.15 * hs, z: L.ch.z, h: 1.9 * hs, hp: clamp(hp, 0, 1) };
+      const hp = L.kind === 'heli' ? L.healthPct : (L.ref.health ?? 100) / 100;
+      if (L.kind === 'heli') lock = { x: L.x, y: L.y + 0.2, z: L.z, h: 4.2, hp };
+      else lock = { x: L.ch.x, y: L.ch.y + 1.15 * hs, z: L.ch.z, h: 1.9 * hs, hp: clamp(hp, 0, 1) };
     }
     return {
       scope: this.aimScope,
@@ -1092,6 +1209,8 @@ export class CombatSystem {
         return `<div class="wrow ${own ? 'own' : ''}"><div class="wico">${ICONS[id]}</div><div class="wtext"><b>${t('w_' + id)}</b>${stats}${ammo}</div>${btn}</div>`;
       })
       .join('');
+    const whole = g.player.armor >= VEST.max;
+    const vest = `<div class="wrow ${g.player.armor > 0 ? 'own' : ''}"><div class="wico">${ICONS.vest}</div><div class="wtext"><b>${t('vest')}</b><span class="wstats"><em>${t('vestDesc', { n: num(Math.round(VEST.stops.gun * 100)) })}</em></span>${g.player.armor > 0 ? `<span class="wammo">${num(Math.ceil(g.player.armor))} / ${num(VEST.max)}</span>` : ''}</div>${whole ? `<span class="wowned">${ICONS.check}${t('vestFull')}</span>` : `<button class="mbtn small primary" data-act="armsvest" ${g.money < PRICES.vest ? 'disabled' : ''}>${t('buy')} ${formatMoney(PRICES.vest)}</button>`}</div>`;
     return `
       <div class="screen screen-mission">
         <div class="panel shop-panel">
@@ -1101,7 +1220,7 @@ export class CombatSystem {
             <button class="mbtn small shop-x" data-act="armsclose" aria-label="${t('close')}">${ICONS.close}</button>
           </div>
           <p class="mission-desc shop-desc">${t('gunShopDesc')}</p>
-          <div class="wlist">${rows}</div>
+          <div class="wlist">${vest}${rows}</div>
         </div>
       </div>`;
   }
@@ -1122,6 +1241,13 @@ export class CombatSystem {
       if (this.total(id) >= w.maxAmmo || !g.spend(w.ammoPrice)) return;
       this.addAmmo(id, w.ammoPack);
       g.audio?.play('buy');
+      g.menus.rerender();
+    } else if (act === 'armsvest') {
+      if (g.player.armor >= VEST.max || !g.spend(PRICES.vest)) return;
+      g.player.setArmor(VEST.max);
+      g.audio?.play('buy');
+      g.hud.toast(t('vestOn'), 'good', 1600);
+      g.save.saveNow('reward');
       g.menus.rerender();
     } else if (act === 'armsclose') {
       g.resume();
@@ -1155,7 +1281,7 @@ export class CombatSystem {
     const p = this.game.player;
     for (const pk of this.pickups) {
       if (pk.type === 'cash' || Math.hypot(pk.x - p.x, pk.z - p.z) > 40) continue;
-      list.push({ x: pk.x, z: pk.z, type: 'dot', color: '#ff7ab8', size: 3, edge: false });
+      list.push({ x: pk.x, z: pk.z, type: 'dot', color: pk.type === 'vest' ? '#4aa8ff' : '#ff7ab8', size: pk.type === 'vest' ? 4 : 3, edge: false });
     }
   }
 
@@ -1165,6 +1291,7 @@ export class CombatSystem {
     this.aimToggle = false;
     this.setAiming(false);
     if (kind === 'hospital') {
+      this.game.player.setArmor(0);
       // Lose half the ammunition when wasted.
       for (const id of ORDER) {
         if (WEAPONS[id].kind !== 'gun') continue;
@@ -1185,13 +1312,15 @@ export class CombatSystem {
     this.aimToggle = false;
     this.setAiming(false);
     this.resetArsenal();
+    this.game.player?.setArmor(0);
   }
 
   serialize() {
-    return { arsenal: { owned: [...this.owned], ammo: { ...this.ammo }, clip: { ...this.clip }, cur: this.cur } };
+    return { arsenal: { owned: [...this.owned], ammo: { ...this.ammo }, clip: { ...this.clip }, cur: this.cur }, armor: Math.round(this.game.player.armor) };
   }
 
   load(data) {
+    this.game.player.setArmor(Number(data?.armor) || 0); // (saves from before v1.22 know no vest)
     const a = data?.arsenal;
     if (!a) return;
     this.owned = new Set(['fist', ...(a.owned || []).filter((id) => WEAPONS[id])]);

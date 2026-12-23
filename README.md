@@ -382,7 +382,7 @@ through its scope.
 - Two **gangs** hang out on their turf. Attack one member, or aim a gun at them, and the whole gang
   fights back. Some pedestrians fight back too.
 
-**Police (1–5 stars)**
+**Police (1–6 stars)**
 - Crimes raise the wanted level:
   - carjacking;
   - hitting, shooting or killing pedestrians;
@@ -395,8 +395,17 @@ through its scope.
   - 2★: they ram your car;
   - 3★: officers draw their guns (already at 2★ if you are armed or driving), tasers and
     roadblocks;
-  - 4★: some officers carry SMGs, and a helicopter with a searchlight at night;
-  - 5★: some officers carry M4 rifles.
+  - 4★: some officers carry SMGs, and a helicopter comes (with a searchlight at night);
+  - 5★: some officers carry M4 rifles;
+  - 6★: a marksman shoots from the helicopter.
+- The **helicopter** can be shot down (any gun; aim locks on to it). It trails smoke, burns,
+  spins out of control and crashes; that pays a reward, and no other comes for a while. Or lose
+  it: it cannot see through houses, under a roof (petrol station, Azadi, forest shelters) or under
+  the trees of the forest, and a fast car outruns it. By night it only finds you with its
+  searchlight. All its numbers are in `HELI` in `src/config/tuning.js`.
+- A **bulletproof vest** (gun shop, or lying at three places in the city) stops most of every
+  bullet until it is worn out. It shows on the hero, has a blue bar under the health, and is
+  saved with the game (`VEST` in `src/config/tuning.js`).
 - To lose them, break line of sight until the stars stop flashing. A respray at Coast Customs
   also clears the stars, if no cop sees you go in. Escaping pays a bonus.
 

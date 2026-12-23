@@ -190,6 +190,7 @@ export const PRICES = {
   bailPerStar: 150, // ...plus this for each star
   paint: 90, // a new colour in the garage                      رنگ
   weapons: { bat: 150, pistol: 400, smg: 1500, shotgun: 2200, m4: 3200, sniper: 5000 },
+  vest: 900, //                                                       جلیقه‌ی ضدگلوله
   ammo: { pistol: 60, smg: 120, shotgun: 100, m4: 150, sniper: 200 }, // per pack
   clothes: {
     teeWhite: 0, teeBlack: 60, tankGrey: 45, poloNavy: 90, hawaiian: 120, flannel: 130, hoodie: 160, openShirt: 0, joggers: 0, joggersGrey: 60,
@@ -208,7 +209,8 @@ export const REWARDS = {
   timed: { gold: 1000, silver: 650, bronze: 350 }, //                 مسیر زمان‌دار
   heat: 1500, //                                                      فرار از پلیس
   delivery: { base: 450, condition: 450, perSecond: 6 }, //           تحویل بار
-  escape: [0, 50, 120, 250, 500, 900], // shaking off 1..5 stars
+  escape: [0, 50, 120, 250, 500, 900, 1500], // shaking off 1..6 stars
+  heli: 1200, // bringing down a police helicopter                 هلی‌کوپتر پلیس
   driftPointsPerDollar: 40,
 };
 
@@ -223,7 +225,8 @@ export const UPGRADES = {
 
 // ------------------------------------------------------------------ پلیس / police
 export const POLICE = {
-  units: [0, 2, 3, 4, 5, 6], // pursuit cars at 0..5 stars
+  maxStars: 6,
+  units: [0, 2, 3, 4, 5, 6, 6], // pursuit cars at 0..6 stars
   // crime: [minimum stars, heat added, chance of being reported when no officer sees it]
   crimes: {
     carjack: [1, 0.5, 0.35],
@@ -236,17 +239,46 @@ export const POLICE = {
     'kill-cop': [3, 1.2, 1],
     'destroy-police': [3, 1.3, 1],
     explosion: [2, 0.8, 0.9],
+    'destroy-heli': [5, 0.6, 1],
     'aid-crooks': [2, 0.8, 1],
     gunfire: [1, 0.4, 0.6],
   },
-  accuracy: [0, 0, 0.3, 0.36, 0.42, 0.48], // officers' aim by star level
+  accuracy: [0, 0, 0.3, 0.36, 0.42, 0.48, 0.5], // officers' aim by star level
   officerRun: 6.1, // m/s
   roadblockStars: 3,
-  heliStars: 4,
   // Getting away: seconds out of sight before they start searching, then until they give up.
   loseSight: 4, // + 1 per star                                    فرار: گم شدن از دید
   search: 10,
   searchPerStar: 4,
+};
+
+// ------------------------------------------------------------------ هلی‌کوپتر پلیس / the police helicopter
+export const HELI = {
+  stars: 4, // از چند ستاره می‌آید
+  health: 600, // جان بدنه (ام‌فور ۲۲، تک‌تیرانداز ۱۱۰ در هر تیر)
+  height: 25, // ارتفاع پرواز (متر)
+  orbit: 27, // شعاع چرخیدن دور هدف
+  turn: 0.35, // سرعت چرخیدن (رادیان بر ثانیه)
+  speed: 28, // بیشترین سرعت تعقیب (متر بر ثانیه): با ماشین تند می‌شود جا گذاشتش
+  searchSpeed: 13,
+  // دید خدمه؛ پشت ساختمان، زیر سقف و زیر درخت جنگل دیده نمی‌شوی
+  view: 62,
+  viewNight: 50,
+  viewSearch: 30, // روز، وقتی گمت کرده و می‌گردد
+  light: 6.5, // شعاع نور جست‌وجو؛ شب فقط همین را می‌بیند
+  sweep: 60, // تا این شعاع دور آخرین جایی که دیده می‌گردد
+  treeCover: 3.3, // زیر درخت تا این فاصله از تنه پنهانی
+  pause: 80, // بعد از سقوط، این‌قدر ثانیه تا هلی‌کوپتر بعدی
+  wreck: 45, // لاشه این‌قدر ثانیه می‌ماند
+  gunStars: 6, // از چند ستاره تیراندازی هم می‌کند
+  gun: { burst: 4, rate: 0.13, pause: 2.8, dmg: 7, spread: 0.055 },
+};
+
+// ------------------------------------------------------------------ جلیقه‌ی ضدگلوله / bulletproof vest
+export const VEST = {
+  max: 100, // هر جلیقه این‌قدر ضربه می‌گیرد
+  stops: { gun: 0.85, explosion: 0.5, melee: 0.4 }, // چه سهمی از هر ضربه را جلیقه می‌گیرد
+  respawn: 240, // جلیقه‌ی رایگان روی نقشه بعد از این‌قدر ثانیه برمی‌گردد
 };
 
 // ------------------------------------------------------------------ مأموریت‌ها / missions
@@ -271,6 +303,13 @@ export const STORY = {
   meet: 4, // فاصله‌ی گفت‌وگو با آدم‌های داستان وقتی پیاده‌ای (متر)
   night: [20, 5], // «شب» برای ماموریت‌هایی که فقط شب‌ها هستند: از ساعت، تا ساعت
   nightAt: 21.5, // با «تا شب صبر کن» ساعت بازی این می‌شود
+};
+
+// ------------------------------------------------------------------ صدا / sound
+export const AUDIO = {
+  latency: 0.06, // بافر صدا (ثانیه): کمتر = خش و قطعی روی گوشی ضعیف / sound buffer in seconds
+  maxShots: 18, // بیشترین صدای کوتاه هم‌زمان (تیر، ضربه، قدم)
+  stuck: 1.2, // اگر صدا این‌قدر ثانیه جلو نرفت دوباره راهش بینداز
 };
 
 /** صدای فارسی آدم‌ها (ضبط‌ها با tools/voice ساخته می‌شوند) */
@@ -371,4 +410,18 @@ export const FOREST_LOOK = {
   plants: 900, // most plants of one kind at a time
   lampEvery: 46, // metres between the lamps along the forest road
   hillPull: 0.55, // how much of gravity a slope puts on a car (1 = all of it)   اثر سربالایی روی خودرو
+};
+
+/** The look of the picture (نور و رنگ تصویر). */
+export const LOOK = {
+  exposure: 1.12, // overall brightness by day   روشنایی کلی روز
+  nightExposure: 0.4, // added at night   روشنایی اضافه‌ی شب
+  gamma: 0.88, // below 1 lifts the shadows   هرچه کمتر، سایه‌ها روشن‌تر
+  fill: 1.3, // light from the sky into the shade (1 = as before v1.22)
+  fillNight: 1.2,
+  asphalt: '#50535a', // dry road
+  glass: 0.85, // the sky mirrored in windows (0 = none)   بازتاب آسمان در شیشه‌ها
+  sky: 0.8, // brightness of the sky and the haze by day (lower = a deeper blue)   روشنایی آسمان روز
+  clouds: 0.62, // cover on a fine day (0 = clear, 1 = overcast)   ابرهای هوای صاف
+  lampPool: 0.75, // light of the street lamps on the ground
 };

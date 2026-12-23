@@ -6,7 +6,7 @@ import { clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math.js';
 import { rideFeet } from './RidePose.js';
 import { groundHeightAt, waterDepthAt } from '../world/CityLayout.js';
 import { pointInCollider, pointInOBB } from '../physics/Collision.js';
-import { FOOT } from '../config/tuning.js';
+import { FOOT, VEST } from '../config/tuning.js';
 
 const { walk: WALK, jog: JOG, sprint: SPRINT, jump: JUMP_V, jumpPrep: JUMP_PREP } = FOOT;
 const _pt = { x: 0, z: 0 };
@@ -15,6 +15,8 @@ const _seat2 = new THREE.Vector3();
 const _near = [];
 const _mat = new THREE.Matrix4();
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
+const ENTER_PATIENCE = 7; // seconds of walking to a car before giving up
 
 /**
  * Player controller: on-foot movement, the enter/exit vehicle sequence (walk to the door,
@@ -33,6 +35,7 @@ export class Player {
     this.target = null;
     this.health = 100;
     this.maxHealth = 100;
+    this.armor = 0; // what the bulletproof vest can still take
     this.steerIn = 0; // smoothed steering input
     this.stamina = 1;
     this.downTimer = 0;
@@ -74,10 +77,26 @@ export class Player {
 
   hurt(amount, source = '') {
     if (this.state === 'dead' || this.invulnerable > 0 || this.game.godMode) return;
+    // The vest takes its share of bullets, blasts and blows, until it is worn out.
+    const share = this.armor > 0 ? VEST.stops[source] || 0 : 0;
+    if (share > 0) {
+      const taken = Math.min(this.armor, amount * share);
+      this.armor -= taken;
+      amount -= taken;
+      if (source === 'gun') this.game.audio?.play('plate', this.x, this.z, 0.8);
+      if (this.armor < 0.5) this.setArmor(0, true);
+    }
     this.health = Math.max(0, this.health - amount);
     this.lastHurt = performance.now();
     this.game.bus.emit('hurt', { amount, source });
     if (this.health <= 0) this.die();
+  }
+
+  /** Puts a vest on (or takes it off): `n` is what it can still stop. */
+  setArmor(n, broken = false) {
+    this.armor = Math.max(0, Math.min(VEST.max, n));
+    this.ch.wearVest?.(this.armor > 0);
+    if (broken) this.game.bus.emit('vest-gone');
   }
 
   heal(amount) {
@@ -281,6 +300,16 @@ export class Player {
     const S = ch.animState;
     const [fx, fz] = this.sidePoint(v);
     if (this.phase === 'approach') {
+      // An empty car that is being pushed along would be walked after for ever: hold it, and in the
+      // end give up.
+      if (!v.driver) {
+        v.brake = 1;
+        v.handbrake = true;
+      }
+      if (this.t > ENTER_PATIENCE) {
+        this.cancelEnter();
+        return;
+      }
       // Walk to the door, round the end of the car when coming from the other side.
       const c = Math.cos(v.h);
       const s = Math.sin(v.h);

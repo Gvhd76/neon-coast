@@ -39,17 +39,22 @@ export class VehicleEffects {
     v.setWrecked();
     v.vx *= 0.3;
     v.vz *= 0.3;
-    const x = v.x;
-    const z = v.z;
-    this.fx.burst('explosion', x, v.y + 1, z, 18);
-    this.fx.burst('smoke', x, v.y + 1.5, z, 14, { spread: 1.5 });
-    this.fx.burst('debris', x, v.y + 1, z, 16, { spread: 1.6 });
-    this.fx.addEmitter('smoke', x, v.y + 1.3, z, 14, 6);
+    this.fx.addEmitter('smoke', v.x, v.y + 1.3, v.z, 14, 6);
+    this.blast(v.x, v.y, v.z, v);
+  }
+
+  /** An explosion at a place (of the vehicle `v`, if any): fire, noise, and harm to all around. */
+  blast(x, y, z, v = null, size = 1) {
+    const g = this.game;
+    this.fx.burst('explosion', x, y + 1, z, Math.round(18 * size));
+    this.fx.burst('fire', x, y + 0.8, z, Math.round(10 * size), { spread: 3 });
+    this.fx.burst('smoke', x, y + 1.5, z, Math.round(14 * size), { spread: 1.5 * size });
+    this.fx.burst('debris', x, y + 1, z, Math.round(16 * size), { spread: 1.6 * size });
     g.audio?.play('explosion', x, z);
     const p = g.player;
     const d = Math.hypot(p.x - x, p.z - z);
     g.camRig.shake(Math.max(0, 1.2 - d * 0.03));
-    if (p.vehicle === v) p.die();
+    if (v && p.vehicle === v) p.die();
     else if (d < 8 && !p.inVehicle) {
       p.knock(((p.x - x) / (d || 1)) * 8, ((p.z - z) / (d || 1)) * 8, 5);
       p.hurt(70 * (1 - d / 8), 'explosion');

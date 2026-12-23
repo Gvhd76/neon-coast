@@ -1,3 +1,4 @@
+import { LOOK } from '../config/tuning.js';
 import * as THREE from 'three';
 import { MeshBuilder, col } from './MeshBuilder.js';
 import { atlasRect, TILE } from './Textures.js';
@@ -438,15 +439,15 @@ export class CityBuilder {
         if (x1 <= x0 || z1 <= z0) continue;
         const mine = good.filter(([x, z]) => x >= cx && x < cx + CHUNK && z >= cz && z < cz + CHUNK);
         this.geoJob([x0, z0, x1, z1], () => {
-          const c = col('#3d4046');
+          const c = col(LOOK.asphalt);
           const flat = (a, b, d, e) => a < d && b < e && this.ground.flat(a, b, d, e, 0, c, 9);
           const xc = Math.max(x0, Math.min(x1, CANAL.x1)); // the canal ends here
           flat(x0, z0, xc, Math.min(z1, Math.max(z0, cn)));
           flat(x0, Math.max(z0, Math.min(z1, cs)), xc, z1);
           flat(xc, z0, x1, z1);
           for (const [x, z, sx, sz] of mine) {
-            if (sx) this.markings.box(x, 0.004, z, sx, 0.006, sz, col('#34373c'), { sides: false });
-            else this.markings.cylinder(x, 0.005, z, 0.45, 0.45, 0.01, 8, col('#2a2c30'));
+            if (sx) this.markings.box(x, 0.004, z, sx, 0.006, sz, col('#44474d'), { sides: false });
+            else this.markings.cylinder(x, 0.005, z, 0.45, 0.45, 0.01, 8, col('#35383d'));
           }
         });
       }

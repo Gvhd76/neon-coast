@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ICONS } from './icons.js';
 import { t, carName, digits, num } from '../core/i18n.js';
+import { POLICE, VEST } from '../config/tuning.js';
 import { formatMoney } from '../core/math.js';
 import { Minimap } from './Minimap.js';
 import { HERO_PORTRAIT } from './heroArt.js';
@@ -20,6 +21,7 @@ export class HUD {
         <div class="hero-pic" style="background-image:url(${HERO_PORTRAIT})"></div>
         <div class="bars">
           <div class="bar bar-health"><span class="bar-ico">${ICONS.heart}</span><div class="bar-track"><i></i></div></div>
+          <div class="bar bar-vest"><span class="bar-ico">${ICONS.vest}</span><div class="bar-track"><i></i></div></div>
           <div class="bar bar-fuel"><span class="bar-ico">${ICONS.fuel}</span><div class="bar-track"><i></i></div></div>
           <div class="bar bar-car"><span class="bar-ico">${ICONS.wrench}</span><div class="bar-track"><i></i></div></div>
         </div>
@@ -32,7 +34,7 @@ export class HUD {
           <button class="hb hb-pause" aria-label="Pause">${ICONS.pause}</button>
         </div>
         <div class="cash-row"><div class="clock">--:--</div><div class="money"></div></div>
-        <div class="stars">${('<span class="star">' + ICONS.star + '</span>').repeat(5)}</div>
+        <div class="stars">${('<span class="star">' + ICONS.star + '</span>').repeat(POLICE.maxStars)}</div>
         <div class="escape" aria-hidden="true"><i></i></div>
         <button class="wpn" aria-label="Switch weapon"><span class="wpn-ico">${ICONS.fist}</span><span class="wpn-ammo"></span></button>
         <div class="radio-name"></div>
@@ -95,6 +97,8 @@ export class HUD {
       escapeBar: q('.escape i'),
       health: q('.bar-health i'),
       healthBar: q('.bar-health'),
+      vest: q('.bar-vest i'),
+      vestBar: q('.bar-vest'),
       fuel: q('.bar-fuel i'),
       fuelBar: q('.bar-fuel'),
       car: q('.bar-car i'),
@@ -342,6 +346,9 @@ export class HUD {
     const hp = Math.max(0, s.health / 100);
     this.set('hp', $.health.style, `scaleX(${hp.toFixed(3)})`, 'transform');
     $.healthBar.classList.toggle('low', hp < 0.3);
+    const vest = Math.max(0, (s.armor || 0) / VEST.max);
+    this.set('vest', $.vest.style, `scaleX(${vest.toFixed(3)})`, 'transform');
+    $.vestBar.classList.toggle('show', vest > 0);
     const v = s.vehicle;
     $.fuelBar.classList.toggle('show', !!v);
     $.carBar.classList.toggle('show', !!v);

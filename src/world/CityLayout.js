@@ -509,6 +509,13 @@ export const GANG_TURFS = [
 ];
 
 /** Weapons lying around the city (respawn a while after being taken). */
+/** Bulletproof vests lying about: behind the police station, at the petrol station, in Tehran, by the forest road. */
+export const VEST_SPOTS = [
+  { x: B(3, 0).x1 - 5, z: B(3, 0).z1 - 5 },
+  { x: B(0, 1).x0 + 6, z: B(0, 1).z1 - 6 },
+  { x: 300, z: 98 },
+];
+
 export const WEAPON_SPOTS = [
   { x: B(2, 3).cx + 6, z: B(2, 3).cz + 4, weapon: 'bat' },
   { x: B(1, 1).x1 - 6, z: B(1, 1).z1 - 6, weapon: 'pistol' },

@@ -481,6 +481,7 @@ svg {
   align-items: center;
   gap: 5px;
 }
+.bar-vest,
 .bar-fuel,
 .bar-car {
   display: none;
@@ -515,6 +516,9 @@ svg {
 }
 .bar-health i {
   background: linear-gradient(90deg, #ff4b6e, #ff7a59);
+}
+.bar-vest i {
+  background: linear-gradient(90deg, #3d8bff, #8fd0ff);
 }
 .bar-fuel i {
   background: linear-gradient(90deg, #ffb347, #ffd23f);
@@ -627,7 +631,7 @@ svg {
   height: 100%;
 }
 .escape {
-  width: 116px;
+  width: 142px;
   height: 5px;
   margin-top: 3px;
   border-radius: 3px;

@@ -810,6 +810,7 @@ export class Game {
       wantedFlash: this.wantedFlash,
       escape: this.police.escape,
       health: p.health,
+      armor: p.armor,
       weapon: this.combat.hudInfo(),
       vehicle: p.state === 'drive' ? p.vehicle : null,
       area: this.area,
