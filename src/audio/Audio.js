@@ -515,7 +515,7 @@ export class AudioSystem {
   play(name, x, z, vol = 1) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
-    const far = name === 'explosion' ? 220 : name === 'pistol' || name === 'smg' || name === 'shotgun' || name === 'm4' ? 150 : name === 'sniper' ? 260 : name === 'horn' ? 90 : name === 'tink' || name === 'hulldrop' || name === 'magdrop' ? 22 : 60;
+    const far = name === 'explosion' ? 220 : name === 'pistol' || name === 'smg' || name === 'shotgun' || name === 'm4' ? 150 : name === 'sniper' ? 260 : name === 'horn' || name === 'alarm' ? 90 : name === 'tink' || name === 'hulldrop' || name === 'magdrop' ? 22 : 60;
     const out = this.spatial(x, z, vol, far);
     if (!out) return;
     switch (name) {
@@ -546,6 +546,10 @@ export class AudioSystem {
         this.tone(out, t, base * 1.26, 0.35, 'square', 0.04, 0.01);
         break;
       }
+      case 'alarm':
+        this.tone(out, t, 1180, 0.42, 'square', 0.09);
+        this.tone(out, t + 0.5, 880, 0.42, 'square', 0.09);
+        break;
       case 'explosion':
         this.noiseBurst(out, t, 1.6, 'lowpass', 1800, 0.7, 1, 0.003).frequency.exponentialRampToValueAtTime(120, t + 1.4);
         this.tone(out, t, 70, 1.2, 'sine', 0.9, 0.003, 28);

@@ -1343,6 +1343,25 @@ function buildHat(b, L) {
       if (hi) b.at(0, top + 0.035, H.z).box(B.head, 0.03, 0.02, 0.2, shade(c, 0.85));
       break;
     }
+    case 'balaclava': {
+      // Knitted hood over the whole head, with a slot for the (painted) eyes.
+      const c = L.hatColor || '#1a1b1f';
+      const n = hi ? 20 : 10;
+      const r = hi ? 14 : 8;
+      const ry = H.ry + 0.026;
+      const v = (y) => Math.acos(y / ry) / Math.PI;
+      const w = 0.15; // half the slot, as a share of the way round
+      const up = v(EYE_Y + 0.026);
+      const lo = v(EYE_Y - 0.021);
+      const hood = (v0, v1, u0, u1, k, m) => b.at(0, H.y, H.z).ellipsoid(B.head, H.rx + 0.023, ry, H.rz + 0.023, c, k, m, v0, v1, u0, u1, JAW);
+      hood(0, 1, w - 0.03, 1.03 - w, n, r); // (overlapping the front, so that no crack shows)
+      hood(0, up, -w, w, hi ? 8 : 4, hi ? 6 : 3);
+      hood(lo, 1, -w, w, hi ? 8 : 4, hi ? 7 : 4);
+      // Over the nose, and down into the collar.
+      if (hi) b.at(0, H.y + EYE_Y - 0.044, H.z + H.rz + 0.004).ellipsoid(B.head, 0.026, 0.028, 0.032, c, 8, 6);
+      b.at(0, H.y - H.ry - 0.01, H.z - 0.016).prism(B.head, 0.09, 0.072, 0.076, 0.07, 0.076, c, n, false);
+      break;
+    }
     case 'helmet': {
       // Full-face motorcycle helmet: shell, chin bar and a dark visor.
       const c = L.hatColor || '#f2f2f2';
@@ -1350,7 +1369,7 @@ function buildHat(b, L) {
       b.at(0, H.y + 0.012, H.z - 0.006).ellipsoid(B.head, H.rx + 0.038, H.ry + 0.036, H.rz + 0.036, c, n, hi ? 10 : 6, 0, 0.5);
       b.at(0, H.y - 0.05, H.z - 0.006).prism(B.head, 0.12, H.rx + 0.026, H.rz + 0.026, H.rx + 0.037, H.rz + 0.034, c, n, false, shade(c, 0.6));
       b.at(0, H.y - 0.072, H.z + 0.018).ellipsoid(B.head, H.rx + 0.03, 0.05, H.rz + 0.034, c, n, 6);
-      b.at(0, H.y + 0.012, H.z + 0.012).ellipsoid(B.head, H.rx + 0.034, 0.068, H.rz + 0.036, '#14171c', n, 6);
+      b.at(0, H.y + 0.012, H.z - 0.006).ellipsoid(B.head, H.rx + 0.05, H.ry + 0.046, H.rz + 0.054, '#14171c', hi ? 12 : 6, hi ? 5 : 3, 0.35, 0.585, -0.2, 0.2);
       break;
     }
     case 'headband': {

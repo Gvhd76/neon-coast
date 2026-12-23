@@ -4,7 +4,7 @@ import { Helicopter } from '../entities/Helicopter.js';
 import { PathFollower, steerTo, speedControl, obstacleAhead } from './Driver.js';
 import { RNG, clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math.js';
 import { DIRS } from '../world/RoadNetwork.js';
-import { roadDistance } from '../world/CityLayout.js';
+import { WORLD, roadDistance } from '../world/CityLayout.js';
 import { t } from '../core/i18n.js';
 import { WEAPONS, holdWeapon } from '../combat/Weapons.js';
 import { POLICE } from '../config/tuning.js';
@@ -104,6 +104,7 @@ export class PoliceSystem {
     const r2 = r * r;
     for (const u of this.units) if ((u.v.x - x) ** 2 + (u.v.z - z) ** 2 < r2) return true;
     for (const o of this.officers) if ((o.ch.x - x) ** 2 + (o.ch.z - z) ** 2 < r2) return true;
+    if (this.game.chaos?.copNear(x, z, r)) return true;
     for (const v of this.game.vehicles.list) if (v.police && v.active && !v.wrecked && v.driver && (v.x - x) ** 2 + (v.z - z) ** 2 < r2) return true;
     return false;
   }
@@ -647,7 +648,7 @@ export class PoliceSystem {
     if (!u.leaveTo) {
       const p = this.game.player;
       const a = Math.atan2(u.v.x - p.x, u.v.z - p.z);
-      u.leaveTo = { x: clamp(p.x + Math.sin(a) * 180, -150, 150), z: clamp(p.z + Math.cos(a) * 180, -150, 150) };
+      u.leaveTo = { x: clamp(p.x + Math.sin(a) * 180, WORLD.x0 + 50, WORLD.x1 - 40), z: clamp(p.z + Math.cos(a) * 180, WORLD.z0 + 40, WORLD.z1 - 40) };
     }
     return u.leaveTo;
   }

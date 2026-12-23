@@ -33,6 +33,7 @@ import { MissionSystem } from '../missions/MissionSystem.js';
 import { TrafficSystem } from '../ai/TrafficSystem.js';
 import { PedSystem } from '../ai/PedSystem.js';
 import { PoliceSystem } from '../ai/PoliceSystem.js';
+import { ChaosSystem } from '../ai/ChaosSystem.js';
 import { CombatSystem } from '../combat/CombatSystem.js';
 import { Weather } from '../fx/Weather.js';
 import { MODEL_DEFS } from '../vehicles/VehicleModels.js';
@@ -111,7 +112,7 @@ export class Game {
       const q = this.settings.preset;
       warmVehicleModels();
       warmBikeModels();
-      warmRiders(BIKES, bikeInfo);
+      warmRiders([...BIKES, 'gasht'], bikeInfo);
       this.vehicleSystem = new VehicleSystem(this.scene, this.world.mats, q, wheelKinds());
       this.weather = new Weather(this.scene, this.world.mats);
       this.weather.setQuality(q);
@@ -150,6 +151,7 @@ export class Game {
       // People, officers and the hero's lighter models are built now, not while playing.
       await this.peds.prepareCast(() => new Promise((r) => setTimeout(r)));
       this.police.prepareOfficers(q.policeCap + 2);
+      this.chaos.prepare();
       if (this.player.ch.mesh.userData.hero) prepareHero(this.player.ch.look);
       this.menus.setProgress(1);
       // Warm up shaders with one render before showing the menu.
@@ -176,13 +178,14 @@ export class Game {
     this.traffic = new TrafficSystem(this);
     this.peds = new PedSystem(this);
     this.police = new PoliceSystem(this);
+    this.chaos = new ChaosSystem(this);
     this.combat = new CombatSystem(this);
     if (this.world.sky.envTarget) this.combat.ejecta.setEnvMap(this.world.sky.envTarget.texture);
     this.economy = new EconomySystem(this);
     this.wardrobe = new WardrobeSystem(this);
     this.dealer = new DealerSystem(this);
     this.missions = new MissionSystem(this);
-    this.systems.push(this.effects, this.traffic, this.peds, this.police, this.combat, this.missions, this.economy, this.wardrobe, this.dealer);
+    this.systems.push(this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer);
   }
 
   async loadFonts() {

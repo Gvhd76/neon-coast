@@ -124,6 +124,15 @@ export const VEHICLES = {
     engine: { idle: 1600, redline: 9800, cyl: 1, tone: 0.82, gears: 5, bright: 1.5, rough: 1.9, vol: 1.1 },
     colors: ['#f26a1b', '#2a6fdb', '#3aa655', '#d62828'],
   },
+  gasht: {
+    name: 'Police Motorcycle',
+    nameFa: 'موتور پلیس',
+    kind: 'police',
+    bike: true,
+    police: true,
+    engine: { idle: 1200, redline: 9500, cyl: 2, tone: 1.1, gears: 6, bright: 1.1, rough: 1, vol: 0.95 },
+    colors: ['#f2f4f5'],
+  },
   tondbad: {
     name: 'Tondbad 600',
     nameFa: 'تندباد ۶۰۰',
@@ -134,7 +143,7 @@ export const VEHICLES = {
   },
 };
 
-export const BIKES = Object.keys(VEHICLES).filter((id) => VEHICLES[id].bike);
+export const BIKES = Object.keys(VEHICLES).filter((id) => VEHICLES[id].bike && !VEHICLES[id].police);
 
 for (const id of Object.keys(VEHICLES)) Object.assign(VEHICLES[id], CARS[id]);
 

@@ -80,6 +80,44 @@ export class TrafficSystem {
     return null;
   }
 
+  /** Takes a car (back) into the traffic, from wherever it stands. False when no lane is near. */
+  adopt(v) {
+    const fx = Math.sin(v.h);
+    const fz = Math.cos(v.h);
+    const n = this.roads.nearestLane(v.x, v.z, (e, l, dx, dz) => dx * fx + dz * fz > 0.2);
+    if (!n || n.dist > 12) return false;
+    const ai = { kind: 'traffic', v, follower: new PathFollower(), lastEdge: n.edge, lastLane: n.lane, speedF: 0.95, stuck: 0, honkT: 0, reverseT: 0, angry: 0 };
+    if (n.edge.ring) ai.leave = n.lane === 2;
+    this.follow(ai, n.edge, n.edge.lanes[n.lane], n.t);
+    this.extend(ai);
+    v.ai = ai;
+    v.driver = ai;
+    v.stray = false;
+    v.setDriverVisible(true);
+    this.list.push(ai);
+    return true;
+  }
+
+  /** Trouble ahead and no way past: turn round and leave by the other side of the street. */
+  turnBack(ai) {
+    const e = ai.lastEdge;
+    const v = ai.v;
+    if (e.ring) return false;
+    const fx = Math.sin(v.h);
+    const fz = Math.cos(v.h);
+    const n = this.roads.nearestLane(v.x + fx * 7, v.z + fz * 7, (k, l, dx, dz) => !k.ring && dx * fx + dz * fz < -0.8);
+    if (!n || n.dist > 13 || n.t > 0.85) return false;
+    ai.follower.set([]);
+    ai.lastEdge = n.edge;
+    ai.lastLane = n.lane;
+    // Through the turn: out to the other lane, then along it.
+    ai.follower.push({ x: (v.x + fx * 5 + n.x) / 2, z: (v.z + fz * 5 + n.z) / 2, turn: true });
+    ai.follower.push({ x: n.x, z: n.z, turn: true });
+    this.follow(ai, n.edge, n.edge.lanes[n.lane], n.t);
+    this.extend(ai);
+    return true;
+  }
+
   /** Append the rest of a lane (from fraction t) to the plan, ending in its stop line. */
   follow(ai, e, l, t = 0) {
     const pts = this.roads.laneRest(l, t);
@@ -190,8 +228,40 @@ export class TrafficSystem {
       else if (d < 18) desired = Math.min(desired, Math.max(8, desired * 0.85));
       break;
     }
+    // A fight or a shoot-out on the way: stop short of it, then turn round.
+    let hazard = false;
+    for (const h of this.game.chaos?.hazards || []) {
+      const rx = h.x - v.x;
+      const rz = h.z - v.z;
+      const along = rx * Math.sin(v.h) + rz * Math.cos(v.h);
+      if (along < 0 || along > h.r + 32 || Math.abs(rx * Math.cos(v.h) - rz * Math.sin(v.h)) > h.r + 3) continue;
+      const gap = along - h.r - v.halfLength;
+      if (gap < -4) continue; // already in it: drive on out
+      hazard = true;
+      desired = Math.min(desired, Math.sqrt(2 * 4.5 * Math.max(0, gap - 3)));
+    }
+    ai.waitT = hazard && v.speed < 1.5 ? (ai.waitT || 0) + dt : 0;
+    if (ai.waitT > 1.6 + (ai.speedF - 0.8) * 6) {
+      ai.waitT = -4;
+      this.turnBack(ai);
+      ai.turnT = 7;
+    }
+    if (ai.turnT > 0) {
+      ai.turnT -= dt;
+      if (hazard) desired = Math.max(desired, 5);
+    }
+    // (For the staged pile-ups: one driver not looking, one dawdling.)
+    if (ai.slowT > 0) {
+      ai.slowT -= dt;
+      desired = Math.min(desired, 3);
+    }
+    const blind = ai.blindT > 0;
+    if (blind) {
+      ai.blindT -= dt;
+      desired = Math.min(9, Math.max(desired, 7));
+    }
     // Keep distance from whatever is ahead.
-    const ob = obstacleAhead(v, this.game.vehicles.list, people, 30, v.bike ? 1.3 : 2.1);
+    const ob = obstacleAhead(v, blind ? this.game.vehicles.list.filter((o) => o !== ai.blindTo) : this.game.vehicles.list, people, 30, v.bike ? 1.3 : 2.1);
     let blockedByPlayer = false;
     if (ob) {
       desired = Math.min(desired, Math.max(0, (ob.gap - 2.2) * 0.85), Math.sqrt(2 * 4.5 * Math.max(0, ob.gap - 2)));

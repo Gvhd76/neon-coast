@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyLook, createCharacterMesh, randomAppearance } from '../entities/CharacterModel.js';
+import { applyLook, createCharacterMesh, policeAppearance, randomAppearance } from '../entities/CharacterModel.js';
 import { CharacterAnimator } from '../entities/CharacterAnimator.js';
 import { rideFeet } from '../entities/RidePose.js';
 import { RNG } from '../core/math.js';
@@ -18,6 +18,7 @@ function makeLooks(model) {
   const r = () => rng.next();
   const p = (a) => a[Math.floor(r() * a.length)];
   return Array.from({ length: LOOKS_PER_BIKE }, (_, i) => {
+    if (model === 'gasht') return { ...policeAppearance(r), hat: 'helmet', hatColor: '#f4f6f7', glasses: null, hairStyle: 'buzz', fem: false, height: 1 };
     const l = randomAppearance(r, {}, 'casual');
     l.height = Math.min(1.02, Math.max(0.95, l.height));
     l.heavy = Math.min(l.heavy, 0.3);

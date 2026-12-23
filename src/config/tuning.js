@@ -27,6 +27,7 @@ export const CARS = {
   // maxLean: deepest lean; offroad: share of the grip lost on sand and grass that comes back)
   peyk: { mass: 195, dragMass: 800, accel: 4.9, punch: 7, maxSpeed: 33, maxReverse: 2, brake: 8.2, turnRate: 2.7, steerFalloff: 0.05, grip: 9, maxLat: 10.6, driftGrip: 2.4, roll: 0, pitch: 0.004, wheelie: 0.5, maxLean: 0.72, offroad: 0.2, value: 120 },
   parvaneh: { mass: 185, dragMass: 750, accel: 4.4, punch: 6.5, maxSpeed: 28, maxReverse: 2, brake: 7.6, turnRate: 3.0, steerFalloff: 0.055, grip: 8.4, maxLat: 9.4, driftGrip: 2.2, roll: 0, pitch: 0.004, wheelie: 0.3, maxLean: 0.6, offroad: 0, value: 140 },
+  gasht: { mass: 270, dragMass: 1300, accel: 9.6, punch: 14, maxSpeed: 58, maxReverse: 2, brake: 13, turnRate: 2.4, steerFalloff: 0.035, grip: 10.5, maxLat: 14.5, driftGrip: 2, roll: 0, pitch: 0.004, wheelie: 0.55, maxLean: 0.85, offroad: 0.2, value: 900 },
   sahra: { mass: 200, dragMass: 900, accel: 8.4, punch: 10, maxSpeed: 43, maxReverse: 2, brake: 10.4, turnRate: 2.9, steerFalloff: 0.045, grip: 9, maxLat: 12, driftGrip: 1.8, roll: 0, pitch: 0.007, wheelie: 0.82, maxLean: 0.76, offroad: 0.75, value: 420 },
   tondbad: { mass: 275, dragMass: 1700, accel: 11.4, punch: 19, maxSpeed: 77, maxReverse: 2, brake: 14.8, turnRate: 2.15, steerFalloff: 0.031, grip: 11, maxLat: 16, driftGrip: 2, roll: 0, pitch: 0.004, wheelie: 0.68, maxLean: 0.92, offroad: 0, value: 1400 },
   vanet: { mass: 1480, accel: 5.6, punch: 8, maxSpeed: 39, maxReverse: 8, brake: 8.8, turnRate: 1.8, steerFalloff: 0.046, grip: 6.8, maxLat: 9.4, driftGrip: 1.25, roll: 0.0105, pitch: 0.008, value: 350 },
@@ -101,6 +102,33 @@ export const RIDING = {
   slideFriction: 7.5, // scraping along on its side (m/s²)
   lieAngle: 1.3, // lying on its side (rad)
   lieHeight: 0.07,
+};
+
+// ------------------------------------------------------------------ هرج‌ومرج شهری / city chaos
+export const CHAOS = {
+  // gap: seconds between events (min, max); max: events at the same time      شدت: کم، متوسط، زیاد
+  levels: {
+    low: { gap: [100, 160], max: 1 },
+    medium: { gap: [45, 85], max: 2 },
+    high: { gap: [16, 34], max: 2 },
+  },
+  first: 25, // seconds before the first one
+  weights: { chase: 3, robbery: 2, brawl: 2.4, rage: 2 }, // how often each kind comes up
+  crookBike: 0.4, // share of chases after a motorcycle
+  policeBike: 0.35, // share of police on motorcycles
+  crookCars: ['kohan', 'arya', 'nasim', 'rakhsh', 'vanet', 'pico'],
+  wear: 60, // knocks (m/s, added up) that stop the getaway car
+  copWear: 26, // ... and that put a police car out of the chase
+  helped: 6, // how much the player must do to be paid
+  // پول کمک به پلیس / به خلافکارها
+  rewards: {
+    chase: { cop: 350, crook: 900 },
+    robbery: { cop: 500, crook: 1300 },
+    brawl: { cop: 120, crook: 260 },
+  },
+  angryDriver: 0.3, // chance that a driver the player hits gets out to argue
+  far: 230, // events further away than this are called off (m)
+  timeout: 170, // ... or after this long (s)
 };
 
 // ------------------------------------------------------------------ دوربین / camera
@@ -207,6 +235,7 @@ export const POLICE = {
     'kill-cop': [3, 1.2, 1],
     'destroy-police': [3, 1.3, 1],
     explosion: [2, 0.8, 0.9],
+    'aid-crooks': [2, 0.8, 1],
     gunfire: [1, 0.4, 0.6],
   },
   accuracy: [0, 0, 0.3, 0.36, 0.42, 0.48], // officers' aim by star level

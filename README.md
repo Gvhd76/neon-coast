@@ -391,6 +391,18 @@ through its scope.
 - To lose them, break line of sight until the stars stop flashing. A respray at Coast Customs
   also clears the stars, if no cop sees you go in. Escaping pays a bonus.
 
+**City chaos** (Settings → City chaos: low / medium / high)
+- Things happen without you, at most two at a time and only near you:
+  - a police chase after a getaway car or motorcycle (police cars and motorcycles, sirens on);
+  - a shop robbery: masked robbers, the alarm, a getaway vehicle at the kerb, a shoot-out;
+  - a street fight, until the police break it up;
+  - drivers who get out and argue, or fight, after a crash (also with you, if you hit them).
+- Officers chase, take cover, handcuff whoever gives up and lead them to the car. Crooks flee,
+  shoot from behind cars, give up when their nerve goes, or get away.
+- Passers-by run; drivers brake, wait, and turn round.
+- Take a side: stop the crooks and the police pay you, or hold up the police and the crooks pay
+  more, but you become wanted. Numbers are in `CHAOS` in `config/tuning.js`.
+
 **Economy and missions**
 - Money from missions, 12 hidden cash stashes, drift combos (score × multiplier) and escape bonuses.
 - Spend it on fuel, repair and respray, snacks and healing.
@@ -475,7 +487,8 @@ src/
   physics/             Collision (OBB/circle), PhysicsWorld (grid, raycast, character/vehicle)
   entities/            Character, CharacterModel, CharacterAnimator, Player, Helicopter
   vehicles/            VehicleCatalog (specs), VehicleModels, Vehicle (physics), VehicleManager
-  ai/                  Driver (path following), TrafficSystem, PedGraph, PedSystem, PoliceSystem
+  ai/                  Driver (path following), TrafficSystem, PedGraph, PedSystem, PoliceSystem,
+                       ChaosSystem (chases, robberies, fights)
   combat/              Weapons (table and models), CombatSystem (fighting, shooting, gun shop)
   missions/            Mission (base), MissionSystem, Race/Delivery/Timed/Heat, Markers
   systems/             VehicleEffects (lights, damage FX), EconomySystem
@@ -567,6 +580,8 @@ touch events. It currently covers 42 checks:
   - saving;
   - fighting: punching, shooting, buying an SMG at the gun shop and switching weapons;
   - buying, upgrading and painting a car in the garage;
+  - riding a motorcycle, a wheelie and a fall;
+  - a robbery, a street fight and a police chase;
   - automatic quality.
 
 The test fails on any console error and saves screenshots to `e2e/shots/`. It needs Playwright

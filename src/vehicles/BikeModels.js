@@ -41,6 +41,13 @@ export const BIKE_DEFS = {
     ride: { lean: 0.74, grip: [0.29, 0.905, 0.4], peg: [0.17, 0.4, -0.26], knee: 0.2 },
     build: buildSport,
   },
+  // Police: the sport bike with an upright bar, white with a green flank, and lamps by the screen.
+  gasht: {
+    wheelR: 0.31, wheelW: 0.125, rearW: 0.17, zf: 0.72, zr: -0.68, kind: 'cast', W: 0.72, H: 1.15, police: true,
+    head: [0.88, 0.42], rake: 0.4, seatTop: 0.83, seatZ: -0.24, lamps: [[0.86, 0.82], [0.925, -0.9]],
+    ride: { lean: 0.36, grip: [0.33, 1.05, 0.3], peg: [0.18, 0.36, -0.12], knee: 0.2 },
+    build: buildSport,
+  },
   // Motocross: tall suspension, knobbly tyres, beak fenders, number board, wide braced bars.
   sahra: {
     wheelR: 0.345, wheelW: 0.095, rearW: 0.125, zf: 0.75, zr: -0.7, kind: 'knob', W: 0.8, H: 1.2,
@@ -453,7 +460,7 @@ function buildScooter(L, P, D) {
 
 function buildSport(L, P, D) {
   const { body: b, fork: f } = P;
-  const black = col(BLACK);
+  const black = col(D.police ? '#1f7a4d' : BLACK); // (the flash on the flanks)
   const R = D.wheelR;
   const K = L.near ? 20 : 8;
   const dark = col(DARK);
@@ -501,7 +508,19 @@ function buildSport(L, P, D) {
     P.lens.add(L.near ? SPH : SPH_FAR, new THREE.Matrix4().compose(new THREE.Vector3(sd * 0.082, 0.862, 0.772), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, sd * 0.62, sd * 0.32)), new THREE.Vector3(0.058, 0.021, 0.02)), col('#cfd6de'));
     if (L.near) P.lens.add(SPH, new THREE.Matrix4().compose(new THREE.Vector3(sd * 0.075, 0.862, 0.785), new THREE.Quaternion(), new THREE.Vector3(0.018, 0.014, 0.014)), col('#fff6dc'));
   });
-  bars(L, f, [[0.345, 0.9, 0.37], [0.22, 0.91, 0.42], [0.11, 0.9, 0.44], [0, 0.9, 0.43]], null, 0.014, black);
+  if (D.police) {
+    // A higher bar, panniers, and a red and a blue lamp on stalks beside the screen.
+    bars(L, f, [[0.385, 1.05, 0.27], [0.25, 1.05, 0.34], [0.12, 1.0, 0.4], [0.07, 0.92, 0.42], [0, 0.915, 0.42]], null, 0.014, col(BLACK));
+    both((sd) => {
+      b.box([sd * 0.24, 0.66, -0.68], [0.17, 0.3, 0.4], PAINT);
+      b.box([sd * 0.327, 0.68, -0.68], [0.006, 0.09, 0.4], black);
+      strut(b, [sd * 0.17, 0.95, 0.5], [sd * 0.225, 1.0, 0.52], 0.016, 0.016, col(BLACK));
+      const lamp = sd > 0 ? P.barRed : P.barBlue;
+      lamp.cyl([sd * 0.225, 1.03, 0.52], 0.042, 0.07, 'y', col('#ffffff'), L.seg);
+    });
+    strut(b, [0, 0.86, -0.66], [0, 1.24, -0.82], 0.016, 0.016, col(BLACK));
+    P.barBlue.cyl([0, 1.27, -0.83], 0.045, 0.08, 'y', col('#ffffff'), L.seg);
+  } else bars(L, f, [[0.345, 0.9, 0.37], [0.22, 0.91, 0.42], [0.11, 0.9, 0.44], [0, 0.9, 0.43]], null, 0.014, black);
   both((sd) => {
     tube(L, b, [[sd * 0.16, 0.99, 0.56], [sd * 0.27, 1.05, 0.54]], 0.008, black, 1);
     ball(L, b, [sd * 0.31, 1.06, 0.53], [0.06, 0.034, 0.02], black);
@@ -565,7 +584,7 @@ function template(model) {
   const D = BIKE_DEFS[model];
   const make = (near) => {
     const L = { near, tube: near ? 9 : 4, seg: near ? 18 : 7 };
-    const P = { body: new Geo(), fork: new Geo(), lens: new Geo(), brake: new Geo(), stand: new Geo() };
+    const P = { body: new Geo(), fork: new Geo(), lens: new Geo(), brake: new Geo(), stand: new Geo(), barRed: new Geo(), barBlue: new Geo() };
     D.build(L, P, D);
     return P;
   };
@@ -613,6 +632,8 @@ function template(model) {
     lens: local(N.lens),
     brake: finalize(N.brake),
     stand: finalize(N.stand),
+    barRed: D.police ? finalize(N.barRed) : null,
+    barBlue: D.police ? finalize(N.barBlue) : null,
     far: mergeFlat([finalize(F.body), finalize(F.fork), finalize(F.lens)]),
     info,
   };
@@ -626,7 +647,7 @@ export function getBikeGeometry(model, paint) {
   if (GEO_CACHE.has(key)) return GEO_CACHE.get(key);
   const T = template(model);
   const c = col(paint);
-  const out = { body: painted(T.body, c), fork: painted(T.fork, c), lens: T.lens, brake: T.brake, stand: T.stand, far: painted(T.far, c), info: T.info };
+  const out = { body: painted(T.body, c), fork: painted(T.fork, c), lens: T.lens, brake: T.brake, stand: T.stand, lightbarRed: T.barRed, lightbarBlue: T.barBlue, far: painted(T.far, c), info: T.info };
   GEO_CACHE.set(key, out);
   return out;
 }

@@ -62,6 +62,11 @@ export class Motorcycle extends Vehicle {
     this.farMesh = new THREE.Mesh(this.geo.far, M.paint);
     this.farMesh.visible = false;
     this.bodyGroup.add(this.bodyMesh, this.forkGroup, this.brakeMesh, this.standMesh, this.farMesh);
+    if (this.geo.lightbarRed) {
+      this.barRed = new THREE.Mesh(this.geo.lightbarRed, M.redOff);
+      this.barBlue = new THREE.Mesh(this.geo.lightbarBlue, M.blueOff);
+      this.bodyGroup.add(this.barRed, this.barBlue);
+    }
     this.doorPivot = new THREE.Group(); // (no door; the shared code turns it)
     this.riderMesh = null;
     this.riderIdx = Math.floor(Math.random() * 997);

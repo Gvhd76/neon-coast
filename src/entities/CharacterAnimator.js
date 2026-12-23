@@ -797,6 +797,13 @@ export class CharacterAnimator {
     }
     this.exact = true;
     // Crouch before a jump, give at the knees after landing (the IK bends them).
+    // Ducking behind cover: hips well down, back rounded, head in.
+    const duck = s.duck || 0;
+    if (duck > 0.01) {
+      lo.hipY -= 0.42 * duck;
+      this.tgt[B.spine * 3] += 0.42 * duck;
+      this.tgt[B.head * 3] -= 0.18 * duck;
+    }
     const prep = s.prep || 0;
     if (prep > 0) {
       lo.hipY -= 0.14 * prep;

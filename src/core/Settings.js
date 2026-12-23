@@ -127,6 +127,7 @@ export const DEFAULTS = {
   landscapeFlip: false,
   steerMode: 'arrows', // 'arrows' (left/right buttons) or 'joystick' while driving
   weather: 'auto', // 'auto': showers now and then; 'clear'; 'rain'
+  chaos: 'medium', // city events (chases, robberies, fights): 'low', 'medium', 'high'
   driveLayout: 'pedals', // 'pedals': gas / brake on the left, steering on the right; 'classic': the reverse
   driveAssist: true, // stability control and speed-sensitive steering for the player's car
   language: 'en',

@@ -169,6 +169,7 @@ export class Menus {
             <div class="srow"><label>${t('graphics')}</label><div class="segs">${seg('quality', [['low', t('low')], ['medium', t('medium')], ['high', t('high')]])}</div></div>
             <div class="srow note"><span>${t('aaNote')}</span></div>
             <div class="srow"><label>${t('weather')}</label><div class="segs">${seg('weather', [['auto', t('weatherAuto')], ['clear', t('weatherClear')], ['rain', t('weatherRain')]])}</div></div>
+            <div class="srow"><label>${t('chaos')}</label><div class="segs">${seg('chaos', [['low', t('chaosLow')], ['medium', t('chaosMedium')], ['high', t('chaosHigh')]])}</div></div>
             <div class="srow"><label>${t('music')}</label>${range('musicVolume', 0, 1, 0.05)}</div>
             <div class="srow"><label>${t('sfx')}</label>${range('sfxVolume', 0, 1, 0.05)}</div>
             <div class="srow"><label>${t('steering')}</label><div class="segs">${seg('steerMode', [['arrows', t('steerArrows')], ['joystick', t('steerJoystick')]])}</div></div>

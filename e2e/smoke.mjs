@@ -112,6 +112,8 @@ try {
   await page.locator('[data-act="play"], [data-act="continue"]').first().click();
   const playing = await waitFor(() => window.__game.state === 'playing', 5000, 'playing');
   check('Play starts the game', playing);
+  // (The city's own events would get in the way of the checks; they have their own one below.)
+  await game(() => { __game.chaos.wait = 1e9; });
   await sleep(1500);
   await page.screenshot({ path: join(shots, '02-foot.png') });
 
@@ -518,6 +520,32 @@ try {
     return { wheelie: top, seat, state: p.state, fallen: v.fallen };
   });
   check('motorcycle: ride, wheelie and a fall in a hard crash', moto.wheelie > 0.3 && moto.seat === 'ride' && moto.state === 'knocked' && moto.fallen, JSON.stringify(moto));
+
+  // City chaos: each kind of event can start near the player, and a reset leaves nothing behind.
+  const chaos = await game(() => {
+    const g = __game;
+    const C = g.chaos;
+    const out = {};
+    for (const type of ['robbery', 'brawl', 'chase']) {
+      let ev = null;
+      for (let i = 0; i < 40 && !ev; i++) {
+        ev = C.start(type);
+        if (!ev) for (let k = 0; k < 20; k++) g.update(1 / 60);
+      }
+      if (!ev) continue;
+      const states = new Set();
+      for (let k = 0; k < 60 * 14 && !ev.gone; k++) {
+        g.update(1 / 60);
+        for (const a of ev.agents) states.add(a.state);
+      }
+      out[type] = { phase: ev.phase, people: ev.agents.length, cops: ev.units.filter((u) => u.side === 'cop').length, busy: states.size > 1 };
+      C.reset();
+      C.wait = 1e9;
+    }
+    out.left = g.peds.list.filter((p) => p.agent).length + C.events.length;
+    return out;
+  });
+  check('city chaos: robbery, street fight and police chase take place', ['robbery', 'brawl', 'chase'].every((k) => chaos[k] && chaos[k].people > 0) && chaos.robbery.cops > 0 && chaos.robbery.busy && chaos.brawl.busy && chaos.chase.cops > 0 && chaos.left === 0, JSON.stringify(chaos));
   await sleep(2500);
 
   // Software rendering runs at ~20 FPS, so adaptive resolution should have stepped down.

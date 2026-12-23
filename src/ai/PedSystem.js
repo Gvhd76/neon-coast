@@ -122,8 +122,9 @@ export class PedSystem {
     ch.ignoreVehicle = null;
     ch.animState.mode = 'locomotion';
     ch.animState.speed = 0;
-    Object.assign(ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0 });
+    Object.assign(ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0, duck: 0 });
     holdWeapon(ch, null);
+    p.agent = null;
     Object.assign(p, {
       active: true,
       state: 'walk',
@@ -170,6 +171,7 @@ export class PedSystem {
   }
 
   release(p) {
+    if (p.agent) this.game.chaos.onReleased(p);
     if (p.bench) this.benchUsers.delete(p.bench);
     p.bench = null;
     if (p.gang) {
@@ -338,7 +340,7 @@ export class PedSystem {
 
   // ------------------------------------------------------------------ reactions
   flee(p, x, z, time = 6) {
-    if (!p.active || p.state === 'dead' || p.state === 'down' || p.state === 'knocked' || p.state === 'getup' || p.state === 'fight' || p.gang) return;
+    if (!p.active || p.state === 'dead' || p.state === 'down' || p.state === 'knocked' || p.state === 'getup' || p.state === 'fight' || p.gang || p.agent) return;
     if (p.state === 'sit') this.standUp(p);
     p.fleeX = x;
     p.fleeZ = z;
@@ -396,6 +398,8 @@ export class PedSystem {
     if (p.state === 'sit') this.standUp(p);
     p.hitCd = 0.6;
     p.health -= Math.max(10, (speed - 2) * 9);
+    // (In the city's own quarrels nobody dies; they are out of it.)
+    if (p.agent && v.driver !== 'player') p.health = Math.max(12, p.health);
     const ch = p.ch;
     ch.ignoreVehicle = v;
     ch.vx = v.vx * 0.75 + nx * 2.5;
@@ -414,7 +418,8 @@ export class PedSystem {
     const byPlayer = v.driver === 'player';
     if (byPlayer) {
       g.camRig.shake(0.25);
-      this.reportAttack(p, p.health <= 0);
+      if (p.agent) g.chaos.onHurt(p, 40, p.health <= 0, true);
+      else this.reportAttack(p, p.health <= 0);
       if (p.gang) this.gangAlert(p.gang);
     }
     if (p.health <= 0) this.onKilled(p);
@@ -439,6 +444,7 @@ export class PedSystem {
     if (p.state === 'sit') this.standUp(p);
     else if (p.state === 'toBench') this.abandonBench(p);
     p.health -= amount;
+    if (p.agent && !byPlayer) p.health = Math.max(12, p.health);
     const dead = p.health <= 0;
     if (dead || knock) {
       const f = kind === 'bullet' ? 1.8 : kind === 'bat' ? 4.2 : 3.2;
@@ -462,6 +468,10 @@ export class PedSystem {
     }
     if (dead) this.onKilled(p);
     this.panic(ch.x, ch.z, kind === 'bullet' ? 26 : 12, 7);
+    if (p.agent) {
+      g.chaos.onHurt(p, amount, dead, byPlayer);
+      return;
+    }
     if (byPlayer) {
       this.reportAttack(p, dead);
       if (!dead) this.provoke(p, kind);
@@ -709,7 +719,8 @@ export class PedSystem {
   }
 
   /** A motorcyclist comes off in a crash: the same person, sent tumbling. */
-  throwRider({ v, vx, vz, vy, speed }) {
+  throwRider(e) {
+    const { v, vx, vz, vy, speed } = e;
     const g = this.game;
     const p = this.obtain(v.x, v.z, false, v.riderLook);
     const ch = p.ch;
@@ -730,6 +741,7 @@ export class PedSystem {
     p.fleeX = v.x;
     p.fleeZ = v.z;
     p.fleeT = 4;
+    e.ped = p;
     if (this.yelpT <= 0) {
       this.yelpT = 0.4;
       g.audio?.play('yelp', v.x, v.z);
@@ -799,8 +811,8 @@ export class PedSystem {
       const d = Math.hypot(ch.x - px, ch.z - pz);
       // Recycle pedestrians far away / out of sight.
       const seen = d < visDist && g.isVisible(ch.x, 1, ch.z, 1.2);
-      const gang = !!p.gang && p.state !== 'dead';
-      if ((d > 110 && !seen && !gang) || d > 160 || (this.list.length > target + 2 && d > 50 && !seen && !p.gang && p.state !== 'fight') || (p.state === 'dead' && p.deadT > 25 && !seen)) {
+      const gang = (!!p.gang || !!p.agent) && p.state !== 'dead';
+      if ((d > 110 && !seen && !gang) || (d > 160 && !p.agent) || (this.list.length > target + 2 && d > 50 && !seen && !p.gang && !p.agent && p.state !== 'fight') || (p.state === 'dead' && p.deadT > 25 && !seen)) {
         this.release(p);
         continue;
       }
@@ -841,7 +853,7 @@ export class PedSystem {
     p.senseT -= dt;
     if (p.senseT <= 0 && !p.far) {
       p.senseT = 0.12;
-      if (p.state !== 'knocked' && p.state !== 'down' && p.state !== 'dead' && p.state !== 'getup' && p.state !== 'dodge' && p.state !== 'fight' && p.state !== 'hang') this.sense(p);
+      if (p.state !== 'knocked' && p.state !== 'down' && p.state !== 'dead' && p.state !== 'getup' && p.state !== 'dodge' && p.state !== 'fight' && p.state !== 'hang' && p.state !== 'chaos') this.sense(p);
     }
     switch (p.state) {
       case 'walk':
@@ -893,6 +905,10 @@ export class PedSystem {
       case 'getup':
         s.mode = 'locomotion';
         if (p.t <= 0) {
+          if (p.agent) {
+            p.state = 'chaos';
+            break;
+          }
           if (p.provoked || (p.gang && p.gang.hostile)) {
             p.state = 'walk';
             this.startFight(p);
@@ -920,6 +936,7 @@ export class PedSystem {
     else p.waitT = 0;
     // Body language.
     const st = p.state;
+    if (st === 'chaos') return; // (posed by the ChaosSystem)
     if (st === 'fight' || st === 'knocked' || st === 'down' || st === 'dead') s.gesture = null;
     else if (st === 'hang' || st === 'idle' || st === 'wait') s.gesture = p.idleGesture;
     else if (st === 'walk' || st === 'toBench' || st === 'toSpot') s.gesture = p.phone ? 'phone' : null;
@@ -1003,7 +1020,15 @@ export class PedSystem {
       return;
     }
     let speed = 0;
-    if (state === 'fight') {
+    if (state === 'chaos') {
+      if (!p.agent) {
+        this.resume(p);
+        return;
+      }
+      [tvx, tvz] = g.chaos.steer(p, dt);
+      if (!p.active) return;
+      accel = 10;
+    } else if (state === 'fight') {
       [tvx, tvz] = this.updateFight(p, dt);
       accel = 10;
     } else if (state === 'hang') {
@@ -1087,8 +1112,8 @@ export class PedSystem {
       tvx = ux * speed;
       tvz = uz * speed;
     }
-    if (state === 'fight' || state === 'hang') {
-      if (p.faceH !== undefined) ch.heading = dampAngle(ch.heading, p.faceH, state === 'fight' ? 12 : 4, dt);
+    if (state === 'fight' || state === 'hang' || (state === 'chaos' && p.faceH !== undefined)) {
+      if (p.faceH !== undefined) ch.heading = dampAngle(ch.heading, p.faceH, state === 'hang' ? 4 : 12, dt);
     } else if (Math.abs(tvx) + Math.abs(tvz) > 0.05) ch.heading = dampAngle(ch.heading, Math.atan2(tvx, tvz), state === 'dodge' ? 14 : 8, dt);
     ch.vx = damp(ch.vx, tvx, accel, dt);
     ch.vz = damp(ch.vz, tvz, accel, dt);
