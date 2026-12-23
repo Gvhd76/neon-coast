@@ -1,4 +1,5 @@
 import { Vehicle } from './Vehicle.js';
+import { Motorcycle } from './Motorcycle.js';
 import { VEHICLES } from './VehicleCatalog.js';
 import { RNG } from '../core/math.js';
 
@@ -19,7 +20,7 @@ export class VehicleManager {
 
   spawn(model, x, z, heading, opts = {}) {
     if (!VEHICLES[model]) throw new Error(`unknown vehicle ${model}`);
-    const v = new Vehicle(this.sys, model, opts.color, { x, z, heading, ...opts });
+    const v = new (VEHICLES[model].bike ? Motorcycle : Vehicle)(this.sys, model, opts.color, { x, z, heading, ...opts });
     if (opts.parked !== false) {
       v.handbrake = true;
       v.brake = 1;
@@ -145,7 +146,7 @@ export class VehicleManager {
     const rng = this.rng;
     const starter = this.spawn('sable', POI.starterCar.x, POI.starterCar.z, POI.starterCar.heading, { color: '#4a5058', fuel: 1, persistent: true });
     starter.starter = true;
-    const models = ['arya', 'nasim', 'tidal', 'rakhsh', 'taxi', 'sable', 'vanet', 'hauler', 'arya', 'vortex', 'nasim', 'brawler', 'rakhsh', 'parcel', 'pico', 'cab', 'sable', 'tidal', 'vanet'];
+    const models = ['arya', 'nasim', 'kohan', 'tidal', 'rakhsh', 'taxi', 'sable', 'vanet', 'kohan', 'hauler', 'arya', 'vortex', 'nasim', 'brawler', 'rakhsh', 'parcel', 'pico', 'cab', 'sable', 'tidal', 'vanet'];
     const spots = [...(city.parkingSpots || [])];
     // Shuffle and fill roughly 40 % of the stalls.
     for (let i = spots.length - 1; i > 0; i--) {
@@ -156,6 +157,13 @@ export class VehicleManager {
     for (let i = 0; i < n; i++) {
       const s = spots[i];
       this.spawn(models[i % models.length], s.x, s.z, s.heading + (rng.next() - 0.5) * 0.06);
+    }
+    // Motorcycles, on their stands, in some of the stalls left over (now and then two together).
+    const bikes = ['peyk', 'parvaneh', 'peyk', 'sahra', 'peyk', 'tondbad', 'parvaneh'];
+    const nb = Math.min(spots.length - n, Math.max(4, Math.floor(spots.length * 0.09)));
+    for (let i = 0, k = 0; i < nb; i++) {
+      const s = spots[n + i];
+      for (const dx of i % 3 === 0 ? [-0.6, 0.6] : [0]) this.spawn(bikes[k++ % bikes.length], s.x + dx * Math.cos(s.heading), s.z - dx * Math.sin(s.heading), s.heading + (rng.next() - 0.5) * 0.2);
     }
     for (const s of city.policeSpots || []) this.spawn('interceptor', s.x, s.z, s.heading);
     for (const s of city.taxiSpots || []) this.spawn('taxi', s.x, s.z, s.heading);

@@ -18,6 +18,8 @@ export const ICONS = {
   gas: s('<path d="M5 20l4-16h6l4 16z"/><path d="M8 14h8"/><path d="M9.5 9h5"/>'),
   brake: s('<path d="M6 19h12"/><rect x="5" y="5" width="14" height="10" rx="2"/><path d="M9 10h6"/>'),
   handbrake: s('<path d="M7 21l10-14"/><circle cx="18" cy="5" r="2.5"/><path d="M4 21h8"/>'),
+  wheelie: s('<circle cx="6.5" cy="17.5" r="3.5"/><circle cx="17.5" cy="8.5" r="3.5"/><path d="M6.5 17.5l5-7 6-2"/><path d="M11.5 10.5L9 8.5M15 5.5l-1.5-3h-2.5"/><path d="M3 22h18"/>'),
+  motorcycle: s('<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5l4-5h6l3 5"/><path d="M15.5 11.5L13.5 7H11"/><path d="M6 9.5h5"/>'),
   horn: s('<path d="M3 10v4h4l6 5V5L7 10z"/><path d="M16 9a4 4 0 010 6"/><path d="M19 6a8 8 0 010 12"/>'),
   exit: s('<path d="M10 4H5v16h5"/><path d="M14 8l4 4-4 4"/><path d="M18 12H9"/>'),
   radio: s('<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8l10-5"/><circle cx="15.5" cy="14" r="3"/><path d="M6 12h3M6 16h3"/>'),

@@ -32,7 +32,7 @@ export class Vehicle {
     this.model = model;
     this.spec = VEHICLES[model];
     this.color = color || this.spec.colors[Math.floor(Math.random() * this.spec.colors.length)];
-    this.geo = getVehicleGeometry(model, this.color);
+    this.geo = this.geometryFor(this.color);
     const info = this.geo.info;
     this.info = info;
     this.halfLength = info.L / 2;
@@ -111,6 +111,11 @@ export class Vehicle {
     this.buildVisual(opts.npcDriver);
   }
 
+  /** Meshes for this model in a colour (motorcycles have their own builder). */
+  geometryFor(color) {
+    return getVehicleGeometry(this.model, color);
+  }
+
   buildVisual(npcDriver) {
     const M = this.sys.mats;
     this.root = new THREE.Group();
@@ -163,7 +168,8 @@ export class Vehicle {
     this.pool.position.set(0, 0.06, this.info.front + 5);
     this.pool.visible = false;
     this.root.add(this.pool);
-    this.wheelSlots = this.sys.allocWheels(4);
+    this.wheelSet = this.sys.wheelSet(this.info.wheelKind);
+    this.wheelSlots = this.wheelSet.alloc(4);
     this.sys.scene.add(this.root);
     this.syncVisual(0);
   }
@@ -199,7 +205,7 @@ export class Vehicle {
 
   setPaint(color) {
     this.color = color;
-    this.geo = getVehicleGeometry(this.model, color);
+    this.geo = this.geometryFor(color);
     this.bodyMesh.geometry = this.geo.body;
     this.glassMesh.geometry = this.geo.glass;
     this.doorMesh.geometry = this.geo.door;
@@ -258,7 +264,8 @@ export class Vehicle {
     const cosH = Math.cos(this.h);
     let vF = this.vx * sinH + this.vz * cosH;
     let vL = -this.vx * cosH + this.vz * sinH;
-    const surf = SURFACES[this.surface || 'asphalt'] || SURFACES.asphalt;
+    let surf = SURFACES[this.surface || 'asphalt'] || SURFACES.asphalt;
+    if (s.offroad) surf = this.offroad(surf, s.offroad);
     const vF0 = vF;
     const engineOn = !this.wrecked && this.fuel > 0;
     // Pedals: a short lag, so weight moves over instead of jumping.
@@ -300,7 +307,7 @@ export class Vehicle {
       } else if (engineOn) accel -= s.accel * 0.75 * brake * Math.max(0, 1 - Math.max(0, -vF) / s.maxReverse);
     }
     // Rolling resistance and aero drag.
-    const resist = D.rolling + surf.drag + D.airDrag * vF * vF * (2000 / this.mass);
+    const resist = D.rolling + surf.drag + D.airDrag * vF * vF * (2000 / (s.dragMass || this.mass));
     if (Math.abs(vF) > 0.01) accel -= Math.sign(vF) * resist;
     if (this.handbrake) accel -= Math.sign(vF) * D.handbrakeDecel * mu;
     this.lock = damp(this.lock, this.handbrake && Math.abs(vF) > 0.3 ? 1 : 0, 14, dt);
@@ -408,6 +415,15 @@ export class Vehicle {
     this.syncBox();
   }
 
+  /** Loose ground under knobbly tyres: part of what it costs comes back. */
+  offroad(surf, k) {
+    const o = this._surf || (this._surf = {});
+    o.grip = surf.grip + (1 - surf.grip) * k;
+    o.speed = surf.speed + (1 - surf.speed) * k;
+    o.drag = surf.drag * (1 - k);
+    return o;
+  }
+
   /**
    * Automatic gearbox: picks the gear from road speed and throttle (light throttle changes up
    * early, full throttle holds to the redline, a stab of throttle kicks down), works out
@@ -486,7 +502,7 @@ export class Vehicle {
 
     // Lights.
     this.lightsOn = night > 0.35 || this.police;
-    const braking = (this.brake > 0.1 && this.forward > 0.3) || this.handbrake;
+    const braking = (this.brake > 0.1 && this.forward > 0.3) || (this.handbrake && !!this.driver);
     if (braking) {
       this.brakeMesh.visible = true;
       this.brakeMesh.material = this.sys.mats.brake;
@@ -527,9 +543,13 @@ export class Vehicle {
       _v.set(wd.x, info.wheelR, wd.z);
       _m.compose(_v, _q, _s.set(info.wheelW, info.wheelR, info.wheelR));
       _m.premultiply(this.root.matrixWorld);
-      if (this.nearSlots && this.nearSlots[i] >= 0) this.sys.setWheelNear(this.nearSlots[i], _m);
-      else this.sys.setWheel(this.wheelSlots[i], _m);
+      this.setWheel(i, _m);
     }
+  }
+
+  setWheel(i, m) {
+    if (this.nearSlots && this.nearSlots[i] >= 0) this.wheelSet.setNear(this.nearSlots[i], m);
+    else this.wheelSet.set(this.wheelSlots[i], m);
   }
 
   /**
@@ -606,8 +626,8 @@ export class Vehicle {
   setVisible(v) {
     this.root.visible = v;
     if (!v) {
-      for (const s of this.wheelSlots) this.sys.hideWheel(s);
-      if (this.nearSlots) for (const s of this.nearSlots) this.sys.hideWheelNear(s);
+      for (const s of this.wheelSlots) this.wheelSet.hide(s);
+      if (this.nearSlots) for (const s of this.nearSlots) this.wheelSet.hideNear(s);
     } else this.syncVisual();
   }
 
@@ -623,20 +643,24 @@ export class Vehicle {
     this.farMesh.visible = !near;
     this.bodyMesh.castShadow = near;
     // Nearby cars use the detailed wheel mesh (its own compact slot range).
+    this.nearWheels(near);
+    if (this.root.visible) this.syncVisual();
+  }
+
+  nearWheels(near) {
     if (near && !this.nearSlots) {
-      this.nearSlots = this.sys.allocNearWheels(4);
-      for (const s of this.wheelSlots) this.sys.hideWheel(s);
+      this.nearSlots = this.wheelSet.allocNear(this.wheelSlots.length);
+      for (const s of this.wheelSlots) this.wheelSet.hide(s);
     } else if (!near && this.nearSlots) {
-      this.sys.freeNearWheels(this.nearSlots);
+      this.wheelSet.freeNear(this.nearSlots);
       this.nearSlots = null;
     }
-    if (this.root.visible) this.syncVisual();
   }
 
   dispose() {
     this.sys.scene.remove(this.root);
-    this.sys.freeWheels(this.wheelSlots);
-    if (this.nearSlots) this.sys.freeNearWheels(this.nearSlots);
+    this.wheelSet.free(this.wheelSlots);
+    if (this.nearSlots) this.wheelSet.freeNear(this.nearSlots);
     this.nearSlots = null;
     this.active = false;
   }
@@ -644,7 +668,7 @@ export class Vehicle {
 
 /** Shared resources for all vehicles: materials, instanced wheels. */
 export class VehicleSystem {
-  constructor(scene, materials, quality, wheelGeo, wheelGeoNear = null) {
+  constructor(scene, materials, quality, wheelGeos) {
     this.scene = scene;
     const reflect = quality.reflections;
     // Clear-coated metallic paint, tinted glass and chrome where reflections are on.
@@ -682,82 +706,30 @@ export class VehicleSystem {
     const pg = new THREE.PlaneGeometry(7, 12);
     pg.rotateX(-Math.PI / 2);
     this.poolGeo = pg;
-    this.capacity = 240;
-    const wheelMat = reflect
+    this.wheelMat = reflect
       ? addCarSurfaces(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.4, envMapIntensity: 1.0 }))
       : new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.wheels = new THREE.InstancedMesh(wheelGeo, wheelMat, this.capacity);
-    this.wheels.castShadow = false; // far cars only: the near ones have their own wheels below
-    this.wheels.frustumCulled = false;
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (let i = 0; i < this.capacity; i++) this.wheels.setMatrixAt(i, zero);
-    this.free = [];
-    for (let i = this.capacity - 1; i >= 0; i--) this.free.push(i);
-    scene.add(this.wheels);
-    this.zero = zero;
-    this.top = 0;
-    // Detailed wheels for cars within the detail distance; drawn count follows the used slots.
-    this.nearCap = 64;
-    this.wheelsNear = new THREE.InstancedMesh(wheelGeoNear || wheelGeo, this.wheels.material, this.nearCap);
-    this.wheelsNear.castShadow = true;
-    this.wheelsNear.frustumCulled = false;
-    for (let i = 0; i < this.nearCap; i++) this.wheelsNear.setMatrixAt(i, zero);
-    this.wheelsNear.count = 0;
-    this.nearFree = [];
-    for (let i = this.nearCap - 1; i >= 0; i--) this.nearFree.push(i);
-    this.nearUsed = new Uint8Array(this.nearCap);
-    scene.add(this.wheelsNear);
+    this.wheelGeos = wheelGeos;
+    this.sets = {};
   }
 
-  allocNearWheels(n) {
-    const out = [];
-    for (let i = 0; i < n; i++) {
-      const s = this.nearFree.length ? this.nearFree.pop() : -1;
-      if (s >= 0) this.nearUsed[s] = 1;
-      out.push(s);
-    }
-    this.fitNear();
-    return out;
-  }
-
-  freeNearWheels(slots) {
-    for (const s of slots) {
-      if (s < 0) continue;
-      this.wheelsNear.setMatrixAt(s, this.zero);
-      this.nearUsed[s] = 0;
-      this.nearFree.push(s);
-    }
-    // Keep low slots handed out first so the drawn range stays compact.
-    this.nearFree.sort((a, b) => b - a);
-    this.wheelsNear.instanceMatrix.needsUpdate = true;
-    this.fitNear();
-  }
-
-  fitNear() {
-    let c = this.nearCap;
-    while (c > 0 && !this.nearUsed[c - 1]) c--;
-    this.wheelsNear.count = c;
-  }
-
-  setWheelNear(slot, m) {
-    if (slot < 0) return;
-    this.wheelsNear.setMatrixAt(slot, m);
-    this.wheelsNear.instanceMatrix.needsUpdate = true;
-  }
-
-  hideWheelNear(slot) {
-    if (slot < 0) return;
-    this.wheelsNear.setMatrixAt(slot, this.zero);
-    this.wheelsNear.instanceMatrix.needsUpdate = true;
+  /** Instanced wheels of one kind (alloy, steel, wire, ...), made when first needed. */
+  wheelSet(kind) {
+    return this.sets[kind] || (this.sets[kind] = new WheelSet(this.scene, this.wheelMat, ...this.wheelGeos[kind]));
   }
 
   setEnvMap(tex) {
-    for (const m of [this.mats.paint, this.mats.glass, this.wheels.material]) {
+    for (const m of [this.mats.paint, this.mats.glass, this.wheelMat]) {
       if (!m.isMeshStandardMaterial) continue;
       const first = !m.envMap;
       m.envMap = tex;
       if (first) m.needsUpdate = true;
     }
+  }
+
+  /** Lamp glass is grey by day and bright once the lights come on. */
+  setNight(night) {
+    this.mats.lights.color.setScalar(0.62 + 0.5 * Math.min(1, Math.max(0, (night - 0.15) * 3)));
   }
 
   /** Rain falling now (0..1), how wet things are (0..1) and the clock, for water on the cars. */
@@ -767,33 +739,99 @@ export class VehicleSystem {
     CAR_FX.uWet.value = wet;
     CAR_FX.uTime.value = time % 1000;
   }
+}
 
-  allocWheels(n) {
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** One kind of wheel: an instanced mesh for distant vehicles and a detailed one for near ones. */
+class WheelSet {
+  constructor(scene, material, geoNear, geoFar) {
+    this.capacity = 240;
+    this.wheels = new THREE.InstancedMesh(geoFar, material, this.capacity);
+    this.wheels.castShadow = false; // far cars only: the near ones have their own wheels below
+    this.wheels.frustumCulled = false;
+    for (let i = 0; i < this.capacity; i++) this.wheels.setMatrixAt(i, ZERO);
+    this.wheels.count = 0;
+    this.spare = [];
+    for (let i = this.capacity - 1; i >= 0; i--) this.spare.push(i);
+    this.top = 0;
+    // Detailed wheels for vehicles within the detail distance; drawn count follows the used slots.
+    this.nearCap = 64;
+    this.near = new THREE.InstancedMesh(geoNear, material, this.nearCap);
+    this.near.castShadow = true;
+    this.near.frustumCulled = false;
+    for (let i = 0; i < this.nearCap; i++) this.near.setMatrixAt(i, ZERO);
+    this.near.count = 0;
+    this.nearFree = [];
+    for (let i = this.nearCap - 1; i >= 0; i--) this.nearFree.push(i);
+    this.nearUsed = new Uint8Array(this.nearCap);
+    scene.add(this.wheels, this.near);
+  }
+
+  alloc(n) {
     const out = [];
-    for (let i = 0; i < n; i++) out.push(this.free.length ? this.free.pop() : -1);
+    for (let i = 0; i < n; i++) out.push(this.spare.length ? this.spare.pop() : -1);
     for (const s of out) if (s >= 0) this.top = Math.max(this.top, s + 1);
     this.wheels.count = this.top;
     return out;
   }
 
-  freeWheels(slots) {
+  free(slots) {
     for (const s of slots) {
       if (s < 0) continue;
-      this.wheels.setMatrixAt(s, this.zero);
-      this.free.push(s);
+      this.wheels.setMatrixAt(s, ZERO);
+      this.spare.push(s);
     }
     this.wheels.instanceMatrix.needsUpdate = true;
   }
 
-  setWheel(slot, m) {
+  set(slot, m) {
     if (slot < 0) return;
     this.wheels.setMatrixAt(slot, m);
     this.wheels.instanceMatrix.needsUpdate = true;
   }
 
-  hideWheel(slot) {
+  hide(slot) {
+    this.set(slot, ZERO);
+  }
+
+  allocNear(n) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const s = this.nearFree.length ? this.nearFree.pop() : -1;
+      if (s >= 0) this.nearUsed[s] = 1;
+      out.push(s);
+    }
+    this.fit();
+    return out;
+  }
+
+  freeNear(slots) {
+    for (const s of slots) {
+      if (s < 0) continue;
+      this.near.setMatrixAt(s, ZERO);
+      this.nearUsed[s] = 0;
+      this.nearFree.push(s);
+    }
+    // Keep low slots handed out first so the drawn range stays compact.
+    this.nearFree.sort((a, b) => b - a);
+    this.near.instanceMatrix.needsUpdate = true;
+    this.fit();
+  }
+
+  fit() {
+    let c = this.nearCap;
+    while (c > 0 && !this.nearUsed[c - 1]) c--;
+    this.near.count = c;
+  }
+
+  setNear(slot, m) {
     if (slot < 0) return;
-    this.wheels.setMatrixAt(slot, this.zero);
-    this.wheels.instanceMatrix.needsUpdate = true;
+    this.near.setMatrixAt(slot, m);
+    this.near.instanceMatrix.needsUpdate = true;
+  }
+
+  hideNear(slot) {
+    this.setNear(slot, ZERO);
   }
 }

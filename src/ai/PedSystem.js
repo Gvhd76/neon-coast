@@ -37,6 +37,7 @@ export class PedSystem {
     bus.on('explosion', ({ x, z }) => this.onExplosion(x, z));
     bus.on('impact', ({ x, z, speed }) => speed > 9 && this.panic(x, z, 18, 5));
     bus.on('carjack', ({ v }) => this.onCarjack(v));
+    bus.on('rider-thrown', (e) => this.throwRider(e));
   }
 
   get clock() {
@@ -100,9 +101,9 @@ export class PedSystem {
     p.look = c.look;
   }
 
-  obtain(x = this.game.player.x, z = this.game.player.z, gang = false) {
+  obtain(x = this.game.player.x, z = this.game.player.z, gang = false, only = null) {
     let p = this.pool.pop();
-    const who = gang ? this.pickCast(this.gangCast) : this.pickCast(this.cast, this.lookHint(x, z));
+    const who = only ? { look: only, users: 0 } : gang ? this.pickCast(this.gangCast) : this.pickCast(this.cast, this.lookHint(x, z));
     const look = who.look;
     if (!p) {
       const ch = new Character(this.game.scene, look, { shadow: false, lod: 1 });
@@ -707,6 +708,36 @@ export class PedSystem {
     }
   }
 
+  /** A motorcyclist comes off in a crash: the same person, sent tumbling. */
+  throwRider({ v, vx, vz, vy, speed }) {
+    const g = this.game;
+    const p = this.obtain(v.x, v.z, false, v.riderLook);
+    const ch = p.ch;
+    p.extra = true;
+    ch.teleport(v.x, v.z, v.h, v.y + 0.35);
+    ch.ignoreVehicle = v;
+    ch.vx = vx;
+    ch.vz = vz;
+    ch.vy = vy;
+    ch.grounded = false;
+    const n = this.graph.nearestNode(v.x, v.z);
+    p.node = n.id;
+    p.prev = -1;
+    this.setTarget(p);
+    p.health = Math.max(20, 100 - (speed - 5) * 5);
+    p.state = 'knocked';
+    p.t = 0;
+    p.fleeX = v.x;
+    p.fleeZ = v.z;
+    p.fleeT = 4;
+    if (this.yelpT <= 0) {
+      this.yelpT = 0.4;
+      g.audio?.play('yelp', v.x, v.z);
+    }
+    g.fx?.burst('dust', v.x, v.y + 0.4, v.z, 8);
+    return p;
+  }
+
   onCarjack(v) {
     if (v.police) return;
     const g = this.game;
@@ -717,7 +748,7 @@ export class PedSystem {
     const oz = lz - 0.6;
     const x = v.x + ox * c + oz * s;
     const z = v.z - ox * s + oz * c;
-    const p = this.obtain(x, z);
+    const p = this.obtain(x, z, false, v.bike ? v.riderLook : null);
     p.extra = true;
     p.ch.teleport(x, z, v.h + Math.PI / 2);
     p.ch.y = Math.max(p.ch.y, v.y + 0.3);

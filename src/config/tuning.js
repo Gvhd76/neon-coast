@@ -21,7 +21,14 @@
 //  roll, pitch  body lean in corners / dive under braking (rad per m/s²)
 //  value        street value ($); the showroom price is value x PRICES.carMultiplier
 export const CARS = {
+  kohan: { mass: 960, accel: 5.0, punch: 8.5, maxSpeed: 39, maxReverse: 8, brake: 7.8, turnRate: 2.2, steerFalloff: 0.05, grip: 6.6, maxLat: 9.2, driftGrip: 1.15, roll: 0.0125, pitch: 0.0095, value: 260 },
   nasim: { mass: 900, accel: 5.6, punch: 9, maxSpeed: 41, maxReverse: 8, brake: 9.8, turnRate: 2.5, steerFalloff: 0.045, grip: 8.2, maxLat: 11, driftGrip: 1.6, roll: 0.0085, pitch: 0.0065, value: 300 },
+  // موتورسیکلت‌ها / motorcycles (mass with the rider; wheelie: angle of the front wheel in the air;
+  // maxLean: deepest lean; offroad: share of the grip lost on sand and grass that comes back)
+  peyk: { mass: 195, dragMass: 800, accel: 4.9, punch: 7, maxSpeed: 33, maxReverse: 2, brake: 8.2, turnRate: 2.7, steerFalloff: 0.05, grip: 9, maxLat: 10.6, driftGrip: 2.4, roll: 0, pitch: 0.004, wheelie: 0.5, maxLean: 0.72, offroad: 0.2, value: 120 },
+  parvaneh: { mass: 185, dragMass: 750, accel: 4.4, punch: 6.5, maxSpeed: 28, maxReverse: 2, brake: 7.6, turnRate: 3.0, steerFalloff: 0.055, grip: 8.4, maxLat: 9.4, driftGrip: 2.2, roll: 0, pitch: 0.004, wheelie: 0.3, maxLean: 0.6, offroad: 0, value: 140 },
+  sahra: { mass: 200, dragMass: 900, accel: 8.4, punch: 10, maxSpeed: 43, maxReverse: 2, brake: 10.4, turnRate: 2.9, steerFalloff: 0.045, grip: 9, maxLat: 12, driftGrip: 1.8, roll: 0, pitch: 0.007, wheelie: 0.82, maxLean: 0.76, offroad: 0.75, value: 420 },
+  tondbad: { mass: 275, dragMass: 1700, accel: 11.4, punch: 19, maxSpeed: 77, maxReverse: 2, brake: 14.8, turnRate: 2.15, steerFalloff: 0.031, grip: 11, maxLat: 16, driftGrip: 2, roll: 0, pitch: 0.004, wheelie: 0.68, maxLean: 0.92, offroad: 0, value: 1400 },
   vanet: { mass: 1480, accel: 5.6, punch: 8, maxSpeed: 39, maxReverse: 8, brake: 8.8, turnRate: 1.8, steerFalloff: 0.046, grip: 6.8, maxLat: 9.4, driftGrip: 1.25, roll: 0.0105, pitch: 0.008, value: 350 },
   parcel: { mass: 2450, accel: 5.2, punch: 8, maxSpeed: 38, maxReverse: 8, brake: 8.2, turnRate: 1.7, steerFalloff: 0.047, grip: 7, maxLat: 8.8, driftGrip: 1.3, roll: 0.0115, pitch: 0.009, value: 400 },
   arya: { mass: 1110, accel: 6.3, punch: 10, maxSpeed: 52, maxReverse: 9, brake: 11, turnRate: 2.1, steerFalloff: 0.04, grip: 8.6, maxLat: 12, driftGrip: 1.5, roll: 0.0075, pitch: 0.006, value: 500 },
@@ -79,6 +86,21 @@ export const DRIVING = {
   bodyDamping: 0.42, // 1 = no bounce at all
   maxPitch: 0.085,
   maxRoll: 0.11,
+};
+
+// ------------------------------------------------------------------ موتورسواری / motorcycles
+export const RIDING = {
+  leanGain: 1.05, // lean against the cornering force (1 = exact balance)   خم شدن در پیچ
+  leanRate: 8, // how fast it drops into the lean (1/s)
+  standLean: 0.17, // parked, on the side stand (rad)
+  wheelieRise: 16, // how hard the front comes up                           تک‌چرخ
+  wheelieCalm: 6.5, // ... and how little it wobbles there
+  wheelieFall: 5.5, // how fast it drops again (rad/s²)
+  throwAt: 7, // impact speed that throws the rider (m/s)                    افتادن راننده
+  tipAt: 1.8, // impact speed that knocks a parked bike over (m/s)
+  slideFriction: 7.5, // scraping along on its side (m/s²)
+  lieAngle: 1.3, // lying on its side (rad)
+  lieHeight: 0.07,
 };
 
 // ------------------------------------------------------------------ دوربین / camera

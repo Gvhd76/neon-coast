@@ -485,6 +485,41 @@ try {
   }, model);
   check('garage sells, upgrades and paints a car', garage && own.own === model && own.up === 1 && own.saved === own.color, JSON.stringify(own));
 
+  // Motorcycle: ride it, lift the front wheel, and come off in a hard crash.
+  const moto = await game(() => {
+    const g = __game;
+    const p = g.player;
+    if (p.vehicle) p.forceExitVehicle();
+    const v = g.vehicles.spawn('sahra', -60, 203, Math.PI / 2, { parked: true });
+    p.warpInto(v);
+    const u = v.update;
+    let c = { throttle: 1, handbrake: false };
+    v.update = function (dt) {
+      Object.assign(this, { brake: 0, steer: 0 }, c);
+      return u.call(this, dt);
+    };
+    let top = 0;
+    const step = (n) => {
+      for (let i = 0; i < n; i++) {
+        g.vehicles.step(1 / 60);
+        top = Math.max(top, v.wheelie);
+      }
+    };
+    step(40);
+    c = { throttle: 1, handbrake: true };
+    step(50);
+    v.vx = 13;
+    v.vz = 0;
+    const seat = p.ch.animState.mode;
+    v.vx0 = 13;
+    v.vz0 = 0;
+    g.physics.onVehicleImpact(v, null, 13, v.x + 1, v.z, 'static');
+    v.update = u;
+    return { wheelie: top, seat, state: p.state, fallen: v.fallen };
+  });
+  check('motorcycle: ride, wheelie and a fall in a hard crash', moto.wheelie > 0.3 && moto.seat === 'ride' && moto.state === 'knocked' && moto.fallen, JSON.stringify(moto));
+  await sleep(2500);
+
   // Software rendering runs at ~20 FPS, so adaptive resolution should have stepped down.
   const dyn = await game(() => ({ scale: __game.engine.dynScale, pr: __game.engine.renderer.getPixelRatio() }));
   check('adaptive resolution reacts to a low frame rate', dyn.scale < 1, `scale ${dyn.scale}, pixel ratio ${dyn.pr.toFixed(2)}`);

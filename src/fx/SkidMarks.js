@@ -76,7 +76,7 @@ export class SkidMarks {
     const c = Math.cos(v.rh);
     const s = Math.sin(v.rh);
     const wheels = v.info.wheels;
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < wheels.length; k++) {
       const w = wheels[k];
       const a = w.front ? front : Math.max(rear, front);
       const p = t[k];

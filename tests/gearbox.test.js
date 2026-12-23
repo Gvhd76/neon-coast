@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vehicle } from '../src/vehicles/Vehicle.js';
 import { VEHICLES } from '../src/vehicles/VehicleCatalog.js';
+import { BIKE_DEFS } from '../src/vehicles/BikeModels.js';
 import { MODEL_DEFS } from '../src/vehicles/VehicleModels.js';
 
 // Gearbox state on a bare object, so no geometry has to be built.
@@ -64,5 +65,5 @@ test('reverse is selected when rolling backwards and the engine pulls away with 
 
 test('the Iranian cars have five gears and every catalogued car has a body', () => {
   for (const id of ['arya', 'rakhsh', 'vanet', 'nasim', 'taxi']) assert.equal(VEHICLES[id].engine.gears, 5, id);
-  for (const id of Object.keys(VEHICLES)) assert.ok(MODEL_DEFS[id], `body for ${id}`);
+  for (const id of Object.keys(VEHICLES)) assert.ok(VEHICLES[id].bike ? BIKE_DEFS[id] : MODEL_DEFS[id], `body for ${id}`);
 });

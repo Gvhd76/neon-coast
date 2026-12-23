@@ -117,14 +117,14 @@ export class AudioSystem {
     // One wave per crankshaft cycle (two turns): the firing order is strongest, the orders between
     // cylinders give each engine its unevenness. Rebuilt for 4, 6 and 8 cylinders.
     e.waves = {};
-    for (const cyl of [3, 4, 6, 8]) {
+    for (const cyl of [1, 2, 3, 4, 6, 8]) {
       const n = 40;
       const re = new Float32Array(n);
       const im = new Float32Array(n);
       for (let k = 1; k < n; k++) {
         const firing = k % cyl === 0;
         const half = cyl === 8 ? k % 4 === 0 : k % (cyl / 2) === 0; // a V8's lope
-        const amp = firing ? 1 : half ? (cyl === 8 ? 0.55 : 0.28) : 0.07;
+        const amp = cyl === 1 ? (k === 1 ? 0.55 : 1) : firing ? 1 : half ? (cyl === 8 ? 0.55 : 0.28) : 0.07;
         im[k] = (amp / Math.pow(k / cyl + 0.35, 1.05)) * (k % 2 ? 1 : -1);
         re[k] = im[k] * 0.4 * Math.sin(k * 2.3);
       }
@@ -263,8 +263,8 @@ export class AudioSystem {
     // Rain, muffled inside a car (with drops drumming on the roof instead).
     const rain = g.weather?.rain || 0;
     if (this.rainHiss) {
-      this.rainHiss.g.gain.setTargetAtTime(rain * (v ? 0.03 : 0.085), t, 0.4);
-      this.rainPatter.g.gain.setTargetAtTime(rain * (v ? 0.1 : 0.06), t, 0.4);
+      this.rainHiss.g.gain.setTargetAtTime(rain * (v && !v.bike ? 0.03 : 0.085), t, 0.4);
+      this.rainPatter.g.gain.setTargetAtTime(rain * (v && !v.bike ? 0.1 : 0.06), t, 0.4);
     }
     const e = this.engine;
     // Engine of the player's car.
@@ -284,16 +284,16 @@ export class AudioSystem {
       const frac = clamp((rpm - eng.idle) / (eng.redline - eng.idle), 0, 1);
       const load = Math.max(v.gas, v.throttle * 0.4);
       const inside = g.camRig.cockpitOn ? 0.55 : 1;
-      e.filter.frequency.setTargetAtTime((300 + load * 1700 + frac * 1500) * inside, t, 0.05);
+      e.filter.frequency.setTargetAtTime((300 + load * 1700 + frac * 1500) * inside * (eng.bright || 1), t, 0.05);
       const on = v.rpm > 50 ? 1 : 0;
-      e.out.gain.setTargetAtTime(on * (0.1 + load * 0.15 + frac * 0.07), t, 0.05);
-      e.rumble.g.gain.setTargetAtTime(on * (0.05 + load * 0.08), t, 0.08);
+      e.out.gain.setTargetAtTime(on * (0.1 + load * 0.15 + frac * 0.07) * (eng.vol || 1), t, 0.05);
+      e.rumble.g.gain.setTargetAtTime(on * (0.05 + load * 0.08) * (eng.rough || 1), t, 0.08);
       e.rumble.f.frequency.setTargetAtTime(110 + frac * 300, t, 0.1);
       e.intake.g.gain.setTargetAtTime(on * load * (0.02 + frac * 0.06) * inside, t, 0.06);
       e.intake.f.frequency.setTargetAtTime(500 + frac * 1500, t, 0.08);
       // Lifting off at high revs: a few pops from the exhaust of the powerful cars.
       e.popT -= dt;
-      if (e.lastLoad > 0.7 && load < 0.35 && frac > 0.55 && eng.cyl >= 6) e.pops = 2 + Math.floor(Math.random() * 3);
+      if (e.lastLoad > 0.7 && load < 0.35 && frac > 0.55 && (eng.cyl >= 6 || eng.bright > 1.4)) e.pops = 2 + Math.floor(Math.random() * 3);
       if (load < 0.35 || e.lastLoad < load) e.lastLoad = load;
       if (e.pops > 0 && e.popT <= 0) {
         e.pops--;
@@ -306,7 +306,7 @@ export class AudioSystem {
       const soft = v.surface === 'grass' || v.surface === 'sand' ? 1.6 : 1;
       this.roll.g.gain.setTargetAtTime(clamp(sp / 45, 0, 1) * 0.16 * soft, t, 0.1);
       this.roll.f.frequency.setTargetAtTime(260 + sp * 9 + wet * 900, t, 0.1);
-      this.wind.g.gain.setTargetAtTime(clamp((sp - 12) / 50, 0, 1) ** 1.6 * 0.15 * inside, t, 0.15);
+      this.wind.g.gain.setTargetAtTime(clamp((sp - (v.bike ? 6 : 12)) / 50, 0, 1) ** 1.6 * (v.bike ? 0.24 : 0.15) * inside, t, 0.15);
       this.wind.f.frequency.setTargetAtTime(500 + sp * 14, t, 0.15);
       this.pads.g.gain.setTargetAtTime(v.forward > 3 ? v.brk * clamp(sp / 18, 0.2, 1) * 0.035 : 0, t, 0.05);
       this.screech.g.gain.setTargetAtTime(clamp(v.screech || 0, 0, 1) * 0.22, t, 0.05);

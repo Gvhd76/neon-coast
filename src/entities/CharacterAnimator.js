@@ -122,6 +122,9 @@ const POLE_L_PISTOL = new THREE.Vector3(0.55, -1, -0.1);
 // Elbows down and a little out on the wheel (kept inside the door).
 const POLE_L_DRIVE = new THREE.Vector3(0.18, -1, -0.25);
 const POLE_R_DRIVE = new THREE.Vector3(-0.18, -1, -0.25);
+const POLE_L_RIDE = new THREE.Vector3(0.75, -0.8, -0.3);
+const POLE_R_RIDE = new THREE.Vector3(-0.75, -0.8, -0.3);
+const _arms = new Float32Array(12);
 const POLE_L_REACH = new THREE.Vector3(0.7, -1, -0.3);
 const POLE_R_REACH = new THREE.Vector3(-0.7, -1, -0.3);
 const _keep = new Float32Array(6);
@@ -273,6 +276,7 @@ export class CharacterAnimator {
     this.blend = 14;
     this.loco.active = false;
     this.loco.hipZ = 0;
+    this.loco.legs[0].knee = this.loco.legs[1].knee = 0.14;
     this.exact = false;
     this.curlL = this.curlR = 0.3;
   }
@@ -325,12 +329,17 @@ export class CharacterAnimator {
         this.poseSit(s, 1);
         if (s.gripL) this.poseWheel(s.gripL, s.gripR);
         break;
+      case 'ride':
+        this.planned = false;
+        this.poseRide(s, 1);
+        break;
       case 'bench':
         this.poseBench();
         break;
       case 'enter':
       case 'exit':
-        this.poseTransition(s);
+        if (s.ride) this.poseRide(s, s.mode === 'enter' ? clamp(s.t, 0, 1) : 1 - clamp(s.t, 0, 1));
+        else this.poseTransition(s);
         break;
       case 'knocked':
         this.poseKnocked(s);
@@ -1065,7 +1074,7 @@ export class CharacterAnimator {
       const leg = LEGS[i];
       const L = lo.legs[i];
       _T.set(L.x, L.y + L.ground, L.z).applyMatrix4(_Mi);
-      _K.set(leg.sd * 0.14, 0, 1).applyQuaternion(_qb);
+      _K.set(leg.sd * L.knee, 0, 1).applyQuaternion(_qb);
       const th = this.twoBone(leg.up, leg.lo, leg.foot, _T, _K);
       // Foot: from the shin's orientation to the wanted pitch (and a slight toe-out).
       _qc.setFromEuler(_ec.set(ik[leg.up * 3], ik[leg.up * 3 + 1], ik[leg.up * 3 + 2]));
@@ -1204,6 +1213,58 @@ export class CharacterAnimator {
     this.solveArm(B.upperArmR, _GR, POLE_R_DRIVE);
     this.curlL = this.curlR = 1.3;
     this.blend = 22;
+  }
+
+  /**
+   * On a motorcycle: the back leans to the bars (s.ride.lean), the hands hold the grips and the
+   * feet stand on the pegs, or one on the ground when it is stopped (s.footL / s.footR: ankles in
+   * the frame of the group). k: 0 standing beside the bike .. 1 in the saddle, for getting on and
+   * off, with one leg swinging over the back.
+   */
+  poseRide(s, k) {
+    const sc = this.mesh.scale.x || 1;
+    const b = smooth((k - 0.12) / 0.7);
+    const mid = Math.sin(Math.PI * k);
+    const lean = s.ride.lean * b;
+    this.set(B.hips, lean * 0.5 + 0.1 * mid);
+    this.set(B.spine, lean * 0.5 + 0.12 + 0.3 * mid);
+    this.set(B.neck, -lean * 0.4 - 0.05);
+    this.set(B.head, -lean * 0.5 - 0.1 * mid, -(s.steer || 0) * 0.3);
+    const lo = this.loco;
+    lo.active = true;
+    lo.hipX = lo.hipZ = 0;
+    lo.hipY = this.sitHipY * b + 0.05 * mid;
+    this.hipY = lo.hipY;
+    this.legW[0] = this.legW[1] = 1;
+    for (let i = 0; i < 2; i++) {
+      const L = lo.legs[i];
+      const f = i ? s.footR : s.footL;
+      L.x = f.x / sc;
+      L.y = f.y / sc;
+      L.z = f.z / sc;
+      L.ground = 0;
+      L.pitch = 0.08;
+      L.toe = 0;
+      L.yaw = LEGS[i].sd * 0.14;
+      L.knee = 0.14 + s.ride.knee * b;
+    }
+    this.exact = true;
+    const T = this.tgt;
+    const w = smooth((k - 0.02) / 0.35);
+    // Arms hanging (standing), then on the bars.
+    this.set(B.upperArmL, 0.05, 0, 0.12);
+    this.set(B.upperArmR, 0.05, 0, -0.12);
+    this.set(B.lowerArmL, -0.25);
+    this.set(B.lowerArmR, -0.25);
+    if (!s.gripL || w <= 0) return;
+    const grp = this.mesh.parent;
+    if (!grp) return;
+    for (let a = 0; a < 12; a++) _arms[a] = T[B.upperArmL * 3 + a];
+    _MW.copy(this.bones[B.chest].matrixWorld).invert().multiply(grp.matrixWorld);
+    this.solveArm(B.upperArmL, _GL.copy(s.gripL).applyMatrix4(_MW), POLE_L_RIDE);
+    this.solveArm(B.upperArmR, _GR.copy(s.gripR).applyMatrix4(_MW), POLE_R_RIDE);
+    if (w < 1) for (let a = 0; a < 12; a++) T[B.upperArmL * 3 + a] = lerp(_arms[a], T[B.upperArmL * 3 + a], w);
+    this.curlL = this.curlR = lerp(0.3, 1.35, w);
   }
 
   /** Relaxed seated pose (hands resting on the thighs, looking around). */

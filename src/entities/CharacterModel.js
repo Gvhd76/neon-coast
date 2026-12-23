@@ -1343,6 +1343,16 @@ function buildHat(b, L) {
       if (hi) b.at(0, top + 0.035, H.z).box(B.head, 0.03, 0.02, 0.2, shade(c, 0.85));
       break;
     }
+    case 'helmet': {
+      // Full-face motorcycle helmet: shell, chin bar and a dark visor.
+      const c = L.hatColor || '#f2f2f2';
+      const n = hi ? 16 : 9;
+      b.at(0, H.y + 0.012, H.z - 0.006).ellipsoid(B.head, H.rx + 0.038, H.ry + 0.036, H.rz + 0.036, c, n, hi ? 10 : 6, 0, 0.5);
+      b.at(0, H.y - 0.05, H.z - 0.006).prism(B.head, 0.12, H.rx + 0.026, H.rz + 0.026, H.rx + 0.037, H.rz + 0.034, c, n, false, shade(c, 0.6));
+      b.at(0, H.y - 0.072, H.z + 0.018).ellipsoid(B.head, H.rx + 0.03, 0.05, H.rz + 0.034, c, n, 6);
+      b.at(0, H.y + 0.012, H.z + 0.012).ellipsoid(B.head, H.rx + 0.034, 0.068, H.rz + 0.036, '#14171c', n, 6);
+      break;
+    }
     case 'headband': {
       b.at(0, H.y + 0.07, H.z - 0.002).prism(B.head, 0.035, H.rx + 0.006, H.rz + 0.006, H.rx + 0.004, H.rz + 0.004, L.topColor, hi ? 12 : 8, false);
       break;

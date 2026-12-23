@@ -43,6 +43,12 @@ addStrings('en', {
   kind_compact: 'City car',
   kind_taxi: 'Taxi',
   kind_van: 'Van',
+  kind_classic: 'Classic saloon',
+  kind_motorcycle: 'Motorcycle',
+  kind_scooter: 'Scooter',
+  kind_cross: 'Motocross bike',
+  kind_sportbike: 'Sport bike',
+  wheelieHint: 'Hold gas + the wheelie button to lift the front wheel',
 });
 addStrings('fa', {
   dealerName: 'نمایشگاه ساحل',
@@ -80,10 +86,16 @@ addStrings('fa', {
   kind_compact: 'شهری',
   kind_taxi: 'تاکسی',
   kind_van: 'ون',
+  kind_classic: 'سدان کلاسیک',
+  kind_motorcycle: 'موتورسیکلت شهری',
+  kind_scooter: 'اسکوتر',
+  kind_cross: 'موتور کراس',
+  kind_sportbike: 'موتور اسپرت',
+  wheelieHint: 'گاز را بگیر و دکمه‌ی تک‌چرخ را نگه دار تا چرخ جلو بلند شود',
 });
 
 /** Cars on sale, cheapest first. Prices are a multiple of each car's street value. */
-export const FOR_SALE = ['nasim', 'vanet', 'arya', 'pico', 'rakhsh', 'taxi', 'cab', 'tidal', 'hauler', 'sable', 'brawler', 'vortex'];
+export const FOR_SALE = ['peyk', 'parvaneh', 'kohan', 'nasim', 'vanet', 'sahra', 'arya', 'pico', 'rakhsh', 'taxi', 'cab', 'tidal', 'hauler', 'sable', 'brawler', 'tondbad', 'vortex'];
 export const carPrice = (id) => VEHICLES[id].value * PRICES.carMultiplier;
 
 /** Stat bars (0..1) from a car's handling numbers, scaled across the cars on sale. */
@@ -91,7 +103,7 @@ export function carStats(id, levels) {
   const s = upgradedSpec(id, levels);
   const f = (x, a, b) => clamp((x - a) / (b - a), 0.06, 1);
   return {
-    top: f(s.maxSpeed, 30, 78),
+    top: f(s.maxSpeed, 22, 78),
     accel: f(s.accel, 4, 14),
     handling: f(s.turnRate * s.maxLat, 10, 47),
     brakes: f(s.brake, 6.5, 21),
@@ -264,7 +276,7 @@ export class DealerSystem {
     v.postUpdate(Math.max(dt, 1 / 60), 0, g.world.time);
     const cam = g.engine.camera;
     const wide = cam.aspect > 1.1;
-    const L = v.info.L;
+    const L = v.bike ? 2.9 : v.info.L;
     // A longer lens than the game camera, for a product shot. The game camera puts its own
     // field of view back when play resumes.
     if (Math.abs(cam.fov - 42) > 0.01) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VEHICLES } from '../vehicles/VehicleCatalog.js';
+import { VEHICLES, BIKES } from '../vehicles/VehicleCatalog.js';
 import { EventBus } from '../core/EventBus.js';
 import { Settings } from '../core/Settings.js';
 import { SaveSystem } from '../core/SaveSystem.js';
@@ -10,7 +10,9 @@ import { Engine } from './Engine.js';
 import { World } from './World.js';
 import { VehicleSystem } from '../vehicles/Vehicle.js';
 import { VehicleManager } from '../vehicles/VehicleManager.js';
-import { wheelGeometry, wheelGeometryFar, warmVehicleModels } from '../vehicles/VehicleModels.js';
+import { warmBikeModels, bikeInfo } from '../vehicles/BikeModels.js';
+import { warmRiders } from '../vehicles/Riders.js';
+import { wheelKinds, warmVehicleModels } from '../vehicles/VehicleModels.js';
 import { Player } from '../entities/Player.js';
 import { CameraRig } from '../camera/CameraRig.js';
 import { HUD } from '../ui/HUD.js';
@@ -35,7 +37,7 @@ import { CombatSystem } from '../combat/CombatSystem.js';
 import { Weather } from '../fx/Weather.js';
 import { MODEL_DEFS } from '../vehicles/VehicleModels.js';
 import { POI, SERVICES, MISSION_STARTS, districtAt, streetNameAt } from '../world/CityLayout.js';
-import { PRICES } from '../config/tuning.js';
+import { PRICES, RIDING } from '../config/tuning.js';
 
 const START_MONEY = PRICES.startMoney;
 
@@ -108,7 +110,9 @@ export class Game {
       await this.world.build('Russo One', (p) => this.menus.setProgress(p));
       const q = this.settings.preset;
       warmVehicleModels();
-      this.vehicleSystem = new VehicleSystem(this.scene, this.world.mats, q, wheelGeometryFar(), wheelGeometry());
+      warmBikeModels();
+      warmRiders(BIKES, bikeInfo);
+      this.vehicleSystem = new VehicleSystem(this.scene, this.world.mats, q, wheelKinds());
       this.weather = new Weather(this.scene, this.world.mats);
       this.weather.setQuality(q);
       this.weather.setStaticLights([...this.world.props.lampLights(), ...this.world.city.lightSpots]);
@@ -193,11 +197,12 @@ export class Game {
 
   bindPhysics() {
     this.physics.onVehicleImpact = (v, other, speed, px, pz, kind) => {
+      if (v.bike) this.bikeCrash(v, other, speed, px, pz);
       if (speed > 3) v.damage((speed - 3) * (kind === 'vehicle' ? 9 : 7));
       if (v.driver === 'player') {
         this.camRig.shake(Math.min(0.7, speed * 0.045));
         if (speed > 6 && this.settings.get('vibration')) navigator.vibrate?.(Math.min(80, speed * 4));
-        if (speed > 10) this.player.hurt(Math.min(12, (speed - 10) * 0.6), 'crash');
+        if (speed > 10 && !v.bike) this.player.hurt(Math.min(12, (speed - 10) * 0.6), 'crash');
       }
       this.bus.emit('impact', { v, other, speed, x: px, z: pz, kind });
     };
@@ -209,6 +214,45 @@ export class Game {
       }
       this.bus.emit('character-hit', { ch, v, speed, nx, nz });
     };
+  }
+
+  /** A motorcycle hits something (or is hit): hard enough, and the rider comes off. */
+  bikeCrash(v, other, speed, px, pz) {
+    if (v.fallen) return;
+    const rider = v.driver;
+    if (!rider) {
+      if (speed > RIDING.tipAt && !v.holding && !v.reservedBy) v.fall();
+      return;
+    }
+    if (speed < RIDING.throwAt) return;
+    // On over the bars with most of the speed from before the crash.
+    const sp = Math.hypot(v.vx0, v.vz0);
+    let vx = v.vx0 * 0.55 + v.vx * 0.3;
+    let vz = v.vz0 * 0.55 + v.vz * 0.3;
+    let vy = Math.min(6.2, 2.4 + sp * 0.25);
+    if (other?.info && other.height > 1.6 && v.vx0 * (px - v.x) + v.vz0 * (pz - v.z) > 0) {
+      // Too tall to fly over (a van, a pickup): off its side and back onto the road.
+      vx = -v.vx0 * 0.14;
+      vz = -v.vz0 * 0.14;
+      vy = 2.2;
+    }
+    const side = (px - v.x) * Math.cos(v.h) - (pz - v.z) * Math.sin(v.h) > 0 ? -1 : 1;
+    if (rider === 'player') {
+      const p = this.player;
+      if (p.state !== 'drive' || p.locked) return;
+      p.throwOff(vx, vz, vy);
+      p.hurt(Math.min(45, (speed - 5) * 2.4), 'crash');
+      this.camRig.shake(0.35);
+    } else {
+      v.setDriverVisible(false);
+      v.driver = null;
+      v.ai = null;
+      v.throttle = v.brake = v.steer = 0;
+      v.handbrake = false;
+      v.stray = true;
+      this.bus.emit('rider-thrown', { v, npc: rider, vx, vz, vy, speed });
+    }
+    v.fall(side);
   }
 
   bindEvents() {
@@ -492,8 +536,12 @@ export class Game {
     this.lastCar = v;
     v.persistent = true;
     v.stray = true;
-    this.touch.setMode('drive');
+    this.touch.setMode('drive', v.bike);
     this.hud.toast(carName(v.spec), 'car', 1600);
+    if (v.bike && !this.bikeHint) {
+      this.bikeHint = true;
+      setTimeout(() => this.player.vehicle?.bike && this.hud.toast(t('wheelieHint'), 'car', 4200), 1700);
+    }
     this.audio?.announce();
     this.bus.emit('vehicle-enter', v);
   }
@@ -626,6 +674,7 @@ export class Game {
     this.world.sky.flash = w.flash;
     if (!w.onThunder) w.onThunder = (delay, loud, close) => this.audio?.thunder?.(delay, loud, close);
     this.world.mats.setRainLook(w.rain, w.wet);
+    this.vehicleSystem.setNight(this.world.night);
     this.vehicleSystem.setWeather(w.rain, w.wet, performance.now() / 1000);
     this.engine.post.setLook(night, w.rain, this.world.time);
     // The hero: a warm backlight at night, and wet glossy skin in the rain.
@@ -658,6 +707,12 @@ export class Game {
         if (n >= 120) break;
         if (v.wrecked || !v.driver || !v.lightsOn) continue;
         if (Math.abs(v.x - cam.x) > 60 || Math.abs(v.z - cam.z) > 60) continue;
+        if (v.bike) {
+          const [h, t] = v.info.lamps;
+          push(v, 0, h[0], h[1], 2.2, 2.05, 1.8, 0.36);
+          push(v, 0, t[0], t[1], v.brake > 0.1 && v.forward > 0.3 ? 2.4 : 1.2, 0.08, 0.06, 0.26);
+          continue;
+        }
         const d = MODEL_DEFS[v.model];
         if (!d) continue;
         const h = d.head[0];
@@ -695,7 +750,7 @@ export class Game {
       input.endFrame();
       return;
     }
-    if (input.pressed('camera')) this.camRig.toggleFar();
+    if (input.pressed('camera')) this.camRig.toggleFar(!!this.player.vehicle?.bike);
     if (input.pressed('radio')) this.audio?.nextStation?.();
 
     this.statsData.playTime += dt;
@@ -717,7 +772,7 @@ export class Game {
     for (const s of this.systems) s.update?.(dt);
     this.vehicles.step(dt);
     this.vehicles.sweep(dt);
-    if (this.player.state === 'drive') {
+    if (this.player.state === 'drive' && this.player.vehicle) {
       const pv = this.player.vehicle;
       if (pv.health < 120 && !pv.warnedFire) {
         pv.warnedFire = true;

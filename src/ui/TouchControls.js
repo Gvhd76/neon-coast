@@ -221,8 +221,14 @@ export class TouchControls {
     }
   }
 
-  setMode(mode) {
+  /** bike: the handbrake button shows a wheelie on motorcycles. */
+  setMode(mode, bike = false) {
     this.el.dataset.mode = mode;
+    const icon = bike ? 'wheelie' : 'handbrake';
+    if (mode === 'drive' && this._handIcon !== icon) {
+      this._handIcon = icon;
+      this.el.querySelector('.tb-hand').innerHTML = ICONS[icon];
+    }
   }
 
   /** The attack button shows a fist for melee weapons and a crosshair for guns. */

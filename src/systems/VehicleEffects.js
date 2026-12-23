@@ -101,7 +101,7 @@ export class VehicleEffects {
       if (burn > 0.15 && (v.speed > 4 || v.spin > 0.2)) {
         const rate = (v === p.vehicle ? 60 : 20) * burn * (1 - 0.8 * wet) * this.fx.scale;
         const wd = v.info.wheels;
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < wd.length; i++) {
           if (wd[i].front) continue;
           for (let n = dt * rate; n > 0 && (n >= 1 || Math.random() < n); n--) {
             v.localToWorld(wd[i].x, 0.18, wd[i].z - v.info.wheelR * 0.5, _sp);
@@ -120,7 +120,8 @@ export class VehicleEffects {
       if (wet > 0.25 && v.speed > 7 && surf !== 'sand' && surf !== 'grass' && surf !== 'water') {
         const rate = Math.min(34, v.speed * 1.1) * (wet - 0.15);
         const wd = v.info.wheels;
-        for (let i = 2; i < 4; i++) {
+        for (let i = 0; i < wd.length; i++) {
+          if (wd[i].front) continue;
           // Frame-rate independent: a slow frame emits several puffs, not just one.
           for (let n = dt * rate; n > 0 && (n >= 1 || Math.random() < n); n--) {
             v.localToWorld(wd[i].x * 1.05, 0.28, wd[i].z - v.info.wheelR * 0.9, _sp);

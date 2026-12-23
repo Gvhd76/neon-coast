@@ -191,7 +191,7 @@ export class TrafficSystem {
       break;
     }
     // Keep distance from whatever is ahead.
-    const ob = obstacleAhead(v, this.game.vehicles.list, people, 30, 2.1);
+    const ob = obstacleAhead(v, this.game.vehicles.list, people, 30, v.bike ? 1.3 : 2.1);
     let blockedByPlayer = false;
     if (ob) {
       desired = Math.min(desired, Math.max(0, (ob.gap - 2.2) * 0.85), Math.sqrt(2 * 4.5 * Math.max(0, ob.gap - 2)));
@@ -227,6 +227,11 @@ export class TrafficSystem {
     if (pull) desired = Math.min(desired, 3.5);
     speedControl(v, desired);
     const la = f.lookahead(v, 4.5 + v.speed * 0.45, TMP);
+    if (v.bike && !pull) {
+      // Riders keep to the right of their lane.
+      la.x -= Math.cos(v.h) * 0.8;
+      la.z += Math.sin(v.h) * 0.8;
+    }
     if (pull) {
       la.x -= Math.cos(v.h) * 1.8;
       la.z += Math.sin(v.h) * 1.8;

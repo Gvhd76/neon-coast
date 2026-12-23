@@ -129,7 +129,7 @@ export class HUD {
     this.tachMax = 0;
     q('.hb-pause').addEventListener('click', () => game.pause());
     q('.hb-map').addEventListener('click', () => game.openMap());
-    q('.hb-cam').addEventListener('click', () => game.camRig.toggleFar());
+    q('.hb-cam').addEventListener('click', () => game.camRig.toggleFar(!!game.player.vehicle?.bike));
     q('.hb-radio').addEventListener('click', () => game.audio?.nextStation?.());
     q('.wpn').addEventListener('click', () => game.combat?.cycle());
     q('.wpn').addEventListener('pointerdown', (e) => e.stopPropagation());

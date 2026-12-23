@@ -289,19 +289,20 @@ through its scope.
 - Health. Death sends you to the hospital, an arrest to the police station; each charges a fee.
 
 **Vehicles**
-- 14 models, each with its own acceleration, top speed, mass, grip, handling and gearbox:
+- 15 cars and 4 motorcycles, each with its own acceleration, top speed, mass, grip, handling,
+  gearbox and engine sound:
   - **Sable Coupe** (new in v1.4, the starter car): a dark-grey compact two-door coupe with a low
     roofline, tinted glass, a chrome window line, twin exhausts and alloy wheels; about
     180–185 km/h flat out;
-  - **Arya 405** (new in v1.5): a squared-off family saloon in the style of the classic Iranian
-    street car of the 1990s;
-  - **Rakhsh** (new in v1.5): a longer, rounder Iranian-style saloon with a softer nose and boot;
-  - **Vanet** (new in v1.5): a small work pickup in the style of the Iranian *vanet*, with a flat
-    bed and a guard over the rear window;
-  - **Nasim** (new in v1.6): a short, boxy five-door hatchback with an upright tailgate, square
-    lamps, thin black bumpers and small wheels, the cheapest car in town;
-  - **Rakhsh Taxi** (new in v1.6): the yellow city taxi on the Rakhsh body, with a roof sign and
-    a checker band;
+  - six cars after the familiar ones on Iranian streets, each with its own body and lamps (redrawn
+    in v1.12): **Kohan 1350** (a 1970s classic saloon with round lamps and chrome bumpers), **Nasim**
+    (a small, cheap hatchback), **Aryana** (a squared-off 1990s family saloon), **Pooneh** (a 2000s
+    Iranian saloon with a softer nose), **Barbar Pickup** (the blue work pickup) and **Savari Taxi**
+    (the yellow taxi with a roof sign);
+  - four motorcycles (new in v1.12): **Peyk 125** (city), **Parvaneh** (scooter), **Sahra 250**
+    (motocross, keeps its grip on sand and grass) and **Tondbad 600** (sport). They lean into corners,
+    lift the front wheel (gas + the handbrake button) and throw the rider in a hard crash; the
+    hands hold the grips, the feet stand on the pegs and one goes down when the bike stops;
   - These are original designs in the spirit of those cars, with no real makes, names or
     badges;
   - Vortex GT (sports);

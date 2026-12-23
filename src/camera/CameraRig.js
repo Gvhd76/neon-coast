@@ -178,10 +178,10 @@ export class CameraRig {
 
   /**
    * Camera button. Driving: close chase -> far chase -> driver's seat -> close chase.
-   * On foot: close / far.
+   * On foot and on a motorcycle: close / far.
    */
-  toggleFar() {
-    if (this.mode === 'vehicle') {
+  toggleFar(bike = false) {
+    if (this.mode === 'vehicle' && !bike) {
       if (this.cockpit) this.cockpit = false;
       else if (this.far) {
         this.far = false;
@@ -336,12 +336,14 @@ export class CameraRig {
       this.yaw = this.initialized ? dampAngle(this.yaw, base + this.lookOffset, manual ? 12 : C.yawFollow, dt) : base;
       const far = this.far;
       // Low, close chase view (the far view sits higher and further back).
-      const baseDist = far ? (v.info.L * 0.95 + 3.6) * 1.5 : v.info.L * 0.72 + 2.5;
+      const len = v.bike ? 2.7 : v.info.L; // (a rider is taller than the machine is long)
+      const tall = v.bike ? 1.5 : v.height;
+      const baseDist = far ? (len * 0.95 + 3.6) * 1.5 : len * 0.72 + 2.5;
       this.lag = damp(this.lag, clamp(v.aLong * C.accelBack, -0.45, 0.55), 3.5, dt);
       this.dist = damp(this.dist, baseDist + sp * C.speedBack * (far ? 1.6 : 1), 3, dt);
       this.pitch = damp(this.pitch, (far ? 0.3 : 0.13) + this.pitchOffset, 5, dt);
       tx = v.rx;
-      ty = v.y + v.height * (far ? 0.75 : 0.62) + (far ? 0.55 : 0.42);
+      ty = v.y + tall * (far ? 0.75 : 0.62) + (far ? 0.55 : 0.42);
       tz = v.rz;
       const fk = clamp(sp / C.fovSpeedAt, 0, 1);
       desiredFov = C.fovDrive + C.fovSpeed * fk * (1.35 - 0.35 * fk);
