@@ -143,7 +143,9 @@ export class Engine {
   render() {
     if (this.lost) return;
     this.renderer.info.reset();
-    this.post.render(this.scene, this.camera);
+    // (`view`: another scene and camera to show for now, such as one gun close up.)
+    const at = this.view || this;
+    this.post.render(at.scene, at.camera);
   }
 
   /** Compiles every shader for the target the scene is drawn into (the screen or the HDR target). */

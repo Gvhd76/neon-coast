@@ -80,6 +80,16 @@ export const STREETS = {
 };
 
 /** نوشته‌ی تابلوی مغازه‌ها. همه خیالی‌اند. */
+/** تفنگ‌ها: همه ساختگی، بدون نام و نشان واقعی.   The guns: all made up. */
+export const GUN_NAMES = {
+  pistol: 'کلت نگین',
+  revolver: 'رولور سهره',
+  smg: 'مسلسل دستی زنبور',
+  shotgun: 'شات‌گان گرز',
+  rifle: 'رایفل کویر',
+  sniper: 'تک‌تیرانداز افق',
+};
+
 export const SHOPS = {
   // مکان‌هایی که در بازی کار می‌کنند
   home: 'خانهٔ تو',

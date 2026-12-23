@@ -684,9 +684,7 @@ svg {
 .wpn-ammo:empty {
   display: none;
 }
-.wpn[data-w='pistol'],
-.wpn[data-w='smg'],
-.wpn[data-w='shotgun'] {
+.wpn:not([data-w='fist'], [data-w='bat']) {
   border-color: var(--pink);
 }
 .wpn.reloading .wpn-ammo {
@@ -2456,6 +2454,103 @@ input[type='range'] {
     width: calc(92 * var(--vw));
     bottom: calc(57 * var(--vh));
   }
+}
+
+/* ---- the shooting range of the test menu ---- */
+.rg-nums {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.rg-nums b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  font: 800 22px/1 Vazirmatn, sans-serif;
+  color: #fff;
+  text-shadow: 0 0 3px #000, 0 2px 4px rgba(0, 0, 0, 0.9);
+}
+.rg-nums b.head {
+  color: var(--gold);
+  font-size: 27px;
+}
+.rg-nums b.kill {
+  color: #ff5a4a;
+}
+.rg-bar {
+  position: absolute;
+  top: calc(var(--st) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.rg-bar[hidden] {
+  display: none;
+}
+.short .rg-bar {
+  left: calc(var(--sl) + var(--mm) + 34px);
+  right: calc(var(--sr) + 236px);
+  transform: none;
+}
+.hud.ranging .area {
+  display: none;
+}
+.hud.ranging .toasts {
+  top: calc(var(--st) + 116px);
+}
+.rg-row {
+  display: flex;
+  gap: 4px;
+}
+.rg-row button {
+  pointer-events: auto;
+  touch-action: manipulation;
+  height: 34px;
+  min-width: 42px;
+  padding: 0 9px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: rgba(10, 8, 28, 0.62);
+  color: #fff;
+  font: 600 12.5px/1 Vazirmatn, sans-serif;
+  white-space: nowrap;
+}
+.rg-row button svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+  margin: auto;
+}
+.rg-row button.on {
+  border-color: var(--gold);
+  background: rgba(120, 84, 10, 0.75);
+}
+.rg-row button.out {
+  border-color: #ff6b5e;
+}
+.rg-last {
+  padding: 3px 10px 4px;
+  border-radius: 9px;
+  background: rgba(8, 6, 20, 0.6);
+  color: #fff;
+  font: 600 12.5px/1.4 Vazirmatn, sans-serif;
+  white-space: nowrap;
+}
+[data-lang='fa'] .rg-view .stat b {
+  direction: rtl;
+}
+.rg-acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.rg-acts .mbtn {
+  flex: 1;
 }
 
 /* ---- what people say, over their heads ---- */

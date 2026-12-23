@@ -596,6 +596,8 @@ export class MissionSystem {
           <p class="mission-desc" dir="ltr">sound: ${this.game.audio.report()}</p>
           <div class="mlist">${rows}</div>
           <div class="panel-foot">
+            <button class="mbtn small primary" data-act="rangego">${t('range')}</button>
+            <button class="mbtn small" data-act="rangelook">${t('rgLook')}</button>
             <button class="mbtn small ${this.unlocked ? 'primary' : ''}" data-act="munlock">${t('testUnlock')}</button>
             <button class="mbtn small" data-act="mstars">${t('testStars')}</button>
             <button class="mbtn primary small" data-act="back">${t('back')}</button>
@@ -655,8 +657,9 @@ export class MissionSystem {
       this.lost = null;
       g.resume();
     } else if (act === 'mstars') {
+      g.range.leave();
       g.resume();
-      g.combat.give('m4', 240);
+      g.combat.give('rifle', 240);
       g.player.setArmor(VEST.max);
       Object.assign(g.police.lastKnown, { x: g.player.x, z: g.player.z });
       g.police.heat = POLICE.maxStars + 0.5;
@@ -670,6 +673,7 @@ export class MissionSystem {
   /** From the test menu, wherever the game is: a mission from the given stage, or straight to its end. */
   test(id, stage = 0, end = '') {
     const g = this.game;
+    g.range.leave();
     if (g.state === 'menu') g.startGame(g.save.hasSave());
     else g.resume();
     if (this.active) this.active.fail('missionAbort');

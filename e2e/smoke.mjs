@@ -961,8 +961,8 @@ try {
     }
     out.lost = t;
     chase();
-    g.combat.give('m4', 300);
-    g.combat.select('m4');
+    g.combat.give('rifle', 300);
+    g.combat.select('rifle');
     const money = g.money;
     const held = g.input.held;
     g.input.held = (n) => n === 'aimHold' || n === 'attack' || held.call(g.input, n);
@@ -1052,6 +1052,63 @@ try {
     return { off, kept, played };
   });
   check('radio: four stations play, old saves understood', radio.off === 'off' && radio.kept === 'off' && radio.played.join() === 'sonnati,shad,neon,chill', JSON.stringify(radio));
+
+  const range = await game(() => {
+    const g = __game;
+    const C = g.combat;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.update(1 / 60);
+    };
+    if (g.state === 'paused') g.resume();
+    g.missions.active?.fail('missionAbort');
+    run(10);
+    const key = 'neoncoast.save.v1';
+    const now = () => JSON.stringify([C.serialize().arsenal, g.money, g.player.armor]);
+    const before = now();
+    g.range.enter();
+    run(30);
+    const saved = localStorage.getItem(key);
+    const guns = [...C.owned].filter((id) => id !== 'fist');
+    const hits = {};
+    for (const id of guns) {
+      C.select(id);
+      hits[id] = g.range.dummies.map((d) => {
+        g.range.raise(d, true);
+        g.range.last = null;
+        for (let i = 0; i < 6 && !g.range.last; i++) {
+          C.fire(g.player.ch, C.weapon, d.ch.x, d.ch.y + 1.1, d.ch.z, { byPlayer: true, spreadMul: 0.05 });
+          run(1);
+        }
+        return g.range.last ? g.range.last.d : 0;
+      });
+    }
+    const d = g.range.dummies[0];
+    g.range.raise(d, true);
+    C.damage(d.actor, 500, 0, -1, true, 'bullet');
+    run(2);
+    const fell = d.state;
+    run(150);
+    const up = d.state;
+    g.range.openView();
+    const look = document.querySelector('.rg-view b')?.textContent;
+    g.range.onMenuAct('rangeback');
+    g.save.saveNow('test');
+    const kept = localStorage.getItem(key) === saved;
+    const wanted = g.wanted;
+    g.range.leave();
+    run(30);
+    // A save from before v1.24, with the M4.
+    const arsenal = { owned: ['fist', 'pistol', 'm4'], ammo: { pistol: 20, m4: 55 }, clip: { pistol: 12, m4: 30 }, cur: 'm4' };
+    const here = C.serialize();
+    const after = now();
+    C.load({ arsenal, armor: 0 });
+    const old = [C.cur, C.ammo.rifle, C.clip.rifle, C.ammo.pistol].join();
+    C.load(here);
+    return { before, after, guns: guns.length, hits, fell, up, look, kept, wanted, on: g.range.on, saving: g.save.enabled, view: !!g.engine.view, old };
+  });
+  check('shooting range: six guns reach the dummies, which get up again', range.guns === 6 && Object.values(range.hits).every((h) => h[0] > 0 && h[1] > 0) && range.hits.sniper[3] > 0 && range.fell === 'dead' && range.up === 'up' && !!range.look, JSON.stringify(range.hits));
+  check('shooting range: nothing done there is kept', range.before === range.after && range.kept && !range.wanted && !range.on && range.saving && !range.view, JSON.stringify([range.before, range.after, range.kept, range.wanted, range.saving]));
+  check('old saves: the M4 is now the rifle, with its ammunition', range.old === 'rifle,55,30,20', range.old);
 
   // Software rendering runs at ~20 FPS, so adaptive resolution should have stepped down.
   const dyn = await game(() => ({ scale: __game.engine.dynScale, pr: __game.engine.renderer.getPixelRatio() }));

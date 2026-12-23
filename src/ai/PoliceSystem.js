@@ -430,7 +430,7 @@ export class PoliceSystem {
   takeOfficer() {
     const o = this.officerPool.pop() || this.newOfficer();
     o.ch.setVisible(true);
-    o.weapon = this.stars >= 5 && this.rng.chance(0.45) ? 'm4' : this.stars >= 4 && this.rng.chance(0.45) ? 'smg' : 'pistol';
+    o.weapon = this.stars >= 5 && this.rng.chance(0.45) ? 'rifle' : this.stars >= 4 && this.rng.chance(0.45) ? 'smg' : 'pistol';
     holdWeapon(o.ch, o.weapon);
     Object.assign(o.ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0 });
     Object.assign(o, { patrol: false, fireT: 0.6 + this.rng.next(), los: false, losT: 0, dropped: false, sees: true, seeT: 0, flank: null, check: null, cover: null, coverT: 0, look: null, wait: 0 });
@@ -506,7 +506,7 @@ export class PoliceSystem {
     if (o.dropped) return;
     o.dropped = true;
     const c = this.game.combat;
-    if (c && this.rng.chance(0.7)) c.dropPickup('weapon', o.ch.x + 0.4, o.ch.z - 0.4, { weapon: o.weapon || 'pistol', amount: o.weapon === 'smg' || o.weapon === 'm4' ? 30 : 12 });
+    if (c && this.rng.chance(0.7)) c.dropPickup('weapon', o.ch.x + 0.4, o.ch.z - 0.4, { weapon: o.weapon || 'pistol', amount: o.weapon === 'smg' || o.weapon === 'rifle' ? 30 : 12 });
   }
 
   hitOfficer(o, v, speed, nx, nz) {
@@ -1033,7 +1033,7 @@ export class PoliceSystem {
             }
             o.fireT -= dt;
             if (o.fireT <= 0 && Math.abs(wrapAngle(ch.heading - face)) < 0.35) {
-              o.fireT = (w.id === 'smg' || w.id === 'm4' ? 0.35 : w.rate) + 0.55 + this.rng.next() * 0.7;
+              o.fireT = (w.id === 'smg' || w.id === 'rifle' ? 0.35 : w.rate) + 0.55 + this.rng.next() * 0.7;
               const moving = (pvs ? pvs.speed : p.ch.horizontalSpeed) > 3;
               const acc = clamp(ACCURACY[this.stars] * (1 - d0 / 50) * (moving ? 0.6 : 1), 0.05, 0.55);
               let ax = p.x;

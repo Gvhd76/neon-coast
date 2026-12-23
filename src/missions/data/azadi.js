@@ -89,7 +89,7 @@ export default {
       do: 'arena', save: true, heal: 100, par: 110,
       goal: { fa: 'شاپور را از پا بینداز', en: 'Bring Shapour down' },
       men: [
-        { at: [352, -30], who: 'shapour', weapon: 'm4', hp: 340, spare: 50, boss: true },
+        { at: [352, -30], who: 'shapour', weapon: 'rifle', hp: 340, spare: 50, boss: true },
         { at: [346, -27], weapon: 'pistol', hp: 90 },
         { at: [358, -27], weapon: 'bat', hp: 90 },
       ],

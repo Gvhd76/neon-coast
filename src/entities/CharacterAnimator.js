@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp, wrapAngle } from '../core/math.js';
 import { HERO_FIST, HERO_BEND } from './HeroModel.js';
+import { GunMotion } from '../combat/guns/GunMotion.js';
 import { seatPose, SIT_HIP_Y } from './SeatPose.js';
 import { BAT_READY, BREATH, GLANCE, GUARD, HIT, JUMP, LAND, LEAP, RISE, START, STOP, STRIKES, WEIGHT, gait, swingHeight, swingTravel } from './Motion.js';
 
@@ -113,6 +114,7 @@ const LEGS = [
 const IK_BONES = [B.upperLegL, B.lowerLegL, B.footL, B.toeL, B.upperLegR, B.lowerLegR, B.footR, B.toeR];
 
 // Where the gun goes when aiming, in the chest bone's frame.
+const FLASH_SIZE = { pistol: 0.75, revolver: 1.1, shotgun: 1.35, sniper: 1.25 };
 const RIFLE_BUTT = new THREE.Vector3(-0.125, 0.235, 0.085); // right shoulder pocket
 const PISTOL_GRIP = new THREE.Vector3(-0.045, 0.24, 0.45); // arms out, in front of the face
 const AIM_PIVOT = new THREE.Vector3(0, 0.22, 0); // between the shoulders
@@ -182,12 +184,10 @@ export class CharacterAnimator {
     this.groundAt = null; // (x, z) in the character frame -> ground height relative to the feet
     this.lite = false; // far away: no ground sampling, no finger detail
     this.bulk = 1; // build: heavier people walk with their arms further out
-    this.weapon = null; // { pivot, w, model, parts }
+    this.weapon = null; // { pivot, w, model, parts, motion }
     this.weaponAim = false;
-    this.shotT = 9; // seconds since the last shot (from the recoil signal)
     this.prevRec = 0;
     this.readyT = 0; // stays at the ready for a while after aiming
-    this.slideK = 0; // 0..1 slide / pump / bolt travel this frame
     // Gait state.
     this.vSm = 0;
     this.prevV = 0;
@@ -260,10 +260,9 @@ export class CharacterAnimator {
 
   /** Weapon in hand: `pivot` holds the model in its gun frame (see Weapons.js). */
   setWeapon(pivot, w, model, parts = null) {
-    this.weapon = pivot ? { pivot, w, model, parts } : null;
+    this.weapon = pivot ? { pivot, w, model, parts, motion: new GunMotion(model, parts) } : null;
     this.weaponAim = null;
     this.pivOn = null;
-    this.shotT = 9;
     if (pivot) this.carryWeapon();
   }
 
@@ -1718,7 +1717,7 @@ export class CharacterAnimator {
     // Muzzle climb: a wrist flip for pistols, a smaller rise into the shoulder for long guns.
     _q.setFromAxisAngle(_X, -pl - rec * (rifle ? 0.03 + kick * 0.7 : 0.14 + kick * 1.6));
     if (rifle) {
-      const st = model.stock || [0, 0.04, -0.28];
+      const st = model.points.stock;
       _t.set(st[0], st[1], st[2]).applyQuaternion(_q);
       _grip.copy(RIFLE_BUTT).sub(_t);
       _grip.z -= rec * (0.018 + kick * 0.3);
@@ -1746,57 +1745,40 @@ export class CharacterAnimator {
   /** Support hand in the chest frame: on the fore-end (riding the pump as it cycles). */
   supportPoint(out, q, grip) {
     const model = this.weapon.model;
-    const su = model.support || [0.02, -0.03, 0.0];
-    const dz = model.pump ? -(model.slideTravel || 0) * this.slideK : 0;
+    const su = model.points.left;
+    const dz = model.pump ? -model.slideTravel * this.weapon.motion.back : 0;
     return out.set(su[0], su[1], su[2] + dz).applyQuaternion(q).add(grip);
   }
 
-  /**
-   * Action cycling after each shot (slide / bolt carrier blow back, pump racked, bolt worked),
-   * the slide locked back on an empty pistol, and the muzzle flash.
-   */
+  /** The works of the gun after each shot (guns/GunMotion.js) and the muzzle flash. */
   gunCycle(dt, s) {
     const wp = this.weapon;
+    const P = wp.parts;
     const rec = s.recoil || 0;
     if (rec > this.prevRec + 0.3) {
-      this.shotT = 0;
-      const fl = wp.parts?.flash;
+      wp.motion.shoot();
+      const fl = P.flash;
       if (fl) {
         fl.rotation.z = Math.random() * Math.PI;
-        const k = wp.w.id === 'shotgun' ? 1.35 : wp.w.id === 'pistol' ? 0.75 : wp.w.id === 'sniper' ? 1.25 : 1;
-        fl.scale.setScalar(k * (0.75 + Math.random() * 0.5));
+        fl.scale.setScalar((FLASH_SIZE[wp.w.id] || 1) * (0.75 + Math.random() * 0.5));
       }
-    } else this.shotT += dt;
+    }
     this.prevRec = rec;
     this.readyT = s.aim ? 3.5 : Math.max(0, this.readyT - dt);
-    const M = wp.model;
-    const t = this.shotT;
-    const cyc = (t0, t1) => {
-      if (t < t0 || t > t1) return 0;
-      const u = (t - t0) / (t1 - t0);
-      const v = u < 0.42 ? u / 0.42 : 1 - (u - 0.42) / 0.58;
-      return v * v * (3 - 2 * v);
-    };
-    let k;
-    if (M.pump) k = cyc(0.14, 0.5);
-    else if (M.bolt) k = cyc(0.32, 0.95);
-    else k = t < 0.025 ? t / 0.025 : t < 0.085 ? 1 - (t - 0.025) / 0.06 : 0;
-    if (M.lockBack && s.empty) k = 1;
-    this.slideK = Math.max(k, this.rackK || 0);
-    const P = wp.parts;
-    if (!P) return;
-    if (P.slide) P.slide.position.z = -(M.slideTravel || 0) * this.slideK;
-    if (P.handle) P.handle.position.z = -(M.handleTravel || 0) * (this.rackK || 0);
-    if (P.flash) P.flash.visible = t < 0.05 && rec > 0;
+    wp.motion.update(dt, !!s.empty, this.readyT > 0);
+    if (P.flash) P.flash.visible = wp.motion.shotT < 0.05 && rec > 0;
   }
 
+  /** Not loading: everything the left hand moved is back where it belongs. */
   resetMag() {
-    const P = this.weapon.parts;
-    this.rackK = 0;
-    if (P?.mag) {
-      P.mag.position.set(0, 0, 0);
-      P.mag.visible = true;
+    const { parts: P, motion, model } = this.weapon;
+    motion.rack = motion.open = 0;
+    if (P.mag) {
+      P.mag.position.copy(P.mag.userData.rest);
+      P.mag.visible = !model.loader;
     }
+    if (P.round) P.round.visible = false;
+    if (P.rounds) P.rounds.visible = true;
   }
 
   /**
@@ -1821,7 +1803,7 @@ export class CharacterAnimator {
       _q.setFromAxisAngle(_Y, 0.32);
       _qr.setFromAxisAngle(_X, 0.62);
       _q.multiply(_qr);
-      const st = wp.model.stock || [0, 0.04, -0.28];
+      const st = wp.model.points.stock;
       _t.set(st[0], st[1], st[2]).applyQuaternion(_q);
       _grip.set(RIFLE_BUTT.x + 0.03, RIFLE_BUTT.y - 0.06, RIFLE_BUTT.z + 0.02).sub(_t);
     } else {
@@ -1872,6 +1854,7 @@ export class CharacterAnimator {
     }
     piv.position.copy(_grip);
     piv.quaternion.copy(_q);
+    const pt = M.points;
     const toChest = (out, a) => out.set(a[0], a[1], a[2]).applyQuaternion(_q).add(_grip);
     const support = this.supportPoint(_A, _q, _grip).clone();
     const pouch = _B.set(0.14, -0.3, 0.06);
@@ -1880,28 +1863,69 @@ export class CharacterAnimator {
       return c * c * (3 - 2 * c);
     };
     const hand = _C;
-    let magFollow = false;
-    let magHidden = false;
-    this.rackK = 0;
+    const G = wp.motion;
+    // A part riding in the hand: its offset from `home`, back in the gun frame.
+    const carry = (part, home) => {
+      _t.copy(hand).sub(home);
+      _qi.copy(_q).invert();
+      part.position.copy(part.userData.rest).add(_t.applyQuaternion(_qi));
+    };
+    G.rack = G.open = 0;
     if (M.pump) {
       // Shells into the loading port, then one pump.
-      const port = toChest(_D2, M.loadAt || [0, -0.01, 0.08]).clone();
+      const port = toChest(_D2, pt.load).clone();
+      let shell = false;
       if (u < 0.08) hand.copy(support).lerp(pouch, ease(u / 0.08));
       else if (u < 0.86) {
         const k = ((u - 0.08) / 0.78) * 4;
         const f = k % 1;
         const a = f < 0.5 ? ease(f / 0.5) : 1 - ease((f - 0.5) / 0.5);
         hand.copy(pouch).lerp(port, a);
+        shell = f < 0.5;
       } else hand.copy(pouch).lerp(support, ease((u - 0.86) / 0.08));
       if (u > 0.92) {
-        this.rackK = Math.sin(((u - 0.92) / 0.08) * Math.PI);
+        G.rack = Math.sin(((u - 0.92) / 0.08) * Math.PI);
         hand.copy(this.supportPoint(_D2, _q, _grip));
       }
+      if (P.round) {
+        P.round.visible = shell;
+        // (The shell is modelled round the origin of the gun.)
+        _t.copy(hand).sub(_grip);
+        P.round.position.copy(_t.applyQuaternion(_qi.copy(_q).invert()));
+      }
+    } else if (M.action === 'revolver') {
+      // Cylinder out, cases out, six fresh ones from the speed loader, cylinder home.
+      const drum = toChest(_D2, pt.eject).clone();
+      const seat = toChest(_E, pt.mag).clone();
+      G.open = u < 0.24 ? ease((u - 0.1) / 0.1) : 1 - ease((u - 0.82) / 0.08);
+      let loader = false;
+      if (u < 0.1) hand.copy(support).lerp(drum, ease(u / 0.1));
+      else if (u < 0.28) hand.copy(drum);
+      else if (u < 0.42) hand.copy(drum).lerp(pouch, ease((u - 0.28) / 0.14));
+      else if (u < 0.6) {
+        // First behind the drum, then straight in.
+        hand.copy(pouch).lerp(seat, ease((u - 0.42) / 0.18));
+        loader = u > 0.46;
+      } else if (u < 0.68) {
+        hand.copy(seat).add(_t.set(0, 0, 0.0253 * ease((u - 0.6) / 0.08)).applyQuaternion(_q));
+        loader = true;
+      } else if (u < 0.8) hand.copy(seat).lerp(drum, ease((u - 0.72) / 0.08));
+      else if (u < 0.9) hand.copy(drum).lerp(support, 0.4 * ease((u - 0.82) / 0.08));
+      else hand.copy(drum).lerp(support, 0.4 + 0.6 * ease((u - 0.9) / 0.1));
+      P.mag.visible = loader;
+      if (loader) {
+        carry(P.mag, seat);
+        // (Where the axis of the open drum is.)
+        P.mag.position.x += M.openAt[0];
+        P.mag.position.y += M.openAt[1] - P.mag.userData.rest.y;
+      }
+      P.rounds.visible = u < 0.22 || u >= 0.68;
     } else {
-      const well = toChest(_D2, M.magAt || [0, -0.08, 0.1]).clone();
-      const charge = toChest(_E, M.charge || M.magAt || [0, 0.06, 0]).clone();
-      const back = _t.set(0, 0, -(M.handle ? M.handleTravel : M.slideTravel || 0.03)).applyQuaternion(_q);
-      const chargeBack = charge.clone().add(back);
+      const well = toChest(_D2, pt.mag).clone();
+      const charge = toChest(_E, pt.charge).clone();
+      const chargeBack = charge.clone().add(_t.set(0, 0, -(M.handleTravel || M.slideTravel)).applyQuaternion(_q));
+      let magFollow = false;
+      let magHidden = false;
       if (u < 0.14) hand.copy(support).lerp(well, ease(u / 0.14));
       else if (u < 0.38) {
         hand.copy(well).lerp(pouch, ease((u - 0.14) / 0.24));
@@ -1918,15 +1942,11 @@ export class CharacterAnimator {
       else if (u < 0.92) {
         const a = u < 0.88 ? ease((u - 0.84) / 0.04) : 1 - ease((u - 0.88) / 0.04);
         hand.copy(charge).lerp(chargeBack, a);
-        this.rackK = a;
+        G.rack = a;
       } else hand.copy(charge).lerp(support, ease((u - 0.92) / 0.08));
       if (P.mag) {
-        if (magFollow) {
-          // Magazine rides in the hand: its offset back in the gun frame.
-          _t.copy(hand).sub(well);
-          _qi.copy(_q).invert();
-          P.mag.position.copy(_t.applyQuaternion(_qi));
-        } else P.mag.position.set(0, 0, 0);
+        if (magFollow) carry(P.mag, well);
+        else P.mag.position.copy(P.mag.userData.rest);
         P.mag.visible = !magHidden;
       }
     }

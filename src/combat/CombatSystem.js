@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WEAPONS, ORDER, holdWeapon, createPickupMesh } from './Weapons.js';
+import { WEAPONS, ORDER, holdWeapon, createPickupMesh, weaponId } from './Weapons.js';
 import { segmentVsCircle, segmentVsObb, pointInCollider } from '../physics/Collision.js';
 import { RNG, clamp, wrapAngle, formatMoney } from '../core/math.js';
 import { t, num, addStrings } from '../core/i18n.js';
@@ -7,17 +7,18 @@ import { ICONS } from '../ui/icons.js';
 import { MeshBuilder } from '../world/MeshBuilder.js';
 import { Ejecta } from '../fx/Ejecta.js';
 import { MELEE, VEST, PRICES } from '../config/tuning.js';
-import { SHOPS } from '../config/names.js';
+import { GUN_NAMES, SHOPS } from '../config/names.js';
 import { SERVICES, WEAPON_SPOTS, VEST_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
 
 addStrings('en', {
   w_fist: 'Fists',
   w_bat: 'Baseball bat',
-  w_pistol: 'Pistol',
-  w_smg: 'SMG',
-  w_shotgun: 'Shotgun',
-  w_m4: 'M4 carbine',
-  w_sniper: 'Sniper rifle',
+  w_pistol: 'Negin pistol',
+  w_revolver: 'Sohreh revolver',
+  w_smg: 'Zanbur SMG',
+  w_shotgun: 'Gorz shotgun',
+  w_rifle: 'Kavir rifle',
+  w_sniper: 'Ofogh sniper rifle',
   headshot: 'Headshot!',
   gunShop: SHOPS.arms,
   gunShopOpen: 'Gun shop',
@@ -44,11 +45,7 @@ addStrings('en', {
 addStrings('fa', {
   w_fist: 'مشت',
   w_bat: 'چوب بیسبال',
-  w_pistol: 'تپانچه',
-  w_smg: 'مسلسل دستی',
-  w_shotgun: 'شاتگان',
-  w_m4: 'ام‌فور',
-  w_sniper: 'تک‌تیرانداز',
+  ...Object.fromEntries(Object.entries(GUN_NAMES).map(([id, n]) => ['w_' + id, n])),
   headshot: 'شلیک به سر!',
   gunShop: SHOPS.arms,
   gunShopOpen: 'فروشگاه اسلحه',
@@ -491,6 +488,7 @@ export class CombatSystem {
         out.push(a);
       }
     }
+    g.range?.actors(out);
     const pl = g.player;
     if (pl.state === 'foot' || pl.state === 'knocked' || pl.state === 'busted') {
       const a = this.playerActor || (this.playerActor = { kind: 'player', ref: pl, ch: pl.ch, hostile: false });
@@ -504,6 +502,15 @@ export class CombatSystem {
   sky() {
     const h = this.game.police?.heli;
     return h?.flying ? h : null;
+  }
+
+  /** What bullets hit of somebody standing: [bottom, top, radius] of the body and of the head. */
+  hitZones(ch) {
+    const h = ch.look?.height || 1;
+    return [
+      [0, HEAD_Y * h, 0.36],
+      [HEAD_Y * h, BODY_H * h, 0.36],
+    ];
   }
 
   /** Can `a` still be aimed at? */
@@ -599,7 +606,8 @@ export class CombatSystem {
     const ch = a.ch;
     const p = a.kind === 'player' ? g.player : null;
     // A bullet that hits the vest leaves no wound.
-    if (p?.armor > 0 && kind === 'bullet') g.fx?.burst('sparks', ch.x + dx * 0.1, ch.y + 1.25, ch.z + dz * 0.1, 3);
+    if (a.kind === 'dummy') g.fx?.burst('dust', ch.x, this.hitAt?.y ?? ch.y + 1.25, ch.z, 2, { spread: 0.15 });
+    else if (p?.armor > 0 && kind === 'bullet') g.fx?.burst('sparks', ch.x + dx * 0.1, ch.y + 1.25, ch.z + dz * 0.1, 3);
     else g.fx?.burst('hit', ch.x + dx * 0.1, ch.y + (a.down ? 0.3 : 1.25), ch.z + dz * 0.1, kind === 'bullet' ? 5 : 3, { vx: dx * 1.5, vz: dz * 1.5 });
     // The body reacts to where the blow came from, unless it goes down.
     const im = this.impact;
@@ -610,7 +618,8 @@ export class CombatSystem {
         ch.vz += dz * im.push;
       }
     }
-    if (a.kind === 'ped') g.peds.damage(a.ref, amount, dx, dz, byPlayer, kind, knock);
+    if (a.kind === 'dummy') g.range.hit(a.ref, amount, dx, dz, kind === 'bullet' ? this.hitAt : null);
+    else if (a.kind === 'ped') g.peds.damage(a.ref, amount, dx, dz, byPlayer, kind, knock);
     else if (a.kind === 'cop') g.police.damageOfficer(a.ref, amount, dx, dz, byPlayer, kind, knock);
     else if (p) {
       p.hurt(amount * (byPlayer ? 1 : g.missions?.active?.data?.armour ?? 1), kind === 'bullet' ? 'gun' : 'melee');
@@ -638,9 +647,9 @@ export class CombatSystem {
     let mz = shooterCh.z + fz * 0.62 + fx * 0.06;
     const piv = shooterCh.weaponMesh;
     const mdl = shooterCh.anim?.weapon?.model;
-    if (piv?.parent && mdl?.muzzle) {
+    if (piv?.parent && mdl) {
       piv.updateWorldMatrix(true, false);
-      _mz.set(mdl.muzzle[0], mdl.muzzle[1], mdl.muzzle[2]).applyMatrix4(piv.matrixWorld);
+      _mz.fromArray(mdl.points.muzzle).applyMatrix4(piv.matrixWorld);
       if (Math.hypot(_mz.x - shooterCh.x, _mz.z - shooterCh.z) < 1.6) {
         mx = _mz.x;
         my = _mz.y;
@@ -685,6 +694,7 @@ export class CombatSystem {
         // Headshots (player shots only) do much more damage.
         const head = byPlayer && !a.down && hit.y > a.ch.y + HEAD_Y * (a.ch.look?.height || 1);
         const mul = head ? (w.scope ? 3 : 2.2) : 1;
+        this.hitAt = { y: hit.y, head };
         this.damage(a, w.dmg * falloff * mul * (opts.dmgMul ?? 1), dx, dz, byPlayer, 'bullet', w.pellets > 1 && hit.t < 8);
         hitLiving = true;
         if (byPlayer) {
@@ -713,7 +723,7 @@ export class CombatSystem {
       if (k < 3) this.addTracer(mx, my, mz, hit.x, hit.y, hit.z, !byPlayer);
     }
     g.fx?.burst('flash', mx + fx * 0.08, my, mz + fz * 0.08, 2);
-    this.eject(w, mx, my, mz, fx, fz);
+    this.eject(w, shooterCh, mx, my, mz, fx, fz);
     g.audio?.play(w.id, mx, mz);
     if (byPlayer) this.reportGunfire(mx, mz);
     else g.peds?.panic(mx, mz, 30, 7);
@@ -745,20 +755,20 @@ export class CombatSystem {
       if (hit.vehicle === v && this.rng.chance(0.2)) p.hurt(gun.dmg * 0.5, 'gun');
     } else g.fx?.burst('dust', hit.x, hit.y, hit.z, 2, { spread: 0.3 });
     this.addTracer(from.x, oy, from.z, hit.x, hit.y, hit.z, true);
-    g.audio?.play('m4', from.x, from.z, 0.8);
+    g.audio?.play('rifle', from.x, from.z, 0.8);
   }
 
   /**
-   * Spent brass out of the ejection port to the right (a hull when the shotgun is pumped, a case
-   * when the sniper's bolt is worked).
+   * Spent brass out of the gun's ejection port to the right (a hull when the shotgun is pumped, a
+   * case when the sniper's bolt is worked; the revolver keeps its cases until it is opened).
    */
-  eject(w, mx, my, mz, fx, fz) {
-    if (w.kind !== 'gun') return;
+  eject(w, ch, mx, my, mz, fx, fz) {
+    if (w.kind !== 'gun' || w.id === 'revolver') return;
     const r = Math.random;
-    const back = w.id === 'pistol' ? 0.1 : w.id === 'smg' ? 0.24 : 0.42;
-    const px = mx - fx * back;
-    const py = my + 0.03;
-    const pz = mz - fz * back;
+    let px = mx - fx * 0.3;
+    let py = my + 0.03;
+    let pz = mz - fz * 0.3;
+    if (this.gunPoint(ch, 'eject')) [px, py, pz] = [_mz.x, _mz.y, _mz.z];
     const sp = 1.5 + r() * 0.9;
     const aft = 0.25 + r() * 0.4;
     const vx = -fz * sp - fx * aft;
@@ -766,9 +776,19 @@ export class CombatSystem {
     const vy = 1.4 + r() * 1.1;
     const hd = Math.atan2(fx, fz);
     const E = this.ejecta;
-    if (w.id === 'shotgun') E.spawn('hull', px, py, pz, vx * 0.75, vy * 0.8, vz * 0.75, [0.0105, 0.068], hd, 0.32);
-    else if (w.id === 'sniper') E.spawn('case', px, py, pz, vx * 0.7, vy * 0.8, vz * 0.7, [0.0062, 0.068], hd, 0.62);
+    if (w.id === 'shotgun') E.spawn('hull', px, py, pz, vx * 0.75, vy * 0.8, vz * 0.75, [0.0105, 0.068], hd, 0.4);
+    else if (w.id === 'sniper') E.spawn('case', px, py, pz, vx * 0.7, vy * 0.8, vz * 0.7, [0.0062, 0.068], hd, 0.63);
     else E.spawn('case', px, py, pz, vx, vy, vz, w.id === 'pistol' ? [0.0048, 0.019] : [0.0048, 0.045], hd);
+  }
+
+  /** The world position of a point of the gun in somebody's hands, into _mz (false: no gun). */
+  gunPoint(ch, name) {
+    const piv = ch.weaponMesh;
+    const at = ch.anim?.weapon?.model.points[name];
+    if (!piv?.parent || !at) return false;
+    piv.updateWorldMatrix(true, false);
+    _mz.fromArray(at).applyMatrix4(piv.matrixWorld);
+    return true;
   }
 
   /** Reload sounds and the dropped magazine, in step with the reload animation (u: 0..1). */
@@ -782,6 +802,13 @@ export class CombatSystem {
       if (at(0.93)) g.audio?.play('pump', x, z);
       return;
     }
+    if (w.id === 'revolver') {
+      if (at(0.12)) g.audio?.play('magout', x, z);
+      if (at(0.23)) this.dumpCases(ch, w.clip - this.clip[w.id]);
+      if (at(0.67)) g.audio?.play('magin', x, z);
+      if (at(0.88)) g.audio?.play('rack', x, z);
+      return;
+    }
     if (at(0.14)) {
       g.audio?.play('magout', x, z);
       this.dropMag(w, ch);
@@ -790,14 +817,16 @@ export class CombatSystem {
     if (at(0.86)) g.audio?.play(w.id === 'sniper' ? 'bolt' : 'rack', x, z);
   }
 
+  /** The spent cases tumble out of the revolver's open cylinder. */
+  dumpCases(ch, n) {
+    if (!this.gunPoint(ch, 'eject')) return;
+    const r = Math.random;
+    for (let i = 0; i < n; i++) this.ejecta.spawn('case', _mz.x + (r() - 0.5) * 0.03, _mz.y - r() * 0.03, _mz.z + (r() - 0.5) * 0.03, ch.vx * 0.5 + (r() - 0.5) * 0.5, -0.3 - r() * 0.4, ch.vz * 0.5 + (r() - 0.5) * 0.5, [0.0056, 0.033], ch.heading);
+  }
+
   /** The empty magazine falls out of the mag well. */
   dropMag(w, ch) {
-    const piv = ch.weaponMesh;
-    const mdl = ch.anim?.weapon?.model;
-    if (!piv?.parent || !mdl) return;
-    piv.updateWorldMatrix(true, false);
-    const m = mdl.magAt || [0, -0.08, 0.1];
-    _mz.set(m[0], m[1] - 0.04, m[2]).applyMatrix4(piv.matrixWorld);
+    if (!this.gunPoint(ch, 'mag')) return;
     const size = w.id === 'pistol' ? [0.022, 0.11, 0.045] : w.id === 'smg' ? [0.024, 0.17, 0.036] : w.id === 'sniper' ? [0.03, 0.07, 0.09] : [0.025, 0.16, 0.07];
     const fx = Math.sin(ch.heading);
     const fz = Math.cos(ch.heading);
@@ -1323,11 +1352,13 @@ export class CombatSystem {
     this.game.player.setArmor(Number(data?.armor) || 0); // (saves from before v1.22 know no vest)
     const a = data?.arsenal;
     if (!a) return;
-    this.owned = new Set(['fist', ...(a.owned || []).filter((id) => WEAPONS[id])]);
+    this.owned = new Set(['fist', ...(a.owned || []).map(weaponId).filter((id) => WEAPONS[id])]);
     for (const id of ORDER) {
-      this.ammo[id] = Math.max(0, a.ammo?.[id] | 0);
-      this.clip[id] = Math.max(0, a.clip?.[id] | 0);
+      const was = id === 'rifle' && a.ammo?.rifle === undefined ? 'm4' : id; // (its name before v1.24)
+      this.ammo[id] = Math.max(0, a.ammo?.[was] | 0);
+      this.clip[id] = Math.min(WEAPONS[id].clip || 0, Math.max(0, a.clip?.[was] | 0));
     }
-    this.select(this.owned.has(a.cur) ? a.cur : 'fist');
+    const cur = weaponId(a.cur);
+    this.select(this.owned.has(cur) ? cur : 'fist');
   }
 }

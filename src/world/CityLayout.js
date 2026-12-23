@@ -521,7 +521,7 @@ export const WEAPON_SPOTS = [
   { x: B(1, 1).x1 - 6, z: B(1, 1).z1 - 6, weapon: 'pistol' },
   { x: -192, z: -60, weapon: 'smg' },
   { x: B(3, 2).x1 - 6, z: B(3, 2).z1 - 4, weapon: 'shotgun' },
-  { x: -150, z: 106.2, weapon: 'm4' }, // end of the south canal jetty
+  { x: -150, z: 106.2, weapon: 'rifle' }, // end of the south canal jetty
 ];
 
 export const MISSION_STARTS = {

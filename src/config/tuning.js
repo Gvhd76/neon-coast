@@ -193,9 +193,8 @@ export const PRICES = {
   bailBase: 100, // after an arrest...
   bailPerStar: 150, // ...plus this for each star
   paint: 90, // a new colour in the garage                      رنگ
-  weapons: { bat: 150, pistol: 400, smg: 1500, shotgun: 2200, m4: 3200, sniper: 5000 },
+  // (قیمت اسلحه و فشنگ در weapons.js است)          (guns and ammunition: weapons.js)
   vest: 900, //                                                       جلیقه‌ی ضدگلوله
-  ammo: { pistol: 60, smg: 120, shotgun: 100, m4: 150, sniper: 200 }, // per pack
   clothes: {
     teeWhite: 0, teeBlack: 60, tankGrey: 45, poloNavy: 90, hawaiian: 120, flannel: 130, hoodie: 160, openShirt: 0, joggers: 0, joggersGrey: 60,
     shirtWhite: 180, suit: 650, leather: 450, suede: 380, denim: 300, bomber: 340, jeansBlack: 120,

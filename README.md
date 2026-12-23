@@ -354,13 +354,20 @@ through its scope.
   turns in faster while sliding, and catches the car faster still when you steer back.
 
 **Weapons and fighting**
-- Fists, baseball bat, pistol, SMG, shotgun, **M4** assault rifle and **sniper rifle**, each a
-  detailed model held in the character's hands, with its own damage, rate of fire, range,
-  magazine and reload time.
-- **Gun detail (v1.5)**: blued steel, polymer and walnut with real metal shine; slide
-  serrations and glowing sights on the pistol; a profiled stock, vented handguard and charging
-  handle on the M4; a walnut stock and pump on the shotgun; a thumbhole stock and bolt on the
-  sniper rifle.
+- Fists, baseball bat and six made-up guns (v1.24): the Negin pistol, Sohreh revolver, Zanbur SMG,
+  Gorz shotgun, Kavir rifle and Ofogh sniper rifle. Every number (damage, shots a second, magazine,
+  range, spread, reload, recoil, length, prices) is in `config/weapons.js`. Old saves keep their
+  guns; what was the M4 is now the Kavir rifle.
+- **Gun models (v1.24)**: `combat/guns/` builds each gun at its real size (20 cm for the pistol, 115 cm
+  for the sniper rifle) with rounded edges that catch the light. `GunKit.js` is the modelling kit and the
+  one material (metal, brushed steel, grained polymer, chequered grips, wood; edges worn to bare metal),
+  `models.js` the seven weapons with their hand, muzzle, ejection, magazine, stock and sight points, and
+  `GunMotion.js` the works: slide, bolt, pump, trigger, hammer, and the revolver's cylinder that turns with
+  every shot and swings out to be loaded. The player holds the full model, everybody else a plain one.
+- **Shooting range (v1.24)**, in the hidden test menu (`systems/ShootingRange.js`): every gun with endless
+  ammunition, dummies at 5, 15, 30 and 60 m that get up again, damage numbers, the hit boxes, low and tall
+  covers, and a close look at every gun (turn it, fire it, open it). The city sleeps meanwhile, nothing is
+  saved, and leaving puts everything back as it was.
 - **Handling (v1.5)**: the slide blows back on every shot and locks open when the pistol runs
   dry; the shotgun is pumped and the sniper bolt worked after each shot. When you are not aiming,
   guns are held at a two-handed low ready for a few seconds. Reloading is animated: the
@@ -396,7 +403,7 @@ through its scope.
   - 3★: officers draw their guns (already at 2★ if you are armed or driving), tasers and
     roadblocks;
   - 4★: some officers carry SMGs, and a helicopter comes (with a searchlight at night);
-  - 5★: some officers carry M4 rifles;
+  - 5★: some officers carry rifles;
   - 6★: a marksman shoots from the helicopter.
 - The **helicopter** can be shot down (any gun; aim locks on to it). It trails smoke, burns,
   spins out of control and crashes; that pays a reward, and no other comes for a while. Or lose
@@ -459,7 +466,7 @@ through its scope.
       handcuffs past the neighbours.
 - The central car park is a real one (v1.19, `world/ParkingLayout.js`): two decks joined by ramps.
 - Hidden test menu: tap the title of the pause menu (or the version on the start screen) five times
-  within three seconds. It starts any mission at any stage, or ends it as won or lost.
+  within three seconds. It starts any mission at any stage, or ends it as won or lost, and opens the shooting range.
 - **Auto-save** to localStorage every 20 s, after every reward or purchase, and on pause.
   Continue or reset from the menus.
 
@@ -643,8 +650,8 @@ licenses/              third-party licence texts
   [Architecture](#architecture), and push it into `game.systems`.
 - **Balance**: driving, prices, upgrades and police numbers are in `config/tuning.js`.
 - **New crime**: add a row to `POLICE.crimes` in `config/tuning.js` and emit `crime` with that type.
-- **New weapon**: add a row to `WEAPONS` in `combat/Weapons.js` (damage, rate, clip, price) and
-  a model in its `buildWeapon` function.
+- **New weapon**: add its numbers to `config/weapons.js`, a name to `GUN_NAMES` in `config/names.js`, a row to
+  `WEAPONS` in `combat/Weapons.js` and a model to `combat/guns/models.js`.
 
 ## Testing
 
@@ -673,6 +680,7 @@ touch events. It currently covers 66 checks:
     again from the save point, won with stars;
   - saving;
   - fighting: punching, shooting, buying an SMG at the gun shop and switching weapons;
+  - the shooting range: six guns, dummies at four distances, nothing kept on leaving; old saves with an M4;
   - buying, upgrading and painting a car in the garage;
   - riding a motorcycle, a wheelie and a fall;
   - a robbery, a street fight and a police chase;

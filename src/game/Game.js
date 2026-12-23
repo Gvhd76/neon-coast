@@ -22,10 +22,11 @@ import { viewport } from '../ui/Viewport.js';
 import { Character } from '../entities/Character.js';
 import * as CharacterModel from '../entities/CharacterModel.js';
 import { loadHeroAsset, heroMaterials, prepareHero, HERO_WET } from '../entities/HeroModel.js';
-import { WEAPONS, holdWeapon, setWeaponEnvMap } from '../combat/Weapons.js';
+import { WEAPONS, createWeaponMesh, holdWeapon, setWeaponEnvMap } from '../combat/Weapons.js';
 import { MapRenderer } from '../ui/Minimap.js';
 import { AudioSystem } from '../audio/Audio.js';
 import { VehicleEffects } from '../systems/VehicleEffects.js';
+import { ShootingRange } from '../systems/ShootingRange.js';
 import { EconomySystem } from '../systems/EconomySystem.js';
 import { WardrobeSystem } from '../systems/WardrobeSystem.js';
 import { DealerSystem } from '../systems/DealerSystem.js';
@@ -186,7 +187,8 @@ export class Game {
     this.wardrobe = new WardrobeSystem(this);
     this.dealer = new DealerSystem(this);
     this.missions = new MissionSystem(this);
-    this.systems.push(this.talk, this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer);
+    this.range = new ShootingRange(this);
+    this.systems.push(this.talk, this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer, this.range);
   }
 
   async loadFonts() {
@@ -448,8 +450,9 @@ export class Game {
   onMenuChanged(name) {
     if (name !== 'map') this.mapFromHud = false;
     // The fitting room and the showroom show only the hero or the car, and the shop panel.
-    this.hud?.el.classList.toggle('fitting', name === 'clothes' || name === 'dealer');
+    this.hud?.el.classList.toggle('fitting', name === 'clothes' || name === 'dealer' || name === 'guns');
     if (name !== 'dealer') this.dealer?.close();
+    if (name !== 'guns') this.range?.closeView();
     if (name !== 'mission') this.missions?.stopBrief();
   }
 
@@ -654,6 +657,7 @@ export class Game {
   }
 
   updateMenu(dt) {
+    if (this.menus.current === 'guns') this.range.updateView(dt);
     this.camRig.updateMenu(dt, POI.plaza);
     this.focus.set(POI.plaza.x, 0, POI.plaza.z);
     this.world.update(dt, this.focus, this.camera.position, false);
@@ -728,10 +732,11 @@ export class Game {
   updatePaused(dt) {
     // Keep animating gently in the background without advancing gameplay.
     // (The showroom is always seen in daylight, to judge the paint by.)
-    this.world.sky.update(0, this.menus.current === 'dealer' ? 15 : this.world.hours, this.focus, this.world.time);
+    this.world.sky.update(0, this.menus.current === 'dealer' || this.menus.current === 'guns' ? 15 : this.world.hours, this.focus, this.world.time);
     this.audio?.update(dt);
     if (this.menus.current === 'clothes') this.wardrobe.updateFitting(dt);
     else if (this.menus.current === 'dealer') this.dealer.updateShowroom(dt);
+    else if (this.menus.current === 'guns') this.range.updateView(dt);
   }
 
   update(dt) {
@@ -766,7 +771,7 @@ export class Game {
         this.hud.toast(t('outOfFuel'), 'bad', 3000);
       } else if (v.fuel > 0) this.fuelWarned = false;
     }
-    for (const s of this.systems) s.update?.(dt);
+    for (const s of this.systems) if (!this.range.sleeps(s)) s.update?.(dt);
     this.vehicles.step(dt);
     this.vehicles.sweep(dt);
     if (this.player.state === 'drive' && this.player.vehicle) {
@@ -832,14 +837,14 @@ export class Game {
     let canEnter = false;
     if (p.state === 'foot') canEnter = !!this.vehicles.nearestEnterable(p.ch.x, p.ch.z, 6.5);
     let act = null;
-    for (const s of this.systems) {
+    for (const s of this.range.on ? [] : this.systems) {
       const a = s.context?.();
       if (a) {
         act = a;
         break;
       }
     }
-    act ||= this.missions.fallbackContext();
+    if (!this.range.on) act ||= this.missions.fallbackContext();
     this.touch.setContext({ canEnter, canAct: !!act?.run, actLabel: act?.run ? act.label : '' });
     this.hud.setPrompt(act ? act.prompt : '');
     this.contextAction = act;
@@ -907,7 +912,7 @@ export class Game {
 
   /** Building blocks exposed for tests and tools (window.__game.lib). */
   get lib() {
-    return { Character, CharacterModel, WEAPONS, holdWeapon };
+    return { Character, CharacterModel, WEAPONS, holdWeapon, createWeaponMesh, THREE };
   }
 
   debugTeleport(x, z) {

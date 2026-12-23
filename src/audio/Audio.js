@@ -12,7 +12,7 @@ const BAKED = {
   ui: [0.15, 1], door: [0.25, 1, 1], jump: [0.2, 1, 1], land: [0.15, 1, 1], thud: [0.35, 1, 1], metal: [1, 2, 1], horn: [0.45, 3, 1], alarm: [1, 1],
   explosion: [1.8, 2, 1], cash: [0.55, 1], pickup: [0.55, 1], buy: [0.45, 1], checkpoint: [0.5, 1], countdown: [0.3, 1], go: [0.6, 1],
   'mission-start': [0.8, 1], 'mission-pass': [1.7, 1], 'mission-fail': [1, 1], star: [0.45, 1], stinger: [2.4, 1], refuel: [0.75, 1], repair: [0.7, 1],
-  hit: [0.25, 2, 1], pistol: [0.55, 2, 1], smg: [0.3, 3, 1], m4: [0.4, 3, 1], sniper: [1.3, 1, 1], shotgun: [0.8, 2, 1], ricochet: [0.3, 3, 1],
+  hit: [0.25, 2, 1], pistol: [0.55, 2, 1], smg: [0.3, 3, 1], rifle: [0.4, 3, 1], revolver: [0.7, 2, 1], sniper: [1.3, 1, 1], shotgun: [0.8, 2, 1], ricochet: [0.3, 3, 1],
   reload: [0.25, 1, 1], empty: [0.1, 1], magout: [0.25, 1, 1], magin: [0.2, 1, 1], rack: [0.3, 1, 1], bolt: [0.45, 1, 1], shell: [0.18, 1, 1], pump: [0.3, 1, 1],
   tink: [0.16, 3, 1], hulldrop: [0.12, 1, 1], magdrop: [0.17, 1, 1], swish: [0.26, 1, 1], punch: [0.22, 1, 1], bat: [0.25, 1, 1], plate: [0.4, 2, 1], hull: [0.45, 2, 1],
   'step-hard': [0.12, 4, 1], 'step-sand': [0.16, 3, 1], 'step-wood': [0.16, 3, 1],
@@ -850,7 +850,7 @@ export class AudioSystem {
   // ------------------------------------------------------------------ one-shots
   play(name, x, z, vol = 1) {
     if (!this.ctx || this.ctx.state !== 'running') return;
-    const far = name === 'explosion' ? 220 : name === 'pistol' || name === 'smg' || name === 'shotgun' || name === 'm4' ? 150 : name === 'sniper' ? 260 : name === 'horn' || name === 'alarm' ? 90 : name === 'hull' ? 130 : name === 'tink' || name === 'hulldrop' || name === 'magdrop' ? 22 : 60;
+    const far = name === 'explosion' ? 220 : name === 'pistol' || name === 'revolver' || name === 'smg' || name === 'shotgun' || name === 'rifle' ? 150 : name === 'sniper' ? 260 : name === 'horn' || name === 'alarm' ? 90 : name === 'hull' ? 130 : name === 'tink' || name === 'hulldrop' || name === 'magdrop' ? 22 : 60;
     const out = this.spatial(x, z, vol, far);
     if (!out) return;
     const b = BAKED[name];
@@ -955,12 +955,18 @@ export class AudioSystem {
         this.tone(out, t, 150, 0.12, 'sine', 0.55, 0.001, 55);
         this.noiseBurst(out, t + 0.03, 0.4, 'lowpass', 700, 0.7, 0.18, 0.01); // tail / echo
         break;
+      case 'revolver':
+        this.noiseBurst(out, t, 0.2, 'bandpass', 1050, 0.7, 1, 0.001);
+        this.noiseBurst(out, t, 0.08, 'highpass', 3200, 0.7, 0.4, 0.001);
+        this.tone(out, t, 115, 0.2, 'sine', 0.75, 0.001, 42);
+        this.noiseBurst(out, t + 0.04, 0.6, 'lowpass', 560, 0.7, 0.24, 0.015);
+        break;
       case 'smg':
         this.noiseBurst(out, t, 0.08, 'bandpass', 2200, 0.8, 0.7, 0.001);
         this.tone(out, t, 190, 0.07, 'sine', 0.35, 0.001, 80);
         this.noiseBurst(out, t + 0.02, 0.18, 'lowpass', 900, 0.7, 0.1, 0.01);
         break;
-      case 'm4':
+      case 'rifle':
         this.noiseBurst(out, t, 0.1, 'bandpass', 1800, 0.7, 0.85, 0.001);
         this.noiseBurst(out, t, 0.05, 'highpass', 4200, 0.7, 0.3, 0.001);
         this.tone(out, t, 130, 0.09, 'sine', 0.5, 0.001, 60);
