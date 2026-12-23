@@ -47,7 +47,7 @@
   --sr: env(safe-area-inset-right, 0px);
   --st: env(safe-area-inset-top, 0px);
   --sb: env(safe-area-inset-bottom, 0px);
-  --display: 'Russo One', 'Arial Black', Impact, sans-serif;
+  --display: 'Russo One', 'Vazirmatn', 'Arial Black', Impact, sans-serif;
   --body: 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   /* Logical viewport units. Viewport.js sets them in px; they swap when the game is turned. */
   --vw: 1vw;
@@ -1711,6 +1711,18 @@ input[type='range'] {
   display: flex;
   gap: 8px;
   pointer-events: auto;
+}
+.map-btns .mbtn:not(.primary) {
+  background: rgba(10, 8, 28, 0.78);
+}
+.map-zoom {
+  min-width: 46px;
+  font-size: 22px;
+  line-height: 1;
+  justify-content: center;
+}
+.bigmap {
+  touch-action: none;
 }
 .confirm {
   position: absolute;

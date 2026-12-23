@@ -4,6 +4,7 @@ import {
   createSignAtlas,
   createDetailTexture,
   createPaverTexture,
+  createMarbleTexture,
   createGlowTexture,
   createSmokeTexture,
 } from './Textures.js';
@@ -23,6 +24,7 @@ export function createMaterials(displayFont = 'sans-serif', quality = null) {
     signs: createSignAtlas(displayFont),
     detail: createDetailTexture(),
     paver: createPaverTexture(),
+    marble: createMarbleTexture(),
     glow: createGlowTexture(),
     smoke: createSmokeTexture(),
   };
@@ -90,6 +92,19 @@ totalEmissiveRadiance = wcol * wmask * lit * 1.5;`,
       );
   };
   buildings.customProgramCacheKey = () => 'nc-buildings';
+
+  // White stone of the Azadi tower: `glow` says how much floodlight each corner gets at night.
+  const marble = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex.marble });
+  marble.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = night;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvGlow = glow;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vGlow;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * vec3(1.0, 0.86, 0.66) * vGlow * uNight * 0.95;');
+  };
+  marble.customProgramCacheKey = () => 'nc-marble';
 
   // Streets and pavements: physically based when they can get wet (glossy asphalt, puddles with
   // rain ripples reflecting the sky), plain diffuse on the low preset.
@@ -173,7 +188,7 @@ totalEmissiveRadiance = wcol * wmask * lit * 1.5;`,
     }
   }
 
-  return { tex, night, wet, buildings, ground, paver, markings, props, neon, lamps, signs, glowPoints, lightPool, setNight, setRainLook, setEnvMap };
+  return { tex, night, wet, buildings, marble, ground, paver, markings, props, neon, lamps, signs, glowPoints, lightPool, setNight, setRainLook, setEnvMap };
 }
 
 const WET_COMMON = /* glsl */ `

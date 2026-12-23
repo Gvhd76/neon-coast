@@ -18,14 +18,21 @@ export class TrafficLights {
   constructor(scene, roads, materials, physics) {
     this.roads = roads;
     this.heads = [];
-    const B = new MeshBuilder();
+    // Poles and lamps are kept in squares of the map, so that far ones are not drawn.
+    const cells = new Map();
+    const cell = (x, z) => {
+      const k = `${Math.floor(x / 150)}|${Math.floor(z / 150)}`;
+      if (!cells.has(k)) cells.set(k, { B: new MeshBuilder(), slots: [], heads: [] });
+      return cells.get(k);
+    };
     const pole = col('#3b4048');
     const dark = col('#22262c');
     const yellow = col('#e8b400');
     const _m = new THREE.Matrix4();
-    const lampSlots = [];
     for (const node of roads.nodes) {
       if (!node.signal) continue;
+      const C = cell(node.x, node.z);
+      const { B, slots: lampSlots } = C;
       for (const dir in node.inc) {
         const [dx, dz] = DIRV[dir];
         const [rx, rz] = rightVec(dx, dz);
@@ -51,7 +58,7 @@ export class TrafficLights {
         const sx = px - dx * 0.2;
         const sz = pz - dz * 0.2;
         B.box(sx, CURB + 3.0, sz, 0.36, 1.05, 0.36, dark);
-        const head = { node, dir, lamps: [], state: '' };
+        const head = { node, dir, cell: C, lamps: [], state: '' };
         for (let i = 0; i < 3; i++) {
           head.lamps.push(lampSlots.length);
           lampSlots.push({ x: hx - dx * 0.26, y: hy + 0.42 - i * 0.42, z: hz - dz * 0.26, s: 1, rot: Math.atan2(dx, dz) });
@@ -64,44 +71,53 @@ export class TrafficLights {
         physics.addStatic(c);
       }
     }
-    this.poles = new THREE.Mesh(B.build(), materials.props);
-    this.poles.castShadow = true;
-    this.poles.matrixAutoUpdate = false;
-    scene.add(this.poles);
     const lampGeo = new THREE.CircleGeometry(0.15, 10).rotateY(Math.PI).translate(0, 0, -0.025);
-    this.lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), lampSlots.length);
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const q = new THREE.Quaternion();
     const s = new THREE.Vector3();
     const p = new THREE.Vector3();
-    lampSlots.forEach((L, i) => {
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), L.rot);
-      s.setScalar(L.s);
-      p.set(L.x, L.y, L.z);
-      this.lamps.setMatrixAt(i, _m.compose(p, q, s));
-      this.lamps.setColorAt(i, OFF.red);
-    });
-    this.lamps.instanceMatrix.needsUpdate = true;
-    scene.add(this.lamps);
+    this.cells = [...cells.values()];
+    for (const C of this.cells) {
+      C.poles = new THREE.Mesh(C.B.build(), materials.props);
+      C.B = null;
+      C.poles.castShadow = true;
+      C.poles.matrixAutoUpdate = false;
+      scene.add(C.poles);
+      C.lamps = new THREE.InstancedMesh(lampGeo, lampMat, C.slots.length);
+      C.slots.forEach((L, i) => {
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), L.rot);
+        s.setScalar(L.s);
+        p.set(L.x, L.y, L.z);
+        C.lamps.setMatrixAt(i, _m.compose(p, q, s));
+        C.lamps.setColorAt(i, OFF.red);
+      });
+      C.lamps.instanceMatrix.needsUpdate = true;
+      C.lamps.computeBoundingSphere();
+      scene.add(C.lamps);
+    }
     this.timer = 0;
   }
 
-  /** t is the traffic clock (game time in seconds). */
-  update(dt, t) {
+  /** t is the traffic clock (game time in seconds); (x, z) the camera, `far` how far it sees. */
+  update(dt, t, x = 0, z = 0, far = 1e9) {
     this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = 0.2;
-    let changed = false;
+    for (const C of this.cells) {
+      const b = C.poles.geometry.boundingSphere;
+      C.poles.visible = C.lamps.visible = Math.hypot(b.center.x - x, b.center.z - z) < far + b.radius;
+    }
     for (const h of this.heads) {
       const st = this.roads.signalFor(h.node, h.dir, t);
       if (st === h.state) continue;
       h.state = st;
-      changed = true;
+      const { lamps } = h.cell;
       for (let i = 0; i < 3; i++) {
         const c = ORDER[i] === st ? ON[st] : OFF[ORDER[i]];
-        this.lamps.setColorAt(h.lamps[i * 2], c);
-        this.lamps.setColorAt(h.lamps[i * 2 + 1], c);
+        lamps.setColorAt(h.lamps[i * 2], c);
+        lamps.setColorAt(h.lamps[i * 2 + 1], c);
       }
+      lamps.instanceColor.needsUpdate = true;
     }
-    if (changed) this.lamps.instanceColor.needsUpdate = true;
   }
 }

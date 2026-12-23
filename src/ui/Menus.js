@@ -1,6 +1,7 @@
 import { ICONS } from './icons.js';
 import { t, getLanguage } from '../core/i18n.js';
-import { drawBlip, drawArrow, drawRoute, MAP_EXTENT } from './Minimap.js';
+import { drawBlip, drawArrow, drawRoute, MAP_VIEW } from './Minimap.js';
+import { inWorld } from '../world/CityLayout.js';
 import { formatMoney, formatTime } from '../core/math.js';
 import { viewport } from './Viewport.js';
 import { HERO_SPLASH } from './heroArt.js';
@@ -140,6 +141,7 @@ export class Menus {
               <span><i class="lg lg-service"></i>${t('legendService')}</span>
             </div>
             <div class="map-btns">
+              <button class="mbtn small map-zoom" data-act="mapzoom" aria-label="zoom">+</button>
               <button class="mbtn small" data-act="clearwp">${t('clearWaypoint')}</button>
               <button class="mbtn primary small" data-act="back">${ICONS.close}<span>${t('back')}</span></button>
             </div>
@@ -255,6 +257,11 @@ export class Menus {
           g.clearWaypoint();
           this.drawMap();
           break;
+        case 'mapzoom':
+          this.mapZoom = this.mapZoom > 1 ? 1 : 2.4;
+          a.textContent = this.mapZoom > 1 ? '−' : '+';
+          this.drawMap();
+          break;
         case 'missions':
           this.show('missions', true);
           break;
@@ -346,14 +353,48 @@ export class Menus {
     c.width = Math.round(viewport.w * dpr);
     c.height = Math.round(viewport.h * dpr);
     this.mapDpr = dpr;
-    c.addEventListener('click', (e) => {
+    this.mapZoom = 1;
+    const me = this.game.mapState();
+    this.mapAt = { x: me.x, z: me.z }; // the middle of the view when zoomed in
+    // Drag to move the map (when zoomed in), tap to set the waypoint.
+    let drag = null;
+    c.addEventListener('pointerdown', (e) => {
+      if (drag) return;
       const p = viewport.local(e, c);
-      const px = p.x * dpr;
-      const py = p.y * dpr;
+      drag = { id: e.pointerId, x: p.x, y: p.y, moved: false };
+      try {
+        c.setPointerCapture(e.pointerId);
+      } catch (_) {
+        /* synthetic pointer */
+      }
+    });
+    c.addEventListener('pointermove', (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const p = viewport.local(e, c);
+      if (!drag.moved && Math.hypot(p.x - drag.x, p.y - drag.y) < 9) return;
+      drag.moved = true;
+      if (this.mapZoom > 1) {
+        this.mapAt = { x: this.mapView.cx - ((p.x - drag.x) * dpr) / this.mapView.scale, z: this.mapView.cz - ((p.y - drag.y) * dpr) / this.mapView.scale };
+        this.drawMap();
+      }
+      drag.x = p.x;
+      drag.y = p.y;
+    });
+    const end = (e) => {
+      if (drag?.id === e.pointerId) this.mapDragged = drag.moved;
+      drag = null;
+    };
+    c.addEventListener('pointerup', end);
+    c.addEventListener('pointercancel', end);
+    c.addEventListener('click', (e) => {
+      const dragged = this.mapDragged;
+      this.mapDragged = false;
+      if (dragged) return;
+      const p = viewport.local(e, c);
       const v = this.mapView;
-      const x = (px - v.w / 2) / v.scale + v.cx;
-      const z = (py - v.h / 2) / v.scale + v.cz;
-      if (Math.abs(x) < 200 && Math.abs(z) < 200) {
+      const x = (p.x * dpr - v.w / 2) / v.scale + v.cx;
+      const z = (p.y * dpr - v.h / 2) / v.scale + v.cz;
+      if (inWorld(x, z)) {
         this.game.setWaypoint(x, z);
         this.drawMap();
       }
@@ -369,29 +410,46 @@ export class Menus {
     const h = c.height;
     ctx.fillStyle = '#2f84ad';
     ctx.fillRect(0, 0, w, h);
-    const span = 420;
-    const scale = Math.min(w, h) / span;
-    this.mapView = { cx: 0, cz: 0, rot: 0, scale, w, h };
+    const zoom = this.mapZoom || 1;
+    const scale = Math.min(w / MAP_VIEW.w, h / MAP_VIEW.h) * zoom;
+    // Zoomed in, the view follows the finger but stays over the city.
+    const mid = (v, c, size, view) => {
+      const room = Math.max(0, size / 2 - view / scale / 2);
+      return Math.min(c + room, Math.max(c - room, v));
+    };
+    if (zoom > 1) this.mapAt = { x: mid(this.mapAt.x, MAP_VIEW.cx, MAP_VIEW.w, w), z: mid(this.mapAt.z, MAP_VIEW.cz, MAP_VIEW.h, h) };
+    this.mapView = { cx: zoom > 1 ? this.mapAt.x : MAP_VIEW.cx, cz: zoom > 1 ? this.mapAt.z : MAP_VIEW.cz, rot: 0, scale, w, h };
     const project = this.game.mapRenderer.drawBase(ctx, this.mapView);
     const dpr = this.mapDpr;
-    // District labels.
+    // District labels: the ones that fit without covering each other or an icon.
+    const st = this.game.mapState();
     ctx.save();
-    ctx.font = `600 ${Math.round(10 * dpr)}px "Russo One", sans-serif`;
+    const size = Math.round((zoom > 1 ? 11 : 8.5) * dpr);
+    ctx.font = `600 ${size}px "Russo One", "Vazirmatn", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(20, 24, 40, 0.65)';
-    const seen = new Set();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.5 * dpr;
+    ctx.strokeStyle = 'rgba(240, 240, 235, 0.75)';
+    ctx.fillStyle = 'rgba(20, 24, 40, 0.9)';
+    const r = 8 * dpr;
+    const taken = st.blips.map((b) => project(b.x, b.z)).map((p) => [p.x - r, p.y - r, p.x + r, p.y + r]);
     for (const l of this.game.mapRenderer.labels) {
-      if (seen.has(l.text)) continue;
-      seen.add(l.text);
       const p = project(l.x, l.z);
-      ctx.fillText(l.text.toUpperCase(), p.x, p.y);
+      const text = l.text.toUpperCase();
+      const half = ctx.measureText(text).width / 2 + 3 * dpr;
+      for (const dy of [0, 13 * dpr, -13 * dpr, 22 * dpr]) {
+        const box = [p.x - half, p.y + dy - size, p.x + half, p.y + dy + 4 * dpr];
+        if (taken.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
+        taken.push(box);
+        ctx.strokeText(text, p.x, p.y + dy);
+        ctx.fillText(text, p.x, p.y + dy);
+        break;
+      }
     }
     ctx.restore();
-    const st = this.game.mapState();
     if (st.route) drawRoute(ctx, project, st.route, '#c06bff', 4 * dpr);
     for (const b of st.blips) drawBlip(ctx, project(b.x, b.z), b.type, b.color, (b.size || 6) * dpr * 1.3, b.label || '');
     const pa = Math.atan2(Math.cos(st.heading), Math.sin(st.heading)) + Math.PI / 2;
     drawArrow(ctx, project(st.x, st.z), pa, 11 * dpr);
-    void MAP_EXTENT;
   }
 }

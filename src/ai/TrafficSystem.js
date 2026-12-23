@@ -1,6 +1,7 @@
 import { VEHICLES, pickTrafficModel } from '../vehicles/VehicleCatalog.js';
 import { PathFollower, steerTo, speedControl, obstacleAhead } from './Driver.js';
 import { TrafficLights } from '../world/TrafficLights.js';
+import { SQUARE } from '../world/SquareLayout.js';
 import { RNG } from '../core/math.js';
 
 const TMP = { x: 0, z: 0 };
@@ -38,7 +39,7 @@ export class TrafficSystem {
     const g = this.game;
     const p = g.player;
     for (let tries = 0; tries < 12; tries++) {
-      const lp = this.roads.randomLanePoint(() => this.rng.next());
+      const lp = this.roads.randomLanePoint(() => this.rng.next(), { x: p.x, z: p.z, r: 160 });
       const d = Math.hypot(lp.x - p.x, lp.z - p.z);
       if (d < (nearPlayer ? 35 : 70) || d > 160) continue;
       if (!nearPlayer && g.isVisible(lp.x, 1, lp.z, 4)) continue;
@@ -47,7 +48,7 @@ export class TrafficSystem {
       if (this.roads.nodes[e.to].round && lp.lane !== 0) continue;
       const model = forceModel || pickTrafficModel(() => this.rng.next());
       const spec = VEHICLES[model];
-      const v = g.vehicles.spawn(model, lp.x, lp.z, Math.atan2(e.dx, e.dz), {
+      const v = g.vehicles.spawn(model, lp.x, lp.z, lp.h, {
         color: spec.colors[Math.floor(this.rng.next() * spec.colors.length)],
         npcDriver: true,
         parked: false,
@@ -65,8 +66,8 @@ export class TrafficSystem {
         reverseT: 0,
         angry: 0,
       };
-      const l = e.lanes[lp.lane];
-      ai.follower.push({ x: l.ex, z: l.ez, stop: { node: this.roads.nodes[e.to], dir: e.dir } });
+      if (e.ring) ai.leave = lp.lane === 2; // the outer lane leads out at the next mouth
+      this.follow(ai, e, e.lanes[lp.lane], lp.t);
       this.extend(ai);
       v.ai = ai;
       v.driver = ai;
@@ -79,11 +80,20 @@ export class TrafficSystem {
     return null;
   }
 
+  /** Append the rest of a lane (from fraction t) to the plan, ending in its stop line. */
+  follow(ai, e, l, t = 0) {
+    const pts = this.roads.laneRest(l, t);
+    const node = this.roads.nodes[e.to];
+    pts.forEach(([x, z], i) => ai.follower.push(i < pts.length - 1 ? { x, z } : { x, z, stop: { node, dir: e.dir } }));
+  }
+
   /** Plan the route a few intersections ahead (random turns). */
   extend(ai) {
     const R = this.roads;
     while (ai.follower.remaining() < 14) {
-      const opts = R.nextOptions(ai.lastEdge);
+      let opts = R.nextOptions(ai.lastEdge);
+      // On the Azadi ring the choice was made a mouth earlier, in time to take the right lane.
+      if (ai.lastEdge.ring) opts = [opts[ai.leave ? 1 : 0]];
       let total = 0;
       for (const o of opts) total += TURN_WEIGHTS[o.turn];
       let x = this.rng.next() * total;
@@ -95,13 +105,23 @@ export class TrafficSystem {
           break;
         }
       }
+      if (pick.edge.ring) {
+        const from = ai.lastEdge.ring ? ai.lastLane : ai.lastEdge.lanes.length > 1 && ai.lastLane === 0 ? 1 : 2;
+        ai.leave = this.rng.next() < (ai.lastEdge.ring ? 0.42 : 0.22);
+        const to = ai.leave ? 2 : ai.lastEdge.ring && this.rng.next() < 0.6 ? from : Math.floor(this.rng.next() * 2);
+        for (const [x2, z2] of R.turnPath(ai.lastEdge, ai.lastLane, pick.edge, from, 5)) ai.follower.push({ x: x2, z: z2, turn: !ai.lastEdge.ring });
+        const e = pick.edge;
+        this.follow(ai, e, R.curve(to, SQUARE.lanes[from], SQUARE.lanes[to], e.t0, e.t1));
+        ai.lastEdge = e;
+        ai.lastLane = to;
+        continue;
+      }
       // Roundabouts are entered in single file from the inside lane.
       const lane = R.nodes[pick.edge.to].round ? 0 : R.laneFor(pick.edge, pick.turn, ai.lastLane);
       const fromLane = pick.turn === 'right' ? ai.lastEdge.lanes.length - 1 : pick.turn === 'left' ? 0 : ai.lastLane;
       const round = !!R.nodes[ai.lastEdge.to].round;
       for (const [x2, z2] of R.turnPath(ai.lastEdge, Math.min(fromLane, ai.lastEdge.lanes.length - 1), pick.edge, lane, 6)) ai.follower.push({ x: x2, z: z2, turn: round || pick.turn !== 'straight' });
-      const l = pick.edge.lanes[lane];
-      ai.follower.push({ x: l.ex, z: l.ez, stop: { node: R.nodes[pick.edge.to], dir: pick.edge.dir } });
+      this.follow(ai, pick.edge, pick.edge.lanes[lane]);
       ai.lastEdge = pick.edge;
       ai.lastLane = lane;
     }
@@ -164,7 +184,8 @@ export class TrafficSystem {
         const st = R.signalFor(node, p.stop.dir, this.clock);
         if (st === 'red' || (st === 'yellow' && d > 10)) stop = true;
       }
-      if (!stop && d < 14 && this.intersectionBusy(node, v)) stop = true;
+      if (!stop && d < 14 && p.stop.dir !== 'R' && this.intersectionBusy(node, v)) stop = true;
+      if (p.stop.dir === 'R') break; // the ring has right of way
       if (stop) desired = Math.min(desired, Math.sqrt(2 * 4.5 * Math.max(0, d - v.halfLength - 0.4)));
       else if (d < 18) desired = Math.min(desired, Math.max(8, desired * 0.85));
       break;
@@ -215,6 +236,7 @@ export class TrafficSystem {
 
   intersectionBusy(node, self) {
     if (node.round) return this.ringBusy(node.round, self);
+    if (node.ring) return this.roads.mergeBusy(node, self, this.game.vehicles.list);
     for (const o of this.game.vehicles.list) {
       if (o === self || !o.active || o.speed < 1.2) continue;
       if (Math.abs(o.x - node.x) < node.hx + 1 && Math.abs(o.z - node.z) < node.hz + 1) {
@@ -246,7 +268,8 @@ export class TrafficSystem {
   // ------------------------------------------------------------------ frame
   update(dt) {
     const g = this.game;
-    this.lights.update(dt, this.clock);
+    const cam = this.game.camera.position;
+    this.lights.update(dt, this.clock, cam.x, cam.z, this.game.settings.preset.drawDistance);
     this.sirens.length = 0;
     for (const o of g.vehicles.list) if (o.siren && o.speed > 4 && !o.wrecked) this.sirens.push(o);
     const p = g.player;

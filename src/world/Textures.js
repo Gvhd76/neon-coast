@@ -425,7 +425,39 @@ export const SIGNS = [
   { id: 'arms', text: 'NEON ARMS', fg: '#ff3d8b', style: 'block', bg: '#14101c' },
   { id: 'threads', text: 'COAST THREADS', fg: '#c9a2ff', style: 'script', bg: '#1a1226' },
   { id: 'motors', text: 'COAST MOTORS', fg: '#22e0ff', style: 'block', bg: '#0e1622' },
+  // Made-up shops of the district «تهران».
+  { id: 'fa_kabab', text: 'کبابی آفتاب', fg: '#ffe08a', style: 'fa', bg: '#8c1f1a' },
+  { id: 'fa_nan', text: 'نان سنگک گندم', fg: '#5a3410', style: 'fa', bg: '#f0cf8a' },
+  { id: 'fa_shirini', text: 'قنادی شیرین‌کام', fg: '#ffffff', style: 'fa', bg: '#c2417c' },
+  { id: 'fa_super', text: 'سوپرمارکت ارکیده', fg: '#ffffff', style: 'fa', bg: '#1d7a3e' },
+  { id: 'fa_daru', text: 'داروخانهٔ نسیم', fg: '#0f7d5a', style: 'fa', bg: '#f2f7f4' },
+  { id: 'fa_ketab', text: 'کتاب‌فروشی برگ', fg: '#f3e6c8', style: 'fa', bg: '#3a2c5a' },
+  { id: 'fa_mobile', text: 'موبایل ستاره', fg: '#ffffff', style: 'fa', bg: '#1c5fd0' },
+  { id: 'fa_pushak', text: 'پوشاک پرنیان', fg: '#ffd9ec', style: 'fa', bg: '#2b1a33' },
+  { id: 'fa_farsh', text: 'فرش ترنج', fg: '#ffd27a', style: 'fa', bg: '#7a1631' },
+  { id: 'fa_chai', text: 'چای‌خانهٔ سرو', fg: '#ffe9c4', style: 'fa', bg: '#1f4a3c' },
+  { id: 'fa_bastani', text: 'بستنی برفک', fg: '#0d5a86', style: 'fa', bg: '#bfeaf7' },
+  { id: 'fa_ajil', text: 'آجیل باران', fg: '#fff3d6', style: 'fa', bg: '#7a4a1c' },
+  { id: 'fa_gol', text: 'گل‌فروشی لاله', fg: '#ffffff', style: 'fa', bg: '#d1365a' },
+  { id: 'fa_eynak', text: 'عینک دیدار', fg: '#22303c', style: 'fa', bg: '#e8edf2' },
+  { id: 'fa_khoshk', text: 'خشک‌شویی پاکیزه', fg: '#ffffff', style: 'fa', bg: '#2b86b8' },
+  { id: 'fa_tamir', text: 'تعمیرگاه چرخ', fg: '#ffd23f', style: 'fa', bg: '#23272e' },
+  { id: 'fa_bank', text: 'بانک سپیدار', fg: '#ffffff', style: 'fa', bg: '#0f4f6b' },
+  { id: 'fa_cinema', text: 'سینما رؤیا', fg: '#ff6fae', style: 'fa' },
+  { id: 'fa_hotel', text: 'هتل شب‌بو', fg: '#7cf7ff', style: 'fa' },
+  { id: 'fa_tala', text: 'طلای نگین', fg: '#ffdf70', style: 'fa', bg: '#1b1b20' },
+  { id: 'fa_abzar', text: 'ابزار آهنگر', fg: '#ffffff', style: 'fa', bg: '#d8641a' },
+  { id: 'fa_amlak', text: 'املاک آشیانه', fg: '#1d2b45', style: 'fa', bg: '#f7d64a' },
+  { id: 'fa_resto', text: 'رستوران هفت‌سین', fg: '#fff1cf', style: 'fa', bg: '#5a1b22' },
+  { id: 'fa_piraye', text: 'آرایشگاه آینه', fg: '#e9f4ff', style: 'fa', bg: '#40356b' },
+  { id: 'fa_bus', text: 'ایستگاه اتوبوس', fg: '#ffffff', style: 'fa', bg: '#1f62c9' },
+  { id: 'fa_taxi', text: 'ایستگاه تاکسی', fg: '#1a1a1a', style: 'fa', bg: '#ffcf1f' },
+  { id: 'fa_azadi', text: 'میدان آزادی', fg: '#ffffff', style: 'fa', bg: '#16613a' },
+  { id: 'fa_kebab2', text: 'جگرکی شب', fg: '#ff9d5c', style: 'fa' },
 ];
+
+/** Signs for ordinary shop fronts in Tehran. */
+export const FA_SHOPS = SIGNS.filter((s) => s.style === 'fa' && !['fa_bus', 'fa_taxi', 'fa_azadi', 'fa_cinema', 'fa_hotel', 'fa_bank'].includes(s.id)).map((s) => s.id);
 
 const SIGN_W = 512;
 const SIGN_H = 64;
@@ -458,7 +490,8 @@ export function createSignAtlas(displayFont) {
     g.translate(x, y);
     g.fillStyle = s.bg || '#0d0d14';
     g.fillRect(2, 2, SIGN_W - 4, SIGN_H - 4);
-    const font = s.style === 'script' ? `italic 700 44px ${displayFont}` : `700 40px ${displayFont}`;
+    if (s.style === 'fa') g.direction = 'rtl';
+    const font = s.style === 'fa' ? '700 38px Vazirmatn, Tahoma, sans-serif' : s.style === 'script' ? `italic 700 44px ${displayFont}` : `700 40px ${displayFont}`;
     g.font = font;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -538,6 +571,36 @@ export function createPaverTexture() {
       g.fillStyle = `rgb(${Math.floor(240 * v)},${Math.floor(236 * v)},${Math.floor(228 * v)})`;
       g.fillRect(x + 1.5, y + 1.5, 29, 29);
     }
+  }
+  return toTexture(c, { repeat: true });
+}
+
+/** White marble cladding: big slabs with fine joints and faint veins (one tile = 4 m). */
+export function createMarbleTexture() {
+  const c = canvas(256, 256);
+  const g = c.getContext('2d');
+  const rng = new RNG(45);
+  for (let y = 0; y < 4; y++) {
+    for (let x = -1; x < 2; x++) {
+      const v = 232 + rng.next() * 20;
+      g.fillStyle = `rgb(${v | 0},${(v - 1) | 0},${(v - 5) | 0})`;
+      g.fillRect(x * 128 + (y % 2) * 64, y * 64, 128, 64);
+    }
+  }
+  for (let i = 0; i < 26; i++) {
+    g.strokeStyle = `rgba(120,124,130,${0.05 + rng.next() * 0.09})`;
+    g.lineWidth = 0.6 + rng.next();
+    let x = rng.next() * 256;
+    let y = rng.next() * 256;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 5; k++) g.lineTo((x += 6 + rng.next() * 22), (y += (rng.next() - 0.4) * 26));
+    g.stroke();
+  }
+  g.fillStyle = 'rgba(96,92,84,0.42)';
+  for (let y = 0; y < 4; y++) {
+    g.fillRect(0, y * 64, 256, 1.6);
+    for (let x = 0; x < 2; x++) g.fillRect(x * 128 + (y % 2) * 64, y * 64, 1.4, 64);
   }
   return toTexture(c, { repeat: true });
 }

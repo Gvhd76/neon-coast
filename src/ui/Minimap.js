@@ -1,9 +1,15 @@
-import { surfaceAt, WORLD_HALF, V_ROADS, H_ROADS, BLOCKS, ROUNDABOUTS, BRIDGES, CANAL, districtAt, isStreet } from '../world/CityLayout.js';
+import { surfaceAt, WORLD, WORLD_CENTER, V_ROADS, H_ROADS, BLOCKS, ROUNDABOUTS, BRIDGES, CANAL, PROMENADE, TEHRAN_X, districtAt, inWorld, isStreet } from '../world/CityLayout.js';
+import { SQUARE, sqPoint } from '../world/SquareLayout.js';
 import { obbCorners } from '../physics/Collision.js';
 
-const EXT = 250; // map image covers [-EXT, EXT] in x and z
-const PPM = 2; // pixels per metre in the base image
-const SIZE = EXT * 2 * PPM;
+const PAD = 40; // metres of surroundings on the map image
+const X0 = WORLD.x0 - PAD;
+const Z0 = WORLD.z0 - PAD;
+const PPM = 1.75; // pixels per metre in the base image
+const W = Math.ceil((WORLD.x1 - WORLD.x0 + PAD * 2) * PPM);
+const H = Math.ceil((WORLD.z1 - WORLD.z0 + PAD * 2) * PPM);
+/** Width and height (metres) of what the full-screen map has to show, and its middle. */
+export const MAP_VIEW = { w: WORLD.x1 - WORLD.x0 + 16, h: WORLD.z1 - WORLD.z0 + 16, cx: WORLD_CENTER.x, cz: WORLD_CENTER.z };
 
 const SURF_COLORS = {
   water: '#2f84ad',
@@ -14,7 +20,9 @@ const SURF_COLORS = {
   asphalt: '#4b505a',
 };
 
-const toPx = (v) => (v + EXT) * PPM;
+const OUTSIDE = '#8f9a86';
+const pxX = (x) => (x - X0) * PPM;
+const pxZ = (z) => (z - Z0) * PPM;
 
 /**
  * Pre-renders the city into one image, then draws a rotating, player-centred minimap and the
@@ -24,17 +32,18 @@ const toPx = (v) => (v + EXT) * PPM;
 export class MapRenderer {
   constructor(physics) {
     this.base = document.createElement('canvas');
-    this.base.width = this.base.height = SIZE;
+    this.base.width = W;
+    this.base.height = H;
     const g = this.base.getContext('2d');
     // Ground surfaces (2 m cells).
     const cell = 2;
-    for (let z = -EXT; z < EXT; z += cell) {
-      for (let x = -EXT; x < EXT; x += cell) {
-        const out = Math.abs(x) > WORLD_HALF + 4 || Math.abs(z) > WORLD_HALF + 4;
+    for (let z = Z0; z < WORLD.z1 + PAD; z += cell) {
+      for (let x = X0; x < WORLD.x1 + PAD; x += cell) {
+        const out = !inWorld(x + 1, z + 1);
         let s = surfaceAt(x + 1, z + 1);
         if (out && s !== 'water') s = 'outside';
-        g.fillStyle = s === 'outside' ? '#8f9a86' : SURF_COLORS[s];
-        g.fillRect(toPx(x), toPx(z), cell * PPM + 0.5, cell * PPM + 0.5);
+        g.fillStyle = s === 'outside' ? OUTSIDE : SURF_COLORS[s];
+        g.fillRect(pxX(x), pxZ(z), cell * PPM + 0.5, cell * PPM + 0.5);
       }
     }
     // Road centre lines.
@@ -42,39 +51,60 @@ export class MapRenderer {
     g.lineWidth = 1;
     for (const r of V_ROADS) {
       g.beginPath();
-      g.moveTo(toPx(r.x), toPx(-166));
-      g.lineTo(toPx(r.x), toPx(166));
+      g.moveTo(pxX(r.x), pxZ(r.s0));
+      g.lineTo(pxX(r.x), pxZ(r.s1));
       g.stroke();
     }
     for (const r of H_ROADS) {
       if (!isStreet(r)) continue;
       g.beginPath();
-      g.moveTo(toPx(-108), toPx(r.z));
-      g.lineTo(toPx(166), toPx(r.z));
+      g.moveTo(pxX(r.s0), pxZ(r.z));
+      g.lineTo(pxX(r.s1), pxZ(r.z));
       g.stroke();
     }
     // Roundabouts: the ring's centre line over the straight ones, and the island.
     for (const o of ROUNDABOUTS) {
       g.fillStyle = SURF_COLORS.asphalt;
       g.beginPath();
-      g.arc(toPx(o.x), toPx(o.z), o.r * PPM, 0, Math.PI * 2);
+      g.arc(pxX(o.x), pxZ(o.z), o.r * PPM, 0, Math.PI * 2);
       g.fill();
       g.beginPath();
-      g.arc(toPx(o.x), toPx(o.z), (o.island + o.r) * 0.5 * PPM, 0, Math.PI * 2);
+      g.arc(pxX(o.x), pxZ(o.z), (o.island + o.r) * 0.5 * PPM, 0, Math.PI * 2);
       g.stroke();
       g.fillStyle = SURF_COLORS.grass;
       g.beginPath();
-      g.arc(toPx(o.x), toPx(o.z), o.island * PPM, 0, Math.PI * 2);
+      g.arc(pxX(o.x), pxZ(o.z), o.island * PPM, 0, Math.PI * 2);
       g.fill();
       g.fillStyle = '#ff3c8e';
       g.beginPath();
-      g.arc(toPx(o.x), toPx(o.z), 2.4 * PPM, 0, Math.PI * 2);
+      g.arc(pxX(o.x), pxZ(o.z), 2.4 * PPM, 0, Math.PI * 2);
       g.fill();
     }
+    // The Azadi square: smooth kerbs, the ring's middle lane and the water on the axis.
+    const oval = (inset, width, color) => {
+      g.save();
+      g.lineWidth = width * PPM;
+      g.strokeStyle = color;
+      g.beginPath();
+      g.ellipse(pxX(SQUARE.x), pxZ(SQUARE.z), (SQUARE.a - inset) * PPM, (SQUARE.b - inset) * PPM, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+    };
+    oval(SQUARE.w + 2, 5, SURF_COLORS.concrete);
+    oval(SQUARE.w / 2, SQUARE.w, SURF_COLORS.asphalt);
+    g.beginPath();
+    for (let i = 0; i <= 72; i++) {
+      const [x, z] = sqPoint((i / 72) * Math.PI * 2, SQUARE.lanes[1]);
+      if (i) g.lineTo(pxX(x), pxZ(z));
+      else g.moveTo(pxX(x), pxZ(z));
+    }
+    g.stroke();
+    g.fillStyle = SURF_COLORS.water;
+    for (const s of [-74, 46]) g.fillRect(pxX(SQUARE.x + s), pxZ(SQUARE.z - 2.7), 28 * PPM, 5.4 * PPM);
     // Bridge parapets over the canal.
     g.fillStyle = '#e9e2d6';
     for (const b of BRIDGES) {
-      for (const x of [b.x0, b.x1 - 0.8]) g.fillRect(toPx(x), toPx(CANAL.z - CANAL.half), 0.8 * PPM + 0.5, CANAL.half * 2 * PPM);
+      for (const x of [b.x0, b.x1 - 0.8]) g.fillRect(pxX(x), pxZ(CANAL.z - CANAL.half), 0.8 * PPM + 0.5, CANAL.half * 2 * PPM);
     }
     // Building footprints from the collision world.
     const c = new Float32Array(8);
@@ -84,8 +114,8 @@ export class MapRenderer {
       if (col.yMax - col.yMin < 2.5) continue;
       obbCorners(col, c);
       g.beginPath();
-      g.moveTo(toPx(c[0]), toPx(c[1]));
-      for (let i = 2; i < 8; i += 2) g.lineTo(toPx(c[i]), toPx(c[i + 1]));
+      g.moveTo(pxX(c[0]), pxZ(c[1]));
+      for (let i = 2; i < 8; i += 2) g.lineTo(pxX(c[i]), pxZ(c[i + 1]));
       g.closePath();
       const tall = col.yMax > 30;
       g.fillStyle = tall ? '#8792a3' : '#a5adb9';
@@ -93,8 +123,40 @@ export class MapRenderer {
       g.strokeStyle = '#6c7584';
       g.stroke();
     }
+    // The tower, as a plan of its four legs.
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = '#2f8f9a';
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      g.beginPath();
+      g.moveTo(pxX(SQUARE.x + sx * 20), pxZ(SQUARE.z + sz * 29));
+      g.lineTo(pxX(SQUARE.x + sx * 8), pxZ(SQUARE.z + sz * 13));
+      g.lineTo(pxX(SQUARE.x), pxZ(SQUARE.z));
+      g.lineTo(pxX(SQUARE.x + sx * 14), pxZ(SQUARE.z + sz * 9));
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+    // One label per district, in the middle of its blocks.
     this.labels = [];
-    for (const b of BLOCKS) this.labels.push({ x: b.cx, z: b.cz, text: districtAt(b.cx, b.cz) });
+    const at = new Map();
+    for (const b of BLOCKS) {
+      if (b.square) continue;
+      const text = districtAt(b.cx, b.cz);
+      if (!at.has(text)) at.set(text, []);
+      at.get(text).push(b);
+    }
+    for (const [text, list] of at) {
+      // Tehran is on both sides of its square.
+      const parts = text === districtAt(TEHRAN_X + 30, -240) ? [list.filter((b) => b.cz < SQUARE.z), list.filter((b) => b.cz > SQUARE.z)] : [list];
+      for (const part of parts) {
+        if (!part.length) continue;
+        const mx = part.reduce((s, b) => s + b.cx, 0) / part.length;
+        const mz = part.reduce((s, b) => s + b.cz, 0) / part.length;
+        const b = part.reduce((p, q) => (Math.hypot(q.cx - mx, q.cz - mz) < Math.hypot(p.cx - mx, p.cz - mz) ? q : p));
+        this.labels.push({ x: b.cx, z: b.cz, text });
+      }
+    }
+    this.labels.push({ x: SQUARE.x, z: SQUARE.z - SQUARE.b - 8, text: SQUARE.name });
     for (const o of ROUNDABOUTS) this.labels.push({ x: o.x, z: o.z - o.r - 6, text: o.name });
     this.labels.push({ x: 60, z: CANAL.z, text: 'Neon Canal' });
   }
@@ -109,7 +171,10 @@ export class MapRenderer {
     ctx.translate(w / 2, h / 2);
     ctx.rotate(rot);
     ctx.scale(scale / PPM, scale / PPM);
-    ctx.translate(-toPx(cx), -toPx(cz));
+    ctx.translate(-pxX(cx), -pxZ(cz));
+    // Land goes on past the edge of the picture everywhere but at sea.
+    ctx.fillStyle = OUTSIDE;
+    ctx.fillRect(pxX(PROMENADE.x0), -900, W + 1800, H + 1800);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.base, 0, 0);
     ctx.restore();
@@ -282,5 +347,3 @@ export class Minimap {
     drawArrow(ctx, { x: s / 2, y: s / 2 }, pa, 8 * dpr, '#ffffff');
   }
 }
-
-export const MAP_EXTENT = EXT;

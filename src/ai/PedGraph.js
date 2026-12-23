@@ -1,4 +1,5 @@
-import { BLOCKS, COLS, ROWS, H_ROADS, PROMENADE, POI, CANAL, JETTIES, getBlock, districtAt } from '../world/CityLayout.js';
+import { BLOCKS, JUNCTIONS, SQUARE_JUNCTIONS, SQUARE_PATHS, WORLD, PROMENADE, POI, JETTIES, blockAt, districtAt, isStreet, roadHalf } from '../world/CityLayout.js';
+import { SQUARE, SQUARE_ZEBRAS, sqPoint, sqAngle, sqRay } from '../world/SquareLayout.js';
 
 // Walkable network for pedestrians: sidewalk rings around every block, zebra crossings at the
 // intersections, the beach promenade, a stroll along the sand, the pier and paths through the
@@ -23,12 +24,20 @@ const DENSITY = {
   'Coast Customs': 0.6,
   'Police HQ': 0.7,
   'Mercy General': 0.9,
+  'North Hills': 0.9,
+  'South Bay': 0.9,
+  'Industrial Mile': 0.4,
+  'Eastline Yards': 0.4,
+  Dockside: 0.4,
+  تهران: 1.3,
+  'میدان آزادی': 1.6,
 };
 
 export class PedGraph {
   constructor() {
     this.nodes = [];
     this.edges = [];
+    this.nearCache = { x: 1e9, z: 1e9, list: [], total: 0 };
     this.build();
   }
 
@@ -74,7 +83,11 @@ export class PedGraph {
     for (let k = 0; k < 4; k++) {
       const [cx, cz] = pts[k];
       const o = b.cuts.find((c) => Math.hypot(cx - c.x, cz - c.z) < c.r + I + 0.5);
-      if (!o) {
+      if (b.square && Math.abs(cx - SQUARE.x) < 20 && Math.abs(cz - SQUARE.z) < 20) {
+        const { seq, v, h } = this.squareCorner(cx, cz, k === 0 || k === 2);
+        ring.push(...seq);
+        anchors.push({ v, h });
+      } else if (!o) {
         const n = this.addNode(cx, cz);
         ring.push(n);
         anchors.push({ v: n, h: n });
@@ -110,46 +123,130 @@ export class PedGraph {
       const [nx, nz] = pts[(k + 1) % 4];
       ring.push((mids[k] = this.addNode((cx + nx) / 2, (cz + nz) / 2)));
     }
+    // On the Azadi ring an edge is shorter: its middle lies between the nodes at its ends.
+    if (b.square) {
+      for (let k = 0; k < 4; k++) {
+        const s = k % 2 ? 'v' : 'h';
+        mids[k].x = (anchors[k][s].x + anchors[(k + 1) % 4][s].x) / 2;
+        mids[k].z = (anchors[k][s].z + anchors[(k + 1) % 4][s].z) / 2;
+      }
+    }
     for (let i = 0; i < ring.length; i++) this.link(ring[i], ring[(i + 1) % ring.length]);
     return { anchors, mids };
   }
 
+  /** The corner of a block on the Azadi ring: the walk follows the curve, with a zebra half-way. */
+  squareCorner(cx, cz, vFirst) {
+    const G = -3; // the walk's centre line, metres outside the ring's kerb
+    const sx = Math.sign(cx - SQUARE.x);
+    const sz = Math.sign(cz - SQUARE.z);
+    const A = SQUARE.a - G;
+    const B = SQUARE.b - G;
+    const onV = [cx, SQUARE.z + sz * B * Math.sqrt(1 - ((cx - SQUARE.x) / A) ** 2)];
+    const onH = [SQUARE.x + sx * A * Math.sqrt(1 - ((cz - SQUARE.z) / B) ** 2), cz];
+    const v = this.addNode(cx, onV[1] + sz * 1.5);
+    const h = this.addNode(onH[0] + sx * 1.5, cz);
+    const zebra = SQUARE_ZEBRAS.find((t) => Math.sign(Math.cos(t)) === sx && Math.sign(-Math.sin(t)) === sz);
+    const mid = this.addNode(...sqRay(zebra, G), 'square');
+    this.zebras.push({ t: zebra, node: mid });
+    const tm = sqAngle(mid.x, mid.z, G);
+    const part = (t0, t1) => {
+      const d = Math.atan2(Math.sin(t1 - t0), Math.cos(t1 - t0));
+      const out = [];
+      for (let i = 1; i < 6; i++) out.push(this.addNode(...sqPoint(t0 + (d * i) / 6, G), 'square'));
+      return out;
+    };
+    const seq = [v, ...part(sqAngle(onV[0], onV[1], G), tm), mid, ...part(tm, sqAngle(onH[0], onH[1], G)), h];
+    return { seq: vFirst ? seq : seq.reverse(), v, h };
+  }
+
+  /** Walks on the island: the rim, the oval loop, the plaza round the tower, under its arches. */
+  buildSquare() {
+    const W = SQUARE.w;
+    const oval = (inset, n) => {
+      const list = [];
+      for (let i = 0; i < n; i++) list.push(this.addNode(...sqRay((i / n) * Math.PI * 2, inset), 'square'));
+      this.chain([...list, list[0]]);
+      return list;
+    };
+    const rim = oval(W + SQUARE_PATHS.rim / 2, 24);
+    const loop = oval(W + SQUARE_PATHS.loop, 24);
+    const plaza = [];
+    const R = SQUARE_PATHS.plaza - 4;
+    for (let i = 0; i < 24; i++) {
+      const [x, z] = sqRay((i / 24) * Math.PI * 2, W);
+      const d = Math.hypot(x - SQUARE.x, z - SQUARE.z);
+      plaza.push(this.addNode(SQUARE.x + ((x - SQUARE.x) / d) * R, SQUARE.z + ((z - SQUARE.z) / d) * R, 'square'));
+    }
+    this.chain([...plaza, plaza[0]]);
+    // Diagonals and the north-south axis (long pools lie on the east-west one).
+    for (const i of [3, 6, 9, 15, 18, 21]) {
+      this.link(rim[i], loop[i]);
+      this.link(loop[i], plaza[i]);
+    }
+    for (const i of [0, 12]) this.link(rim[i], loop[i]);
+    const c = this.addNode(SQUARE.x, SQUARE.z, 'square');
+    for (const i of [0, 6, 12, 18]) this.link(plaza[i], c);
+    // Zebra crossings over the ring.
+    const mouths = SQUARE_JUNCTIONS;
+    for (const { t, node } of this.zebras) {
+      const i = Math.round((t / (Math.PI * 2)) * 24) % 24;
+      this.link(node, rim[i], { node: mouths[Math.floor(t / (Math.PI / 2)) % 4].id, axis: 0, ring: true });
+    }
+  }
+
   build() {
-    const nV = H_ROADS.length;
-    const roadNode = (vi, hj) => vi * nV + hj; // RoadNetwork node id
-    const canalRow = CANAL.row; // H_ROADS index of the canal
     // Sidewalk rings: corners + midpoints of every block.
     this.corners = new Map();
     this.mids = new Map();
+    this.zebras = [];
     for (const b of BLOCKS) {
       const { anchors, mids } = this.blockRing(b);
       this.corners.set(b.id, anchors);
       this.mids.set(b.id, mids);
     }
-    // Zebra crossings between neighbouring blocks (NW=0, NE=1, SE=2, SW=3).
-    for (let i = 0; i < COLS.length; i++) {
-      for (let j = 0; j < ROWS.length; j++) {
-        const c = this.corners.get(getBlock(i, j).id);
-        if (i + 1 < COLS.length) {
-          // East across V road i+1 (north-south traffic: axis 0). None at the bridge ends.
-          const e = this.corners.get(getBlock(i + 1, j).id);
-          if (j !== canalRow) this.link(c[1].v, e[0].v, { node: roadNode(i + 1, j), axis: 0 });
-          if (j + 1 !== canalRow) this.link(c[2].v, e[3].v, { node: roadNode(i + 1, j + 1), axis: 0 });
-        }
-        if (j + 1 < ROWS.length) {
-          const s = this.corners.get(getBlock(i, j + 1).id);
-          if (j + 1 === canalRow) {
-            // Over the canal on the bridge footpaths.
-            this.link(c[3].v, s[0].v);
-            this.link(c[2].v, s[1].v);
-          } else {
-            // South across H road j+1 (east-west traffic: axis 1).
-            this.link(c[3].h, s[0].h, { node: roadNode(i, j + 1), axis: 1 });
-            this.link(c[2].h, s[1].h, { node: roadNode(i + 1, j + 1), axis: 1 });
-          }
-        }
+    // Zebra crossings between neighbouring blocks (corners NW=0, NE=1, SE=2, SW=3).
+    const cornerAt = (x, z, k) => {
+      const b = blockAt(x, z);
+      if (!b) return null;
+      // At a T-junction the far side is the middle of a block, not a corner.
+      const near = Math.hypot((k === 0 || k === 3 ? b.x0 : b.x1) - x, (k < 2 ? b.z0 : b.z1) - z) < 3;
+      return near ? this.corners.get(b.id)[k] : null;
+    };
+    const promAt = [];
+    for (const { id, v, h } of JUNCTIONS) {
+      const dx = roadHalf(v) + 1;
+      const dz = roadHalf(h) + 1;
+      // The corner of each neighbouring block that touches this junction.
+      const nw = cornerAt(v.x - dx, h.z - dz, 2);
+      const ne = cornerAt(v.x + dx, h.z - dz, 3);
+      const sw = cornerAt(v.x - dx, h.z + dz, 1);
+      const se = cornerAt(v.x + dx, h.z + dz, 0);
+      if (!isStreet(h)) {
+        // Over the canal on the bridge footpaths.
+        if (nw && sw) this.link(nw.v, sw.v);
+        if (ne && se) this.link(ne.v, se.v);
+        continue;
       }
+      // Across the north-south road (axis 0), on the north and on the south side.
+      if (nw && ne) this.link(nw.v, ne.v, { node: id, axis: 0 });
+      if (sw && se) this.link(sw.v, se.v, { node: id, axis: 0 });
+      // Across the east-west road (axis 1), on the west and on the east side.
+      if (nw && sw) this.link(nw.h, sw.h, { node: id, axis: 1 });
+      if (ne && se) this.link(ne.h, se.h, { node: id, axis: 1 });
+      if (v.id === 'ocean') for (const c of [ne, se]) if (c) promAt.push([c.v, id]);
     }
+    // Across the mouths of the Azadi square.
+    for (const { id, arm } of SQUARE_JUNCTIONS) {
+      const side = arm.dir === 'N' || arm.dir === 'S' ? 'v' : 'h';
+      const [x, z] = sqPoint(arm.t, -20);
+      const [px, pz] = side === 'v' ? [12, 0] : [0, 12];
+      const near = (b) => this.corners.get(b.id)[b.cx < SQUARE.x ? (b.cz < SQUARE.z ? 2 : 1) : b.cz < SQUARE.z ? 3 : 0];
+      this.link(near(blockAt(x - px, z - pz))[side], near(blockAt(x + px, z + pz))[side], { node: id, axis: side === 'v' ? 0 : 1 });
+    }
+    this.buildSquare();
+    // Past the end of the canal, along Bahar Street.
+    this.link(cornerAt(199.5, 86, 2).v, cornerAt(199.5, 106, 1).v);
     // Promenade along the beach, joined to the beachfront blocks across Ocean Drive.
     const prom = [];
     const addProm = (z) => {
@@ -157,11 +254,7 @@ export class PedGraph {
       prom.push(n);
       return n;
     };
-    for (let j = 0; j < ROWS.length; j++) {
-      const c = this.corners.get(getBlock(0, j).id);
-      if (j !== canalRow) this.link(c[0].v, addProm(c[0].v.z), { node: roadNode(0, j), axis: 0 });
-      if (j + 1 !== canalRow) this.link(c[3].v, addProm(c[3].v.z), { node: roadNode(0, j + 1), axis: 0 });
-    }
+    for (const [n, node] of promAt) this.link(n, addProm(n.z), { node, axis: 0 });
     // Out along the canal jetties.
     for (const j of JETTIES) {
       const z = (j.z0 + j.z1) / 2;
@@ -182,13 +275,20 @@ export class PedGraph {
     this.chain(beachN);
     this.chain(beachS);
     this.chain(beachC);
-    const promAt = (z) => prom.reduce((a, b) => (Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a));
+    // The new stretches of beach, north and south.
+    const beachA = [WORLD.z0 + 12, -300, -262, -224, -186].map((z) => this.addNode(BEACH_X, z, 'beach'));
+    const beachD = [186, 224, 262, 300, WORLD.z1 - 12].map((z) => this.addNode(BEACH_X, z, 'beach'));
+    this.chain([...beachA, beachN[0]]);
+    this.chain([beachC[2], ...beachD]);
+    const promNear = (z) => prom.reduce((a, b) => (Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a));
     this.link(beachN[0], promN);
     this.link(beachN[3], promA);
     this.link(beachS[0], promB);
-    this.link(beachS[3], promAt(70));
-    this.link(beachC[0], promAt(118));
+    this.link(beachS[3], promNear(70));
+    this.link(beachC[0], promNear(118));
     this.link(beachC[2], promS);
+    this.link(beachA[0], promNear(WORLD.z0 + 12));
+    this.link(beachD[4], promNear(WORLD.z1 - 12));
     // Pier: walkway and a loop around the Ferris wheel.
     const p1 = this.addNode(-130, -60, 'pier');
     const p2 = this.addNode(-166, -60, 'pier');
@@ -214,21 +314,39 @@ export class PedGraph {
       this.link(m[1], ring[0]); // east
     }
     // Park: the cross-shaped paths.
-    const park = BLOCKS.find((b) => b.type === 'park');
-    if (park) {
+    for (const park of BLOCKS.filter((b) => b.type === 'park' || b.type === 'garden' || b.type === 'tgarden')) {
       const c = this.addNode(park.cx, park.cz, 'park');
       for (const m of this.mids.get(park.id)) this.link(m, c);
     }
     this.totalWeight = this.edges.reduce((s, e) => s + e.weight, 0);
   }
 
-  /** Random point on a (non-crossing) edge, weighted by length and district density. */
-  randomPoint(rng = Math.random) {
-    let x = rng() * this.totalWeight;
-    let e = this.edges[0];
-    for (const ed of this.edges) {
-      x -= ed.weight;
-      if (x <= 0 && ed.weight > 0) {
+  /**
+   * Random point on a (non-crossing) edge, weighted by length and district density; with (x, z)
+   * given, only walks within 100 m of it count.
+   */
+  randomPoint(rng = Math.random, x = null, z = null) {
+    let list = this.edges;
+    let total = this.totalWeight;
+    if (x !== null) {
+      const c = this.nearCache;
+      if (Math.abs(c.x - x) > 10 || Math.abs(c.z - z) > 10) {
+        c.x = x;
+        c.z = z;
+        c.list = this.edges.filter((e) => {
+          const A = this.nodes[e.a];
+          const B = this.nodes[e.b];
+          return e.weight > 0 && Math.hypot((A.x + B.x) / 2 - x, (A.z + B.z) / 2 - z) < 100 + e.len / 2;
+        });
+        c.total = c.list.reduce((s, e) => s + e.weight, 0);
+      }
+      if (c.list.length) ({ list, total } = c);
+    }
+    let u = rng() * total;
+    let e = list[0];
+    for (const ed of list) {
+      u -= ed.weight;
+      if (u <= 0 && ed.weight > 0) {
         e = ed;
         break;
       }

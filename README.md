@@ -1,7 +1,8 @@
 # Neon Coast
 
 A mobile-first open-world 3D game for the browser. Drive, run, fight and cause trouble in
-**Neon Coast**, a 400 × 400 m sun-bleached coastal city cut by a canal. Everything is built in code: the city, the cars, the
+**Neon Coast**, a 720 × 700 m sun-bleached coastal city cut by a canal, with the district
+«تهران» and its white tower on an oval square in the east. Everything is built in code: the city, the cars, the
 characters, the textures, the sound effects and the radio music are all generated at runtime.
 The one exception since v1.7 is the hero himself: a skinned glTF model (`assets/hero.glb`,
 about 5 MB) built by the scripts in `tools/hero` from the CC0 MakeHuman base mesh. If it
@@ -32,6 +33,12 @@ The site is rebuilt and updated automatically on every push to `main`
 > `http://localhost:8080`. نسخهٔ نهایی با `npm run build` در پوشهٔ `dist/` ساخته می‌شود (برای
 > میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
 > بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
+>
+> **تازه‌های نسخهٔ ۱.۱۱:** نقشه حدود ۳ برابر شد و محله‌های قبلی سر جایشان ماندند. محلهٔ تازهٔ «تهران» در شرق:
+> برج آزادی (۴۵ متر، سنگ سفید، چهار پایهٔ خمیده، طاق بزرگ که می‌شود از زیرش رد شد، نورپردازی شب)، میدان
+> بیضی با چمن، مسیر پیاده و حوض، خیابان سه‌بانده با ترافیک روان، مغازه‌ها با تابلوی فارسی خیالی و پایانهٔ
+> اتوبوس و تاکسی. شهر به قطعه‌های ۱۲۰ متری تقسیم شده و فقط قطعه‌های نزدیک بارگذاری می‌شوند
+> (`src/world/ChunkStream.js`). نقشهٔ بزرگ حالا بزرگ‌نمایی و کشیدن با انگشت دارد.
 >
 > **تازه‌های نسخهٔ ۱.۱۰:** حرکت‌ها از نو با کی‌فریم و منحنی نرم ساخته شد (`src/entities/Motion.js`):
 > راه رفتن، دویدن، شروع، توقف، چرخش و برخاستن؛ بین همهٔ حالت‌ها ۰٫۱۵ تا ۰٫۲۵ ثانیه گذر نرم هست و پا روی زمین
@@ -149,7 +156,7 @@ npm run build      # dist/ (PWA) + dist-standalone/neon-coast.html (single file)
 | Horn | Horn button | H |
 | Radio station | Radio button in the top bar | R |
 | Camera (in a car: close chase, far chase, driver's seat; on foot: close or far) | Camera button in the top bar | C |
-| Map / waypoint | Map button, then tap the map | M |
+| Map / waypoint | Map button, then tap the map (**+** zooms in, drag moves it) | M |
 | Pause | Pause button | Esc / P |
 
 The default driving layout (v1.6.1) puts gas, brake and a tall handbrake on the left, and the
@@ -447,6 +454,9 @@ Optimizations:
 - A spatial-hash grid for collisions, and fixed-step physics.
 - Pedestrians come from a fixed cast modelled while the game loads, so none is built during play.
 - The hero's shadow is cast by a coarse body, and he uses a lighter model behind car glass.
+- The city's geometry is streamed (`world/ChunkStream.js`): builder functions run once at start-up
+  for their data only (colliders, props, lights) and again, with the same random numbers, to make
+  the meshes of a 120 m chunk when the camera comes near, a few milliseconds per frame.
 - The sea is cut into tiles: only the water in view is drawn, in a coarser version from inland.
 - Draw calls stay around 90–200 depending on the preset and scene.
 - The JS bundle is about 300 KB gzipped, Three.js included.
@@ -458,7 +468,8 @@ src/
   main.js              boot: settings, i18n, Game, service worker
   core/                EventBus, Settings (presets), SaveSystem, storage, i18n, math
   game/                Engine (renderer + adaptive res), World (sky/sun/time), Game (orchestrator)
-  world/               CityLayout (data), CityBuilder, Landmarks (roundabout, canal, bridges),
+  world/               CityLayout and SquareLayout (data), CityBuilder, ChunkStream, Quarters (the newer
+                       blocks), Azadi (tower and square), Landmarks (roundabout, canal, bridges),
                        RoadNetwork, TrafficLights, Props, Materials, Textures, MeshBuilder, Sky, Ocean
   physics/             Collision (OBB/circle), PhysicsWorld (grid, raycast, character/vehicle)
   entities/            Character, CharacterModel, CharacterAnimator, Player, Helicopter

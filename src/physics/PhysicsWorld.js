@@ -7,30 +7,34 @@ import {
   segmentVsObb,
   segmentVsCircle,
 } from './Collision.js';
-import { groundHeightAt, waterDepthAt, waterExit, WORLD_HALF } from '../world/CityLayout.js';
+import { groundHeightAt, waterDepthAt, waterExit, WORLD } from '../world/CityLayout.js';
 
 const GRAVITY = 19;
 const STEP_UP = 0.36;
 
 /** Uniform spatial hash for static colliders. */
 export class StaticGrid {
-  constructor(cell = 10, min = -240, max = 240) {
+  constructor(cell = 10, box = { x0: WORLD.x0 - 40, x1: WORLD.x1 + 40, z0: WORLD.z0 - 40, z1: WORLD.z1 + 40 }) {
     this.cell = cell;
-    this.min = min;
-    this.n = Math.ceil((max - min) / cell);
-    this.cells = new Array(this.n * this.n);
+    this.box = box;
+    this.n = Math.ceil((box.x1 - box.x0) / cell); // columns
+    this.m = Math.ceil((box.z1 - box.z0) / cell); // rows
+    this.cells = new Array(this.n * this.m);
     for (let i = 0; i < this.cells.length; i++) this.cells[i] = [];
     this.all = [];
   }
-  idx(v) {
-    return Math.max(0, Math.min(this.n - 1, Math.floor((v - this.min) / this.cell)));
+  ix(x) {
+    return Math.max(0, Math.min(this.n - 1, Math.floor((x - this.box.x0) / this.cell)));
+  }
+  iz(z) {
+    return Math.max(0, Math.min(this.m - 1, Math.floor((z - this.box.z0) / this.cell)));
   }
   add(c) {
     this.all.push(c);
-    const x0 = this.idx(c.minX);
-    const x1 = this.idx(c.maxX);
-    const z0 = this.idx(c.minZ);
-    const z1 = this.idx(c.maxZ);
+    const x0 = this.ix(c.minX);
+    const x1 = this.ix(c.maxX);
+    const z0 = this.iz(c.minZ);
+    const z1 = this.iz(c.maxZ);
     for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) this.cells[i + j * this.n].push(c);
     return c;
   }
@@ -38,10 +42,10 @@ export class StaticGrid {
   query(minX, minZ, maxX, maxZ, out) {
     out.length = 0;
     const stamp = nextStamp();
-    const x0 = this.idx(minX);
-    const x1 = this.idx(maxX);
-    const z0 = this.idx(minZ);
-    const z1 = this.idx(maxZ);
+    const x0 = this.ix(minX);
+    const x1 = this.ix(maxX);
+    const z0 = this.iz(minZ);
+    const z1 = this.iz(maxZ);
     for (let i = x0; i <= x1; i++) {
       for (let j = z0; j <= z1; j++) {
         const list = this.cells[i + j * this.n];
@@ -138,11 +142,14 @@ export class PhysicsWorld {
   }
 
   vehicleBounds(v) {
-    const lim = WORLD_HALF - 3;
-    if (v.x > lim) this.staticContact(v, -1, 0, v.x - lim, v.x + 1, v.z, null);
-    if (v.z > lim) this.staticContact(v, 0, -1, v.z - lim, v.x, v.z + 1, null);
-    if (v.z < -lim) this.staticContact(v, 0, 1, -lim - v.z, v.x, v.z - 1, null);
-    if (v.x < -lim) this.staticContact(v, 1, 0, -lim - v.x, v.x - 1, v.z, null);
+    const x0 = WORLD.x0 + 3;
+    const x1 = WORLD.x1 - 3;
+    const z0 = WORLD.z0 + 3;
+    const z1 = WORLD.z1 - 3;
+    if (v.x > x1) this.staticContact(v, -1, 0, v.x - x1, v.x + 1, v.z, null);
+    if (v.z > z1) this.staticContact(v, 0, -1, v.z - z1, v.x, v.z + 1, null);
+    if (v.z < z0) this.staticContact(v, 0, 1, z0 - v.z, v.x, v.z - 1, null);
+    if (v.x < x0) this.staticContact(v, 1, 0, x0 - v.x, v.x - 1, v.z, null);
     // Water: push back east (the ocean is to the west).
     const fx = v.x + Math.sin(v.h) * v.halfLength * 0.8;
     const fz = v.z + Math.cos(v.h) * v.halfLength * 0.8;
@@ -246,13 +253,12 @@ export class PhysicsWorld {
     const r = ch.radius;
     let nx = ch.x + ch.vx * dt;
     let nz = ch.z + ch.vz * dt;
-    const lim = WORLD_HALF - 2;
     // Deep water and the world edge block movement; test axes separately so we slide.
-    if (waterDepthAt(nx, ch.z) > 1.05 || Math.abs(nx) > lim) {
+    if (waterDepthAt(nx, ch.z) > 1.05 || nx < WORLD.x0 + 2 || nx > WORLD.x1 - 2) {
       nx = ch.x;
       ch.vx = 0;
     }
-    if (waterDepthAt(nx, nz) > 1.05 || Math.abs(nz) > lim) {
+    if (waterDepthAt(nx, nz) > 1.05 || nz < WORLD.z0 + 2 || nz > WORLD.z1 - 2) {
       nz = ch.z;
       ch.vz = 0;
     }

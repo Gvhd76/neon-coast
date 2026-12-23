@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshBuilder, col } from './MeshBuilder.js';
 import { makeOBB, makeCircle } from '../physics/Collision.js';
 import { RNG } from '../core/math.js';
-import { groundHeightAt, roundaboutAt, inCanal, bridgeAt } from './CityLayout.js';
+import { groundHeightAt, roundaboutAt, squareAt, inCanal, bridgeAt } from './CityLayout.js';
 
 // ---- Prop geometry ------------------------------------------------------------------------------
 
@@ -213,6 +213,28 @@ function treeGeo(detail = true) {
   return b.build();
 }
 
+/** A slim cypress, the tree of Persian gardens. */
+function cypressGeo(detail = true) {
+  const b = new MeshBuilder();
+  b.cylinder(0, 0, 0, 0.12, 0.16, 0.7, 6, col('#4e3d30'));
+  const pal = ['#1d3d22', '#2a5230', '#3a6a3a'];
+  const n = detail ? 13 : 4;
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    const r = 0.95 * Math.sin(Math.PI * (0.16 + u * 0.8)) * (1 - u * 0.35) + 0.05;
+    const y = 0.9 + u * 6.1;
+    const lumps = detail ? [[Math.cos(i * 2.4) * r * 0.16, y, Math.sin(i * 2.4) * r * 0.16, r]] : [[0, y, 0, r * 1.25]];
+    for (const [x, yy, z, rr] of lumps) {
+      const m = new THREE.Matrix4().makeTranslation(x, yy, z).multiply(new THREE.Matrix4().makeScale(rr, detail ? 0.95 : 1.6, rr));
+      b.addGeometry(new THREE.IcosahedronGeometry(1, detail ? 1 : 0), m, null, (p0, p1, p2) => {
+        const h = (p0[1] + p1[1] + p2[1]) / 3 - yy;
+        return col(pal[h > 0.25 ? 2 : h > -0.3 ? 1 : 0]);
+      });
+    }
+  }
+  return b.build();
+}
+
 function bushGeo() {
   const b = new MeshBuilder();
   const c = [0, 0.5, 0];
@@ -359,6 +381,7 @@ function makeTypes(mats) {
     lamp: { parts: [{ geo: lampGeo(), mat: mats.props, shadow: true }, { geo: lampBulbGeo(), mat: mats.lamps }, { geo: poolGeo(), mat: mats.lightPool, nightOnly: true }], lod: 1.0, collider: { circle: 0.16, h: 7 }, breakSpeed: 13, glow: [0, 6.75, 2.1] },
     palm: { parts: [{ geo: palmGeo(true), mat: mats.props, shadow: true }], far: [{ geo: palmGeo(false), mat: mats.props }], lod: 0.45, farLod: 2.2, collider: { circle: 0.28, h: 8 } },
     tree: { parts: [{ geo: treeGeo(true), mat: mats.props, shadow: true }], far: [{ geo: treeGeo(false), mat: mats.props }], lod: 0.55, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
+    cypress: { parts: [{ geo: cypressGeo(true), mat: mats.props, shadow: true }], far: [{ geo: cypressGeo(false), mat: mats.props }], lod: 0.55, farLod: 1.8, collider: { circle: 0.45, h: 7 } },
     bush: { parts: [{ geo: bushGeo(), mat: mats.props }], lod: 0.6 },
     bench: { parts: [{ geo: benchGeo(), mat: mats.props }], lod: 0.55, collider: { box: [0.95, 0.35], h: 0.5 }, breakSpeed: 9 },
     bin: { parts: [{ geo: binGeo(), mat: mats.props }], lod: 0.5, collider: { circle: 0.3, h: 1.05 }, breakSpeed: 4 },
@@ -404,7 +427,7 @@ export class Props {
     const T = this.types[type];
     if (!T) throw new Error(`unknown prop ${type}`);
     // Street furniture never lands on a roundabout's ring or in the canal.
-    if (!opts.force && (roundaboutAt(x, z, 0.8) || (inCanal(x, z) && !bridgeAt(x, z)))) return null;
+    if (!opts.force && (roundaboutAt(x, z, 0.8) || squareAt(x, z, 0.4) === 'ring' || (inCanal(x, z) && !bridgeAt(x, z)))) return null;
     const y = opts.y ?? groundHeightAt(x, z);
     const scale = opts.scale ?? 1;
     const rec = { type, x, y, z, rot, scale, broken: false, brokenAt: 0, matrix: new Float32Array(16), color: opts.color ? new THREE.Color(opts.color) : null, collider: null };
@@ -514,13 +537,20 @@ export class Props {
           cf++;
         }
       }
+      const send = (attr, n) => {
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(0, Math.max(1, n) * attr.itemSize);
+      };
       for (const m of M.near) {
+        send(m.instanceMatrix, cn);
+        if (m.instanceColor) send(m.instanceColor, cn);
         m.count = cn;
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
         m.visible = cn > 0 && (!m.userData.nightOnly || night > 0.12);
       }
       for (const m of M.far) {
+        send(m.instanceMatrix, cf);
         m.count = cf;
         m.instanceMatrix.needsUpdate = true;
         m.visible = cf > 0;

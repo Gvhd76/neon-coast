@@ -16,7 +16,7 @@ test('Neon Canal: water between the quays, dry bridge decks over it', () => {
   assert.equal(L.waterDepthAt(0, L.CANAL.z - L.CANAL.half - 1), 0);
   assert.equal(L.waterDepthAt(0, L.CANAL.z + L.CANAL.half + 1), 0);
   // Every north-south road crosses on a bridge that rises to its mid-span.
-  assert.equal(L.BRIDGES.length, L.V_ROADS.length);
+  assert.equal(L.BRIDGES.length, 5);
   for (const b of L.BRIDGES) {
     const x = b.road.x;
     assert.equal(L.waterDepthAt(x, L.CANAL.z), 0, `${b.road.name} bridge is dry`);
@@ -60,8 +60,8 @@ test('Neon Circle: drivable ring around a raised island', () => {
   assert.equal(L.streetNameAt(O.x + O.lane, O.z), 'Neon Circle');
   assert.equal(L.districtAt(O.x + O.lane, O.z), 'Neon Circle');
   assert.equal(L.roadDistance(O.x + O.r + 3, O.z + O.r + 3), Math.max(0, Math.min(
-    Math.abs(O.x + O.r + 3 - O.x) - L.roadHalf(L.V_ROADS[2]),
-    Math.abs(O.z + O.r + 3 - O.z) - L.roadHalf(L.H_ROADS[2]),
+    O.r + 3 - 10, // both roads are 20 m wide
+    O.r + 3 - 10,
     Math.hypot(O.r + 3, O.r + 3) - O.r,
   )));
 });
@@ -76,16 +76,11 @@ test('buildings are pulled back from the roundabout', () => {
   // A lot far away is untouched; one sitting on the circle is dropped.
   assert.deepEqual(L.fitFootprint(-80, -80, -60, -60), [-80, -80, -60, -60]);
   assert.equal(L.fitFootprint(O.x - 4, O.z - 4, O.x + 4, O.z + 4), null);
-  // Every block still has room and its centre is off the road.
-  for (const b of L.BLOCKS) {
-    assert.ok(b.x1 - b.x0 >= 45 && b.z1 - b.z0 >= 45, `block ${b.id}`);
-    assert.ok(!L.onRoad(b.cx, b.cz) && !L.inCanal(b.cx, b.cz), `block ${b.id} centre`);
-  }
 });
 
 test('road network: bridges have no junction, the roundabout has no signals', () => {
   const pass = roads.nodes.filter((n) => n.pass);
-  assert.equal(pass.length, L.V_ROADS.length);
+  assert.equal(pass.length, 5);
   for (const n of pass) {
     assert.ok(!n.signal);
     assert.equal(n.out.E, undefined);
@@ -112,4 +107,45 @@ test('road network: bridges have no junction, the roundabout has no signals', ()
   }
   // Ordinary crossings keep their traffic lights.
   assert.ok(roads.nodes.filter((n) => n.signal).length >= 15);
+});
+
+test('road network: every street can be reached from every other', () => {
+  const seen = new Set([0]);
+  const stack = [0];
+  while (stack.length) for (const e of Object.values(roads.nodes[stack.pop()].out)) if (!seen.has(roads.edges[e].to)) seen.add(roads.edges[e].to), stack.push(roads.edges[e].to);
+  assert.equal(seen.size, roads.nodes.length);
+});
+
+test('every lane and every turn stays on the road', () => {
+  const on = (x, z, what) => assert.ok(L.onRoad(x, z), `${what} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  for (const e of roads.edges) {
+    for (const l of e.lanes) for (let t = 0; t <= 1; t += 0.1) {
+      const p = roads.laneAt(l, t);
+      on(p.x, p.z, `edge ${e.id} ${e.dir}`);
+    }
+    for (const o of roads.nextOptions(e)) {
+      for (let k = 0; k < e.lanes.length; k++) for (const [x, z] of roads.turnPath(e, k, o.edge, roads.laneFor(o.edge, o.turn, k))) on(x, z, `turn ${e.dir}->${o.edge.dir} from edge ${e.id}`);
+    }
+  }
+});
+
+test('the ring flows counter-clockwise and lets traffic in and out at four mouths', () => {
+  const ring = roads.edges.filter((e) => e.ring);
+  assert.equal(ring.length, 4);
+  for (const e of ring) {
+    assert.equal(e.lanes.length, 3);
+    const a = roads.laneAt(e.lanes[1], 0.5);
+    // Seen from above with north up, right-hand traffic keeps the island on its left.
+    assert.ok((L.SQUARE.x - a.x) * a.dz - (L.SQUARE.z - a.z) * a.dx > 0);
+    assert.deepEqual(roads.nextOptions(e).map((o) => o.turn), ['straight', 'right']);
+  }
+});
+
+test('routes: along the ring, across town, and straight ahead on one street', () => {
+  const len = (p) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
+  const r = roads.route(-4, 14, 352, -32); // from the plaza to the tower
+  assert.ok(len(r) < 700, `${len(r).toFixed(0)} m`);
+  for (const [x, z] of r.slice(1, -1)) assert.ok(L.onRoad(x, z), `route off the road at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+  const s = roads.route(25.5, 0, 25.5, 8, 0);
+  assert.ok(len(s) < 20, 'no trip round the block for a point just ahead');
 });

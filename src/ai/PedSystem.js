@@ -191,7 +191,7 @@ export class PedSystem {
     const px = g.player.x;
     const pz = g.player.z;
     for (let tries = 0; tries < 10; tries++) {
-      const pt = this.graph.randomPoint(() => this.rng.next());
+      const pt = this.graph.randomPoint(() => this.rng.next(), px, pz);
       const d = Math.hypot(pt.x - px, pt.z - pz);
       if (d > 95 || d < (initial ? 6 : 34)) continue;
       if (!initial && g.isVisible(pt.x, 1, pt.z, 1.5)) continue;

@@ -81,7 +81,7 @@ export class Ocean {
     for (let z = -1400; z <= 1400; ) {
       zs.push(z);
       const a = Math.abs(z);
-      z += a < 260 ? 4 : a < 600 ? 12 : 60;
+      z += a < 420 ? 4 : a < 600 ? 12 : 60;
     }
     this.uniforms = THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
@@ -137,7 +137,7 @@ export class Ocean {
     const Z = thin(zs);
     const cuts = (list, marks) => [0, ...marks.map((m) => list.findIndex((v) => (list[0] > list.at(-1) ? v <= m : v >= m))), list.length - 1];
     const cx = cuts(X, [-260]);
-    const cz = cuts(Z, [-260, -130, 0, 130, 260]);
+    const cz = cuts(Z, [-420, -280, -140, 0, 140, 280, 420]);
     for (let u = 0; u < cx.length - 1; u++) {
       for (let v = 0; v < cz.length - 1; v++) {
         const pos = [];

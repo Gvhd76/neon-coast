@@ -33,6 +33,7 @@ test('walkways stay off the roads and out of the sea; crossings span one road', 
     if (e.cross) {
       assert.ok(roadSamples > 0, 'crossing should cross a road');
       const rn = roads.nodes[e.cross.node];
+      if (e.cross.ring) continue; // the zebras over the Azadi ring
       // The crossing is next to its intersection, across the road of the given axis.
       if (e.cross.axis === 0) assert.ok(Math.abs((A.x + B.x) / 2 - rn.x) < 1.5 && Math.abs(A.z - B.z) < 0.01);
       else assert.ok(Math.abs((A.z + B.z) / 2 - rn.z) < 1.5 && Math.abs(A.x - B.x) < 0.01);

@@ -129,13 +129,13 @@ export class PoliceSystem {
   spawnUnit(nearX, nearZ, opts = {}) {
     const g = this.game;
     for (let tries = 0; tries < 14; tries++) {
-      const lp = this.roads.randomLanePoint(() => this.rng.next());
+      const lp = this.roads.randomLanePoint(() => this.rng.next(), { x: nearX, z: nearZ, r: 150 });
       const d = Math.hypot(lp.x - nearX, lp.z - nearZ);
       if (d < 70 || d > 150) continue;
       const pd = Math.hypot(lp.x - g.player.x, lp.z - g.player.z);
       if (pd < 55 || g.isVisible(lp.x, 1, lp.z, 4)) continue;
       if (!g.vehicles.isClear(lp.x, lp.z, 9)) continue;
-      const v = g.vehicles.spawn('interceptor', lp.x, lp.z, Math.atan2(lp.edge.dx, lp.edge.dz), { npcDriver: true, parked: false, fuel: 1 });
+      const v = g.vehicles.spawn('interceptor', lp.x, lp.z, lp.h, { npcDriver: true, parked: false, fuel: 1 });
       v.vx = Math.sin(v.h) * 10;
       v.vz = Math.cos(v.h) * 10;
       return this.addUnit(v, opts.state || 'pursue');
@@ -177,7 +177,7 @@ export class PoliceSystem {
     let best = null;
     let bd = 1e9;
     for (const n of this.roads.nodes) {
-      if (n.pass) continue;
+      if (n.pass || n.ring) continue;
       const dx = n.x - pv.x;
       const dz = n.z - pv.z;
       const d = Math.hypot(dx, dz);
@@ -374,7 +374,7 @@ export class PoliceSystem {
     const graph = g.peds?.graph;
     if (!graph) return;
     for (let tries = 0; tries < 10; tries++) {
-      const pt = graph.randomPoint(() => this.rng.next());
+      const pt = graph.randomPoint(() => this.rng.next(), this.game.player.x, this.game.player.z);
       const d = Math.hypot(pt.x - g.player.x, pt.z - g.player.z);
       if (d < 35 || d > 90 || g.isVisible(pt.x, 1, pt.z, 1.5)) continue;
       const o = this.takeOfficer();

@@ -14,7 +14,10 @@ import {
   PIER,
   CURB,
   SIDEWALK,
-  WORLD_HALF,
+  WORLD,
+  WORLD_CENTER,
+  JUNCTIONS,
+  CITY_BLOCKS,
   roadHalf,
   beachHeight,
   pierDeckHeight,
@@ -24,16 +27,20 @@ import {
   ROUNDABOUTS,
   isStreet,
   fitFootprint,
+  onRoad,
 } from './CityLayout.js';
 import { CROSSWALK_GAP, CROSSWALK_W, STOP_LINE } from './RoadNetwork.js';
 import { buildRoundabout, buildCanal } from './Landmarks.js';
+import { ChunkStream, CHUNK, newBuilders, noBuilders, makeMeshes } from './ChunkStream.js';
+import { SQUARE, rectMinusSquare, clipOutsideSquare, sqPoint } from './SquareLayout.js';
+import { buildQuarterBlock, buildVerges } from './Quarters.js';
+import { buildSquareRoad, buildIsland, buildTower } from './Azadi.js';
 
 const PASTELS = ['#ffc9d6', '#b8f2e6', '#ffe1b8', '#d9c9ff', '#fff1bd', '#c3e3ff', '#ffd6a5', '#cdeac0', '#fcd5ce'];
 // One family of colours for every neon in town: pink, aqua and violet, with a little blue.
-const NEONS = ['#ff3c8e', '#25f4ee', '#b44dff', '#ff3c8e', '#25f4ee', '#4d7dff'];
-const CHUNK = 100;
+export const NEONS = ['#ff3c8e', '#25f4ee', '#b44dff', '#ff3c8e', '#25f4ee', '#4d7dff'];
 
-const rectPoly = (x0, z0, x1, z1) => [
+export const rectPoly = (x0, z0, x1, z1) => [
   [x0, z1],
   [x1, z1],
   [x1, z0],
@@ -96,48 +103,100 @@ export function rectMinusDisk(x0, z0, x1, z1, o, R, steps = 12) {
   return out;
 }
 
+const NO_PHYSICS = { addStatic: (c) => c };
+const NO_PROPS = { add: () => null };
+
 /**
  * Builds all static city geometry, colliders and prop placements.
- * Geometry is merged per 100 m chunk and per material so the whole city draws in ~40 calls.
+ *
+ * The work is cut into jobs (a block, a stretch of road ...). Every job runs once at start-up only
+ * for its data (colliders, props, lights, parking spots); its geometry is made later, by the same
+ * code with the same random numbers, when the ChunkStream loads the chunk it belongs to. The
+ * landmarks at the sea (pier, canal, Neon Circle) are small and always loaded.
  */
 export class CityBuilder {
   constructor(materials, physics, props) {
     this.mats = materials;
-    this.physics = physics;
-    this.props = props;
+    this.physics = this.realPhysics = physics;
+    this.props = this.realProps = props;
     this.rng = new RNG(1985);
-    this.chunks = new Map();
     // Lights near street level that show up as reflections on wet asphalt: [x, y, z, size, r, g, b].
-    this.lightSpots = [];
-    this.ground = new MeshBuilder({ uv: true });
-    this.paver = new MeshBuilder({ uv: true });
-    this.markings = new MeshBuilder();
-    this.sand = new MeshBuilder({ uv: true });
+    this.lightSpots = this.realSpots = [];
+    this.out = noBuilders; // where geometry goes
+    this.cells = null; // while the landmarks are built: one set of builders per chunk
+    this.resident = []; // meshes of the landmarks
     this.animated = []; // { object, update(dt, t) }
     this.group = new THREE.Group();
-    this.parkedSpots = []; // where the game spawns parked vehicles
-    this.pedZones = []; // extra walkable loops
+    this.stream = new ChunkStream(this, this.group, materials);
+    this.taxiSpots = []; // taxi ranks round the Azadi square
     this.landmarks = []; // tall features (e.g. the Neon Circle spire)
   }
 
+  get ground() {
+    return this.out.ground;
+  }
+  get paver() {
+    return this.out.paver;
+  }
+  get markings() {
+    return this.out.markings;
+  }
+  get sand() {
+    return this.out.sand;
+  }
+
+  /** The mesh builders for something at (x, z). */
   chunk(x, z) {
-    const cx = Math.max(0, Math.min(3, Math.floor((x + WORLD_HALF) / CHUNK)));
-    const cz = Math.max(0, Math.min(3, Math.floor((z + WORLD_HALF) / CHUNK)));
-    const key = cx + cz * 4;
-    let c = this.chunks.get(key);
-    if (!c) {
-      c = {
-        cx: -WORLD_HALF + (cx + 0.5) * CHUNK,
-        cz: -WORLD_HALF + (cz + 0.5) * CHUNK,
-        buildings: new MeshBuilder({ uv: true, extra: { atlas: 4, seed: 1 } }),
-        details: new MeshBuilder(),
-        neon: new MeshBuilder(),
-        signs: new MeshBuilder({ uv: true }),
-        meshes: [],
-      };
-      this.chunks.set(key, c);
-    }
-    return c;
+    if (!this.cells) return this.out;
+    const { i, j } = ChunkStream.cell(x, z);
+    const key = i + j * 100;
+    if (!this.cells.has(key)) this.cells.set(key, newBuilders());
+    return this.cells.get(key);
+  }
+
+  /** Register (and run for its data) a piece of the city inside box = [x0, z0, x1, z1]. */
+  job(box, fn, seed = null) {
+    const old = this.rng;
+    if (seed !== null) this.rng = new RNG(seed);
+    const job = { fn, s: this.rng.s, box };
+    fn();
+    this.rng = old;
+    this.stream.add(job);
+  }
+
+  /** A job that is nothing but geometry (no data to collect at start-up). */
+  geoJob(box, fn) {
+    this.stream.add({ fn, s: 0, box });
+  }
+
+  /** Run a job again, this time for its geometry only. */
+  replay(job, builders) {
+    const rng = this.rng;
+    this.rng = new RNG(0);
+    this.rng.s = job.s;
+    this.out = builders;
+    this.physics = NO_PHYSICS;
+    this.props = NO_PROPS;
+    const { taxiSpots } = this;
+    this.lightSpots = [];
+    this.taxiSpots = [];
+    job.fn();
+    this.taxiSpots = taxiSpots;
+    this.lightSpots = this.realSpots;
+    this.props = this.realProps;
+    this.physics = this.realPhysics;
+    this.out = noBuilders;
+    this.rng = rng;
+  }
+
+  /** Build something that stays loaded for good. */
+  permanent(fn) {
+    this.cells = new Map();
+    this.out = newBuilders();
+    fn();
+    for (const b of [this.out, ...this.cells.values()]) this.resident.push(...makeMeshes(b, this.mats, this.group, false));
+    this.cells = null;
+    this.out = noBuilders;
   }
 
   // ---- low-level helpers -------------------------------------------------------------------
@@ -324,49 +383,79 @@ export class CityBuilder {
   // ---- ground ------------------------------------------------------------------------------
 
   buildGround() {
-    const G = this.ground;
     const cn = CANAL.z - CANAL.half;
     const cs = CANAL.z + CANAL.half;
-    // Asphalt base under every road (the canal cuts through it; bridges carry the roads over).
-    G.flat(H_EXTENT.x0, V_EXTENT.z0, H_EXTENT.x1, cn, 0, col('#3d4046'), 9);
-    G.flat(H_EXTENT.x0, cs, H_EXTENT.x1, V_EXTENT.z1, 0, col('#3d4046'), 9);
     // Darker patches and manholes for texture.
-    for (let i = 0; i < 70; i++) {
-      const r = this.rng.next() < 0.5 ? V_ROADS[this.rng.int(0, V_ROADS.length - 1)] : null;
+    const patches = [];
+    const patch = (r, vs, hs, z0, z1, x0, x1) => {
+      const v = r.next() < 0.5 ? vs[r.int(0, vs.length - 1)] : null;
       let x;
       let z;
-      if (r) {
-        x = r.x + this.rng.range(-roadHalf(r) + 1, roadHalf(r) - 1);
-        z = this.rng.range(V_EXTENT.z0, V_EXTENT.z1);
+      if (v) {
+        x = v.x + r.range(-roadHalf(v) + 1, roadHalf(v) - 1);
+        z = r.range(z0, z1);
       } else {
-        const h = H_ROADS[this.rng.int(0, H_ROADS.length - 1)];
-        x = this.rng.range(H_EXTENT.x0, H_EXTENT.x1);
-        z = h.z + this.rng.range(-roadHalf(h) + 1, roadHalf(h) - 1);
+        const h = hs[r.int(0, hs.length - 1)];
+        x = r.range(x0, x1);
+        z = h.z + r.range(-roadHalf(h) + 1, roadHalf(h) - 1);
       }
-      if (Math.abs(z - CANAL.z) < CANAL.half + 3 || ROUNDABOUTS.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 4)) continue;
-      if (this.rng.next() < 0.5) {
-        const s = this.rng.range(1.2, 3.5);
-        this.markings.box(x, 0.004, z, s, 0.006, s * this.rng.range(0.6, 1.4), col('#34373c'), { sides: false });
-      } else {
-        this.markings.cylinder(x, 0.005, z, 0.45, 0.45, 0.01, 8, col('#2a2c30'));
+      if (Math.abs(z - CANAL.z) < CANAL.half + 3 || ROUNDABOUTS.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 4)) return;
+      if (r.next() < 0.5) {
+        const s = r.range(1.2, 3.5);
+        patches.push([x, z, s, s * r.range(0.6, 1.4)]);
+      } else patches.push([x, z, 0, 0]);
+    };
+    // (The old city's come from its own streets, so that it looks the way it always did.)
+    const cityV = V_ROADS.slice(0, 5);
+    const cityH = H_ROADS.filter((r) => ['north', 'coral', 'sunset', 'marina', 'canal', 'south'].includes(r.id));
+    for (let i = 0; i < 70; i++) patch(this.rng, cityV, cityH, -167.5, 167.5, -110, 167.5);
+    const r2 = new RNG(404);
+    for (let i = 0; i < 260; i++) patch(r2, V_ROADS, H_ROADS, V_EXTENT.z0, V_EXTENT.z1, H_EXTENT.x0, H_EXTENT.x1);
+    const good = patches.filter(([x, z]) => onRoad(x, z));
+
+    // Asphalt base under every road, chunk by chunk (the canal cuts through it; bridges carry the
+    // roads over).
+    for (let cx = WORLD.x0; cx < WORLD.x1; cx += CHUNK) {
+      for (let cz = WORLD.z0; cz < WORLD.z1; cz += CHUNK) {
+        const x0 = Math.max(cx, H_EXTENT.x0);
+        const x1 = Math.min(cx + CHUNK, H_EXTENT.x1);
+        const z0 = Math.max(cz, V_EXTENT.z0);
+        const z1 = Math.min(cz + CHUNK, V_EXTENT.z1);
+        if (x1 <= x0 || z1 <= z0) continue;
+        const mine = good.filter(([x, z]) => x >= cx && x < cx + CHUNK && z >= cz && z < cz + CHUNK);
+        this.geoJob([x0, z0, x1, z1], () => {
+          const c = col('#3d4046');
+          const flat = (a, b, d, e) => a < d && b < e && this.ground.flat(a, b, d, e, 0, c, 9);
+          const xc = Math.max(x0, Math.min(x1, CANAL.x1)); // the canal ends here
+          flat(x0, z0, xc, Math.min(z1, Math.max(z0, cn)));
+          flat(x0, Math.max(z0, Math.min(z1, cs)), xc, z1);
+          flat(xc, z0, x1, z1);
+          for (const [x, z, sx, sz] of mine) {
+            if (sx) this.markings.box(x, 0.004, z, sx, 0.006, sz, col('#34373c'), { sides: false });
+            else this.markings.cylinder(x, 0.005, z, 0.45, 0.45, 0.01, 8, col('#2a2c30'));
+          }
+        });
       }
-    }
-    for (const b of BLOCKS) {
-      // The side on the canal is a quay: its wall is built with the canal.
-      b.quay = b.row === CANAL.row - 1 ? 'z1' : b.row === CANAL.row ? 'z0' : null;
-      this.slab(b.x0, b.z0, b.x1, b.z1, { x0: true, x1: true, z0: true, z1: true }, b);
-    }
-    for (const s of STRIPS) {
-      const sides = { x0: s.side === 'x0', x1: s.side === 'x1', z0: s.side === 'z0', z1: s.side === 'z1' };
-      this.slab(s.x0, s.z0, s.x1, s.z1, sides, { type: 'strip', lot: this.innerLot(s.x0, s.z0, s.x1, s.z1, sides) });
     }
     // Promenade along the beach (it crosses the canal on the Ocean Drive bridge).
-    for (const [za, zb] of [[-WORLD_HALF - 40, cn], [cs, WORLD_HALF + 40]]) {
-      this.curbSide(PROMENADE.x1, Math.max(za, V_EXTENT.z0), PROMENADE.x1, Math.min(zb, V_EXTENT.z1), 'x1');
-      this.paver.flat(PROMENADE.x0, za, PROMENADE.x1, zb, CURB, col('#cdc2b4'), 4);
-      // A stripe of coloured tiles makes the promenade read from far away.
-      this.paver.flat(PROMENADE.x0 + 3.2, za, PROMENADE.x0 + 4.8, zb, CURB + 0.004, col('#d99a8c'), 4);
+    for (const [za, zb] of [[WORLD.z0 - 40, cn], [cs, WORLD.z1 + 40]]) {
+      for (let z = za; z < zb; z += 60) {
+        const e = Math.min(zb, z + 60);
+        this.geoJob([PROMENADE.x0, z, PROMENADE.x1, e], () => {
+          const a = Math.max(z, V_EXTENT.z0);
+          const b = Math.min(e, V_EXTENT.z1);
+          if (b > a) this.curbSide(PROMENADE.x1, a, PROMENADE.x1, b, 'x1');
+          this.paver.flat(PROMENADE.x0, z, PROMENADE.x1, e, CURB, col('#cdc2b4'), 4);
+          // A stripe of coloured tiles makes the promenade read from far away.
+          this.paver.flat(PROMENADE.x0 + 3.2, z, PROMENADE.x0 + 4.8, e, CURB + 0.004, col('#d99a8c'), 4);
+        });
+      }
     }
+    const basin = STRIPS.find((s) => s.id === 'basin');
+    this.geoJob([basin.x0, basin.z0, basin.x1, basin.z1], () => {
+      const sides = { x0: false, x1: true, z0: false, z1: false };
+      this.slab(basin.x0, basin.z0, basin.x1, basin.z1, sides, { type: 'strip', lot: this.innerLot(basin.x0, basin.z0, basin.x1, basin.z1, sides) });
+    });
     this.buildMarkings();
   }
 
@@ -389,6 +478,7 @@ export class CityBuilder {
   }
 
   slab(x0, z0, x1, z1, sides, block) {
+    if (block.square) return this.squareSlab(x0, z0, x1, z1, block);
     if (block.cuts && block.cuts.length) return this.cutSlab(x0, z0, x1, z1, block, block.cuts[0]);
     if (block.quay) sides = { ...sides, [block.quay]: 'quay' };
     if (sides.x0) this.curbSide(x0, z0, x0, z1, 'x0');
@@ -416,6 +506,12 @@ export class CityBuilder {
       gas: '#c8c2b8',
       strip: '#c2bbaf',
       plaza: null,
+      garden: '#62b04f',
+      tgarden: '#5da24c',
+      pitch: '#58a548',
+      industry: '#a9a59b',
+      tehran: '#cbc3b6',
+      bazaar: '#cfc4b2',
     };
     const t = block.type;
     if (t === 'plaza' || t === 'hotels') {
@@ -476,6 +572,39 @@ export class CityBuilder {
     else this.ground.poly(lot, CURB + 0.004, col(lotColors[block.type] || '#d6d0c5'), 6);
   }
 
+  /** Block slab with a corner on the Azadi ring. */
+  squareSlab(x0, z0, x1, z1, block) {
+    const c = col('#9d988e');
+    const edge = col('#c9c3b8');
+    const e = 0.35;
+    for (const [ax, az, bx, bz, side] of [[x0, z0, x1, z0, 'z0'], [x0, z1, x1, z1, 'z1'], [x0, z0, x0, z1, 'x0'], [x1, z0, x1, z1, 'x1']]) {
+      for (const [px, pz, qx, qz] of clipOutsideSquare(ax, az, bx, bz)) {
+        this.curbSide(px, pz, qx, qz, side);
+        if (side === 'z0') this.markings.flat(px, pz, qx, pz + e, CURB + 0.003, edge);
+        if (side === 'z1') this.markings.flat(px, pz - e, qx, pz, CURB + 0.003, edge);
+        if (side === 'x0') this.markings.flat(px, pz, px + e, qz, CURB + 0.003, edge);
+        if (side === 'x1') this.markings.flat(px - e, pz, px, qz, CURB + 0.003, edge);
+      }
+    }
+    const S = rectMinusSquare(x0, z0, x1, z1, 0, 24);
+    this.ovalCurb(S.t0, S.t1, 0, 24, true, c);
+    this.paver.poly(S.poly, CURB, col('#c6bfb4'), 4);
+    const L = block.lot;
+    this.paver.poly(rectMinusSquare(L.x0, L.z0, L.x1, L.z1, 6.5, 24).poly, CURB + 0.004, col('#d3cabb'), 4);
+  }
+
+  /** Kerb along the oval at `inset` from angle t0 to t1, facing the ring road. */
+  ovalCurb(t0, t1, inset, n, facesIn, c) {
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = sqPoint(t0 + ((t1 - t0) * i) / n, inset);
+      const [bx, bz] = sqPoint(t0 + ((t1 - t0) * (i + 1)) / n, inset);
+      const q = [[ax, 0, az], [bx, 0, bz], [bx, CURB, bz], [ax, CURB, az]];
+      const toward = (az - bz) * (SQUARE.x - ax) + (bx - ax) * (SQUARE.z - az) > 0;
+      if (toward === facesIn) this.ground.quad(q[0], q[1], q[2], q[3], c);
+      else this.ground.quad(q[1], q[0], q[3], q[2], c);
+    }
+  }
+
   stripe(x0, z0, x1, z1, off, w, color, y = 0.012) {
     const dx = x1 - x0;
     const dz = z1 - z0;
@@ -507,31 +636,28 @@ export class CityBuilder {
     const yellow = col('#f5c33b');
     const segs = [];
     // How far a junction reaches along a road, and what kind it is.
-    const junction = (vi, hj, along) => {
-      const vr = V_ROADS[vi];
-      const hr = H_ROADS[hj];
-      const o = ROUNDABOUTS.find((k) => k.x === vr.x && k.z === hr.z);
+    const junction = (v, h, along) => {
+      const o = ROUNDABOUTS.find((k) => k.x === v.x && k.z === h.z);
       if (o) return { kind: 'round', ext: o.r };
-      if (!isStreet(hr)) return { kind: 'pass', ext: CANAL.half };
-      return { kind: 'x', ext: roadHalf(along === 'v' ? hr : vr) };
+      if (!isStreet(h)) return { kind: 'pass', ext: CANAL.half };
+      return { kind: 'x', ext: roadHalf(along === 'v' ? h : v) };
     };
     // Collect segments between adjacent intersections for every road.
-    V_ROADS.forEach((r, i) => {
-      for (let j = 0; j < H_ROADS.length - 1; j++) {
-        const a = junction(i, j, 'v');
-        const b = junction(i, j + 1, 'v');
-        segs.push({ road: r, x0: r.x, z0: H_ROADS[j].z + a.ext, x1: r.x, z1: H_ROADS[j + 1].z - b.ext, ends: [a.kind, b.kind] });
+    for (const r of [...V_ROADS, ...H_ROADS]) {
+      if (!isStreet(r)) continue;
+      const vert = V_ROADS.includes(r);
+      const at = JUNCTIONS.filter((j) => (vert ? j.v : j.h) === r).map((j) => ({ c: vert ? j.h.z : j.v.x, ...junction(j.v, j.h, vert ? 'v' : 'h') }));
+      if (r.from === 'square') at.push({ c: r.c0, kind: 'round', ext: 2 });
+      if (r.to === 'square') at.push({ c: r.c1, kind: 'round', ext: 2 });
+      at.sort((a, b) => a.c - b.c);
+      for (let i = 0; i < at.length - 1; i++) {
+        const u0 = at[i].c + at[i].ext;
+        const u1 = at[i + 1].c - at[i + 1].ext;
+        const ends = [at[i].kind, at[i + 1].kind];
+        segs.push(vert ? { road: r, x0: r.x, z0: u0, x1: r.x, z1: u1, ends } : { road: r, x0: u0, z0: r.z, x1: u1, z1: r.z, ends });
       }
-    });
-    H_ROADS.forEach((r, j) => {
-      if (!isStreet(r)) return;
-      for (let i = 0; i < V_ROADS.length - 1; i++) {
-        const a = junction(i, j, 'h');
-        const b = junction(i + 1, j, 'h');
-        segs.push({ road: r, x0: V_ROADS[i].x + a.ext, z0: r.z, x1: V_ROADS[i + 1].x - b.ext, z1: r.z, ends: [a.kind, b.kind] });
-      }
-    });
-    for (const s of segs) {
+    }
+    for (const s of segs) this.geoJob([Math.min(s.x0, s.x1), Math.min(s.z0, s.z1), Math.max(s.x0, s.x1), Math.max(s.z0, s.z1)], () => {
       const hw = roadHalf(s.road);
       const L = Math.hypot(s.x1 - s.x0, s.z1 - s.z0);
       const ux = (s.x1 - s.x0) / L;
@@ -588,18 +714,17 @@ export class CityBuilder {
           this.stripe(ax, az, cx, cz, o, 0.6, white);
         }
       }
-    }
+    });
   }
 
   // ---- beach, ocean edge, pier --------------------------------------------------------------
 
   buildBeach() {
-    const S = this.sand;
     const x0 = PROMENADE.x0;
     const xs = [];
     for (let x = x0; x > -260; x -= x > -175 ? 3 : 10) xs.push(x);
     const zs = [];
-    for (let z = -WORLD_HALF - 60; z <= WORLD_HALF + 60; z += 4) zs.push(z);
+    for (let z = WORLD.z0 - 60; z <= WORLD.z1 + 60; z += 4) zs.push(z);
     // Extra rows so the canal's channel has steep banks.
     for (const e of [CANAL.z - CANAL.half, CANAL.z + CANAL.half]) zs.push(e - 0.05, e + 0.05);
     zs.sort((a, b) => a - b);
@@ -612,8 +737,9 @@ export class CityBuilder {
       const n = (Math.sin(x * 0.7 + z * 0.31) + Math.sin(z * 1.3)) * 0.02;
       return dry.clone().offsetHSL(0, 0, n);
     };
-    for (let i = 0; i < xs.length - 1; i++) {
-      for (let j = 0; j < zs.length - 1; j++) {
+    const band = (j0, j1) => {
+      const S = this.sand;
+      for (let i = 0; i < xs.length - 1; i++) for (let j = j0; j < j1; j++) {
         const xa = xs[i];
         const xb = xs[i + 1];
         const za = zs[j];
@@ -631,6 +757,10 @@ export class CityBuilder {
           [xb / 5, za / 5],
         ]);
       }
+    };
+    for (let j = 0; j < zs.length - 1; j += 15) {
+      const k = Math.min(zs.length - 1, j + 15);
+      this.geoJob([-200, zs[j], x0, zs[k]], () => band(j, k));
     }
     // Beach furniture.
     const r = this.rng;
@@ -665,10 +795,28 @@ export class CityBuilder {
       this.props.add('bench', PROMENADE.x0 + 3.0, z + 4.5, -Math.PI / 2);
       if (r.chance(0.6)) this.props.add('bin', PROMENADE.x0 + 2.6, z + 7.5, 0);
     }
+    // The new stretches north and south.
+    const n = new RNG(4021);
+    for (const [za, zb] of [[-340, -200], [200, 340]]) {
+      for (let z = za; z < zb; z += n.range(10, 17)) {
+        const x = n.range(-138, -124);
+        this.props.add('umbrella', x, z, n.range(0, 6), { color: n.pick(umbrellaColors) });
+        if (n.chance(0.8)) this.props.add('lounger', x + n.range(-1.8, -1.2), z + n.range(-1, 1), Math.PI / 2 + n.range(-0.3, 0.3));
+      }
+      this.props.add('lifeguard', -142, (za + zb) / 2, -Math.PI / 2);
+      for (let i = 0; i < 10; i++) this.props.add('rock', n.range(-162, -150), n.range(za, zb), n.range(0, 6), { scale: n.range(0.6, 1.6) });
+      for (let z = za; z <= zb; z += 9) this.props.add('palm', PROMENADE.x0 + 1.2, z + n.range(-1, 1), n.range(0, 6), { scale: n.range(0.9, 1.15) });
+      for (let z = za + 8; z <= zb; z += 24) {
+        this.props.add('lamp', PROMENADE.x1 - 0.6, z, Math.PI / 2);
+        this.props.add('bench', PROMENADE.x0 + 3.0, z + 4.5, -Math.PI / 2);
+      }
+    }
     // Volleyball net.
-    const C = this.chunk(-132, 40);
-    for (const z of [36, 46]) C.details.box(-132, 1.2, z, 0.1, 2.4, 0.1, col('#f2f2f2'));
-    C.details.box(-132, 2.1, 41, 0.04, 0.8, 10, col('#222831'));
+    this.geoJob([-133, 35, -131, 47], () => {
+      const C = this.chunk(-132, 40);
+      for (const z of [36, 46]) C.details.box(-132, 1.2, z, 0.1, 2.4, 0.1, col('#f2f2f2'));
+      C.details.box(-132, 2.1, 41, 0.04, 0.8, 10, col('#222831'));
+    });
   }
 
   buildPier() {
@@ -980,7 +1128,7 @@ export class CityBuilder {
   storeFront(block, poly, y0, signId, signFace = null) {
     const front = this.frontFn(block);
     const r = this.rng;
-    const shopSigns = ['diner', 'bar', 'surf', 'pizza', 'arcade', 'laundry', 'cafe', 'books', 'records', 'gym', 'tacos', 'bank', 'cinema'];
+    const shopSigns = this.shopSigns || ['diner', 'bar', 'surf', 'pizza', 'arcade', 'laundry', 'cafe', 'books', 'records', 'gym', 'tacos', 'bank', 'cinema'];
     for (let i = 0; i < poly.length; i++) {
       const p0 = poly[i];
       const p1 = poly[(i + 1) % poly.length];
@@ -1202,6 +1350,7 @@ export class CityBuilder {
         this.buildHospital(b);
         break;
       default:
+        buildQuarterBlock(this, b);
         break;
     }
   }
@@ -1544,57 +1693,6 @@ export class CityBuilder {
     this.streetProps(b, { tree: 'tree' });
   }
 
-  buildStrips() {
-    const r = this.rng;
-    // North & south: warehouses facing the perimeter roads.
-    for (const s of STRIPS) {
-      if (s.id === 'basin') continue;
-      const sides = { x0: s.side === 'x0', x1: false, z0: s.side === 'z0', z1: s.side === 'z1' };
-      const L = this.innerLot(s.x0, s.z0, s.x1, s.z1, sides);
-      if (s.id === 'east' || s.id === 'east2') {
-        for (let z = L.z0 + 4; z < L.z1 - 20; z += r.range(26, 34)) {
-          const w = r.range(18, 24);
-          this.warehouse(L.x0 + 3, z, Math.min(L.x1 - 4, L.x0 + 24), z + w, 3);
-          this.props.add('palm', L.x0 + 1.2, z - 3, 0);
-        }
-        for (let z = L.z0 + 10; z < L.z1; z += 30) this.props.add('lamp', s.x0 + 0.7, z, -Math.PI / 2);
-      } else {
-        const front = s.id === 'north' ? 0 : 2;
-        const zA = s.id === 'north' ? L.z1 - 22 : L.z0 + 4;
-        for (let x = L.x0 + 4; x < L.x1 - 30; x += r.range(30, 40)) {
-          const w = r.range(20, 28);
-          this.warehouse(x, zA, x + w, zA + 18, front);
-          this.props.add('palm', x - 3, s.id === 'north' ? L.z1 - 1.5 : L.z0 + 1.5, 0);
-        }
-        const lz = s.id === 'north' ? s.z1 - 0.7 : s.z0 + 0.7;
-        for (let x = L.x0 + 8; x < L.x1; x += 30) this.props.add('lamp', x, lz, s.id === 'north' ? 0 : Math.PI);
-      }
-    }
-    // Boundary wall with colourful mural panels.
-    const C1 = (x, z) => this.chunk(x, z).details;
-    const muralColors = ['#ff6f91', '#ffc75f', '#00c9a7', '#845ec2', '#4d8076', '#ff9671'];
-    const wallSeg = (x0, z0, x1, z1) => {
-      const L = Math.hypot(x1 - x0, z1 - z0);
-      const n = Math.ceil(L / 10);
-      for (let i = 0; i < n; i++) {
-        const xa = x0 + ((x1 - x0) * i) / n;
-        const za = z0 + ((z1 - z0) * i) / n;
-        const xb = x0 + ((x1 - x0) * (i + 1)) / n;
-        const zb = z0 + ((z1 - z0) * (i + 1)) / n;
-        const cx = (xa + xb) / 2;
-        const cz = (za + zb) / 2;
-        const ang = Math.atan2(xb - xa, zb - za);
-        C1(cx, cz).box(cx, CURB + 1.75, cz, 0.6, 3.5, L / n + 0.02, col(muralColors[i % muralColors.length]), { rotY: ang, topColor: col('#d9d3c7') });
-      }
-      const ang = Math.atan2(x1 - x0, z1 - z0);
-      this.physics.addStatic(makeOBB((x0 + x1) / 2, (z0 + z1) / 2, 0.4, L / 2, ang, -2, 5, 'wall'));
-    };
-    const E = WORLD_HALF - 1;
-    wallSeg(H_EXTENT.x0 - 8, -E, E, -E);
-    wallSeg(H_EXTENT.x0 - 8, E, E, E);
-    wallSeg(E, -E, E, E);
-  }
-
   buildBackdrop() {
     // Low-poly hills around the north, east and south horizon.
     const b = new MeshBuilder();
@@ -1602,8 +1700,8 @@ export class CityBuilder {
     const ring = (radius, height, count, a0, a1) => {
       for (let i = 0; i < count; i++) {
         const a = a0 + ((a1 - a0) * (i + r.next() * 0.5)) / count;
-        const x = Math.cos(a) * radius;
-        const z = Math.sin(a) * radius;
+        const x = WORLD_CENTER.x + Math.cos(a) * radius;
+        const z = WORLD_CENTER.z + Math.sin(a) * radius;
         const h = height * r.range(0.5, 1.2);
         const w = r.range(60, 120);
         const geo = new THREE.ConeGeometry(w, h, 5, 1);
@@ -1614,77 +1712,72 @@ export class CityBuilder {
         });
       }
     };
-    ring(420, 70, 18, -Math.PI * 0.42, Math.PI * 0.42);
-    ring(560, 120, 16, -Math.PI * 0.5, Math.PI * 0.5);
-    ring(420, 55, 6, Math.PI * 0.42, Math.PI * 0.62);
-    ring(420, 55, 6, -Math.PI * 0.62, -Math.PI * 0.42);
+    ring(620, 95, 22, -Math.PI * 0.42, Math.PI * 0.42);
+    ring(780, 160, 18, -Math.PI * 0.5, Math.PI * 0.5);
+    ring(620, 70, 7, Math.PI * 0.42, Math.PI * 0.62);
+    ring(620, 70, 7, -Math.PI * 0.62, -Math.PI * 0.42);
     return b.build();
   }
 
   // ---- assembly -----------------------------------------------------------------------------
 
-  async build(scene, onProgress = () => {}) {
+  async build(scene, onProgress = () => {}, focus = POI.plaza, radius = 250) {
     const tick = () => new Promise((res) => setTimeout(res, 0));
     this.buildGround();
-    for (const o of ROUNDABOUTS) buildRoundabout(this, o);
-    buildCanal(this);
-    onProgress(0.1);
+    this.permanent(() => {
+      for (const o of ROUNDABOUTS) buildRoundabout(this, o);
+      buildCanal(this);
+    });
+    onProgress(0.08);
     await tick();
     this.buildBeach();
-    this.buildPier();
+    this.permanent(() => this.buildPier());
+    onProgress(0.12);
+    await tick();
+    const block = (b, seed) =>
+      this.job(
+        [b.x0, b.z0, b.x1, b.z1],
+        () => {
+          this.slab(b.x0, b.z0, b.x1, b.z1, { x0: true, x1: true, z0: true, z1: true }, b);
+          this.buildBlock(b);
+        },
+        seed,
+      );
+    for (const b of CITY_BLOCKS) block(b, null);
     onProgress(0.2);
     await tick();
-    for (let i = 0; i < BLOCKS.length; i++) {
-      this.buildBlock(BLOCKS[i]);
-      if (i % 4 === 3) {
-        onProgress(0.2 + (0.55 * i) / BLOCKS.length);
-        await tick();
-      }
-    }
-    this.buildStrips();
-    onProgress(0.8);
+    BLOCKS.slice(CITY_BLOCKS.length).forEach((b, i) => block(b, 7001 + i * 97));
+    buildSquareRoad(this);
+    buildIsland(this);
+    buildTower(this);
+    buildVerges(this);
+    onProgress(0.3);
     await tick();
 
-    const M = this.mats;
-    const add = (geo, mat, opts = {}) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.receiveShadow = opts.receive ?? false;
-      m.castShadow = opts.cast ?? false;
-      m.matrixAutoUpdate = false;
-      m.updateMatrix();
-      this.group.add(m);
-      return m;
-    };
-    add(this.ground.build(), M.ground, { receive: true });
-    add(this.paver.build(), M.paver, { receive: true });
-    add(this.markings.build(), M.markings, { receive: true });
-    add(this.sand.build(), M.ground, { receive: true });
-    for (const c of this.chunks.values()) {
-      if (c.buildings.vertexCount) c.meshes.push({ m: add(c.buildings.build(), M.buildings, { cast: true, receive: true }), kind: 'buildings' });
-      if (c.details.vertexCount) c.meshes.push({ m: add(c.details.build(), M.props, { cast: true, receive: true }), kind: 'details' });
-      if (c.neon.vertexCount) c.meshes.push({ m: add(c.neon.build(), M.neon), kind: 'neon' });
-      if (c.signs.vertexCount) c.meshes.push({ m: add(c.signs.build(), M.signs), kind: 'signs' });
-      c.buildings = c.details = c.neon = c.signs = null;
-    }
+    this.mapColliders = this.realPhysics.grid.all.length;
     const hills = new THREE.Mesh(this.buildBackdrop(), new THREE.MeshLambertMaterial({ vertexColors: true }));
     hills.matrixAutoUpdate = false;
     this.backdrop = hills;
     scene.add(hills);
     scene.add(this.group);
+    // The chunks round the start of the game.
+    let k = 0;
+    for (const _ of this.stream.loadAll(focus.x, focus.z, radius)) {
+      void _;
+      onProgress(Math.min(0.88, 0.3 + ++k * 0.05));
+      await tick();
+    }
     onProgress(0.9);
   }
 
-  /** Chunk-level LOD: small details, neon and signs fade out beyond the detail distance. */
+  /** Streams chunks in and out round the camera; small details and signs only show nearby. */
   update(dt, t, camX, camZ, quality) {
-    const d2 = (quality.detailDistance + 70) ** 2;
-    for (const c of this.chunks.values()) {
-      const near = (c.cx - camX) ** 2 + (c.cz - camZ) ** 2 < d2;
-      for (const e of c.meshes) if (e.kind !== 'buildings') e.m.visible = near || e.kind === 'neon';
-    }
+    this.stream.update(camX, camZ, quality.drawDistance * 1.1, quality.detailDistance);
     for (const a of this.animated) a.update(dt, t);
   }
 
   setShadows(quality) {
-    for (const c of this.chunks.values()) for (const e of c.meshes) if (e.kind === 'buildings' || e.kind === 'details') e.m.castShadow = quality.shadows;
+    this.stream.setShadows(quality.shadows);
+    for (const e of this.resident) e.m.castShadow = e.cast && quality.shadows;
   }
 }

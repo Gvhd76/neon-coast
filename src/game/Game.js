@@ -185,7 +185,7 @@ export class Game {
     if (!document.fonts?.load) return;
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
-      await Promise.race([Promise.all([document.fonts.load('64px "Russo One"'), document.fonts.load('16px "Vazirmatn"')]), wait(2500)]);
+      await Promise.race([Promise.all([document.fonts.load('64px "Russo One"'), document.fonts.load('16px "Vazirmatn"', 'آ'), document.fonts.load('700 38px "Vazirmatn"', 'میدان')]), wait(2500)]);
     } catch (_) {
       /* fall back to system fonts */
     }
@@ -816,6 +816,7 @@ export class Game {
     const p = this.player;
     this.area = districtAt(p.x, p.z);
     this.street = streetNameAt(p.x, p.z) || '';
+    if (this.street === this.area) this.street = ''; // on the Azadi square
   }
 
   get wantedFlash() {

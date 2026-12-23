@@ -158,6 +158,7 @@ export class VehicleManager {
       this.spawn(models[i % models.length], s.x, s.z, s.heading + (rng.next() - 0.5) * 0.06);
     }
     for (const s of city.policeSpots || []) this.spawn('interceptor', s.x, s.z, s.heading);
+    for (const s of city.taxiSpots || []) this.spawn('taxi', s.x, s.z, s.heading);
     return starter;
   }
 }
