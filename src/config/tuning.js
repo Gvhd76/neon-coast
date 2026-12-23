@@ -152,6 +152,7 @@ export const FOOT = {
   jogAt: [0.66, 0.58], // خم دسته برای شروع دویدن، و برای برگشتن به راه رفتن
   sprint: 7.2,
   aim: 2.1,
+  aimTurn: 13, // چرخیدن پاها به سمت هدف؛ بالاتنه زودتر می‌چرخد (the feet; the upper body leads)
   jump: 6.4, // take-off speed (m/s)
   jumpPrep: [0.13, 0.05], // crouch before take-off (s): from standing, from a run
   jumpEarly: 0.16, // a jump asked for this long before landing still counts (s)

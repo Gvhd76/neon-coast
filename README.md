@@ -220,7 +220,7 @@ through its scope.
   leather boots and every shop outfit are built as shells of the body itself
   (`src/entities/HeroClothes.js`), so they bend with it and never clip. Three levels of detail
   (about 51k / 23k / 14k triangles; low quality uses the middle one). The game's own procedural
-  animator drives his 28 bones (gait blending, foot IK, aiming, steering), so every animation
+  animator drives his 36 bones (gait blending, foot IK, aiming, steering), so every animation
   and the seat fitting carry over. `docs/HERO_PIPELINE.md` explains how the model is made,
   its limits, and how an artist can sculpt it further in Blender without code changes.
 
@@ -283,8 +283,9 @@ through its scope.
   with crossed arms, flee or fight back.
 - The player: third-person character with walk, run, sprint and jump animations, plus animated getting in and
   out of cars, including carjacking.
-- **Skeleton and motion (v1.6)**: everyone shares a 28-bone rig: pelvis, a three-part spine,
-  chest, neck and head; collarbones, upper arms, forearms, hands, finger and thumb groups;
+- **Skeleton and motion (v1.6)**: everyone shares a 36-bone rig: pelvis, a three-part spine,
+  chest, neck and head; collarbones, upper arms, forearms, hands, and since v1.25 an index finger, the
+  other fingers and a thumb with two joints each;
   thighs, shins, feet and toes. Joints sit on the real pivots, the skin blends smoothly across
   elbows, knees, wrists, ankles, shoulders and the waist, knees only bend backwards and elbows
   only forwards. Walking, running and sprinting blend with speed; the stride follows speed so
@@ -368,21 +369,24 @@ through its scope.
   ammunition, dummies at 5, 15, 30 and 60 m that get up again, damage numbers, the hit boxes, low and tall
   covers, and a close look at every gun (turn it, fire it, open it). The city sleeps meanwhile, nothing is
   saved, and leaving puts everything back as it was.
-- **Handling (v1.5)**: the slide blows back on every shot and locks open when the pistol runs
-  dry; the shotgun is pumped and the sniper bolt worked after each shot. When you are not aiming,
-  guns are held at a two-handed low ready for a few seconds. Reloading is animated: the
-  magazine drops, the hand fetches a fresh one from the belt, seats it and racks the action;
-  the shotgun is fed shell by shell. Recoil kicks the gun up and back (harder on the pistol and
-  shotgun) and the chest absorbs some of it. Muzzle flashes are star-shaped and differ shot to
-  shot.
+- **Holding a gun (v1.25)**: `entities/GunHold.js`. The gun gets its place first (in the shoulder,
+  lowered, across the chest on the run, in front of the chest while loading, folded up at a wall, hanging in
+  the right hand) and then both arms are solved so that the hands lie on it exactly as fitted in
+  `combat/guns/grips.js`, on every body size. The index finger lies along the frame and goes to the trigger
+  only to fire. The upper body turns to the target before the feet do; the stance has the left foot
+  forward and the head down to the stock. The kick runs from the hand to the shoulder and the chest, for
+  every gun in its own way (`FEEL` in `config/weapons.js`).
+- **Loading (v1.25)**: the left hand pulls the magazine, drops it, brings a new one from the belt, seats it
+  and works the charging handle, slide or (right hand) the sniper's bolt; the revolver swings open, drops its
+  cases and takes a speed loader; the shotgun takes one shell after the other and can be fired in between.
+- **Worn guns (v1.25)**: the guns you own hang on the belt and across the back (two of each, those used last
+  first), one draw call each, and are drawn from there and put back. Officers wear their pistol on the hip.
 - **Brass and reload sounds (v1.5.1)**: every shot throws a brass case out to the right of the
   gun (a red hull from the shotgun as it is pumped, a long case from the sniper as the bolt is
   worked). Cases bounce, tumble and roll on the ground with a small metallic tink, then fade
   out. Empty magazines fall from the gun and lie on the ground. Reload sounds follow the
   animation: magazine out, magazine in, then the slide, charging handle or bolt; the shotgun
   clicks in each shell and is pumped at the end.
-- Carry and aim poses: rifles rest at the shoulder, pistols are held with two hands, and the arms
-  reach the gun through inverse kinematics on every body size.
 - Melee punches and swings with knockback. Guns fire visible tracers with muzzle flashes and
   recoil, and can hit people, cars and walls. Headshots while aiming.
 - Buy weapons and ammo at **Neon Arms**. Weapons also lie around the city and respawn later.

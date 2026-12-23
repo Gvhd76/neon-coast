@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { createHeroMesh, heroAssetReady, HERO_RIM } from './HeroModel.js';
+import { BONES, PARENT, B } from './HeroRig.js';
 import { SKIN_TONES, FACE_TYPES, faceUV, torsoUV, armUV, skinRow, WHITE_UV, FACE_V0, HERO_SKIN, HERO_HAIR, faceAtlas } from './FacePainter.js';
 
-// Humanoid built from rounded primitives (prisms, ellipsoids, lofts), skinned to a 28-bone
+// Humanoid built from rounded primitives (prisms, ellipsoids, lofts), skinned to a 36-bone
 // skeleton: pelvis, a three-part spine, chest, neck and head; collarbones, upper arms, forearms,
-// hands with the fingers and the thumb as two groups; thighs, shins, feet and toes. Vertices near
+// hands with the index finger, the other three together and the thumb, each with two joints; thighs, shins, feet and toes. Vertices near
 // a joint are shared between the two bones that meet there, so elbows, knees, the waist and the
 // ankles bend smoothly instead of opening up. Still one draw call per character. Two levels of detail:
 // LOD 0 has the full face (eyes, brows, nose, mouth, ears), clothing details and accessories;
@@ -12,41 +13,6 @@ import { SKIN_TONES, FACE_TYPES, faceUV, torsoUV, armUV, skinRow, WHITE_UV, FACE
 //
 // Frame: the character faces +z, its left side is +x, feet at y = 0, about 1.8 m tall.
 
-export const BONES = [
-  'root',
-  'hips',
-  'spine',
-  'chest',
-  'neck',
-  'head',
-  'upperArmL',
-  'lowerArmL',
-  'upperArmR',
-  'lowerArmR',
-  'upperLegL',
-  'lowerLegL',
-  'upperLegR',
-  'lowerLegR',
-  // Added in v1.6 (appended, so the indices above never change).
-  'spine2',
-  'spine3',
-  'clavL',
-  'clavR',
-  'handL',
-  'handR',
-  'fingersL',
-  'fingersR',
-  'thumbL',
-  'thumbR',
-  'footL',
-  'footR',
-  'toeL',
-  'toeR',
-];
-//               root hips spine chest neck head uaL laL uaR laR ulL llL ulR llR
-const PARENT = [-1, 0, 1, 15, 3, 4, 16, 6, 17, 8, 1, 10, 1, 12,
-  // spine2 spine3 clavL clavR handL handR fingL fingR thumbL thumbR footL footR toeL toeR
-  2, 14, 3, 3, 7, 9, 18, 19, 18, 19, 11, 13, 24, 25];
 /** Joint positions in the bind pose (arms hanging down, facing +z). */
 export const JOINT = [
   [0, 0, 0],
@@ -77,9 +43,17 @@ export const JOINT = [
   [-0.1, 0.085, -0.004],
   [0.1, 0.022, 0.105],
   [-0.1, 0.022, 0.105],
+  [0.247, 0.804, 0.04],
+  [-0.247, 0.804, 0.04],
+  [0.238, 0.769, 0.042],
+  [-0.238, 0.769, 0.042],
+  [0.237, 0.77, 0.008],
+  [-0.237, 0.77, 0.008],
+  [0.223, 0.813, 0.062],
+  [-0.223, 0.813, 0.062],
 ];
 export const BONE_COUNT = BONES.length;
-export const B = Object.fromEntries(BONES.map((n, i) => [n, i]));
+export { B };
 
 // ------------------------------------------------------------------ palettes
 const SKIN = SKIN_TONES;
@@ -1780,6 +1754,8 @@ const _hd = new THREE.Vector3();
 const _hq = new THREE.Quaternion();
 const _he = new THREE.Euler();
 const _down = new THREE.Vector3(0, -1, 0);
+const HAND_L = { palm: B.handL, index: B.indexL, index2: B.index2L, fingers: B.fingersL, fingers2: B.fingers2L, thumb: B.thumbL, thumb2: B.thumb2L };
+const HAND_R = { palm: B.handR, index: B.indexR, index2: B.index2R, fingers: B.fingersR, fingers2: B.fingers2R, thumb: B.thumbR, thumb2: B.thumb2R };
 /** One finger bone from p along d: a tapered tube with a rounded joint at its start. */
 function phalanx(b, bone, p, d, len, r0, r1, color, tip) {
   _hd.set(d[0], d[1], d[2]).normalize();
@@ -1809,15 +1785,17 @@ function buildHand(b, hb, x0, z0, sd, skin, k) {
     [-0.009, 0.037, 0.03, 0.0093, -0.04, 0.36],
     [-0.026, 0.029, 0.024, 0.0081, -0.09, 0.44],
   ];
-  for (const [fz, l1, l2, r, spread, c] of F) {
+  F.forEach(([fz, l1, l2, r, spread, c], i) => {
+    const near = i ? hb.fingers : hb.index;
+    const far = i ? hb.fingers2 : hb.index2;
     const p = [x0 + sd * 0.001, 0.808 - (Math.abs(fz) > 0.02 ? 0.004 : 0) * k, zc + fz * k];
-    const m = phalanx(b, hb.fingers, p, fdir(sd, c, spread), l1 * k, r * k, r * 0.9 * k, fc, false);
-    phalanx(b, hb.fingers, m, fdir(sd, c + 0.62, spread * 1.3), l2 * k, r * 0.9 * k, r * 0.78 * k, fc, true);
-  }
+    const m = phalanx(b, near, p, fdir(sd, c, spread), l1 * k, r * k, r * 0.9 * k, fc, false);
+    phalanx(b, far, m, fdir(sd, c + 0.62, spread * 1.3), l2 * k, r * 0.9 * k, r * 0.78 * k, fc, true);
+  });
   // Thumb from the heel of the hand, forward and across the palm.
   const t0 = [x0 - sd * 0.01 * k, 0.842, z0 + 0.034 * k];
   const t1 = phalanx(b, hb.thumb, t0, [-sd * 0.35, -0.75, 0.55], 0.036 * k, 0.012 * k, 0.0105 * k, skin, false);
-  phalanx(b, hb.thumb, t1, [-sd * 0.55, -0.82, 0.2], 0.03 * k, 0.0105 * k, 0.009 * k, fc, true);
+  phalanx(b, hb.thumb2, t1, [-sd * 0.55, -0.82, 0.2], 0.03 * k, 0.0105 * k, 0.009 * k, fc, true);
 }
 
 /** Torso, arms and clothing on top. */
@@ -1883,7 +1861,7 @@ function buildTorso(b, L) {
     }
     // Hand: up close a rounded palm with four jointed fingers and a thumb in a relaxed curl;
     // further away a palm block, a fingers block and a thumb.
-    const hb = sd > 0 ? { palm: B.handL, fingers: B.fingersL, thumb: B.thumbL } : { palm: B.handR, fingers: B.fingersR, thumb: B.thumbR };
+    const hb = sd > 0 ? HAND_L : HAND_R;
     if (hi) buildHand(b, hb, x + sd * 0.006, 0.008, sd, hero ? shade(skin, 0.84) : skin, Math.sqrt(s) * (fem ? 0.9 : hero ? 1.1 : 1));
     else {
       b.at(x + sd * 0.006, 0.835, 0.008).box(hb.palm, 0.04, 0.075, 0.07, skin, 1.05);
@@ -2233,7 +2211,7 @@ function shapeBody(b, L) {
       const ax = bone <= B.lowerArmL ? 0.24 : -0.24;
       x = ax + (x - ax) * armK;
       z *= armK;
-    } else if (bone >= B.upperLegL) {
+    } else if (bone >= B.upperLegL && bone <= B.lowerLegR) {
       const ax = bone <= B.lowerLegL ? 0.095 : -0.095;
       // Full effect on the thighs, less on the shins, none on the shoes.
       const kk = 1 + (legK - 1) * Math.min(1, Math.max(0, (y - 0.1) / 0.3)) * (bone === B.upperLegL || bone === B.upperLegR ? 1 : 0.75);
@@ -2297,6 +2275,12 @@ const LIMB_JOINTS = [
   [B.lowerArmR, B.handR, 0.878, 0.022, -1],
   [B.handL, B.fingersL, 0.808, 0.01, -1],
   [B.handR, B.fingersR, 0.808, 0.01, -1],
+  [B.handL, B.indexL, 0.804, 0.01, -1],
+  [B.handR, B.indexR, 0.804, 0.01, -1],
+  [B.indexL, B.index2L, 0.769, 0.007, -1],
+  [B.indexR, B.index2R, 0.769, 0.007, -1],
+  [B.fingersL, B.fingers2L, 0.771, 0.007, -1],
+  [B.fingersR, B.fingers2R, 0.771, 0.007, -1],
   [B.upperLegL, B.lowerLegL, 0.5, 0.05, -1],
   [B.upperLegR, B.lowerLegR, 0.5, 0.05, -1],
   [B.lowerLegL, B.footL, 0.1, 0.04, -1],

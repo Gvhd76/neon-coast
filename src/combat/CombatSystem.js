@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WEAPONS, ORDER, holdWeapon, createPickupMesh, weaponId } from './Weapons.js';
+import { WEAPONS, ORDER, holdWeapon, wearGuns, showWorn, createPickupMesh, weaponId } from './Weapons.js';
 import { segmentVsCircle, segmentVsObb, pointInCollider } from '../physics/Collision.js';
 import { RNG, clamp, wrapAngle, formatMoney } from '../core/math.js';
 import { t, num, addStrings } from '../core/i18n.js';
@@ -7,6 +7,7 @@ import { ICONS } from '../ui/icons.js';
 import { MeshBuilder } from '../world/MeshBuilder.js';
 import { Ejecta } from '../fx/Ejecta.js';
 import { MELEE, VEST, PRICES } from '../config/tuning.js';
+import { HOLD } from '../config/weapons.js';
 import { GUN_NAMES, SHOPS } from '../config/names.js';
 import { SERVICES, WEAPON_SPOTS, VEST_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
 
@@ -119,6 +120,8 @@ export class CombatSystem {
     this.target = null;
     this.cool = 0;
     this.reloadT = 0;
+    this.reloadLen = 1;
+    this.shells = 0;
     this.aimT = 0;
     this.recoil = 0;
     this.combo = 0;
@@ -174,7 +177,11 @@ export class CombatSystem {
     }
     this.cur = 'fist';
     this.reloadT = 0;
-    if (this.game.player) holdWeapon(this.game.player.ch, null);
+    this.recent = [];
+    if (this.game.player) {
+      holdWeapon(this.game.player.ch, null);
+      wearGuns(this.game.player.ch, []);
+    }
     this.game.touch?.setWeapon('melee');
   }
 
@@ -202,9 +209,10 @@ export class CombatSystem {
     return after - before;
   }
 
-  fillClip(id) {
+  /** Fresh rounds into the gun: as many as go in, or `most`. */
+  fillClip(id, most = Infinity) {
     const w = WEAPONS[id];
-    const take = Math.min(w.clip - this.clip[id], this.ammo[id]);
+    const take = Math.min(w.clip - this.clip[id], this.ammo[id], most);
     this.clip[id] += take;
     this.ammo[id] -= take;
   }
@@ -214,17 +222,32 @@ export class CombatSystem {
     this.owned.add(id);
     if (WEAPONS[id].kind === 'gun') this.addAmmo(id, ammo);
     if (isNew && select) this.select(id);
+    else if (isNew) this.wear();
     return isNew;
   }
 
   select(id) {
     if (!this.owned.has(id)) return;
+    const ch = this.game.player.ch;
+    const last = this.cur;
     this.cur = id;
     this.reloadT = 0;
-    this.cool = Math.max(this.cool, 0.15);
-    holdWeapon(this.game.player.ch, id);
+    if (WEAPONS[id].kind === 'gun') this.recent = [id, ...this.recent.filter((g) => g !== id)];
+    this.wear();
+    holdWeapon(ch, id);
+    // (Nobody shoots before the gun is out.)
+    const gun = ch.anim.gun;
+    this.cool = Math.max(this.cool, last === id ? 0 : 0.15, gun ? HOLD.draw - gun.drawT : 0);
     this.game.touch?.setWeapon(WEAPONS[id].kind);
     this.game.audio?.play('reload');
+  }
+
+  /** The guns the player owns are seen on the belt and on the back, the ones used last first. */
+  wear() {
+    const list = [...this.recent, ...ORDER.filter((id) => !this.recent.includes(id))].filter((id) => this.owned.has(id) && WEAPONS[id].kind === 'gun');
+    // (Always in the same order, so that a gun keeps its place.)
+    const keep = ['pistol', 'rifle'].flatMap((c) => list.filter((id) => WEAPONS[id].cls === c).slice(0, 2));
+    wearGuns(this.game.player.ch, ORDER.filter((id) => keep.includes(id)));
   }
 
   /** Next weapon that can be used (skips guns without ammo). */
@@ -650,7 +673,7 @@ export class CombatSystem {
     if (piv?.parent && mdl) {
       piv.updateWorldMatrix(true, false);
       _mz.fromArray(mdl.points.muzzle).applyMatrix4(piv.matrixWorld);
-      if (Math.hypot(_mz.x - shooterCh.x, _mz.z - shooterCh.z) < 1.6) {
+      if (Math.hypot(_mz.x - shooterCh.x, _mz.z - shooterCh.z) < 1.8) {
         mx = _mz.x;
         my = _mz.y;
         mz = _mz.z;
@@ -791,15 +814,51 @@ export class CombatSystem {
     return true;
   }
 
+  /**
+   * A wall in front of the gun: 0 (free) to 1 (right at it), for the hold to fold it up. at: where
+   * it is aimed (heading).
+   */
+  gunWall(ch, at, aiming) {
+    const w = WEAPONS[ch.weaponId];
+    const M = ch.anim?.weapon?.model;
+    if (w?.kind !== 'gun' || !M || !ch.weaponMesh.visible) return 0;
+    const P = M.points;
+    const long = w.cls === 'rifle';
+    // (From the middle of the body to the muzzle; lowered it does not reach as far.)
+    const len = (long ? 0.12 + P.muzzle[2] - P.stock[2] : 0.5 + P.muzzle[2]) * (aiming ? 1 : 0.74);
+    const h = aiming || !long ? at : at + 0.42;
+    const y = ch.y + (aiming ? 1.42 : 1.05);
+    const g = this.game;
+    const x1 = ch.x + Math.sin(h) * (len + 0.05);
+    const z1 = ch.z + Math.cos(h) * (len + 0.05);
+    let t = g.physics.raycast(ch.x, y, ch.z, x1, y, z1, ch.y + 0.8);
+    for (const v of g.vehicles.list) {
+      if (!v.active || Math.abs(v.x - ch.x) > 9 || Math.abs(v.z - ch.z) > 9 || y > v.y + v.height - 0.1) continue;
+      t = Math.min(t, segmentVsObb(ch.x, ch.z, x1 - ch.x, z1 - ch.z, v.box));
+    }
+    return clamp(((1 - t) * (len + 0.05)) / HOLD.wall, 0, 1);
+  }
+
+  /** Is the gun up, so that a bullet goes where it is aimed? */
+  gunUp(ch) {
+    const gun = ch.anim.gun;
+    return !gun || (gun.wt.aim > 0.5 && gun.drawT >= HOLD.draw);
+  }
+
   /** Reload sounds and the dropped magazine, in step with the reload animation (u: 0..1). */
   reloadCues(w, a, b, ch) {
     const g = this.game;
     const at = (th) => a < th && b >= th;
     const x = ch.x;
     const z = ch.z;
-    if (w.id === 'shotgun') {
-      for (const th of [0.1775, 0.3725, 0.5675, 0.7625]) if (at(th)) g.audio?.play('shell', x, z);
-      if (at(0.93)) g.audio?.play('pump', x, z);
+    if (w.shells) {
+      const S = w.shells;
+      for (let i = 0; i < this.shells; i++)
+        if (at((S.start + (i + 0.58) * S.each) / this.reloadLen)) {
+          g.audio?.play('shell', x, z);
+          this.fillClip(w.id, 1);
+        }
+      if (at(1 - (S.end * 0.45) / this.reloadLen)) g.audio?.play('pump', x, z);
       return;
     }
     if (w.id === 'revolver') {
@@ -809,10 +868,8 @@ export class CombatSystem {
       if (at(0.88)) g.audio?.play('rack', x, z);
       return;
     }
-    if (at(0.14)) {
-      g.audio?.play('magout', x, z);
-      this.dropMag(w, ch);
-    }
+    if (at(0.14)) g.audio?.play('magout', x, z);
+    if (at(0.23)) this.dropMag(w, ch);
     if (at(0.7)) g.audio?.play('magin', x, z);
     if (at(0.86)) g.audio?.play(w.id === 'sniper' ? 'bolt' : 'rack', x, z);
   }
@@ -824,9 +881,16 @@ export class CombatSystem {
     for (let i = 0; i < n; i++) this.ejecta.spawn('case', _mz.x + (r() - 0.5) * 0.03, _mz.y - r() * 0.03, _mz.z + (r() - 0.5) * 0.03, ch.vx * 0.5 + (r() - 0.5) * 0.5, -0.3 - r() * 0.4, ch.vz * 0.5 + (r() - 0.5) * 0.5, [0.0056, 0.033], ch.heading);
   }
 
-  /** The empty magazine falls out of the mag well. */
+  /** The empty magazine leaves the hand that pulled it out. */
   dropMag(w, ch) {
     if (!this.gunPoint(ch, 'mag')) return;
+    const mag = ch.anim.weapon.parts.mag;
+    if (mag) {
+      mag.updateWorldMatrix(true, false);
+      const [px, py, pz] = ch.anim.weapon.model.points.mag;
+      const r = mag.userData.rest;
+      _mz.set(px - r.x, py - r.y, pz - r.z).applyMatrix4(mag.matrixWorld);
+    }
     const size = w.id === 'pistol' ? [0.022, 0.11, 0.045] : w.id === 'smg' ? [0.024, 0.17, 0.036] : w.id === 'sniper' ? [0.03, 0.07, 0.09] : [0.025, 0.16, 0.07];
     const fx = Math.sin(ch.heading);
     const fz = Math.cos(ch.heading);
@@ -929,7 +993,8 @@ export class CombatSystem {
     this.bloom = Math.max(0, this.bloom - dt * 3);
     if (input.pressed('weapon')) this.cycle();
     const w = this.weapon;
-    if (ch.weaponMesh) ch.weaponMesh.visible = !p.inVehicle;
+    if (ch.weaponMesh) ch.weaponMesh.visible = !p.inVehicle && p.state !== 'busted';
+    showWorn(ch, !p.inVehicle);
     if (p.state !== 'foot') {
       this.aimT = 0;
       this.atkT = -1;
@@ -937,6 +1002,9 @@ export class CombatSystem {
       this.queued = false;
       p.aimHeading = null;
       s.aim = 0;
+      s.aimAt = null;
+      s.reload = -1;
+      s.wall = 0;
       s.atk = null;
       s.guard = false;
       s.moveX = 0;
@@ -953,7 +1021,8 @@ export class CombatSystem {
       if (this.reloadT <= 0) this.fillClip(this.cur);
     }
     const gun = w.kind === 'gun';
-    s.reload = gun && this.reloadT > 0 ? 1 - this.reloadT / w.reload : -1;
+    s.reload = gun && this.reloadT > 0 ? clamp(1 - this.reloadT / this.reloadLen, 0, 0.999) : -1;
+    s.shells = this.shells;
     s.empty = gun && this.clip[this.cur] <= 0;
     if (s.reload >= 0) this.reloadCues(w, Math.max(0, this.prevReloadU), s.reload, ch);
     this.prevReloadU = s.reload;
@@ -961,8 +1030,17 @@ export class CombatSystem {
     else if (input.pressed('aim')) this.aimToggle = !this.aimToggle;
     this.setAiming(gun && (this.aimToggle || input.held('aimHold')), w);
     const attack = input.held('attack');
+    // Whoever has to shoot breaks off putting shells in.
+    if (w.shells && this.reloadT > 0 && this.clip[this.cur] > 0 && input.pressed('attack')) {
+      this.reloadT = 0;
+      s.reload = this.prevReloadU = -1;
+      this.cool = Math.max(this.cool, 0.25);
+    }
+    s.trigger = gun && attack;
     if (this.aiming) this.updateAimed(dt, w, attack);
     else this.updateHip(dt, w, attack);
+    s.aimAt = s.aim ? p.aimHeading : null;
+    s.wall = gun ? this.gunWall(ch, s.aim ? p.aimHeading : ch.heading, !!s.aim) : 0;
     // Target marker over the locked / auto-aimed target (the HUD draws a bracket when aiming).
     const tgt = this.target;
     if (tgt && this.aimT > 0 && !this.aiming) {
@@ -974,15 +1052,27 @@ export class CombatSystem {
     } else this.marker.visible = false;
   }
 
+  /** Starts loading (a shotgun takes as long as it has shells to go in). */
+  startReload() {
+    const id = this.cur;
+    const w = WEAPONS[id];
+    if (this.reloadT > 0 || w.kind !== 'gun') return false;
+    const n = Math.min(w.clip - this.clip[id], this.ammo[id]);
+    if (n <= 0) return false;
+    this.shells = n;
+    this.reloadLen = w.shells ? w.shells.start + n * w.shells.each + w.shells.end : w.reload;
+    this.reloadT = this.reloadLen;
+    this.prevReloadU = -1;
+    return true;
+  }
+
   /** Shoots once if the gun is ready (handles empty clips and reloading). */
   tryShoot(w, ap, spreadMul) {
     const g = this.game;
     const ch = g.player.ch;
     if (this.clip[this.cur] <= 0) {
       if (this.ammo[this.cur] > 0) {
-        if (this.reloadT <= 0) {
-          this.reloadT = w.reload;
-        }
+        this.startReload();
       } else if (this.emptyT <= 0) {
         this.emptyT = 0.6;
         g.audio?.play('empty');
@@ -999,9 +1089,7 @@ export class CombatSystem {
     this.fire(ch, w, ap.x, ap.y, ap.z, { byPlayer: true, spreadMul });
     if (this.aiming) g.camRig.kick(w.kick);
     g.camRig.shake(w.id === 'shotgun' || w.id === 'sniper' ? 0.14 : 0.04);
-    if (this.clip[this.cur] <= 0 && this.ammo[this.cur] > 0) {
-      this.reloadT = w.reload;
-    }
+    if (this.clip[this.cur] <= 0) this.startReload();
     return true;
   }
 
@@ -1041,7 +1129,7 @@ export class CombatSystem {
     this.aimT = 0.5;
     this.target = this.lock;
     ch.mesh.visible = !(this.aimScope && cam.scopeIn > 0.5);
-    if (attack && this.cool <= 0 && this.reloadT <= 0 && Math.abs(wrapAngle(ch.heading - aimH)) < 0.3) {
+    if (attack && this.cool <= 0 && this.reloadT <= 0 && this.gunUp(ch) && Math.abs(wrapAngle(ch.heading - aimH)) < 0.9) {
       this.tryShoot(w, ap, ch.horizontalSpeed > 1 ? 1.6 : 1);
     }
   }
@@ -1082,7 +1170,7 @@ export class CombatSystem {
         const dist = Math.hypot(ap.x - ch.x, ap.z - ch.z);
         s.aimPitch = Math.atan2(ap.y - (ch.y + 1.36), dist);
       } else s.aimPitch = 0;
-      if (attack && this.cool <= 0 && this.reloadT <= 0 && Math.abs(wrapAngle(ch.heading - aimH)) < 0.5) {
+      if (attack && this.cool <= 0 && this.reloadT <= 0 && this.gunUp(ch) && Math.abs(wrapAngle(ch.heading - aimH)) < 0.9) {
         const ap = tgt ? this.aimPoint(tgt) : { x: ch.x + Math.sin(aimH) * 30, y: ch.y + 1.3, z: ch.z + Math.cos(aimH) * 30 };
         this.tryShoot(w, ap, w.hip * (ch.horizontalSpeed > 3 ? 1.4 : 1));
       }

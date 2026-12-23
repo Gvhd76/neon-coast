@@ -100,7 +100,7 @@ class Retarget:
             self.twist[side] = (phi, el, wr, fT)
             R[B['upperArm' + side]] = Ru
             R[B['lowerArm' + side]] = Rf  # twist applied per vertex
-            for n in ('hand', 'fingers', 'thumb'):
+            for n in ('hand', 'fingers', 'thumb', 'index', 'index2', 'fingers2', 'thumb2'):
                 R[B[n + side]] = Rh
             # Legs: straight under the hips, knees forward, soles flat with a slight toe-out.
             hp, kn, an, to = (J[B[n + side]] for n in ('upperLeg', 'lowerLeg', 'foot', 'toe'))

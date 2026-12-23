@@ -87,7 +87,8 @@ def groups_of(acc):
     """Bone groups per vertex: (names, weights)."""
     groups = {'head': ['head'], 'neck': ['neck'], 'torso': ['chest', 'spine3', 'spine2', 'spine', 'clavL', 'clavR'],
               'hips': ['hips'], 'uarm': ['upperArmL', 'upperArmR'], 'farm': ['lowerArmL', 'lowerArmR'],
-              'hand': ['handL', 'handR', 'fingersL', 'fingersR', 'thumbL', 'thumbR'],
+              'hand': ['handL', 'handR', 'fingersL', 'fingersR', 'thumbL', 'thumbR',
+                       'indexL', 'indexR', 'index2L', 'index2R', 'fingers2L', 'fingers2R', 'thumb2L', 'thumb2R'],
               'leg': ['upperLegL', 'upperLegR', 'lowerLegL', 'lowerLegR'], 'foot': ['footL', 'footR', 'toeL', 'toeR']}
     return list(groups), np.stack([acc[:, [B[n] for n in v]].sum(1) for v in groups.values()], axis=1)
 

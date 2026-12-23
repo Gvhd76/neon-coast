@@ -8,7 +8,7 @@ import { buildOutfit, buildVest, vestSize } from './HeroClothes.js';
 // CC0 MakeHuman base): one continuous body mesh with hands, fingers and toes, a painted PBR skin
 // (albedo, normal, roughness and occlusion), real eyeballs with corneas, a beard and short
 // scalp hair grown as fur shells, layered hair cards, brows and lashes. It is rigged to the
-// game's own 28-bone skeleton, so the procedural animator drives it like every other character.
+// game's own 36-bone skeleton, so the procedural animator drives it like every other character.
 // Clothes are fitted at run time (HeroClothes.js). Three levels of detail share the same rig.
 //
 // The asset loads once at start; until it has loaded (or where it cannot, such as unit tests),
@@ -93,6 +93,8 @@ function addRim(sh) {
 
 /** How far each hand is clenched (0..1): x left, y right. Set by the hero's animator. */
 export const HERO_FIST = { value: new THREE.Vector2() };
+/** Fingers round a grip: closed up side by side (x left, y right), bend of their last joint (z left, w right). */
+export const HERO_GRIP = { value: new THREE.Vector4() };
 /** How far his joints are bent (0..1): elbow, knee, hip, on the left and right side. */
 export const HERO_BEND = { left: { value: new THREE.Vector3() }, right: { value: new THREE.Vector3() } };
 
@@ -100,6 +102,7 @@ export const HERO_BEND = { left: { value: new THREE.Vector3() }, right: { value:
 // further along, so those bend here, in the rest pose, before the skinning (metres, rest pose).
 const FIST_PARS = `
 uniform vec2 uFist;
+uniform vec4 uGrip;
 void fistBend(inout vec2 p, inout vec2 n, vec2 c, float a) {
 	float k = a * (1.0 - smoothstep(c.y - 0.007, c.y + 0.007, p.y));
 	float s = sin(k), q = cos(k);
@@ -107,18 +110,24 @@ void fistBend(inout vec2 p, inout vec2 n, vec2 c, float a) {
 	p = vec2(p.x * q - p.y * s, p.x * s + p.y * q) + c;
 	n = vec2(n.x * q - n.y * s, n.x * s + n.y * q);
 }
+float onBone(float bone) {
+	return dot(skinWeight, vec4(lessThan(abs(skinIndex - bone), vec4(0.5))));
+}
 void fist(inout vec3 p, inout vec3 n) {
 	float side = p.x > 0.0 ? 1.0 : -1.0;
 	float amount = side > 0.0 ? uFist.x : uFist.y;
-	if (amount < 0.01 || p.y > 0.74) return;
-	float bone = side > 0.0 ? ${B.fingersL.toFixed(1)} : ${B.fingersR.toFixed(1)};
-	if (dot(skinWeight, vec4(lessThan(abs(skinIndex - bone), vec4(0.5)))) < 0.5) return;
+	// Round a grip the bones do the bending: only the last joint of the fingers is left to do here.
+	vec2 grip = side > 0.0 ? uGrip.xz : uGrip.yw;
+	if (max(amount, grip.x) < 0.01 || p.y > 0.74) return;
+	float r = side > 0.0 ? 0.0 : 1.0;
+	float three = onBone(${B.fingersL.toFixed(1)} + r) + onBone(${B.fingers2L.toFixed(1)} + r);
+	if (three + onBone(${B.indexL.toFixed(1)} + r) + onBone(${B.index2L.toFixed(1)} + r) < 0.5) return;
 	float z = max(p.z, 0.0);
 	vec2 q = vec2(p.x * side, p.y);
 	vec2 m = vec2(n.x * side, n.y);
 	// (The spread fingers close up side by side.)
-	p.z = 0.012 + (p.z - 0.012) * (1.0 - 0.42 * amount * clamp((0.775 - p.y) / 0.08, 0.0, 1.0));
-	fistBend(q, m, vec2(0.209 - 0.42 * z, 0.697), -1.0 * amount);
+	p.z = 0.012 + (p.z - 0.012) * (1.0 - 0.42 * max(amount, grip.x) * clamp((0.775 - p.y) / 0.08, 0.0, 1.0));
+	fistBend(q, m, vec2(0.209 - 0.42 * z, 0.697), -amount - (three > 0.5 ? grip.y : 0.0));
 	fistBend(q, m, vec2(0.215 - 0.25 * z, 0.727), -1.8 * amount);
 	p.xy = vec2(q.x * side, q.y);
 	n.xy = vec2(m.x * side, m.y);
@@ -159,6 +168,7 @@ function makeMaterials(part) {
   skin.onBeforeCompile = (sh) => {
     addRim(sh);
     sh.uniforms.uFist = HERO_FIST;
+    sh.uniforms.uGrip = HERO_GRIP;
     sh.uniforms.uFace = { value: face };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')

@@ -1082,6 +1082,41 @@ try {
         return g.range.last ? g.range.last.d : 0;
       });
     }
+    // The hands stay on every gun while it is drawn, aimed, run with, fired and loaded; the guns not in use are worn.
+    const hold = {};
+    const ch = g.player.ch;
+    const steady = (n, fn) => {
+      for (let i = 0; i < n; i++) {
+        fn?.();
+        run(1);
+        const e = ch.anim.gun.err;
+        if (!(Math.max(e[0], e[1]) <= hold.off)) hold.off = Math.max(e[0], e[1]) || 0;
+      }
+    };
+    hold.off = 0;
+    hold.worn = 0;
+    for (const id of guns) {
+      C.select(id);
+      hold.worn = Math.max(hold.worn, ch.worn.list.filter((w) => w.obj.visible).length);
+      run(40);
+      C.aimToggle = true;
+      steady(30);
+      C.clip[id] = 0;
+      C.startReload();
+      steady(Math.ceil(C.reloadLen * 60) + 5);
+      if (C.clip[id] !== C.weapon.clip) hold.short = id;
+      C.aimToggle = false;
+      steady(20);
+      if (!ch.anim.bones.every((b) => Number.isFinite(b.quaternion.w))) hold.nan = id;
+    }
+    // Two shells in, then the trigger: the rest can wait.
+    C.select('shotgun');
+    C.clip.shotgun = 0;
+    C.reloadT = 0;
+    C.startReload();
+    run(80);
+    hold.shells = C.clip.shotgun;
+    C.reloadT = 0;
     const d = g.range.dummies[0];
     g.range.raise(d, true);
     C.damage(d.actor, 500, 0, -1, true, 'bullet');
@@ -1104,9 +1139,10 @@ try {
     C.load({ arsenal, armor: 0 });
     const old = [C.cur, C.ammo.rifle, C.clip.rifle, C.ammo.pistol].join();
     C.load(here);
-    return { before, after, guns: guns.length, hits, fell, up, look, kept, wanted, on: g.range.on, saving: g.save.enabled, view: !!g.engine.view, old };
+    return { before, after, guns: guns.length, hits, fell, up, look, hold, kept, wanted, on: g.range.on, saving: g.save.enabled, view: !!g.engine.view, old };
   });
   check('shooting range: six guns reach the dummies, which get up again', range.guns === 6 && Object.values(range.hits).every((h) => h[0] > 0 && h[1] > 0) && range.hits.sniper[3] > 0 && range.fell === 'dead' && range.up === 'up' && !!range.look, JSON.stringify(range.hits));
+  check('both hands stay on every gun, the others are worn, shells go in one by one', range.hold.off < 0.03 && range.hold.worn >= 3 && !range.hold.short && !range.hold.nan && range.hold.shells >= 1 && range.hold.shells < 6, JSON.stringify(range.hold));
   check('shooting range: nothing done there is kept', range.before === range.after && range.kept && !range.wanted && !range.on && range.saving && !range.view, JSON.stringify([range.before, range.after, range.kept, range.wanted, range.saving]));
   check('old saves: the M4 is now the rifle, with its ammunition', range.old === 'rifle,55,30,20', range.old);
 

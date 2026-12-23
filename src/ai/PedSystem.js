@@ -648,6 +648,11 @@ export class PedSystem {
     }
     if (w.kind === 'gun') {
       s.aim = w.hands === 1 ? 1 : 2;
+      s.aimAt = p.faceH ?? null;
+      if ((p.wallT = (p.wallT || 0) - dt) <= 0) {
+        p.wallT = 0.15;
+        s.wall = combat.gunWall(ch, s.aimAt ?? ch.heading, true);
+      }
       s.guard = false;
       s.recoil = Math.max(0, (s.recoil || 0) - dt * 6);
       const py = inCar ? pl.vehicle.y + 0.9 : pl.ch.y + 1.25;

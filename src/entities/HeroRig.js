@@ -30,7 +30,19 @@ export const BONES = [
   'footR',
   'toeL',
   'toeR',
+  // Added in v1.25: the index finger on its own (it works the trigger), and a second joint for
+  // the index, the other three fingers together, and the thumb, so that a hand closes round a grip.
+  'indexL',
+  'indexR',
+  'index2L',
+  'index2R',
+  'fingers2L',
+  'fingers2R',
+  'thumb2L',
+  'thumb2R',
 ];
-export const PARENT = [-1, 0, 1, 15, 3, 4, 16, 6, 17, 8, 1, 10, 1, 12, 2, 14, 3, 3, 7, 9, 18, 19, 18, 19, 11, 13, 24, 25];
+export const PARENT = [-1, 0, 1, 15, 3, 4, 16, 6, 17, 8, 1, 10, 1, 12, 2, 14, 3, 3, 7, 9, 18, 19, 18, 19, 11, 13, 24, 25,
+  // indexL indexR index2L index2R fingers2L fingers2R thumb2L thumb2R
+  18, 19, 28, 29, 20, 21, 22, 23];
 export const NB = BONES.length;
 export const B = Object.fromEntries(BONES.map((n, i) => [n, i]));

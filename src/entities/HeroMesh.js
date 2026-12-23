@@ -338,11 +338,13 @@ export function regions(body) {
   const W = body.W;
   const w = (v, b) => W[v * NB + b];
   const side = (v, l, r) => w(v, l) + w(v, r);
+  const HAND = Object.keys(B).filter((n) => /^(hand|fingers|index|thumb)/.test(n)).map((n) => B[n]);
+  const hand = (v) => HAND.reduce((s, b) => s + w(v, b), 0);
   return {
     w,
     arm: (v) =>
-      side(v, B.upperArmL, B.upperArmR) + side(v, B.lowerArmL, B.lowerArmR) + side(v, B.handL, B.handR) + side(v, B.fingersL, B.fingersR) + side(v, B.thumbL, B.thumbR),
-    hand: (v) => side(v, B.handL, B.handR) + side(v, B.fingersL, B.fingersR) + side(v, B.thumbL, B.thumbR),
+      side(v, B.upperArmL, B.upperArmR) + side(v, B.lowerArmL, B.lowerArmR) + hand(v),
+    hand,
     leg: (v) => side(v, B.upperLegL, B.upperLegR) + side(v, B.lowerLegL, B.lowerLegR),
     foot: (v) => side(v, B.footL, B.footR) + side(v, B.toeL, B.toeR),
     toe: (v) => side(v, B.toeL, B.toeR),

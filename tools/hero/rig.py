@@ -1,10 +1,12 @@
-"""Game skeleton (the 28 bones of src/entities/CharacterModel.js) and the MakeHuman bone mapping."""
+"""Game skeleton (the 36 bones of src/entities/HeroRig.js) and the MakeHuman bone mapping."""
 import numpy as np
 
 BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'upperArmL', 'lowerArmL', 'upperArmR', 'lowerArmR',
          'upperLegL', 'lowerLegL', 'upperLegR', 'lowerLegR', 'spine2', 'spine3', 'clavL', 'clavR', 'handL', 'handR',
-         'fingersL', 'fingersR', 'thumbL', 'thumbR', 'footL', 'footR', 'toeL', 'toeR']
-PARENT = [-1, 0, 1, 15, 3, 4, 16, 6, 17, 8, 1, 10, 1, 12, 2, 14, 3, 3, 7, 9, 18, 19, 18, 19, 11, 13, 24, 25]
+         'fingersL', 'fingersR', 'thumbL', 'thumbR', 'footL', 'footR', 'toeL', 'toeR',
+         'indexL', 'indexR', 'index2L', 'index2R', 'fingers2L', 'fingers2R', 'thumb2L', 'thumb2R']
+PARENT = [-1, 0, 1, 15, 3, 4, 16, 6, 17, 8, 1, 10, 1, 12, 2, 14, 3, 3, 7, 9, 18, 19, 18, 19, 11, 13, 24, 25,
+          18, 19, 28, 29, 20, 21, 22, 23]
 B = {n: i for i, n in enumerate(BONES)}
 
 
@@ -32,10 +34,10 @@ def game_bone(mh):
         return 'lowerArm' + side
     if n == 'wrist' or n.startswith('metacarpal'):
         return 'hand' + side
-    if n.startswith('finger1'):
-        return 'thumb' + side
     if n.startswith('finger'):
-        return 'fingers' + side
+        # Thumb, index and the other three together, each with a knuckle and a bend further along.
+        base = {'1': 'thumb', '2': 'index'}.get(n[6], 'fingers')
+        return base + ('' if n.endswith('-1') else '2') + side
     if n.startswith('upperleg'):
         return 'upperLeg' + side
     if n.startswith('lowerleg'):
@@ -76,9 +78,17 @@ def mh_joint(sk, name):
     if base == 'hand':
         return H('wrist' + s)
     if base == 'fingers':
-        return np.mean([H(f'finger{i}-1' + s) for i in (2, 3, 4, 5)], axis=0)
+        return np.mean([H(f'finger{i}-1' + s) for i in (3, 4, 5)], axis=0)
+    if base == 'fingers2':
+        return np.mean([H(f'finger{i}-2' + s) for i in (3, 4)], axis=0)
+    if base == 'index':
+        return H('finger2-1' + s)
+    if base == 'index2':
+        return H('finger2-2' + s)
     if base == 'thumb':
         return H('finger1-1' + s)
+    if base == 'thumb2':
+        return H('finger1-2' + s)
     if base == 'upperLeg':
         return H('upperleg02' + s)
     if base == 'lowerLeg':

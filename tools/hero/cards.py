@@ -190,7 +190,8 @@ def build_cards(ctx, painter_cls, hat=False, seed=5):
     names = ['head', 'neck', 'torso', 'hips', 'uarm', 'farm', 'hand', 'leg', 'foot']
     groups = {'head': ['head'], 'neck': ['neck'], 'torso': ['chest', 'spine3', 'spine2', 'spine', 'clavL', 'clavR'],
               'hips': ['hips'], 'uarm': ['upperArmL', 'upperArmR'], 'farm': ['lowerArmL', 'lowerArmR'],
-              'hand': ['handL', 'handR', 'fingersL', 'fingersR', 'thumbL', 'thumbR'],
+              'hand': ['handL', 'handR', 'fingersL', 'fingersR', 'thumbL', 'thumbR',
+                       'indexL', 'indexR', 'index2L', 'index2R', 'fingers2L', 'fingers2R', 'thumb2L', 'thumb2R'],
               'leg': ['upperLegL', 'upperLegR', 'lowerLegL', 'lowerLegR'], 'foot': ['footL', 'footR', 'toeL', 'toeR']}
     G = np.stack([acc[:, [B[n] for n in groups[k]]].sum(1) for k in names], axis=1)
     pt = painter_cls(ctx, {'P': pos, 'N': nrm, 'G': G, 'mask': np.ones(len(pos), bool), 'names': np.array(names)})

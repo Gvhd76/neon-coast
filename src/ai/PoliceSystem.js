@@ -7,7 +7,7 @@ import { DIRS } from '../world/RoadNetwork.js';
 import { WORLD, roadDistance } from '../world/CityLayout.js';
 import { inForest, forestLane } from '../world/Wilds.js';
 import { t } from '../core/i18n.js';
-import { WEAPONS, holdWeapon } from '../combat/Weapons.js';
+import { WEAPONS, holdWeapon, wearGuns, showGun, showWorn } from '../combat/Weapons.js';
 import { POLICE, AI, HELI, REWARDS } from '../config/tuning.js';
 import { canSee } from './Mind.js';
 import { view } from './PedMind.js';
@@ -432,6 +432,8 @@ export class PoliceSystem {
     o.ch.setVisible(true);
     o.weapon = this.stars >= 5 && this.rng.chance(0.45) ? 'rifle' : this.stars >= 4 && this.rng.chance(0.45) ? 'smg' : 'pistol';
     holdWeapon(o.ch, o.weapon);
+    wearGuns(o.ch, [o.weapon]);
+    if (o.ch.weaponMesh) o.ch.weaponMesh.visible = false;
     Object.assign(o.ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0 });
     Object.assign(o, { patrol: false, fireT: 0.6 + this.rng.next(), los: false, losT: 0, dropped: false, sees: true, seeT: 0, flank: null, check: null, cover: null, coverT: 0, look: null, wait: 0 });
     return o;
@@ -1025,6 +1027,11 @@ export class PoliceSystem {
             const face = Math.atan2(p.x - ch.x, p.z - ch.z);
             ch.heading = dampAngle(ch.heading, face, 12, dt);
             s.aim = w.hands === 1 ? 1 : 2;
+            s.aimAt = face;
+            if ((o.wallT = (o.wallT || 0) - dt) <= 0) {
+              o.wallT = 0.15;
+              s.wall = combat.gunWall(ch, face, true);
+            }
             s.aimPitch = Math.atan2(py - (ch.y + 1.36), d0);
             s.recoil = Math.max(0, (s.recoil || 0) - dt * 6);
             if (d0 > 20) {
@@ -1155,7 +1162,9 @@ export class PoliceSystem {
     s.gesture = null;
     if (o.state !== 'chase') s.duck = 0;
     if (!s.aim && Math.abs(tvx) + Math.abs(tvz) > 0.1) ch.heading = dampAngle(ch.heading, Math.atan2(tvx, tvz), 10, dt);
-    if (ch.weaponMesh) ch.weaponMesh.visible = s.aim > 0;
+    // (A pistol stays in the holster until it is needed; long guns are always in the hands.)
+    showGun(ch, s.aim > 0 || WEAPONS[o.weapon]?.cls === 'rifle');
+    showWorn(ch);
     ch.vx = damp(ch.vx, tvx, 9, dt);
     ch.vz = damp(ch.vz, tvz, 9, dt);
     g.physics.moveCharacter(ch, dt);

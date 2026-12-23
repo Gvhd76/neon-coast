@@ -22,7 +22,7 @@ import { viewport } from '../ui/Viewport.js';
 import { Character } from '../entities/Character.js';
 import * as CharacterModel from '../entities/CharacterModel.js';
 import { loadHeroAsset, heroMaterials, prepareHero, HERO_WET } from '../entities/HeroModel.js';
-import { WEAPONS, createWeaponMesh, holdWeapon, setWeaponEnvMap } from '../combat/Weapons.js';
+import { WEAPONS, createWeaponMesh, holdWeapon, wearGuns, showGun, showWorn, setWeaponEnvMap } from '../combat/Weapons.js';
 import { MapRenderer } from '../ui/Minimap.js';
 import { AudioSystem } from '../audio/Audio.js';
 import { VehicleEffects } from '../systems/VehicleEffects.js';
@@ -912,7 +912,7 @@ export class Game {
 
   /** Building blocks exposed for tests and tools (window.__game.lib). */
   get lib() {
-    return { Character, CharacterModel, WEAPONS, holdWeapon, createWeaponMesh, THREE };
+    return { Character, CharacterModel, WEAPONS, holdWeapon, wearGuns, showGun, showWorn, createWeaponMesh, THREE };
   }
 
   debugTeleport(x, z) {

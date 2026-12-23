@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp, wrapAngle } from '../core/math.js';
-import { HERO_FIST, HERO_BEND } from './HeroModel.js';
-import { GunMotion } from '../combat/guns/GunMotion.js';
+import { HERO_FIST, HERO_GRIP, HERO_BEND } from './HeroModel.js';
+import { GunHold } from './GunHold.js';
 import { seatPose, SIT_HIP_Y } from './SeatPose.js';
+import { HOLD } from '../config/weapons.js';
 import { BAT_READY, BREATH, GLANCE, GUARD, HIT, JUMP, LAND, LEAP, RISE, START, STOP, STRIKES, WEIGHT, gait, swingHeight, swingTravel } from './Motion.js';
 
 // Animation: keyframed clips (Motion.js) for the gaits, strikes and reactions, laid over each
@@ -20,9 +21,7 @@ import { BAT_READY, BREATH, GLANCE, GUARD, HIT, JUMP, LAND, LEAP, RISE, START, S
 // small steps). The pelvis bobs twice per cycle, sways over the standing leg and
 // turns with the legs while the shoulders turn the other way and the head stays level.
 //
-// Guns are handled with a small two-bone IK as well: the weapon is placed where it belongs (at
-// the shoulder when aiming, in the right hand when carried) and the arms reach for its grip and
-// fore-end.
+// Guns are a chapter of their own: see GunHold.js.
 
 const N = BONE_COUNT;
 /** Length (s) of the crossfade between two states. */
@@ -75,21 +74,12 @@ const _v1 = new THREE.Vector3();
 const _M0 = new THREE.Matrix4();
 const _M1 = new THREE.Matrix4();
 const _eu = new THREE.Euler();
-const _q = new THREE.Quaternion();
-const _qr = new THREE.Quaternion();
 const _t = new THREE.Vector3();
 const _grip = new THREE.Vector3();
 const _sup = new THREE.Vector3();
 const _pole = new THREE.Vector3();
 const _X = new THREE.Vector3(1, 0, 0);
 const _Y = new THREE.Vector3(0, 1, 0);
-const _V = new THREE.Vector3();
-const _A = new THREE.Vector3();
-const _B = new THREE.Vector3();
-const _C = new THREE.Vector3();
-const _D2 = new THREE.Vector3();
-const _E = new THREE.Vector3();
-const _qi = new THREE.Quaternion();
 const _qcl = new THREE.Quaternion();
 // Leg IK scratch.
 const _Mh = new THREE.Matrix4();
@@ -113,15 +103,6 @@ const LEGS = [
 ];
 const IK_BONES = [B.upperLegL, B.lowerLegL, B.footL, B.toeL, B.upperLegR, B.lowerLegR, B.footR, B.toeR];
 
-// Where the gun goes when aiming, in the chest bone's frame.
-const FLASH_SIZE = { pistol: 0.75, revolver: 1.1, shotgun: 1.35, sniper: 1.25 };
-const RIFLE_BUTT = new THREE.Vector3(-0.125, 0.235, 0.085); // right shoulder pocket
-const PISTOL_GRIP = new THREE.Vector3(-0.045, 0.24, 0.45); // arms out, in front of the face
-const AIM_PIVOT = new THREE.Vector3(0, 0.22, 0); // between the shoulders
-const POLE_R_RIFLE = new THREE.Vector3(-1, -0.65, -0.35);
-const POLE_L_RIFLE = new THREE.Vector3(0.25, -1, -0.05);
-const POLE_R_PISTOL = new THREE.Vector3(-0.55, -1, -0.1);
-const POLE_L_PISTOL = new THREE.Vector3(0.55, -1, -0.1);
 // Elbows down and a little out while holding a steering wheel.
 // Elbows down and a little out on the wheel (kept inside the door).
 const POLE_L_DRIVE = new THREE.Vector3(0.18, -1, -0.25);
@@ -184,10 +165,12 @@ export class CharacterAnimator {
     this.groundAt = null; // (x, z) in the character frame -> ground height relative to the feet
     this.lite = false; // far away: no ground sampling, no finger detail
     this.bulk = 1; // build: heavier people walk with their arms further out
-    this.weapon = null; // { pivot, w, model, parts, motion }
+    this.weapon = null; // { pivot, w, model, parts }
+    this.gun = null; // the hands on it, if it is a gun (GunHold)
+    this.stow = null; // the last gun, on its way back to where it is worn
+    this.wornAt = null; // (id) -> where a gun is worn on this body
     this.weaponAim = false;
-    this.prevRec = 0;
-    this.readyT = 0; // stays at the ready for a while after aiming
+    this.legYaw = 0; // the legs turned towards where they walk, the body facing elsewhere
     // Gait state.
     this.vSm = 0;
     this.prevV = 0;
@@ -209,7 +192,7 @@ export class CharacterAnimator {
     this.planned = false;
     this.walking = false;
     this.phErr = 0;
-    this.feet = [0, 1].map(() => ({ mode: 'plant', wx: 0, wz: 0, yaw: 0, sx: 0, sz: 0, sYaw: 0, u0: 0, t: 0, y0: 0, pitch: 0, y: ANKLE_H, d: 0, oy: 0, op: 0, od: 0 }));
+    this.feet = [0, 1].map(() => ({ mode: 'plant', wx: 0, wz: 0, yaw: 0, sx: 0, sz: 0, sYaw: 0, u0: 0, t: 0, y0: 0, pitch: 0, y: ANKLE_H, d: 0, oy: 0, op: 0, od: 0, off: 0 }));
     this.prevMode = 'locomotion';
     this.airVy = 0;
     this.airT = 0; // time in the air, how much of a leap it is (0 = from standing), which leg leads
@@ -238,7 +221,7 @@ export class CharacterAnimator {
     this.fadeT = 9;
     this.fadeD = FADE;
     this.fresh = true;
-    this.key = { mode: '', atk: null, atkT: 0, guard: false, gesture: null, aim: null, reload: false, weapon: null, grip: false };
+    this.key = { mode: '', atk: null, atkT: 0, guard: false, gesture: null, aim: false, weapon: null, grip: false };
     this.exact = true; // the pose is shown as computed (clips), not eased towards
     this.legsW = 0;
     // Setting off, stopping, turning, taking a hit, getting up.
@@ -260,10 +243,27 @@ export class CharacterAnimator {
 
   /** Weapon in hand: `pivot` holds the model in its gun frame (see Weapons.js). */
   setWeapon(pivot, w, model, parts = null) {
-    this.weapon = pivot ? { pivot, w, model, parts, motion: new GunMotion(model, parts) } : null;
+    const last = this.gun;
+    const old = this.weapon;
+    this.weapon = pivot ? { pivot, w, model, parts } : null;
+    this.gun = null;
     this.weaponAim = null;
     this.pivOn = null;
-    if (pivot) this.carryWeapon();
+    // The last gun goes back to where it is worn before the next one is drawn.
+    this.stow?.pivot.parent?.remove(this.stow.pivot);
+    this.stow = null;
+    const place = last && last.pivot.visible && w?.kind !== 'melee' && this.prevMode === 'locomotion' && this.wornAt?.(last.w.id);
+    if (place) {
+      this.stow = last;
+      last.back0 = place;
+      last.pivot.name = 'weapon-stow';
+    } else old?.pivot.parent?.remove(old.pivot);
+    if (!pivot) return;
+    if (w.kind !== 'gun') return this.carryWeapon();
+    this.gun = new GunHold(this, pivot, w, model, parts);
+    const from = this.wornAt?.(w.id);
+    if (from && this.prevMode === 'locomotion') this.gun.draw(from, place ? HOLD.stow : 0);
+    this.gun.shown = true;
   }
 
   set(bone, x, y = 0, z = 0) {
@@ -282,6 +282,7 @@ export class CharacterAnimator {
     this.loco.active = false;
     this.loco.hipZ = 0;
     this.loco.legs[0].knee = this.loco.legs[1].knee = 0.14;
+    this.loco.legs[0].kneeYaw = this.loco.legs[1].kneeYaw = 0;
     this.exact = false;
     this.curlL = this.curlR = 0.3;
   }
@@ -336,6 +337,9 @@ export class CharacterAnimator {
     const tr = this.prevH === null || dt <= 0 ? 0 : clamp(wrapAngle(hd - this.prevH) / dt, -7, 7);
     this.prevH = hd;
     this.turnSm += (tr - this.turnSm) * (1 - Math.exp(-9 * dt));
+    const upright = s.mode === 'locomotion' || s.mode === 'air';
+    const gun = this.gun;
+    if (gun) gun.think(dt, s, upright);
     switch (s.mode) {
       case 'air':
         this.poseAir(s);
@@ -375,30 +379,20 @@ export class CharacterAnimator {
         this.poseLocomotion(dt, s);
     }
     // Upper-body overlays on top of walking / running / jumping.
-    const upright = s.mode === 'locomotion' || s.mode === 'air';
-    const gun = this.weapon && this.weapon.w.kind === 'gun';
-    let aimGun = false;
-    if (gun) this.gunCycle(dt, s);
-    const reloading = gun && s.reload >= 0 && s.reload < 1;
+    let bat = false;
     if (upright) {
-      if (s.atk) aimGun = this.poseStrike(s.atk, s.atkT || 0);
-      else if (reloading) aimGun = this.poseReload(s);
-      else if (s.aim && gun) aimGun = this.poseAimGun(s);
+      if (s.atk) bat = this.poseStrike(s.atk, s.atkT || 0);
+      else if (gun && gun.pivot.visible) gun.posture(s);
       else if (s.aim) this.poseAim(s);
-      else if (gun) aimGun = this.poseReady(s);
       else if (s.gesture) this.poseGesture(s);
-      else if (s.guard) aimGun = this.poseGuard();
+      else if (s.guard) bat = this.poseGuard();
       if (this.hitT < 0.7) this.poseHit();
     }
     if (s.reachK > 0 && s.reachAt) this.reach(s);
     if (!this.loco.active) this.planned = false;
-    if (this.weapon && !aimGun) this.carryWeapon();
-    if (gun && !(upright && reloading)) this.resetMag();
-    // Hands: a grip around whatever they hold, a fist in a fight, relaxed otherwise.
-    if (this.weapon) {
-      this.curlR = this.weapon.w.kind === 'gun' ? 1.25 : 1.45;
-      if (aimGun && this.weapon.w.kind === 'gun') this.curlL = 1.05;
-    }
+    if (this.weapon && !gun && !bat) this.carryWeapon();
+    // Hands: a fist in a fight or round the bat, relaxed otherwise (round a gun: GunHold).
+    if (this.weapon && !gun) this.curlR = 1.45;
     if (!this.lite) this.poseHands();
     this.distributeSpine();
 
@@ -413,13 +407,22 @@ export class CharacterAnimator {
     // (Coming down they take over almost at once: the ground is where it is.)
     this.legsW = clamp(this.legsW + ((lo.active ? 1 : -1) * dt) / (lo.active && this.landT < 0.3 ? 0.016 : FADE_FAST), 0, 1);
     this.ikW = smooth(this.legsW);
-    this.blendPose(dt, s, aimGun, reloading);
+    this.blendPose(dt, s);
     if (this.ikW > 0) this.solveLegs(lo, this.ikW, dt);
-    if (this.weapon) this.settleWeapon(dt);
+    if (this.stow?.stash(dt, this.stow.back0)) {
+      this.stow.pivot.parent?.remove(this.stow.pivot);
+      this.stow = null;
+      this.again = true;
+    }
+    if (gun) {
+      if (this.stow) gun.from.copy(this.stow.arms[1]);
+      if (gun.away && gun.pivot.visible) gun.putAway(dt);
+      else gun.solve(dt, s);
+    } else if (this.weapon) this.settleWeapon(dt);
   }
 
   /** Has the state changed since the last frame? Returns the length of the crossfade it needs. */
-  stateChange(s, aim, reloading) {
+  stateChange(s) {
     const K = this.key;
     let d = 0;
     const mode = s.mode;
@@ -427,14 +430,14 @@ export class CharacterAnimator {
     const atkT = s.atkT || 0;
     if (mode !== K.mode) d = K.mode === 'down' ? FADE_RISE : mode === 'air' || K.mode === 'air' ? FADE_FAST : mode === 'down' || mode === 'dead' ? 0.25 : FADE;
     if (atk !== K.atk || (atk && atkT < K.atkT - 1e-6)) d = Math.max(d, atk ? FADE_FAST : FADE);
-    if (!!s.guard !== K.guard || (s.gesture || null) !== K.gesture || aim !== K.aim || reloading !== K.reload || this.weapon !== K.weapon || !!s.gripL !== K.grip) d = Math.max(d, FADE);
+    if (!!s.guard !== K.guard || (s.gesture || null) !== K.gesture || (!this.gun && !!s.aim) !== K.aim || this.weapon !== K.weapon || this.again || !!s.gripL !== K.grip) d = Math.max(d, FADE);
     K.mode = mode;
     K.atk = atk;
     K.atkT = atkT;
     K.guard = !!s.guard;
     K.gesture = s.gesture || null;
-    K.aim = aim;
-    K.reload = reloading;
+    K.aim = !this.gun && !!s.aim;
+    this.again = false;
     K.weapon = this.weapon;
     K.grip = !!s.gripL;
     return d;
@@ -445,9 +448,9 @@ export class CharacterAnimator {
    * screen and the new one is measured once, with its speed, and fades to nothing along a quintic
    * curve: the new motion plays at full strength from its first frame and nothing jumps.
    */
-  blendPose(dt, s, aim, reloading) {
+  blendPose(dt, s) {
     const { shown, shown0, goal, off, pel, pel0, pelOff, pelGoal, cur, bones } = this;
-    let D = this.stateChange(s, aim, !!reloading);
+    let D = this.stateChange(s);
     const lo = this.loco;
     const w = lo.active ? 1 : 0;
     const hx = lo.active ? lo.hipX : 0;
@@ -578,7 +581,7 @@ export class CharacterAnimator {
     }
   }
 
-  /** Fingers (one group) and thumb curl towards the palm; curlL / curlR 0 = open, 1.5 = fist. */
+  /** Fingers and thumb curl towards the palm; curlL / curlR 0 = open, 1.5 = fist. */
   poseHands() {
     const cl = this.curlL;
     const cr = this.curlR;
@@ -591,15 +594,29 @@ export class CharacterAnimator {
       const bend = (b) => clamp(Math.abs(this.bones[b].rotation.x) / 1.5, 0, 1);
       HERO_BEND.left.value.set(bend(B.lowerArmL), bend(B.lowerLegL), bend(B.upperLegL));
       HERO_BEND.right.value.set(bend(B.lowerArmR), bend(B.lowerLegR), bend(B.upperLegR));
-      const bat = this.weapon && this.weapon.w.kind === 'melee';
-      const w = !this.weapon ? 1 : bat ? 0.88 : 0;
+      const w = this.gun ? 0 : this.weapon ? 0.88 : 1;
       f.x += (clamp((cl - 0.9) / 0.5, 0, 1) * w - f.x) * 0.3;
       f.y += (clamp((cr - 0.9) / 0.5, 0, 1) * w - f.y) * 0.3;
+      if (!this.gun) HERO_GRIP.value.set(0, 0, 0, 0);
       fl = f.x;
       fr = f.y;
     }
-    this.set(B.fingersL, cl * 0.12, 0, -cl);
-    this.set(B.fingersR, cr * 0.12, 0, cr);
+    // Relaxed fingers bend at both joints, the index a little less than the others. (A fist is
+    // bent at the knuckles here; the hero's shader does the rest.)
+    const jl = lerp(0.72, 1, fl);
+    const jr = lerp(0.72, 1, fr);
+    const kl = 0.55 * (1 - fl);
+    const kr = 0.55 * (1 - fr);
+    const il = lerp(0.78, 1, fl);
+    const ir = lerp(0.78, 1, fr);
+    this.set(B.fingersL, cl * 0.12, 0, -cl * jl);
+    this.set(B.fingersR, cr * 0.12, 0, cr * jr);
+    this.set(B.indexL, cl * 0.12, 0, -cl * jl * il);
+    this.set(B.indexR, cr * 0.12, 0, cr * jr * ir);
+    this.set(B.fingers2L, 0, 0, -cl * kl);
+    this.set(B.fingers2R, 0, 0, cr * kr);
+    this.set(B.index2L, 0, 0, -cl * kl * il);
+    this.set(B.index2R, 0, 0, cr * kr * ir);
     // (In a fist the thumb folds down over the fingers.)
     this.set(B.thumbL, lerp(-cl * 0.25, 1.09, fl), lerp(cl * 0.2, -0.5, fl), lerp(-cl * 0.45, 0.32, fl));
     this.set(B.thumbR, lerp(-cr * 0.25, 1.09, fr), lerp(-cr * 0.2, 0.5, fr), lerp(cr * 0.45, -0.32, fr));
@@ -702,6 +719,17 @@ export class CharacterAnimator {
     const ml = Math.hypot(mx, mz) || 1;
     mx /= ml;
     mz /= ml;
+    // Facing one way and walking another, the legs turn (half way) towards the walk, or away from it
+    // when backing up, so that they never cross.
+    let ly = 0;
+    if (Math.abs(mx) > 0.05 || mz < 0) {
+      const phi = Math.atan2(mx, mz);
+      const lim = this.legYaw * mx < 0 ? 1.35 : 1.85;
+      this.backing = Math.abs(phi) > (this.backing ? lim - 0.3 : lim);
+      ly = clamp((this.backing ? phi - Math.sign(phi) * Math.PI : phi) * 0.62, -0.9, 0.9) * moving;
+    } else this.backing = false;
+    this.legYaw += (ly - this.legYaw) * (1 - Math.exp(-9 * dt));
+    const legYaw = this.legYaw;
     const idle = 1 - moving;
     const shift = WEIGHT.at(this.time) * idle; // slow weight shift from foot to foot
     const lo = this.loco;
@@ -714,25 +742,27 @@ export class CharacterAnimator {
         const sd = LEGS[i].sd;
         this.footAt(i === 0 ? fL : fR, half, beta, a0, aOff, lift, run, _fo, back);
         const L = lo.legs[i];
-        const gx = sd * lerp(0.105, 0.078, run) + mx * _fo.z;
-        const gz = mz * _fo.z;
+        const gw = sd * lerp(0.105, 0.078, run);
+        const gx = gw * Math.cos(legYaw) + mx * _fo.z;
+        const gz = -gw * Math.sin(legYaw) + mz * _fo.z;
         L.x = lerp(sd * 0.112, gx, moving);
         L.z = lerp(sd * 0.018, gz, moving);
         L.y = lerp(ANKLE_H, _fo.y, moving);
         L.pitch = _fo.pitch * moving;
         L.toe = _fo.toe * moving;
-        L.yaw = sd * 0.08;
+        L.yaw = sd * 0.08 + legYaw;
+        L.kneeYaw = legYaw;
         L.ground = ground ? ground(L.x, L.z) : 0;
       }
     }
     // The body plays the gait's keyframes: walk, run and sprint blended by speed.
-    const amz = Math.abs(mz);
+    const amz = lerp(1, Math.abs(Math.cos(Math.atan2(mx, mz) - legYaw)), moving);
     const G = (n, f = fL) => gait(n, f, run, sprint) * moving;
     this.turnFor(dt, moving);
     const turn = this.turnSm;
     lo.hipY = G('y') - 0.05 * this.fight * idle;
     lo.hipX = G('x') + 0.028 * shift * (1 - this.fight);
-    const hipYaw = G('yaw') * amz;
+    const hipYaw = G('yaw') * amz + legYaw * 0.65;
     const hipRoll = G('roll') + 0.045 * shift;
     this.set(B.hips, 0.04 * run, hipYaw, hipRoll);
     // Shoulders turn against the pelvis (right shoulder forward with the left foot); the torso
@@ -912,8 +942,9 @@ export class CharacterAnimator {
         for (let i = 0; i < 2; i++) {
           const f = this.feet[i];
           this.footAt(i === 0 ? this.phase01 : (this.phase01 + 0.5) % 1, half, beta, a0, aOff, lift, run, _fo, back);
-          const nx = (LEGS[i].sd * lerp(0.105, 0.078, run) + mx * _fo.g) * sc;
-          const nz = mz * _fo.g * sc;
+          const gw = LEGS[i].sd * lerp(0.105, 0.078, run);
+          const nx = (gw * Math.cos(this.legYaw) + mx * _fo.g) * sc;
+          const nz = (-gw * Math.sin(this.legYaw) + mz * _fo.g) * sc;
           f.wx = o.x + nx * cs + nz * sn;
           f.wz = o.z - nx * sn + nz * cs;
         }
@@ -938,8 +969,8 @@ export class CharacterAnimator {
         toe = _fo.toe;
         d = _fo.z - _fo.g;
         // The place on the ground the cycle would have this foot at, in the character's frame.
-        const nx = (gx + mx * _fo.g) * sc;
-        const nz = mz * _fo.g * sc;
+        const nx = (gx * Math.cos(this.legYaw) + mx * _fo.g) * sc;
+        const nz = (-gx * Math.sin(this.legYaw) + mz * _fo.g) * sc;
         const tx = o.x + nx * cs + nz * sn;
         const tz = o.z - nx * sn + nz * cs;
         if (ph < beta) {
@@ -968,7 +999,7 @@ export class CharacterAnimator {
           const e = smooth((u - f.u0) / (1 - f.u0) / 0.8);
           f.wx = tx + f.sx * (1 - e);
           f.wz = tz + f.sz * (1 - e);
-          f.yaw = f.sYaw + wrapAngle(o.heading - f.sYaw) * e;
+          f.yaw = f.sYaw + wrapAngle(o.heading + this.legYaw - f.sYaw) * e;
         }
       } else {
         const nx = sd * lerp(0.112, 0.13, this.fight) * sc;
@@ -1028,7 +1059,9 @@ export class CharacterAnimator {
       L.y = f.y;
       L.pitch = f.pitch;
       L.toe = toe;
-      L.yaw = sd * 0.08 + clamp(wrapAngle(f.yaw - o.heading), -0.7, 0.7);
+      f.off = clamp(wrapAngle(f.yaw - o.heading), -1.1, 1.1);
+      L.yaw = sd * 0.08 + f.off;
+      L.kneeYaw = f.off * 0.8;
       L.ground = this.groundAt ? this.groundAt(L.x, L.z) : 0;
     }
     // A planted foot behind its place speeds the cadence up, one ahead of it slows it down.
@@ -1118,7 +1151,7 @@ export class CharacterAnimator {
       const leg = LEGS[i];
       const L = lo.legs[i];
       _T.set(L.x, L.y + L.ground, L.z).applyMatrix4(_Mi);
-      _K.set(leg.sd * L.knee, 0, 1).applyQuaternion(_qb);
+      _K.set(leg.sd * L.knee, 0, 1).applyAxisAngle(_Y, L.kneeYaw || 0).applyQuaternion(_qb);
       const th = this.twoBone(leg.up, leg.lo, leg.foot, _T, _K);
       // Foot: from the shin's orientation to the wanted pitch (and a slight toe-out).
       _qc.setFromEuler(_ec.set(ik[leg.up * 3], ik[leg.up * 3 + 1], ik[leg.up * 3 + 2]));
@@ -1646,318 +1679,15 @@ export class CharacterAnimator {
     T[B.lowerArmR * 3] -= 0.4 * p * a;
   }
 
-  // ------------------------------------------------------------------ guns
-  /** The weapon hangs in the right hand (pistols point at the ground, long guns forward-down). */
+  // ------------------------------------------------------------------ arms
+  /** The bat hangs in the right hand. */
   carryWeapon() {
     const wp = this.weapon;
     const hand = this.bones[B.lowerArmR];
     if (wp.pivot.parent !== hand) hand.add(wp.pivot);
     this.weaponAim = false;
     wp.pivot.position.set(0, this.handY, 0.004);
-    const w = wp.w;
-    const down = w.kind === 'melee' ? Math.PI / 2 : w.cls === 'pistol' ? 1.25 : 0.62;
-    wp.pivot.rotation.set(down, w.kind === 'melee' ? 0 : 0.08, 0);
-  }
-
-  /**
-   * Gun lowered: carried in the right hand at the side, arm swinging less (pistols) or held still
-   * (long guns, which are heavy).
-   */
-  poseCarry() {
-    const w = this.weapon.w;
-    const swing = this.tgt[B.upperArmR * 3];
-    if (w.cls === 'pistol') {
-      this.set(B.upperArmR, swing * 0.5 - 0.05, 0, -0.1);
-      this.set(B.lowerArmR, -0.28 + Math.min(0, swing) * 0.2);
-    } else {
-      this.set(B.upperArmR, swing * 0.25 - 0.12, 0, -0.14);
-      this.set(B.lowerArmR, -0.42);
-      // A slight lean against the weight.
-      this.tgt[B.spine * 3 + 2] += 0.03;
-    }
-  }
-
-  /**
-   * Gun raised. Long guns go to the right shoulder with the left hand on the fore-end and a
-   * slightly bladed stance; pistols are held out in front in both hands. aimPitch (rad, + up)
-   * bends the upper body and tilts the gun; recoil (0..1) kicks it back and up.
-   */
-  poseAimGun(s) {
-    const wp = this.weapon;
-    const w = wp.w;
-    const model = wp.model;
-    const rifle = w.cls === 'rifle';
-    const p = clamp(s.aimPitch || 0, -1.1, 1.1);
-    const r0 = s.recoil || 0;
-    const rec = r0 * r0 * (3 - 2 * r0);
-    const kick = w.kick || 0.03;
-    // Upper body leans with the pitch; the rest of the pitch is in the arms and the gun. The
-    // shoulders soak up part of each shot.
-    const lean = p * 0.25;
-    this.tgt[B.spine * 3] = 0.04 - lean;
-    this.tgt[B.chest * 3] = -lean - rec * (rifle ? 0.02 + kick * 0.5 : 0.015);
-    if (rifle) {
-      this.tgt[B.hips * 3 + 1] += 0.28;
-      this.tgt[B.spine * 3 + 1] = -0.15;
-      this.tgt[B.chest * 3 + 1] = -0.13;
-    } else {
-      this.tgt[B.hips * 3 + 1] *= 0.3;
-      this.tgt[B.spine * 3 + 1] = 0;
-      this.tgt[B.chest * 3 + 1] = -this.tgt[B.hips * 3 + 1];
-    }
-    this.tgt[B.chest * 3 + 2] = 0;
-    this.tgt[B.spine * 3 + 2] = 0;
-    const bodyUp = -(this.tgt[B.spine * 3] + this.tgt[B.chest * 3]);
-    const pl = p - bodyUp;
-    // Place the gun in the chest frame.
-    const piv = wp.pivot;
-    const chest = this.bones[B.chest];
-    if (piv.parent !== chest) chest.add(piv);
-    this.weaponAim = true;
-    // Muzzle climb: a wrist flip for pistols, a smaller rise into the shoulder for long guns.
-    _q.setFromAxisAngle(_X, -pl - rec * (rifle ? 0.03 + kick * 0.7 : 0.14 + kick * 1.6));
-    if (rifle) {
-      const st = model.points.stock;
-      _t.set(st[0], st[1], st[2]).applyQuaternion(_q);
-      _grip.copy(RIFLE_BUTT).sub(_t);
-      _grip.z -= rec * (0.018 + kick * 0.3);
-    } else {
-      _qr.setFromAxisAngle(_X, -pl);
-      _grip.copy(PISTOL_GRIP).sub(AIM_PIVOT).applyQuaternion(_qr).add(AIM_PIVOT);
-      _grip.addScaledVector(_t.set(0, 0, -1).applyQuaternion(_qr), rec * (0.03 + kick * 0.4));
-    }
-    piv.position.copy(_grip);
-    piv.quaternion.copy(_q);
-    // Hands to the grip and the fore-end.
-    this.supportPoint(_sup, _q, _grip);
-    this.solveArm(B.upperArmR, _grip, rifle ? POLE_R_RIFLE : POLE_R_PISTOL);
-    this.solveArm(B.upperArmL, _sup, rifle ? POLE_L_RIFLE : POLE_L_PISTOL);
-    // Head looks down the sights (cheek on the stock for long guns).
-    this.tgt[B.head * 3] = -pl * 0.85 + (rifle ? 0.16 : 0.06);
-    this.tgt[B.head * 3 + 1] = rifle ? 0.08 : 0;
-    this.tgt[B.head * 3 + 2] = rifle ? 0.14 : 0;
-    this.tgt[B.neck * 3] = rifle ? 0.08 : 0;
-    this.blend = 24;
-    return true;
-  }
-
-
-  /** Support hand in the chest frame: on the fore-end (riding the pump as it cycles). */
-  supportPoint(out, q, grip) {
-    const model = this.weapon.model;
-    const su = model.points.left;
-    const dz = model.pump ? -model.slideTravel * this.weapon.motion.back : 0;
-    return out.set(su[0], su[1], su[2] + dz).applyQuaternion(q).add(grip);
-  }
-
-  /** The works of the gun after each shot (guns/GunMotion.js) and the muzzle flash. */
-  gunCycle(dt, s) {
-    const wp = this.weapon;
-    const P = wp.parts;
-    const rec = s.recoil || 0;
-    if (rec > this.prevRec + 0.3) {
-      wp.motion.shoot();
-      const fl = P.flash;
-      if (fl) {
-        fl.rotation.z = Math.random() * Math.PI;
-        fl.scale.setScalar((FLASH_SIZE[wp.w.id] || 1) * (0.75 + Math.random() * 0.5));
-      }
-    }
-    this.prevRec = rec;
-    this.readyT = s.aim ? 3.5 : Math.max(0, this.readyT - dt);
-    wp.motion.update(dt, !!s.empty, this.readyT > 0);
-    if (P.flash) P.flash.visible = wp.motion.shotT < 0.05 && rec > 0;
-  }
-
-  /** Not loading: everything the left hand moved is back where it belongs. */
-  resetMag() {
-    const { parts: P, motion, model } = this.weapon;
-    motion.rack = motion.open = 0;
-    if (P.mag) {
-      P.mag.position.copy(P.mag.userData.rest);
-      P.mag.visible = !model.loader;
-    }
-    if (P.round) P.round.visible = false;
-    if (P.rounds) P.rounds.visible = true;
-  }
-
-  /**
-   * Not aiming. Long guns: low ready, stock in the shoulder, muzzle down and across the body,
-   * both hands on. Pistols: two-handed low ready for a while after aiming, else one hand at
-   * the side.
-   */
-  poseReady(s) {
-    const wp = this.weapon;
-    const w = wp.w;
-    const rifle = w.cls === 'rifle';
-    // Holstered (NPCs hide the gun until they draw) or a pistol after a while: one hand.
-    if (!wp.pivot.visible || (!rifle && this.readyT <= 0)) {
-      this.poseCarry(s);
-      return false;
-    }
-    const piv = wp.pivot;
-    const chest = this.bones[B.chest];
-    if (piv.parent !== chest) chest.add(piv);
-    this.weaponAim = 'ready';
-    if (rifle) {
-      _q.setFromAxisAngle(_Y, 0.32);
-      _qr.setFromAxisAngle(_X, 0.62);
-      _q.multiply(_qr);
-      const st = wp.model.points.stock;
-      _t.set(st[0], st[1], st[2]).applyQuaternion(_q);
-      _grip.set(RIFLE_BUTT.x + 0.03, RIFLE_BUTT.y - 0.06, RIFLE_BUTT.z + 0.02).sub(_t);
-    } else {
-      _q.setFromAxisAngle(_X, 0.72);
-      _grip.set(-0.035, -0.02, 0.27);
-    }
-    // A little weight in the walk.
-    const sw = Math.sin(this.phase || 0) * Math.min(1, (s.speed || 0) / 3) * 0.012;
-    _grip.y += sw;
-    piv.position.copy(_grip);
-    piv.quaternion.copy(_q);
-    this.supportPoint(_sup, _q, _grip);
-    this.solveArm(B.upperArmR, _grip, rifle ? POLE_R_RIFLE : POLE_R_PISTOL);
-    this.solveArm(B.upperArmL, _sup, rifle ? POLE_L_RIFLE : POLE_L_PISTOL);
-    if (rifle) this.tgt[B.chest * 3 + 1] -= 0.06;
-    this.blend = 16;
-    return true;
-  }
-
-  /**
-   * Reload (s.reload 0..1): the gun comes in front of the chest canted towards the support hand,
-   * which strips the magazine, stows it, brings a fresh one, seats it and works the action.
-   * The shotgun is fed shell by shell through its loading port instead.
-   */
-  poseReload(s) {
-    const wp = this.weapon;
-    const w = wp.w;
-    const M = wp.model;
-    const P = wp.parts || {};
-    const rifle = w.cls === 'rifle';
-    const u = clamp(s.reload, 0, 1);
-    const piv = wp.pivot;
-    const chest = this.bones[B.chest];
-    if (piv.parent !== chest) chest.add(piv);
-    this.weaponAim = 'reload';
-    if (rifle) {
-      _q.setFromAxisAngle(_Y, 0.38);
-      _qr.setFromAxisAngle(_X, 0.3);
-      _q.multiply(_qr);
-      _qr.setFromAxisAngle(_V.set(0, 0, 1), 0.55);
-      _q.multiply(_qr);
-      _grip.set(-0.11, -0.06, 0.26);
-    } else {
-      _q.setFromAxisAngle(_X, -0.35);
-      _qr.setFromAxisAngle(_V.set(0, 0, 1), 0.45);
-      _q.multiply(_qr);
-      _grip.set(-0.04, 0.06, 0.3);
-    }
-    piv.position.copy(_grip);
-    piv.quaternion.copy(_q);
-    const pt = M.points;
-    const toChest = (out, a) => out.set(a[0], a[1], a[2]).applyQuaternion(_q).add(_grip);
-    const support = this.supportPoint(_A, _q, _grip).clone();
-    const pouch = _B.set(0.14, -0.3, 0.06);
-    const ease = (x) => {
-      const c = clamp(x, 0, 1);
-      return c * c * (3 - 2 * c);
-    };
-    const hand = _C;
-    const G = wp.motion;
-    // A part riding in the hand: its offset from `home`, back in the gun frame.
-    const carry = (part, home) => {
-      _t.copy(hand).sub(home);
-      _qi.copy(_q).invert();
-      part.position.copy(part.userData.rest).add(_t.applyQuaternion(_qi));
-    };
-    G.rack = G.open = 0;
-    if (M.pump) {
-      // Shells into the loading port, then one pump.
-      const port = toChest(_D2, pt.load).clone();
-      let shell = false;
-      if (u < 0.08) hand.copy(support).lerp(pouch, ease(u / 0.08));
-      else if (u < 0.86) {
-        const k = ((u - 0.08) / 0.78) * 4;
-        const f = k % 1;
-        const a = f < 0.5 ? ease(f / 0.5) : 1 - ease((f - 0.5) / 0.5);
-        hand.copy(pouch).lerp(port, a);
-        shell = f < 0.5;
-      } else hand.copy(pouch).lerp(support, ease((u - 0.86) / 0.08));
-      if (u > 0.92) {
-        G.rack = Math.sin(((u - 0.92) / 0.08) * Math.PI);
-        hand.copy(this.supportPoint(_D2, _q, _grip));
-      }
-      if (P.round) {
-        P.round.visible = shell;
-        // (The shell is modelled round the origin of the gun.)
-        _t.copy(hand).sub(_grip);
-        P.round.position.copy(_t.applyQuaternion(_qi.copy(_q).invert()));
-      }
-    } else if (M.action === 'revolver') {
-      // Cylinder out, cases out, six fresh ones from the speed loader, cylinder home.
-      const drum = toChest(_D2, pt.eject).clone();
-      const seat = toChest(_E, pt.mag).clone();
-      G.open = u < 0.24 ? ease((u - 0.1) / 0.1) : 1 - ease((u - 0.82) / 0.08);
-      let loader = false;
-      if (u < 0.1) hand.copy(support).lerp(drum, ease(u / 0.1));
-      else if (u < 0.28) hand.copy(drum);
-      else if (u < 0.42) hand.copy(drum).lerp(pouch, ease((u - 0.28) / 0.14));
-      else if (u < 0.6) {
-        // First behind the drum, then straight in.
-        hand.copy(pouch).lerp(seat, ease((u - 0.42) / 0.18));
-        loader = u > 0.46;
-      } else if (u < 0.68) {
-        hand.copy(seat).add(_t.set(0, 0, 0.0253 * ease((u - 0.6) / 0.08)).applyQuaternion(_q));
-        loader = true;
-      } else if (u < 0.8) hand.copy(seat).lerp(drum, ease((u - 0.72) / 0.08));
-      else if (u < 0.9) hand.copy(drum).lerp(support, 0.4 * ease((u - 0.82) / 0.08));
-      else hand.copy(drum).lerp(support, 0.4 + 0.6 * ease((u - 0.9) / 0.1));
-      P.mag.visible = loader;
-      if (loader) {
-        carry(P.mag, seat);
-        // (Where the axis of the open drum is.)
-        P.mag.position.x += M.openAt[0];
-        P.mag.position.y += M.openAt[1] - P.mag.userData.rest.y;
-      }
-      P.rounds.visible = u < 0.22 || u >= 0.68;
-    } else {
-      const well = toChest(_D2, pt.mag).clone();
-      const charge = toChest(_E, pt.charge).clone();
-      const chargeBack = charge.clone().add(_t.set(0, 0, -(M.handleTravel || M.slideTravel)).applyQuaternion(_q));
-      let magFollow = false;
-      let magHidden = false;
-      if (u < 0.14) hand.copy(support).lerp(well, ease(u / 0.14));
-      else if (u < 0.38) {
-        hand.copy(well).lerp(pouch, ease((u - 0.14) / 0.24));
-        magFollow = true;
-      } else if (u < 0.5) {
-        hand.copy(pouch);
-        magFollow = true;
-        magHidden = u > 0.41 && u < 0.47;
-      } else if (u < 0.7) {
-        hand.copy(pouch).lerp(well, ease((u - 0.5) / 0.2));
-        magFollow = true;
-      } else if (u < 0.76) hand.copy(well);
-      else if (u < 0.84) hand.copy(well).lerp(charge, ease((u - 0.76) / 0.08));
-      else if (u < 0.92) {
-        const a = u < 0.88 ? ease((u - 0.84) / 0.04) : 1 - ease((u - 0.88) / 0.04);
-        hand.copy(charge).lerp(chargeBack, a);
-        G.rack = a;
-      } else hand.copy(charge).lerp(support, ease((u - 0.92) / 0.08));
-      if (P.mag) {
-        if (magFollow) carry(P.mag, well);
-        else P.mag.position.copy(P.mag.userData.rest);
-        P.mag.visible = !magHidden;
-      }
-    }
-    this.solveArm(B.upperArmR, _grip, rifle ? POLE_R_RIFLE : POLE_R_PISTOL);
-    this.solveArm(B.upperArmL, hand, POLE_L_PISTOL);
-    // Eyes on the gun.
-    this.tgt[B.head * 3] = 0.42;
-    this.tgt[B.neck * 3] = 0.12;
-    this.tgt[B.chest * 3] += 0.05;
-    this.blend = 18;
-    return true;
+    wp.pivot.rotation.set(Math.PI / 2, 0, 0);
   }
 
   /**

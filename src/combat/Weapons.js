@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GUNS, HAND } from '../config/weapons.js';
 import { gunModel } from './guns/models.js';
 import { gunMaterial, setGunEnvMap } from './guns/GunKit.js';
+import { WORN } from '../entities/GunHold.js';
 
 /**
  * Weapon catalog: the numbers of config/weapons.js plus what the code needs to know about each.
@@ -120,20 +121,17 @@ function flashParts() {
 }
 
 /**
- * Puts a weapon in a character's hands (or removes it). The model hangs off `ch.weaponMesh`,
- * a pivot the animator moves between the right hand (carrying) and the chest (aiming).
+ * Puts a weapon in a character's hands (or removes it). The model hangs off `ch.weaponMesh`, a
+ * pivot the animator keeps in place, with the hands on it (GunHold.js). The gun held before goes
+ * back to where it is worn, if they wear it (see wearGuns).
  */
 export function holdWeapon(ch, id) {
   if (ch.weaponId === id) return;
   ch.weaponId = id;
-  if (ch.weaponMesh) {
-    ch.weaponMesh.parent?.remove(ch.weaponMesh);
-    ch.weaponMesh = null;
-  }
-  ch.anim.weapon = null;
+  ch.weaponMesh = null;
   // (The full model is for whoever the camera follows; the others get the plain one.)
   const m = createWeaponMesh(id, !ch.mesh.userData.hero);
-  if (!m) return;
+  if (!m) return ch.anim.setWeapon(null, null, null);
   const pivot = new THREE.Group();
   pivot.name = 'weapon-pivot';
   pivot.add(m);
@@ -150,4 +148,73 @@ export function holdWeapon(ch, id) {
   }
   ch.weaponMesh = pivot;
   ch.anim.setWeapon(pivot, WEAPONS[id], model, parts);
+}
+
+// ------------------------------------------------------------------ guns that are not in the hand
+const whole = {};
+/** The plain model of a gun in one piece, for wearing it (one draw call). */
+function wornGeometry(id) {
+  if (whole[id]) return whole[id];
+  const model = gunModel(id, true);
+  const geo = new THREE.BufferGeometry();
+  const list = Object.entries(model.parts).filter(([name]) => name !== 'round' && !(model.loader && name === 'mag'));
+  for (const [key, size] of [['position', 3], ['normal', 3], ['color', 3], ['aMat', 4]]) {
+    const out = [];
+    for (const [name, P] of list) {
+      const a = P.geo.attributes[key].array;
+      for (let i = 0; i < a.length; i++) out.push(key === 'position' && name !== 'body' ? a[i] + P.pivot[i % 3] : a[i]);
+    }
+    geo.setAttribute(key, new THREE.Float32BufferAttribute(out, size));
+  }
+  geo.computeBoundingSphere();
+  return (whole[id] = geo);
+}
+
+/**
+ * The guns somebody wears: a pistol on the right hip (a second one on the left), long guns slung
+ * on the back, at most two of each. `ids`: the guns they own, the ones used last first.
+ */
+export function wearGuns(ch, ids) {
+  const key = ids.join();
+  if (ch.worn?.key === key && ch.worn.mesh === ch.mesh) return;
+  for (const g of ch.worn?.list || []) g.obj.parent?.remove(g.obj);
+  const slots = { pistol: ['hipR', 'hipL'], rifle: ['backR', 'backL'] };
+  const list = [];
+  for (const id of ids) {
+    const w = WEAPONS[id];
+    const slot = w.kind === 'gun' && slots[w.cls].shift();
+    if (!slot) continue;
+    const W = WORN[slot];
+    const obj = new THREE.Mesh(wornGeometry(id), gunMaterial());
+    obj.name = 'worn-' + id;
+    obj.position.copy(W.p);
+    obj.quaternion.copy(W.q);
+    ch.mesh.skeleton.bones[W.bone].add(obj);
+    list.push({ id, W, obj });
+  }
+  ch.worn = { key, list, mesh: ch.mesh };
+  ch.anim.wornAt = (id) => ch.worn.list.find((g) => g.id === id)?.W || null;
+}
+
+/** Draws the gun, or puts it back where it is worn (at once if nobody is near enough to see). */
+export function showGun(ch, on) {
+  const m = ch.weaponMesh;
+  if (!m) return;
+  const gun = ch.anim.gun;
+  if (on) {
+    if (gun?.away) {
+      gun.away = false;
+      gun.stashT = undefined;
+    }
+    m.visible = true;
+  } else if (gun && m.visible && ch.anim.wornAt?.(ch.weaponId) && !ch.anim.lite) gun.away = true;
+  else m.visible = false;
+}
+
+/** Shows the worn guns that are not in the hand (or on their way to or from it). */
+export function showWorn(ch, on = true) {
+  if (!ch.worn) return;
+  const out = ch.weaponMesh?.visible ? ch.weaponId : null;
+  const back = ch.anim.stow?.w.id;
+  for (const g of ch.worn.list) g.obj.visible = on && g.id !== out && g.id !== back;
 }

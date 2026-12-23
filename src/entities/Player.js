@@ -224,7 +224,7 @@ export class Player {
     const prev = ch.heading;
     // Turning has a little weight to it (wider arcs when sprinting); aiming turns sharply.
     const pace = ch.horizontalSpeed;
-    if (aiming) ch.heading = dampAngle(ch.heading, this.aimHeading, 20, dt);
+    if (aiming) ch.heading = dampAngle(ch.heading, this.aimHeading, FOOT.aimTurn, dt);
     else if (speed > 0) ch.heading = dampAngle(ch.heading, Math.atan2(dx, dz), ch.grounded ? FOOT.turn[pace > 5 ? 2 : pace > 2.4 ? 1 : 0] : 4, dt);
     // They go where they look: round a corner in an arc, and slower the sharper it is.
     let to = speed;

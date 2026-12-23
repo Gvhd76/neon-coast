@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { createCharacterMesh } from './CharacterModel.js';
 import { showVest } from './HeroModel.js';
 import { CharacterAnimator } from './CharacterAnimator.js';
-import { damp } from '../core/math.js';
+import { clamp, damp, wrapAngle } from '../core/math.js';
 import { groundHeightAt } from '../world/CityLayout.js';
-import { holdWeapon } from '../combat/Weapons.js';
+import { holdWeapon, wearGuns, showWorn } from '../combat/Weapons.js';
 
 /** A physical humanoid (player, pedestrian or police officer). */
 export class Character {
@@ -35,7 +35,7 @@ export class Character {
     this.floor = this.y;
     this.blocked = false;
     this.ignoreVehicle = null;
-    this.animState = { mode: 'locomotion', speed: 0, vy: 0, t: 0, steer: 0, spin: 0, turn: 0 };
+    this.animState = { mode: 'locomotion', speed: 0, vy: 0, t: 0, steer: 0, spin: 0, turn: 0, aim: 0, aimAt: null, aimDir: 0, aimYaw: 0, pitch: 0, reload: -1, recoil: 0, wall: 0, shells: 0, trigger: false };
     this.attached = null; // vehicle when seated
     this.downOffset = 0;
   }
@@ -68,7 +68,16 @@ export class Character {
   }
 
   animate(dt) {
-    this.anim.update(dt, this.animState);
+    // The upper body leads: how far the aim (animState.aimAt) is from where the feet point.
+    const s = this.animState;
+    // (A new target is swung to, not jumped to.)
+    const most = 15 * dt;
+    if (!s.aim) s.aimDir = this.heading;
+    const to = s.aimAt === null ? this.heading : s.aimAt;
+    s.aimDir += clamp(wrapAngle(to - s.aimDir), -most, most);
+    s.pitch += clamp((s.aimPitch || 0) - s.pitch, -most, most);
+    s.aimYaw = clamp(wrapAngle(s.aimDir - this.heading), -1, 1);
+    this.anim.update(dt, s);
   }
 
   /** The hero's shadow comes from a coarser body on the same bones. */
@@ -105,10 +114,12 @@ export class Character {
     anim.phase01 = this.anim.phase01;
     anim.lite = this.anim.lite;
     this.anim = anim;
+    if (this.worn) wearGuns(this, this.worn.key.split(',').filter(Boolean));
     if (weaponId) {
       holdWeapon(this, weaponId);
       if (this.weaponMesh) this.weaponMesh.visible = visible;
     }
+    showWorn(this);
   }
 
   /** The bulletproof vest over the clothes. */

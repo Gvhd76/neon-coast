@@ -9,7 +9,7 @@
 //   spread    پخش تیر در نشانه‌گیری (رادیان)       half angle of the aimed cone (rad)
 //   hip       چند برابر پخش وقتی نشانه نگرفته     how much wider the cone is when not aiming
 //   reload    زمان خشاب‌گذاری (ثانیه)              seconds for a full reload
-//   kick      لگد                                recoil
+//   kick      لگد روی دوربین                      how far the camera jumps with a shot
 //   length    طول تفنگ (متر)                     overall length of the model (m)
 // ---------------------------------------------------------------------------------------------
 
@@ -36,7 +36,9 @@ export const GUNS = {
   },
   // شات‌گان
   shotgun: {
-    dmg: 14, pellets: 8, perSecond: 1, clip: 6, eff: 10, range: 30, spread: 0.075, hip: 1.25, reload: 2.4, kick: 0.11, length: 1.0,
+    dmg: 14, pellets: 8, perSecond: 1, clip: 6, eff: 10, range: 30, spread: 0.075, hip: 1.25, reload: 3.2, kick: 0.11, length: 1.0,
+    // دانه‌دانه پر می‌شود: شروع، هر فشنگ، پمپ آخر (ثانیه)   loaded one by one: start, each shell, last pump (s)
+    shells: { start: 0.32, each: 0.4, end: 0.48 },
     price: 2200, ammoPrice: 100, ammoPack: 18, maxAmmo: 96, start: 24,
   },
   // تک‌تیرانداز
@@ -44,6 +46,31 @@ export const GUNS = {
     dmg: 110, perSecond: 0.7, clip: 5, eff: 120, range: 240, spread: 0.0015, hip: 30, reload: 2.6, kick: 0.09, length: 1.15,
     price: 5000, ammoPrice: 200, ammoPack: 10, maxAmmo: 50, start: 15,
   },
+};
+
+// لگد در دست و بدن                              recoil in the hands and the body
+//   back   عقب رفتن تفنگ (متر)                   how far the gun jumps back (m)
+//   up     بالا پریدن لوله (رادیان)                how far the muzzle climbs (rad)
+//   side   انحراف به چپ و راست (رادیان)            how far it strays to a side (rad)
+//   roll   چرخش دور لوله (رادیان)                 twist round the barrel (rad)
+//   body   ضربه به شانه و بالاتنه (رادیان)          how far the shoulder and the chest give (rad)
+//   settle سرعت برگشت (بیشتر = زودتر)             how fast it comes back (higher is sooner)
+export const FEEL = {
+  pistol: { back: 0.02, up: 0.13, side: 0.018, roll: 0.03, body: 0.018, settle: 18 },
+  revolver: { back: 0.034, up: 0.32, side: 0.03, roll: 0.05, body: 0.045, settle: 11 },
+  smg: { back: 0.008, up: 0.016, side: 0.01, roll: 0.008, body: 0.012, settle: 26 },
+  rifle: { back: 0.014, up: 0.026, side: 0.01, roll: 0.012, body: 0.022, settle: 21 },
+  shotgun: { back: 0.05, up: 0.12, side: 0.022, roll: 0.03, body: 0.09, settle: 10 },
+  sniper: { back: 0.045, up: 0.085, side: 0.014, roll: 0.02, body: 0.08, settle: 9 },
+};
+
+// گرفتن تفنگ                                    holding a gun
+export const HOLD = {
+  ready: 3.5, // کلت چند ثانیه بعد از نشانه‌گیری بالا می‌ماند   seconds a pistol stays up in both hands after aiming
+  runAt: 2.3, // از این سرعت تفنگ مثل دویدن گرفته می‌شود     speed (m/s) from which it is carried as in a run
+  stow: 0.2, // گذاشتن تفنگ قبلی سر جایش (ثانیه)            seconds to put the last gun away
+  draw: 0.34, // برداشتن تفنگ نو (ثانیه)                   seconds to draw the next one
+  wall: 0.28, // فاصله‌ای که تفنگ در آن جمع می‌شود (متر)      distance over which a gun folds up at a wall (m)
 };
 
 // مشت و چوب                                    fists and the bat

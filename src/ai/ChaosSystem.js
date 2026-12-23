@@ -1461,6 +1461,11 @@ export class ChaosSystem {
       return [out, 1];
     }
     s.aim = 1;
+    s.aimAt = p.faceH;
+    if ((a.wallT = (a.wallT || 0) - dt) <= 0) {
+      a.wallT = 0.15;
+      s.wall = g.combat.gunWall(ch, p.faceH, true);
+    }
     s.aimPitch = Math.atan2(f.y - (ch.y + 1.36), f.d || 1);
     a.losT -= dt;
     if (a.losT <= 0) {
