@@ -1,6 +1,6 @@
 import { drawSymbol, spread, symbolSVG } from './Symbols.js';
 import { MAP_PLACES, placeAbout, placeCost } from './MapPlaces.js';
-import { MISSIONS, rewardText } from '../missions/MissionSystem.js';
+import { MISSIONS, rewardText, lockText } from '../missions/MissionSystem.js';
 import { ICONS } from './icons.js';
 import { t, getLanguage, digits, num, localizeDigits } from '../core/i18n.js';
 import { GAME } from '../config/names.js';
@@ -196,6 +196,7 @@ export class Menus {
             <div class="srow"><label>${t('music')}</label>${range('musicVolume', 0, 1, 0.05)}</div>
             <div class="srow"><label>${t('sfx')}</label>${range('sfxVolume', 0, 1, 0.05)}</div>
             <div class="srow"><label>${t('voices')}</label>${range('voiceVolume', 0, 1, 0.05)}</div>
+            <div class="srow"><label>${t('ambience')}</label>${range('ambienceVolume', 0, 1, 0.05)}</div>
             <div class="srow"><label>${t('steering')}</label><div class="segs">${seg('steerMode', [['arrows', t('steerArrows')], ['joystick', t('steerJoystick')]])}</div></div>
             <div class="srow"><label>${t('driveLayout')}</label><div class="segs">${seg('driveLayout', [['pedals', t('layoutPedals')], ['classic', t('layoutClassic')]])}</div></div>
             <div class="srow"><label>${t('driveAssist')}</label>${tog('driveAssist')}</div>
@@ -516,7 +517,7 @@ export class Menus {
     el.innerHTML = `
       <div class="mc-head">${symbolSVG(b.symbol, b.state === 'active' ? 'ready' : b.state)}<b>${b.mission ? t('m_' + id) : b.place.name}</b>
         <button class="mc-x" data-act="mapcardx" aria-label="${t('close')}">${ICONS.close}</button></div>
-      <p>${locked ? t('lockedBy', { n: MISSIONS[id].needs }) : about}</p>
+      <p>${locked ? lockText(MISSIONS[id]) : about}</p>
       <div class="mission-meta">
         ${b.mission ? row(t('state'), t(`st_${b.state}`)) : ''}
         ${row(t('distance'), distanceText(len))}

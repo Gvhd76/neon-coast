@@ -3,7 +3,7 @@ import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp, wrapAngle } from '../core/math.js';
 import { HERO_FIST, HERO_BEND } from './HeroModel.js';
 import { seatPose, SIT_HIP_Y } from './SeatPose.js';
-import { BAT_READY, BREATH, GLANCE, GUARD, HIT, LAND, RISE, START, STOP, STRIKES, WEIGHT, gait, swingHeight, swingTravel } from './Motion.js';
+import { BAT_READY, BREATH, GLANCE, GUARD, HIT, JUMP, LAND, LEAP, RISE, START, STOP, STRIKES, WEIGHT, gait, swingHeight, swingTravel } from './Motion.js';
 
 // Animation: keyframed clips (Motion.js) for the gaits, strikes and reactions, laid over each
 // other and over solvers that keep feet on the ground and hands on what they hold. Changing from
@@ -56,6 +56,8 @@ const ANKLE_H = 0.085;
 const HEEL_BACK = 0.075;
 const BALL_FWD = 0.105;
 const TAU = Math.PI * 2;
+/** Gravity on people (PhysicsWorld.js), to tell when a jump will land. */
+const AIR_G = 19;
 /** Softness (body units) of the pelvis drop the leg IK asks for when a foot is far ahead or behind. */
 const SOFT_DROP = 0.025;
 const DROP_CAP = 0.08;
@@ -210,8 +212,12 @@ export class CharacterAnimator {
     this.feet = [0, 1].map(() => ({ mode: 'plant', wx: 0, wz: 0, yaw: 0, sx: 0, sz: 0, sYaw: 0, u0: 0, t: 0, y0: 0, pitch: 0, y: ANKLE_H, d: 0, oy: 0, op: 0, od: 0 }));
     this.prevMode = 'locomotion';
     this.airVy = 0;
+    this.airT = 0; // time in the air, how much of a leap it is (0 = from standing), which leg leads
+    this.leap = 0;
+    this.lead = 0;
     this.landT = 9;
     this.landK = 0;
+    this.landRun = 0;
     this.curlL = 0.3;
     this.curlR = 0.3;
     this.fight = 0; // 0..1: fighting stance (left foot forward, knees soft)
@@ -307,13 +313,23 @@ export class CharacterAnimator {
     this.clear();
     // Landing: remember how fast we came down, and give at the knees for a moment.
     if (this.prevMode === 'air' && s.mode !== 'air') {
-      this.landK = clamp(-this.airVy / 9, 0.12, 1);
+      this.landK = clamp(-this.airVy / 8, 0.12, 1.25);
       this.landT = 0;
+      this.landRun = smooth(((s.speed || 0) - 1) / 2.5);
+      // A leap comes down on the leading leg, and that is where the run goes on.
+      if (this.leap > 0.3) this.phase01 = this.lead === 0 ? 0.03 : 0.53;
+    }
+    if (s.mode === 'air' && this.prevMode !== 'air') {
+      this.airT = 0;
+      this.leap = smooth(((s.speed || 0) - 1.4) / 1.8);
+      // The foot that came down last pushes off, the other leg swings up.
+      this.lead = this.phase01 < 0.5 ? 1 : 0;
     }
     if (s.mode === 'air') this.airVy = s.vy || 0;
     if (this.prevMode === 'down' && s.mode === 'locomotion') this.riseT = 0;
     this.prevMode = s.mode;
     this.landT += dt;
+    this.airT += dt;
     this.riseT += dt;
     this.hitT += dt;
     // How fast they turn on the spot or in a curve (rad/s, + left), smoothed.
@@ -395,7 +411,8 @@ export class CharacterAnimator {
     this.curRootRoll += (this.rootRoll - this.curRootRoll) * k;
     // Walking and running: the feet lead (IK), faded in and out around jumps, seats and falls.
     const lo = this.loco;
-    this.legsW = clamp(this.legsW + ((lo.active ? 1 : -1) * dt) / FADE_FAST, 0, 1);
+    // (Coming down they take over almost at once: the ground is where it is.)
+    this.legsW = clamp(this.legsW + ((lo.active ? 1 : -1) * dt) / (lo.active && this.landT < 0.3 ? 0.016 : FADE_FAST), 0, 1);
     this.ikW = smooth(this.legsW);
     this.blendPose(dt, s, aimGun, reloading);
     if (this.ikW > 0) this.solveLegs(lo, this.ikW, dt);
@@ -651,7 +668,7 @@ export class CharacterAnimator {
     this.vSm += (v - this.vSm) * (1 - Math.exp(-6 * dt));
     const vs = this.vSm;
     const moving = smooth(vs / 0.6);
-    const run = smooth((vs - 2.3) / 1.9);
+    const run = smooth((vs - 1.95) / 1.35);
     const sprint = smooth((vs - 4.7) / 1.9);
     const acc = dt > 0 ? (v - this.prevV) / dt : 0;
     this.prevV = v;
@@ -807,20 +824,29 @@ export class CharacterAnimator {
     }
     const prep = s.prep || 0;
     if (prep > 0) {
-      lo.hipY -= 0.14 * prep;
-      this.tgt[B.spine * 3] += 0.22 * prep;
-      this.tgt[B.upperArmL * 3] += 0.65 * prep;
-      this.tgt[B.upperArmR * 3] += 0.65 * prep;
-      this.tgt[B.head * 3] -= 0.12 * prep;
+      const st = prep * (1 - 0.7 * smooth((vs - 1) / 2.5)); // hardly any from a run
+      lo.hipY -= 0.27 * st;
+      this.tgt[B.spine * 3] += 0.42 * st;
+      this.tgt[B.upperArmL * 3] += 0.95 * st;
+      this.tgt[B.upperArmR * 3] += 0.95 * st;
+      this.tgt[B.lowerArmL * 3] -= 0.1 * st;
+      this.tgt[B.lowerArmR * 3] -= 0.1 * st;
+      this.tgt[B.head * 3] -= 0.3 * st;
     }
-    if (this.landT < 0.48) {
+    if (this.landT < 0.62) {
+      // Knees and hips take it up, the arms sink after the body; on the run most of it goes forward.
+      const r = this.landRun;
       const c = this.landK * LAND.at(this.landT);
-      lo.hipY -= 0.2 * c;
-      this.tgt[B.spine * 3] += 0.22 * c;
-      this.tgt[B.upperArmL * 3] -= 0.35 * c;
-      this.tgt[B.upperArmR * 3] -= 0.35 * c;
-      this.tgt[B.upperArmL * 3 + 2] += 0.25 * c;
-      this.tgt[B.upperArmR * 3 + 2] -= 0.25 * c;
+      lo.hipY -= lerp(0.31, 0.1, r) * c;
+      this.tgt[B.spine * 3] += lerp(0.42, 0.14, r) * c;
+      this.tgt[B.head * 3] -= lerp(0.26, 0.08, r) * c;
+      const a = lerp(1, 0.25, r) * c;
+      this.tgt[B.upperArmL * 3] -= 0.38 * a;
+      this.tgt[B.upperArmR * 3] -= 0.38 * a;
+      this.tgt[B.lowerArmL * 3] -= 0.35 * a;
+      this.tgt[B.lowerArmR * 3] -= 0.35 * a;
+      this.tgt[B.upperArmL * 3 + 2] += 0.32 * a;
+      this.tgt[B.upperArmR * 3 + 2] -= 0.32 * a;
     }
     lo.active = true;
   }
@@ -882,6 +908,17 @@ export class CharacterAnimator {
     if (!this.planned) {
       this.standAt(o.x, o.z, o.heading);
       this.walking = v > 0.4;
+      // On the move already (out of the air): each foot is where the stride has it.
+      if (this.walking) {
+        for (let i = 0; i < 2; i++) {
+          const f = this.feet[i];
+          this.footAt(i === 0 ? this.phase01 : (this.phase01 + 0.5) % 1, half, beta, a0, aOff, lift, run, _fo, back);
+          const nx = (LEGS[i].sd * lerp(0.105, 0.078, run) + mx * _fo.g) * sc;
+          const nz = mz * _fo.g * sc;
+          f.wx = o.x + nx * cs + nz * sn;
+          f.wz = o.z - nx * sn + nz * cs;
+        }
+      }
     }
     let err = 0;
     let stances = 0;
@@ -1098,7 +1135,7 @@ export class CharacterAnimator {
       ik[leg.toe * 3 + 1] = 0;
       ik[leg.toe * 3 + 2] = 0;
     }
-    const step = w < 0.999 || this.riseT < 0.9 ? 14 * dt : 0;
+    const step = (w < 0.999 && this.landT > 0.3) || this.riseT < 0.9 ? 14 * dt : 0;
     for (let n = 0; n < 8; n++) {
       const b = IK_BONES[n];
       const j = b * 3;
@@ -1155,23 +1192,39 @@ export class CharacterAnimator {
 
   /** In the air: pushing off (legs long, toes pointed), tucked at the top, reaching down to land. */
   poseAir(s) {
-    const up = clamp((s.vy || 0) / 5, -1, 1);
-    const rise = Math.max(0, up);
-    const fall = Math.max(0, -up);
-    const tuck = 1 - Math.abs(up);
-    this.set(B.upperLegL, -0.3 - 0.75 * tuck - 0.3 * fall, 0, 0.05);
-    this.set(B.lowerLegL, 0.25 + 1.05 * tuck + 0.25 * fall);
-    this.set(B.upperLegR, 0.15 - 0.45 * tuck - 0.15 * fall, 0, -0.05);
-    this.set(B.lowerLegR, 0.35 + 0.8 * tuck + 0.2 * fall);
-    this.set(B.footL, 0.1 + 0.5 * rise);
-    this.set(B.footR, 0.15 + 0.55 * rise);
-    this.set(B.upperArmL, -0.5 - 0.8 * rise + 0.25 * fall, 0, 0.45 + 0.35 * fall);
-    this.set(B.upperArmR, -0.5 - 0.8 * rise + 0.25 * fall, 0, -0.45 - 0.35 * fall);
-    this.set(B.lowerArmL, -0.6 - 0.25 * tuck);
-    this.set(B.lowerArmR, -0.6 - 0.25 * tuck);
-    this.set(B.spine, 0.05 + 0.12 * tuck);
-    this.set(B.head, -0.05 * tuck);
-    this.curlL = this.curlR = 0.6;
+    // How far through the jump they are: the time so far against what is left until the ground.
+    const vy = s.vy || 0;
+    const h = Math.max(0, s.height ?? 0);
+    const left = (vy + Math.sqrt(vy * vy + 2 * AIR_G * h)) / AIR_G;
+    const u = clamp(this.airT / Math.max(this.airT + left, 0.05), 0, 1);
+    const k = this.leap;
+    // A long way down: arms out, legs treading, until the ground comes near.
+    const fall = smooth((-vy - 7) / 5) * smooth((left - 0.12) / 0.25);
+    const tread = Math.sin(this.time * 9) * 0.22 * fall;
+    const J = (n) => JUMP[n].at(u);
+    for (let i = 0; i < 2; i++) {
+      const sd = LEGS[i].sd;
+      const L = LEGS[i];
+      const n = i === this.lead ? 'Lead' : 'Trail';
+      const K = (m) => LEAP[m + n].at(u);
+      const odd = i === this.lead ? -0.1 : 0.08; // (never quite the same on both sides)
+      const thigh = lerp(lerp(J('thigh') + odd, K('thigh'), k), -0.35 + odd * 2 + tread * sd, fall);
+      const knee = lerp(lerp(J('knee') - odd * 0.8, K('knee'), k), 0.6 - tread * sd, fall);
+      this.set(L.up, thigh, 0, sd * (0.05 + 0.05 * fall));
+      this.set(L.lo, Math.max(0, knee));
+      this.set(L.foot, lerp(lerp(J('foot'), K('foot'), k), 0.3, fall));
+      const arm = lerp(lerp(J('arm') + odd, K('arm'), k), -0.55 - tread * 1.5 * sd, fall);
+      const out = lerp(lerp(J('out'), LEAP.out.at(u), k), 1.05, fall);
+      this.set(i ? B.upperArmR : B.upperArmL, arm, 0, sd * out);
+      this.set(i ? B.lowerArmR : B.lowerArmL, lerp(lerp(J('elbow'), K('elbow'), k), -0.6, fall));
+    }
+    // The shoulders turn against the leading leg.
+    const twist = LEAP.twist.at(u) * k * (1 - fall) * (this.lead === 0 ? 1 : -1);
+    const spine = lerp(lerp(J('spine'), LEAP.spine.at(u), k), 0.2, fall);
+    this.set(B.hips, 0, -twist * 0.4, 0);
+    this.set(B.spine, spine, twist, 0);
+    this.set(B.head, lerp(lerp(J('head'), LEAP.head.at(u), k), 0.25, fall) - spine * 0.3, -twist * 0.6, 0);
+    this.curlL = this.curlR = lerp(0.6, 1.1, k * (1 - fall));
     this.exact = true;
   }
 
@@ -1970,6 +2023,34 @@ export class CharacterAnimator {
         this.set(B.upperArmR, -0.24, 1.25, 0.06);
         this.set(B.lowerArmR, -2.0);
         break;
+      case 'cuffed':
+        // Hands together behind the back, head down.
+        this.set(B.upperArmL, 0.62, -0.5, 0.16);
+        this.set(B.lowerArmL, -0.62, 0, 0.5);
+        this.set(B.upperArmR, 0.62, 0.5, -0.16);
+        this.set(B.lowerArmR, -0.62, 0, -0.5);
+        this.tgt[B.spine * 3] += 0.1;
+        this.tgt[B.head * 3] += 0.34;
+        break;
+      case 'sign': {
+        // The sheet lies on the left forearm, the right hand writes.
+        this.set(B.upperArmL, -0.42, -0.45, -0.05);
+        this.set(B.lowerArmL, -1.45, 0, 0.2);
+        this.set(B.upperArmR, -0.55 + Math.sin(tm * 11) * 0.02, 0.62 + Math.sin(tm * 3.4) * 0.06, 0.05);
+        this.set(B.lowerArmR, -1.42 + Math.sin(tm * 9) * 0.05);
+        this.tgt[B.head * 3] += 0.38;
+        break;
+      }
+      case 'cheer': {
+        // One fist up, then the other; everybody at their own time.
+        const k = Math.sin(tm * 6.5);
+        this.set(B.upperArmR, -2.55 - k * 0.22, 0, -0.22);
+        this.set(B.lowerArmR, -0.55 + k * 0.35);
+        this.set(B.upperArmL, -2.3 + k * 0.3, 0, 0.26);
+        this.set(B.lowerArmL, -0.75 - k * 0.35);
+        this.hipY += Math.max(0, k) * 0.025;
+        break;
+      }
       case 'flinch':
         this.set(B.upperArmL, -1.6, 0, -0.5);
         this.set(B.lowerArmL, -1.5);

@@ -828,7 +828,7 @@ export class CombatSystem {
     const range = melee ? 4.5 : w.range * 0.9;
     const cands = [];
     for (const a of this.actors()) {
-      if (a.kind === 'player') continue;
+      if (a.kind === 'player' || a.ref?.agent?.friend) continue;
       const dx = a.ch.x - pch.x;
       const dz = a.ch.z - pch.z;
       const d = Math.hypot(dx, dz);

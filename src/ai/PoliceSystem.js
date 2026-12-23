@@ -91,7 +91,7 @@ export class PoliceSystem {
     bus.on('explosion', ({ v, x, z }) => {
       const near = Math.hypot(game.player.x - x, game.player.z - z) < 40;
       if (!near) return;
-      if (v?.police) this.onCrime({ type: 'destroy-police', x, z });
+      if (v?.police && !v.lent) this.onCrime({ type: 'destroy-police', x, z });
       else if (this.stars > 0 || this.copNear(x, z, 60)) this.onCrime({ type: 'explosion', x, z });
     });
     bus.on('heli-down', ({ x, z }) => this.onHeliDown(x, z));
@@ -108,6 +108,7 @@ export class PoliceSystem {
     if (!c) return;
     const g = this.game;
     if (!g.player.alive || g.player.state === 'busted') return;
+    if (g.missions?.active?.data?.deputy) return; // (at work for them just now)
     const witnessed = this.stars > 0 || this.copNear(e.x, e.z, 55) || this.rng.next() < c[2];
     if (!witnessed) {
       // Not yet - but somebody who saw it may still make the call (PedMind).

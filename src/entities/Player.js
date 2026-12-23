@@ -8,7 +8,8 @@ import { groundHeightAt, waterDepthAt } from '../world/CityLayout.js';
 import { pointInCollider, pointInOBB } from '../physics/Collision.js';
 import { FOOT, VEST } from '../config/tuning.js';
 
-const { walk: WALK, jog: JOG, sprint: SPRINT, jump: JUMP_V, jumpPrep: JUMP_PREP } = FOOT;
+const { walk: WALK, sprint: SPRINT, jump: JUMP_V } = FOOT;
+const JOG = FOOT.jog[1];
 const _pt = { x: 0, z: 0 };
 const _seat = new THREE.Vector3();
 const _seat2 = new THREE.Vector3();
@@ -204,7 +205,13 @@ export class Player {
     const mag = clamp(Math.hypot(mv.x, mv.y), 0, 1);
     const aiming = this.aimHeading !== null && this.aimHeading !== undefined;
     const sprinting = !aiming && input.held('sprint') && mag > 0.2 && this.stamina > 0.05;
-    let speed = mag < 0.08 ? 0 : sprinting ? SPRINT : mag > 0.68 ? JOG : WALK + (mag / 0.68) * (JOG - WALK) * 0.5;
+    // Walking or jogging, nothing in between: a stride that is half of each looks like neither.
+    const [up, down] = FOOT.jogAt;
+    this.jogging = mag > (this.jogging ? down : up);
+    let speed = 0;
+    if (sprinting) speed = SPRINT;
+    else if (this.jogging) speed = lerp(FOOT.jog[0], JOG, clamp((mag - down) / 0.27, 0, 1));
+    else if (mag >= 0.08) speed = lerp(WALK[0], WALK[1], mag / up);
     if (aiming) speed = Math.min(speed, FOOT.aim); // strafe while aiming
     this.stamina = clamp(this.stamina + (sprinting ? -dt * 0.09 : dt * 0.2), 0, 1);
     const depth = waterDepthAt(ch.x, ch.z);
@@ -216,17 +223,43 @@ export class Player {
     }
     const prev = ch.heading;
     // Turning has a little weight to it (wider arcs when sprinting); aiming turns sharply.
+    const pace = ch.horizontalSpeed;
     if (aiming) ch.heading = dampAngle(ch.heading, this.aimHeading, 20, dt);
-    else if (speed > 0) ch.heading = dampAngle(ch.heading, Math.atan2(dx, dz), sprinting ? 6.5 : 9, dt);
-    let vx = dx * speed;
-    let vz = dz * speed;
+    else if (speed > 0) ch.heading = dampAngle(ch.heading, Math.atan2(dx, dz), ch.grounded ? FOOT.turn[pace > 5 ? 2 : pace > 2.4 ? 1 : 0] : 4, dt);
+    // They go where they look: round a corner in an arc, and slower the sharper it is.
+    let to = speed;
+    if (speed > 0 && !aiming) {
+      const off = Math.abs(wrapAngle(Math.atan2(dx, dz) - ch.heading));
+      to *= 1 - 0.75 * clamp((off - 0.5) / 1.6, 0, 1);
+      const k = clamp(1.25 - off, 0, 1); // (nearly straight: exactly where the stick points)
+      dx = lerp(Math.sin(ch.heading), dx, k);
+      dz = lerp(Math.cos(ch.heading), dz, k);
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+    }
+    // Speed is built up and taken off, not switched.
+    if (ch.grounded) {
+      const now = Math.min(this.pace || 0, pace + 1.2); // (walls take it away)
+      this.pace = now < to ? Math.min(to, now + FOOT.gain[0] * dt) : Math.max(to, now - FOOT.gain[1] * dt);
+    }
+    if (speed > 0) (this.goX = dx), (this.goZ = dz);
+    let vx = (this.goX || 0) * this.pace;
+    let vz = (this.goZ || 0) * this.pace;
     if (this.lunge > 0) {
       vx += Math.sin(ch.heading) * this.lunge;
       vz += Math.cos(ch.heading) * this.lunge;
     }
-    this.physicsStep(dt, vx, vz, ch.grounded ? (aiming ? 12 : speed > ch.horizontalSpeed ? 8 : 10) : 2.5);
+    const flying = !ch.grounded;
+    const sink = ch.vy;
+    this.physicsStep(dt, vx, vz, ch.grounded ? (aiming ? 12 : 16) : 2.5);
     // A short crouch before take-off (anticipation), then the jump.
-    if (input.pressed('jump') && ch.grounded && !(this.jumpPrep > 0)) this.jumpPrep = JUMP_PREP;
+    if (flying && ch.grounded && sink < -2) this.game.audio?.play('land', undefined, undefined, clamp(-sink / 9, 0.3, 1.2));
+    this.jumpAsk = input.pressed('jump') ? FOOT.jumpEarly : Math.max(0, (this.jumpAsk || 0) - dt);
+    if (this.jumpAsk > 0 && ch.grounded && !(this.jumpPrep > 0)) {
+      this.jumpAsk = 0;
+      this.jumpPrep = this.jumpLen = lerp(FOOT.jumpPrep[0], FOOT.jumpPrep[1], clamp((pace - 1) / 2, 0, 1));
+    }
     if (this.jumpPrep > 0) {
       this.jumpPrep -= dt;
       if (!ch.grounded) this.jumpPrep = 0;
@@ -237,10 +270,11 @@ export class Player {
         this.game.audio?.play('jump');
       }
     }
-    ch.animState.prep = this.jumpPrep > 0 ? Math.sin((1 - this.jumpPrep / JUMP_PREP) * Math.PI * 0.5) : 0;
+    ch.animState.prep = this.jumpPrep > 0 ? Math.sin((1 - this.jumpPrep / this.jumpLen) * Math.PI * 0.5) : 0;
     ch.animState.mode = ch.grounded ? 'locomotion' : 'air';
     ch.animState.speed = ch.horizontalSpeed;
     ch.animState.vy = ch.vy;
+    ch.animState.height = ch.y - (ch.floor ?? ch.y);
     ch.animState.turn = clamp(wrapAngle(ch.heading - prev) / Math.max(dt, 1e-3) / 6, -1, 1);
     // Walking direction relative to the facing, for strafing legs while aiming.
     const sv = ch.horizontalSpeed;

@@ -181,6 +181,7 @@ export class Pilot {
 
 /**
  * Goes after the player's car, by the streets while it is far and straight at it when near.
+ * o.keep: does not want to hit anybody, but stays this many metres behind (the police with the player).
  */
 export class Hunter {
   constructor(game, v, o = {}) {
@@ -214,7 +215,16 @@ export class Hunter {
     let x;
     let z;
     let want;
-    if (d < 26 && g.physics.lineOfSight(v.x, 1.4, v.z, target.x, 1.4, target.z)) {
+    const { keep } = o;
+    if (keep && d < 26 && g.physics.lineOfSight(v.x, 1.4, v.z, target.x, 1.4, target.z)) {
+      // The place behind it; up to the car itself while still far from there.
+      const h = target.h ?? target.ch?.heading ?? v.h;
+      const k = Math.min(keep, d) * 0.6;
+      x = target.x - Math.sin(h) * k;
+      z = target.z - Math.cos(h) * k;
+      want = Math.max(0, speed + (d - keep) * 0.55);
+      if (d < keep + 1.5 && speed < 1.5) want = 0;
+    } else if (d < 26 && g.physics.lineOfSight(v.x, 1.4, v.z, target.x, 1.4, target.z)) {
       // Beside it and into it, then drop back for a moment.
       const lead = clamp(d / Math.max(8, v.speed), 0, 0.8);
       x = target.x + (target.vx || 0) * lead;

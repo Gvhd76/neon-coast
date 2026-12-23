@@ -117,6 +117,7 @@ export const DEFAULTS = {
   musicVolume: 0.55,
   sfxVolume: 0.85,
   voiceVolume: 1,
+  ambienceVolume: 0.7, // surf, rain, birds, passing cars
   sensitivity: 1,
   showFps: false,
   dynamicRes: true,

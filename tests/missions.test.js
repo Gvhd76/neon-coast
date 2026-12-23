@@ -44,11 +44,14 @@ test('every mission file is complete and refers to things that exist', () => {
         if (o.street) assert.ok(STREETS[o.street], o.street);
         if (o.shop) assert.ok(SHOPS[o.shop], o.shop);
       }
-      for (const o of s.stops || []) (text(o.say), assert.ok(o.keep > 60));
+      if (s.do === 'sign') {
+        for (const o of s.stops) for (const [who, line] of [...o.say, ...(o.come || [])]) (text(line), assert.ok(PEOPLE[who], who));
+        for (const o of s.stops) assert.ok(o.who && !o.thugs === !o.come);
+      } else for (const o of s.stops || []) (text(o.say), assert.ok(o.keep > 60));
       for (const [who, line] of [...(s.raid || []), ...(s.hunters?.say || [])]) (text(line), assert.ok(PEOPLE[who], who));
-      for (const c of [...(s.cars || []), ...(s.pests || []), ...(s.hunters?.cars || [])]) assert.ok(VEHICLES[c.model], c.model);
+      for (const c of [...(Array.isArray(s.cars) ? s.cars : []), ...(s.pests || []), ...(s.hunters?.cars || [])]) assert.ok(VEHICLES[c.model], c.model);
       for (const [who, line] of s.stops ? [] : s.say || []) (text(line), assert.ok(PEOPLE[who], who));
-      for (const [who, line] of [...(s.words || []), ...(s.come || []), ...(s.gives || []), ...(s.help?.say || [])]) (text(line), assert.ok(PEOPLE[who], who));
+      for (const [who, line] of [...(s.words || []), ...(s.come || []), ...(s.gives || []), ...(s.flees || []), ...(s.cuffs || []), ...(s.help?.say || [])]) (text(line), assert.ok(PEOPLE[who], who));
       for (const [at, who, line] of s.ride || []) (text(line), assert.ok(at > 0 && PEOPLE[who], who));
     }
   }
@@ -132,7 +135,7 @@ test('the tracks of convoy, thief and race follow the streets', () => {
       if (own.length) assert.ok(Math.abs(T.find(T.at(100, {}).x, T.at(100, {}).z, 90) - 100) < 1);
     });
     // (Following somebody slowly takes its time, and goes on on foot.)
-    if (own.length) assert.ok(total > (d.id === 'tail' ? 850 : 1300), `${d.id}: ${total}`);
+    if (own.length) assert.ok(total > ({ tail: 850, arrest: 1200 }[d.id] || 1300), `${d.id}: ${total}`);
   }
 });
 
@@ -159,6 +162,43 @@ test('the fights: never too many at once, close to the shop or on the square', (
     for (const m of men) assert.ok(!onRoad(...m.at) && Math.hypot(m.at[0] - a.centre[0], m.at[1] - a.centre[1]) < a.stay, `${m.at}`);
   }
   assert.ok(a.stages.some((s) => s.men?.some((m) => m.boss && m.spare > 0)));
+});
+
+test('the case against Shapour: one mission after another, everybody signs, he runs into the road block', () => {
+  const by = (id) => STORY_MISSIONS.find((k) => k.id === id);
+  const p = by('petition');
+  const a = by('arrest');
+  assert.equal(p.after, 'azadi');
+  assert.equal(a.after, 'petition');
+  for (const d of STORY_MISSIONS) if (d.after) assert.ok(STORY_MISSIONS.indexOf(by(d.after)) < STORY_MISSIONS.indexOf(d));
+  // Whoever signed is there to see it, and before the magistrate.
+  const sign = p.stages.find((s) => s.do === 'sign');
+  const crowd = p.stages.find((s) => s.do === 'crowd');
+  for (const o of sign.stops) {
+    assert.ok(crowd.people.includes(o.who), o.who);
+    assert.ok(a.watchers.people.includes(o.who), o.who);
+  }
+  assert.equal(crowd.people[0], crowd.who);
+  // Long enough to get round even without a single mistake, not for ever.
+  assert.ok(100 / p.gauge.fade + (sign.stops.length * p.gauge.sign) / p.gauge.fade > 260);
+  // The yard: off the street and within reach.
+  const raid = a.stages.find((s) => s.do === 'raid');
+  for (const m of [...raid.men, ...raid.help.men]) {
+    assert.ok(!onRoad(...m.at) && Math.hypot(m.at[0] - a.centre[0], m.at[1] - a.centre[1]) < a.stay, `${m.at}`);
+    assert.ok(m.spare > 12, 'they give up');
+  }
+  // The road block is across the end of his way, and he gets round it on foot.
+  const T = trackOf(a);
+  const end = T.at(T.length, {});
+  for (const [x, z] of a.wall) assert.ok(onRoad(x, z) && Math.hypot(x - end.x, z - end.z) > 8 && Math.hypot(x - end.x, z - end.z) < 20);
+  const path = a.stages.find((s) => s.do === 'nab').path;
+  let [x, z] = path[0];
+  let len = 0;
+  for (const q of path.slice(1)) {
+    len += Math.hypot(q[0] - x, q[1] - z);
+    [x, z] = q;
+  }
+  assert.ok(len > 120 && len < 260, `${len}`);
 });
 
 test('the car park: two decks that a car can climb to, with a place for every car of the mission', () => {

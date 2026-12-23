@@ -16,6 +16,8 @@ export const CAST = {
   cyrus: { who: 'business', seed: 57, fem: false, age: 1, skin: '#e0a982', hat: 'fedora', hatColor: '#3a3128', hair: '#2a1d15', hairStyle: 'short', facial: 'mustache' },
   kami: { who: 'street', seed: 58, fem: false, age: 1, height: 1.06, skin: '#c98d64', hat: null, glasses: null, hair: '#141210', hairStyle: 'buzz', facial: 'beard', topColor: '#7d2222' },
   shapour: { who: 'business', seed: 59, fem: false, age: 2, height: 1.03, skin: '#c98d64', hat: null, glasses: 'round', hair: '#8d8b86', hairStyle: 'side', facial: 'goatee' },
+  // بازپرس
+  kiani: { who: 'business', seed: 60, fem: true, age: 1, skin: '#e0a982', hat: 'bandana', hatColor: '#20242e', hair: '#141210', hairStyle: 'bun', topColor: '#2a2f3d' },
   // مسافرها و مشتری‌ها
   karimi: { who: 'casual', seed: 31, fem: true, age: 1, height: 0.9, skin: '#efc3a1', hat: 'bandana', hatColor: '#3d5a80', hair: '#2a1d15', hairStyle: 'bun', top: 'cardigan', topColor: '#7a8fa6', sleeves: 'long', jacket: null },
   nima: { who: 'skater', seed: 32, fem: false, age: 0, skin: '#e0a982', hat: null, hair: '#141210', hairStyle: 'curly', facial: null },

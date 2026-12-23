@@ -168,6 +168,24 @@ addStrings('en', {
   objTakeHim: 'He gives up — go to him',
   objOutAndFight: 'Get out of the car and fight',
   objBackToSquare: 'Back to the square!',
+  objSigning: 'Hold on, signing…',
+  signed: 'Signature {a} of {n}',
+  signBar: 'Signatures',
+  nerveBar: 'Courage',
+  nextPerson: 'Next one',
+  objFreeThem: 'Get Shapour\'s men away from {who}',
+  failScared: 'They were all too frightened to sign',
+  objListen: 'Listen to them',
+  objBackToYard: 'Back to the warehouse!',
+  objIntoCar: 'Into the police car, quick!',
+  preyBar: 'Shapour\'s car',
+  failNotAlive: 'Shapour had to be taken alive',
+  gotHim: 'You have got him!',
+  objCuffs: 'Hold him until the officers arrive',
+  objOutAfterHim: 'Get out and after him, on foot!',
+  objItIsOver: 'It is over',
+  objStayWithHim: 'Do not leave Shapour behind',
+  lockedAfter: 'After “{m}”',
 });
 addStrings('fa', {
   m_race: 'مسابقه نئون',
@@ -319,6 +337,24 @@ addStrings('fa', {
   objTakeHim: 'تسلیم شد؛ برو سراغش',
   objOutAndFight: 'از ماشین پیاده شو و بجنگ',
   objBackToSquare: 'به میدان برگرد!',
+  objSigning: 'صبر کن، دارد امضا می‌کند…',
+  signed: 'امضای {a} از {n}',
+  signBar: 'امضاها',
+  nerveBar: 'جرئت اهالی',
+  nextPerson: 'نفر بعدی',
+  objFreeThem: 'آدم‌های شاپور را از {who} دور کن',
+  failScared: 'همه ترسیدند و کسی امضا نکرد',
+  objListen: 'به حرفشان گوش بده',
+  objBackToYard: 'به انبار برگرد!',
+  objIntoCar: 'زود سوار ماشین پلیس شو!',
+  preyBar: 'ماشین شاپور',
+  failNotAlive: 'شاپور باید زنده دستگیر می‌شد',
+  gotHim: 'گرفتی‌اش!',
+  objCuffs: 'نگهش دار تا مأمورها برسند',
+  objOutAfterHim: 'پیاده شو و دنبالش بدو!',
+  objItIsOver: 'تمام شد',
+  objStayWithHim: 'شاپور را تنها نگذار',
+  lockedAfter: 'بعد از «{m}»',
 });
 
 for (const m of STORY_MISSIONS) {
@@ -327,7 +363,7 @@ for (const m of STORY_MISSIONS) {
 
 /**
  * Each mission's symbol on the map has the mission's own id (Symbols.js). `needs`: how many other
- * missions must be finished before this one opens. Those with `data` are written as data files
+ * missions must be finished before this one opens; `after`: the one it follows. Those with `data` are written as data files
  * (missions/data) and played by StoryMission.
  */
 export const MISSIONS = {
@@ -336,10 +372,13 @@ export const MISSIONS = {
   timed: { cls: TimedMission, color: '#ff9f1c' },
   heat: { cls: HeatMission, color: '#ff3b4f' },
 };
-for (const data of STORY_MISSIONS) MISSIONS[data.id] = { cls: StoryMission, data, color: data.color, needs: data.needs };
+for (const data of STORY_MISSIONS) MISSIONS[data.id] = { cls: StoryMission, data, color: data.color, needs: data.needs, after: data.after };
 
 /** Where a mission starts: { x, z }. */
 export const startOf = (id) => MISSION_STARTS[id] || { x: MISSIONS[id].data.start[0], z: MISSIONS[id].data.start[1] };
+
+/** What has to be done before a mission opens, in words. */
+export const lockText = ({ needs, after }) => (after ? t('lockedAfter', { m: t('m_' + after) }) : t('lockedBy', { n: num(needs) }));
 
 /** What a mission pays, in words, from the amounts in config/tuning.js (or in its own file). */
 export function rewardText(id) {
@@ -404,7 +443,8 @@ export class MissionSystem {
   state(id) {
     if (this.activeId === id) return 'active';
     if (this.records[id]?.done) return 'done';
-    return !this.unlocked && this.finished < (MISSIONS[id].needs || 0) ? 'locked' : 'ready';
+    const { needs = 0, after } = MISSIONS[id];
+    return !this.unlocked && (this.finished < needs || (after && !this.records[after]?.done)) ? 'locked' : 'ready';
   }
 
   /** How many different missions have been finished. */
@@ -437,7 +477,7 @@ export class MissionSystem {
     if (p.state !== 'foot' && p.state !== 'drive') return null;
     const id = this.nearMarker();
     if (!id) return null;
-    if (this.state(id) === 'locked') return { label: '', prompt: `${t('m_' + id)} — ${t('lockedBy', { n: num(MISSIONS[id].needs) })}` };
+    if (this.state(id) === 'locked') return { label: '', prompt: `${t('m_' + id)} — ${lockText(MISSIONS[id])}` };
     return { label: t('start'), prompt: `${t('m_' + id)} — ${t('missionStart')}`, run: () => this.openIntro(id) };
   }
 
@@ -553,6 +593,7 @@ export class MissionSystem {
         <div class="panel wide">
           <div class="panel-title">${t('testMenu')}</div>
           <p class="mission-desc">${t('testNote')}</p>
+          <p class="mission-desc" dir="ltr">sound: ${this.game.audio.report()}</p>
           <div class="mlist">${rows}</div>
           <div class="panel-foot">
             <button class="mbtn small ${this.unlocked ? 'primary' : ''}" data-act="munlock">${t('testUnlock')}</button>
@@ -569,7 +610,7 @@ export class MissionSystem {
         const m = MISSIONS[id];
         const rec = this.records[id];
         const state = this.state(id);
-        const status = state === 'locked' ? t('lockedBy', { n: num(m.needs) }) : rec?.done ? `${t('completedTimes')}: ${rec.done}${rec.best ? ' · ' + t('bestRecord') + ' ' + formatTime(rec.best) : ''}` : t('notPlayed');
+        const status = state === 'locked' ? lockText(m) : rec?.done ? `${t('completedTimes')}: ${rec.done}${rec.best ? ' · ' + t('bestRecord') + ' ' + formatTime(rec.best) : ''}` : t('notPlayed');
         return `<div class="mrow" style="--mc:${m.color}">
           <div class="mrow-icon">${symbolSVG(id, state)}</div>
           <div class="mrow-text"><b>${t('m_' + id)}${rec?.stars ? starsHTML(rec.stars) : ''}</b><span>${status}</span></div>

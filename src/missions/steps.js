@@ -5,6 +5,7 @@ import { standSpot } from './stops.js';
 import { ACTION_STEPS } from './action.js';
 import { STEALTH_STEPS } from './stealth.js';
 import { FIGHT_STEPS } from './fights.js';
+import { LAW_STEPS } from './law.js';
 
 // The kinds of stages a mission can be made of (`do:` in the data files). Each has
 //   enter(m, s)       the stage begins
@@ -276,4 +277,5 @@ export const STEPS = {
   ...ACTION_STEPS,
   ...STEALTH_STEPS,
   ...FIGHT_STEPS,
+  ...LAW_STEPS,
 };

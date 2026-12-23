@@ -12,7 +12,7 @@ export const newGang = () => ({ agents: [], units: [] });
  * from cover, taking turns), but has a job from the mission: the player, or a shop to smash up.
  */
 export class Foe extends Actor {
-  /** o: { weapon: 'bat' | 'pistol' | ..., hp, shop: { x, z, nx, nz, hit(foe) }, boss, spare } */
+  /** o: { weapon: 'bat' | 'pistol' | ..., hp, shop: { x, z, nx, nz, hit(foe) }, boss, spare, wait, look } */
   constructor(game, gang, look, x, z, h, o = {}) {
     super(game, look, x, z, h);
     this.ev = gang;
@@ -36,6 +36,8 @@ export class Foe extends Actor {
     this.yielded = false;
     this.quiet = 0; // seconds since they last had the player in front of them
     this.press = 0;
+    this.wait = o.wait || 0; // { metres }: stands about until the player is this near
+    this.look = o.look || null; // whom they are leaning on meanwhile
     this.ped.health = this.hp;
     this.ped.extra = this.ped.outlaw = true;
     holdWeapon(this.ped.ch, this.weapon);
@@ -78,7 +80,23 @@ export class Foe extends Actor {
       this.calm(S);
     } else {
       const v = pl.inVehicle ? pl.vehicle : null;
-      const f = { ch: pl.ch, x: pl.x, z: pl.z, y: v ? v.y + 0.9 : pl.ch.y + 1.2, v, d: Math.hypot(pl.x - ch.x, pl.z - ch.z), player: true };
+      let f = { ch: pl.ch, x: pl.x, z: pl.z, y: v ? v.y + 0.9 : pl.ch.y + 1.2, v, d: Math.hypot(pl.x - ch.x, pl.z - ch.z), player: true };
+      if (this.wait) {
+        if (f.d > this.wait && !this.hurt) {
+          this.calm(S);
+          if (this.look) p.faceH = Math.atan2(this.look.x - ch.x, this.look.z - ch.z);
+          S.gesture = 'talk';
+          return [0, 0];
+        }
+        this.wait = 0;
+        for (const k of this.ev.agents) k.wait = 0;
+      }
+      // The police are after them as well: whoever is nearest, with an eye on the player.
+      for (const k of this.ev.law || []) {
+        if (!k.fit) continue;
+        const d = Math.hypot(k.ch.x - ch.x, k.ch.z - ch.z);
+        if (d + 5 < f.d - (f.player ? 0 : 5)) f = { ch: k.ch, x: k.ch.x, z: k.ch.z, y: k.ch.y + 1.2, v: null, d };
+      }
       // (Whoever has a shop to smash lets nobody but the person who hits them keep them from it.)
       this.hunting = !this.shop || this.gun || this.angry > 0 || (!v && f.d < FOES.notice);
       const far = this.home && Math.hypot(this.home.x - ch.x, this.home.z - ch.z) > FOES.range;
@@ -101,7 +119,7 @@ export class Foe extends Actor {
         if (f.d > 4) out = go(f.x, f.z, 3.6);
       } else if (this.gun) [out, duck] = C.gunfight(this, p, f, dt, go);
       else {
-        const side = v || this.atkT >= 0 ? null : flankGoal(this, pl, 3.2, g.peds.clock);
+        const side = v || !f.player || this.atkT >= 0 ? null : flankGoal(this, pl, 3.2, g.peds.clock);
         if (side) {
           this.calm(S);
           out = go(side.x, side.z, 4.8);

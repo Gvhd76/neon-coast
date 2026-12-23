@@ -451,6 +451,12 @@ through its scope.
      car. Whoever smashes the shop turns on you once you hit them.
   10. **شب آزادی** (Azadi night): opens after 6 missions. Chase Shapour to the square, fight his people
      and him under the tower, and get away with the evidence.
+  11. **شکایت محل** (The complaint, v1.23): opens after Azadi night. Shapour is free because nobody dares
+      to sue him. Collect six signatures in any order before the neighbourhood loses heart, drive his men
+      off, and take the papers to the magistrate, where everybody has come.
+  12. **حکم جلب** (The warrant, v1.23): opens after the complaint. Lead the police to his warehouse, fight
+      beside the officers, wear his car down on the way to a road block, catch him on foot and walk him in
+      handcuffs past the neighbours.
 - The central car park is a real one (v1.19, `world/ParkingLayout.js`): two decks joined by ramps.
 - Hidden test menu: tap the title of the pause menu (or the version on the start screen) five times
   within three seconds. It starts any mission at any stage, or ends it as won or lost.
@@ -500,7 +506,9 @@ through its scope.
 - Procedural WebAudio:
   - engine sound that follows RPM, throttle and gears;
   - tyre squeal, crashes, horn, sirens and a helicopter;
-  - footsteps, city ambience with distant traffic and waves.
+  - footsteps, city ambience with distant traffic and waves (its own volume in the settings, v1.23);
+  - no live noise generators (v1.23): surf, rain, rotor and tyre squeal are seamless loops made at the start
+    (`audio/Loops.js`), and the buffer grows by itself when the phone cannot keep up.
 - 4 original procedural radio stations: Radio Nava and Radio Shesh-o-Hasht play Iranian music in the
   modes of Persian music (quarter tones, santur, tar, ney, violin, tombak, daf), the other two synths.
 
@@ -623,7 +631,8 @@ licenses/              third-party licence texts
   `data/people.js`. A stage is one of the steps in `missions/steps.js`: board, drive, pickup, drop,
   visit, load, unload, or in `missions/action.js`: convoy, chase, grab, meet, search, escape, race;
   in `missions/stealth.js`: follow, shadow, listen; in `missions/fights.js`: defend, pursuit, arena,
-  flee, whose people are `missions/Foe.js` (numbers: `FOES` in `config/tuning.js`)
+  flee; in `missions/law.js`: sign, carry, crowd, column, raid, hunt, nab, lead (`LAW` in `config/tuning.js`;
+  officers and suspect: `missions/Officer.js`), whose people are `missions/Foe.js` (numbers: `FOES` in `config/tuning.js`)
   (their other cars are driven by `missions/Pilot.js` along a `missions/Track.js`). Raise `rev` when the stages change, so that old save points are dropped.
 - **New mission with its own code**:
   1. Subclass `missions/Mission.js`. It gives you `spawnCar`, `target`, `pass`, `fail`, timers

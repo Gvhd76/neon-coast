@@ -30,7 +30,7 @@ export const isNight = (h) => h >= STORY.night[0] || h < STORY.night[1];
 const rideAt = (roads, data) => STEPS[data.stages[1].do].spot?.(data, data.stages[1], {}) || kerbStop(roads, ...data.ride.at);
 
 /** Everybody with a part in the stages of a mission. */
-export const peopleOf = (data) => [...new Set(data.stages.flatMap((s) => [s.who, s.with, ...[...(s.stops || []), ...(s.men || []), ...(s.cars || []).flatMap((c) => c.men || [])].map((o) => o.who)]).filter(Boolean))];
+export const peopleOf = (data) => [...new Set(data.stages.flatMap((s) => [s.who, s.with, ...[...(s.stops || []), ...(s.stops || []).flatMap((o) => o.thugs || []), ...(s.men || []), ...(Array.isArray(s.cars) ? s.cars : []).flatMap((c) => c.men || [])].map((o) => o.who), ...(s.people || [])]).concat(data.watchers?.people || []).filter(Boolean))];
 
 /** 1 to 3 stars from the average result (0..1) of a mission. */
 export const starsFor = (data, score) => 1 + data.stars.filter((s) => score >= s - 1e-9).length;
@@ -69,6 +69,7 @@ export class StoryMission extends Mission {
     const at = snap?.ride || rideAt(g.world.roads, data);
     if (data.night && !isNight(g.world.hours)) g.world.hours = STORY.nightAt;
     if (data.traffic) g.traffic.density = data.traffic;
+    if (data.deputy && g.wanted > 0) g.police.onRespawn(); // (whoever helps the police is not chased by them)
     // (Some stages are played on foot, and begin so.)
     const foot = snap && this.step.onFoot ? this.stage.foot || data.foot : null;
     if (snap || inCar) {
@@ -80,6 +81,7 @@ export class StoryMission extends Mission {
     this.ride = this.spawnCar(r.model, at.x, at.z, at.h, r.color ? { color: r.color } : {});
     if (snap?.ride?.health) this.ride.health = Math.max(600, snap.ride.health);
     this.ride.reservedBy = null;
+    if (this.ride.police) this.ride.lent = this.ride.jackReported = true; // (theirs to give)
     prepareStoryCast(peopleOf(data));
     if (r.prop) this.prop = new PROPS[r.prop](this.ride, data.crates);
     this.prop?.set(this.mem.crates);
@@ -424,6 +426,7 @@ export class StoryMission extends Mission {
     for (const v of this.ownCars) {
       if (v.reservedBy === this) v.reservedBy = null;
       v.frail = 1;
+      v.siren = false;
     }
     if (this.data.traffic) this.game.traffic.density = 1;
     super.cleanup();

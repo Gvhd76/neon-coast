@@ -15,10 +15,10 @@ import { Boards } from './props.js';
 const P = { x: 0, z: 0, h: 0 };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-const looks = (g, i) => g.chaos.crookLooks[i % g.chaos.crookLooks.length];
+export const looks = (g, i) => g.chaos.crookLooks[i % g.chaos.crookLooks.length];
 
 /** Those of them who can still fight. */
-const left = (m) => (m.foes || []).filter((f) => f.fighting);
+export const left = (m) => (m.foes || []).filter((f) => f.fighting);
 
 /** Who goes in from the front and who comes round the side, every now and then. */
 function plan(m, dt) {
@@ -31,7 +31,7 @@ function plan(m, dt) {
 }
 
 /** Something to fight with, for whoever has nothing; enough rounds for whoever has. */
-function arm(m) {
+export function arm(m) {
   const { lend } = m.data;
   const c = m.game.combat;
   if (!lend) return;
@@ -44,7 +44,7 @@ function arm(m) {
   }
 }
 
-const foeDots = (m, list) => {
+export const foeDots = (m, list) => {
   for (const f of m.foes || []) if (f.fighting) list.push(f.boss ? { x: f.ch.x, z: f.ch.z, symbol: 'event', state: 'active', size: 9, edge: true } : { x: f.ch.x, z: f.ch.z, type: 'diamond', color: '#ff3b4f', size: 6, edge: true });
 };
 
@@ -264,7 +264,7 @@ const pursuit = {
 };
 
 // ================================================================== the square
-const arena = {
+export const arena = {
   free: true,
   loose: true,
   onFoot: true,
@@ -363,7 +363,7 @@ const arena = {
 };
 
 /** Away from there, with the rest of them behind. */
-const flee = {
+export const flee = {
   ...escape,
   keeps: undefined,
   spot: undefined,

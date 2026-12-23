@@ -26,7 +26,7 @@ CAST = {
     'cyrus': ('ganji_adabi', 0.9, 1.0), 'kami': ('ganji', 0.87, 1.0), 'behzad': ('ganji', 1.05, 0.96),
     'thief': ('ganji', 1.08, 0.95), 'hotelier': ('ganji_adabi', 1.02, 1.0), 'davoud': ('ganji_adabi', 1.1, 0.95),
     'minoo': ('haaniye', 1.0, 1.0), 'nasrin': ('haaniye', 1.05, 0.98), 'golnar': ('haaniye', 1.1, 0.98),
-    'karimi': ('haaniye', 0.95, 1.03), 'sharifi': ('haaniye', 1.03, 0.98), 'mahin': ('haaniye', 0.88, 1.08),
+    'kiani': ('haaniye', 0.92, 1.0), 'karimi': ('haaniye', 0.95, 1.03), 'sharifi': ('haaniye', 1.03, 0.98), 'mahin': ('haaniye', 0.88, 1.08),
 }
 MEN = re.compile(r'^(cop|gang|robber|surrender)')  # (these are always men)
 RIDERS = {'convoy': ['sohrab'], 'crate': ['morteza']}

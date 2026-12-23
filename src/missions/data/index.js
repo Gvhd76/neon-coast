@@ -10,5 +10,7 @@ import nightrace from './nightrace.js';
 import tail from './tail.js';
 import defend from './defend.js';
 import azadi from './azadi.js';
+import petition from './petition.js';
+import arrest from './arrest.js';
 
-export const STORY_MISSIONS = [taxi, courier, vanet, wedding, thief, stolen, nightrace, tail, defend, azadi];
+export const STORY_MISSIONS = [taxi, courier, vanet, wedding, thief, stolen, nightrace, tail, defend, azadi, petition, arrest];
