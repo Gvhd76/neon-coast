@@ -390,6 +390,8 @@ const GUIDE_POSTS = [
   ['baharNorth', 208, -32, 0, -1, 40],
   ['baharSouth', 208, -32, 0, 1, 40],
   ['saheliSouth', -100, -96, 0, 1, 34],
+  ['forestEast', 500, -32, 1, 0, 30],
+  ['forestSouth', 500, 208, 1, 0, 26],
 ];
 
 export function guideSigns(city) {

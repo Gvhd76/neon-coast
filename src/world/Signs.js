@@ -116,6 +116,8 @@ export const GUIDES = {
   baharNorth: [['up', 'tehran'], ['right', 'square'], ['left', 'circle']],
   baharSouth: [['up', 'south'], ['left', 'square'], ['right', 'circle']],
   saheliSouth: [['up', 'pier'], ['left', 'circle'], ['up', 'beach']],
+  forestEast: [['up', 'forest'], ['up', 'lookout']],
+  forestSouth: [['up', 'forest'], ['up', 'mountains']],
 };
 
 const FONT = 'Vazirmatn, Tahoma, sans-serif';
@@ -186,6 +188,17 @@ function items(measure) {
       g.fillText(STREETS[id], w / 2, 25);
     });
   }
+  // Over the gates of the forest: carved, cream on wood.
+  add('gate_forest', 420, 72, (g) => {
+    g.fillStyle = '#6b4a30';
+    g.fillRect(0, 0, 420, 72);
+    g.strokeStyle = 'rgba(243, 230, 200, 0.55)';
+    g.lineWidth = 2;
+    g.strokeRect(5, 5, 410, 62);
+    g.font = `40px ${HEAVY}`;
+    g.fillStyle = '#f3e6c8';
+    g.fillText(PLACES.forest, 210, 38, 380);
+  });
   // Direction signs: white on green.
   for (const id in GUIDES) {
     const rows = GUIDES[id];
@@ -262,4 +275,4 @@ export function signUV(id) {
 }
 
 /** Every text on the signs (for the tests). */
-export const signTexts = () => [...Object.keys(STYLES).map((id) => [id, SHOPS[id]]), ...Object.entries(STREETS), ...Object.values(GUIDES).flatMap((rows) => rows.map(([, p]) => [p, PLACES[p]]))];
+export const signTexts = () => [['gate_forest', PLACES.forest], ...Object.keys(STYLES).map((id) => [id, SHOPS[id]]), ...Object.entries(STREETS), ...Object.values(GUIDES).flatMap((rows) => rows.map(([, p]) => [p, PLACES[p]]))];

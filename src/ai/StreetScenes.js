@@ -147,7 +147,6 @@ export class StreetScenes {
           const now = g.world.time;
           if (p && p.state === 'hang' && s.d < 45 && now - (this.lastCall ?? -9) > 4) {
             this.lastCall = now;
-            g.audio?.play('vendor', p.ch.x, p.ch.z);
             g.talk?.say(s.kind === 'fruit' ? 'fruit' : 'vendor', p.ch);
           }
         }

@@ -890,8 +890,147 @@ function buildNose(b, L) {
   }
 }
 
-// Mouth opening in beards and stubble (normalised face coordinates of the painted lips).
-const MOUTH_HOLE = (nx, ny) => (nx / 0.3) ** 2 + ((ny + 0.6) / 0.15) ** 2 < 1;
+/**
+ * Hair that has grown rather than been put on: gives the vertices added since `c0` the colour of the
+ * hair, in strands, thinning into the skin where `k(x, y, z)` (head frame) falls to 0.
+ */
+function strands(b, c0, skin, hair, k) {
+  const from = new THREE.Color(skin);
+  const to = new THREE.Color(hair);
+  const H = HEAD;
+  const C = b.col;
+  const P = b.pos;
+  for (let i = c0; i < C.length; i += 3) {
+    const x = P[i];
+    const y = P[i + 1];
+    const z = P[i + 2];
+    const n = vnoise(x * 210, y * 45, z * 210, 3) * 0.65 + vnoise(x * 420, y * 90, z * 420, 7) * 0.35;
+    const t = Math.max(0, Math.min(1, k(x, y - H.y, z - H.z) * (0.72 + 0.5 * n)));
+    const s = 0.78 + 0.44 * n;
+    C[i] = from.r + (to.r * s - from.r) * t;
+    C[i + 1] = from.g + (to.g * s - from.g) * t;
+    C[i + 2] = from.b + (to.b * s - from.b) * t;
+  }
+}
+
+/** A line over the head given by points [across, height], read at x. */
+const lineAt = (L, x) => {
+  for (let k = 1; k < L.length; k++) if (x <= L[k][0]) return L[k - 1][1] + ((L[k][1] - L[k - 1][1]) * (x - L[k - 1][0])) / (L[k][0] - L[k - 1][0]);
+  return L[L.length - 1][1];
+};
+
+// Where a beard begins, from the nose (0) round to the ear (turns), as a share of the way from crown to chin.
+const CHEEK = [[0, 0.655], [0.05, 0.65], [0.1, 0.625], [0.16, 0.565], [0.2, 0.51], [0.24, 0.46], [0.3, 0.44]];
+const CHIN = [[0, 0.79], [0.04, 0.78], [0.075, 0.8], [0.1, 0.86], [0.12, 0.97]];
+
+/**
+ * A beard (or, `short`, a few days' stubble; or, `chin`, a goatee) that follows the cheek and the jaw,
+ * grows thicker away from its edge and thins into the skin along it.
+ */
+function grownBeard(b, L, { short = false, chin = false } = {}) {
+  const H = HEAD;
+  const top = chin ? CHIN : CHEEK;
+  const W = chin ? 0.115 : 0.285;
+  const NU = chin ? 16 : 34;
+  const NV = 12;
+  const thick = short ? 0.0022 : chin ? 0.013 : 0.0105;
+  const lips = (x, y) => ((x / H.rx) / 0.27) ** 2 + ((y / H.ry + 0.61) / 0.13) ** 2;
+  const at = (x, y, z) => {
+    // How far below its upper edge a point lies.
+    const ny = Math.max(-1, Math.min(1, y / H.ry));
+    const v = Math.acos(ny) / Math.PI;
+    return v - lineAt(top, Math.abs(Math.atan2(x, z)) / (Math.PI * 2));
+  };
+  const P = [];
+  for (let j = 0; j <= NV; j++) {
+    const row = [];
+    for (let i = 0; i <= NU; i++) {
+      const w = -W + (2 * W * i) / NU;
+      const vt = lineAt(top, Math.abs(w));
+      const t = j / NV;
+      const v = vt + (0.95 - vt) * t ** 1.25;
+      const th = v * Math.PI;
+      const phi = w * Math.PI * 2;
+      const st = Math.sin(th);
+      const ct = Math.cos(th);
+      const k = ct < 0 ? 1 - (1 - JAW) * -ct : 1;
+      const x = H.rx * k * st * Math.sin(phi);
+      const y = H.ry * ct;
+      const z = H.rz * k * st * Math.cos(phi);
+      const n = new THREE.Vector3(x / H.rx ** 2, y / H.ry ** 2, z / H.rz ** 2).normalize();
+      const m = lips(x, y);
+      const lump = short ? 0 : (vnoise(x * 70, y * 70, z * 70, 11) - 0.45) * 0.007;
+      const low = short ? 0 : 0.007 * Math.exp(-(((v - 0.88) / 0.09) ** 2)) * Math.max(0, 1 - Math.abs(w) / 0.16);
+      const g = 0.0009 + ((thick + lump) * sstep(0, 0.11, v - vt) + low) * sstep(1.0, 2.1, m) - 0.005 * (1 - sstep(0.85, 1.15, m));
+      row.push([x + n.x * g, y + n.y * g - low * 0.8, z + n.z * g]);
+    }
+    P.push(row);
+  }
+  const c0 = b.col.length;
+  b.at(0, H.y, H.z).surface(B.head, P, L.hair, false);
+  strands(b, c0, L.skin, L.hair, (x, y, z) => (short ? 0.4 : 1.15) * sstep(-0.01, short ? 0.09 : 0.065, at(x, y, z)) * sstep(0.9, 1.45, lips(x, y)));
+}
+
+/** A moustache in two halves, from under the nose down to the corners of the mouth. */
+function grownMoustache(b, L, full = 1) {
+  const H = HEAD;
+  const y = -0.0665 * KY;
+  const i0 = b.pos.length;
+  for (const sd of [1, -1]) {
+    const x = sd * 0.0125 * KX;
+    b.at(x, H.y + y, faceZ(x, y) - 0.0035, -0.12, sd * 0.3, sd * -0.2).ellipsoid(B.head, 0.0215 * KX, 0.0074 * full, 0.0092, L.hair, 10, 6);
+  }
+  roughen(b, i0, 0.0022, 7);
+  strands(b, i0, L.skin, L.hair, () => 1.2);
+}
+
+/**
+ * Short hair as one grown volume: a hairline with temples and sideburns, thicker on top, lifted at
+ * the front ('short') or combed over from a parting ('side').
+ */
+function grownHair(b, L, hidden) {
+  const H = HEAD;
+  const side = L.hairStyle === 'side';
+  const NU = 40;
+  const NV = 9;
+  // Polar angle of the hairline by azimuth (0 front, pi back).
+  const LINE = [[0, 0.98], [0.5, 1.02], [0.8, 1.16], [0.98, 1.24], [1.12, 1.62], [1.34, 1.66], [1.46, 1.36], [1.75, 1.42], [2.2, 1.82], [Math.PI, 2.02]];
+  const edge = (phi) => lineAt(LINE, Math.abs(phi));
+  const P = [];
+  for (let j = 0; j <= NV; j++) {
+    const row = [];
+    for (let i = 0; i < NU; i++) {
+      const phi = (i / NU) * Math.PI * 2 - (i / NU > 0.5 ? Math.PI * 2 : 0);
+      const v = j / NV;
+      const th = 0.04 + (edge(phi) - 0.04) * v ** 0.9;
+      const st = Math.sin(th);
+      const ct = Math.cos(th);
+      const k = ct < 0 ? 1 - (1 - JAW) * -ct : 1;
+      const x = H.rx * k * st * Math.sin(phi);
+      const y = H.ry * ct;
+      const z = H.rz * k * st * Math.cos(phi);
+      const n = new THREE.Vector3(x / H.rx ** 2, y / H.ry ** 2, z / H.rz ** 2).normalize();
+      const front = Math.max(0, Math.cos(phi)) * g2(th, 0.72, 0.32);
+      let g = 0.011 + 0.009 * (1 - sstep(0.35, 1.2, th));
+      if (side) g += 0.017 * front * sstep(-0.045, 0.02, x) + 0.007 * sstep(-0.03, 0.06, x) * (1 - sstep(0.5, 1.1, th));
+      else g += 0.011 * front;
+      g += (vnoise(x * 75, y * 75, z * 75, 5) - 0.45) * 0.009;
+      if (hidden) g = Math.min(g, 0.008);
+      g = 0.0012 + g * (1 - sstep(0.72, 1, v));
+      row.push([x + n.x * g, y + n.y * g, z + n.z * g]);
+    }
+    P.push(row);
+  }
+  const c0 = b.col.length;
+  b.at(0, H.y, H.z).surface(B.head, P, L.hair, true);
+  strands(b, c0, L.skin, L.hair, (x, y, z) => {
+    const r = Math.hypot(x / H.rx, y / H.ry, z / H.rz) || 1;
+    const th = Math.acos(Math.max(-1, Math.min(1, y / H.ry / r)));
+    return 1.25 * sstep(0.02, -0.09, th - edge(Math.atan2(x, z)));
+  });
+  // (closes the crown)
+  b.at(0, H.y + H.ry + (hidden ? 0.004 : side ? 0.02 : 0.016), H.z).ellipsoid(B.head, 0.012, 0.004, 0.012, L.hair, 8, 3, 0, 0.5);
+}
 
 /** Brows, facial hair and earrings (the eyes, lips and shading are painted). */
 function buildFace(b, L) {
@@ -921,16 +1060,9 @@ function buildFace(b, L) {
   // Facial hair. Beards and stubble leave the painted lips showing.
   const fh = L.facial;
   const my = -0.078 * KY;
-  const moustache = (c) => {
-    const y = my + 0.0105 * KY;
-    b.at(0, H.y + y, faceZ(0, y) + 0.001).box(B.head, 0.056 * KX, 0.011, 0.012, c, 0.8);
-  };
   if (fh === 'beard' || fh === 'stubble') {
-    const beard = fh === 'beard';
-    const col = beard ? L.hair : mix(skin, L.hair, 0.36);
-    const grow = beard ? 0.011 : 0.0026;
-    b.at(0, H.y, H.z).ellipsoid(B.head, H.rx + grow, H.ry + grow, H.rz + grow, col, 40, 30, 0.6, 1, 0.75, 1.25, JAW, MOUTH_HOLE);
-    if (beard) moustache(L.hair);
+    grownBeard(b, L, { short: fh === 'stubble' });
+    if (fh === 'beard') grownMoustache(b, L);
   } else if (fh === 'full') {
     // A full, thick beard: a grown surface from the cheekbones down over the jaw and under the
     // chin, thinning to nothing at its top edge (painted stubble carries on above it), lumpy,
@@ -986,11 +1118,10 @@ function buildFace(b, L) {
         tuft(b, B.head, [x, H.y + yy, faceZ(x, -H.ry * 0.85) - 0.012], [t * 0.5, -1, 0.2], 0.03 + (i % 3) * 0.008, 0.016, i % 2 ? col : shade(col, 0.85), i, [0, 0, 1]);
       }
   } else if (fh === 'mustache') {
-    moustache(L.hair);
+    grownMoustache(b, L, 1.15);
   } else if (fh === 'goatee') {
-    moustache(L.hair);
-    const y = my - 0.027 * KY;
-    b.at(0, H.y + y, faceZ(0, y) - 0.006).box(B.head, 0.036 * KX, 0.032, 0.028, L.hair, 1.1);
+    grownMoustache(b, L);
+    grownBeard(b, L, { chin: true });
   }
   if (L.acc?.includes('earrings')) for (const sd of [1, -1]) b.at(sd * (HEAD.rx + 0.004), H.y - 0.04, H.z).box(B.head, 0.01, 0.018, 0.01, '#ffd23f');
 }
@@ -1080,6 +1211,7 @@ function buildHair(b, L) {
   const backShell = (v0, v1, u0 = 0.22, u1 = 0.78, c = col) => b.at(0, H.y + 0.004, H.z - 0.004).ellipsoid(B.head, H.rx + g, H.ry + g, H.rz + g, c, seg, 8, Math.min(v0, 0.33), v1, u0, u1, 0.9);
   // Any hat but a headband covers the crown: no fringe, curls or buns poking through it.
   const hatHides = !!L.hat && L.hat !== 'headband';
+  if (hi && (L.hairStyle === 'short' || L.hairStyle === 'side')) return grownHair(b, L, hatHides);
   switch (L.hairStyle) {
     case 'bald':
       break;
@@ -1282,16 +1414,14 @@ function buildHair(b, L) {
     case 'side':
       cap(0.43);
       backShell(0.4, 0.64);
-      if (hi && !hatHides) b.at(0.02, H.y + 0.105, faceZ(0.02, 0.09), -0.5, 0, -0.18).box(B.head, 0.17, 0.05, 0.05, col, 0.9);
       break;
     default:
       // short
       cap(0.42);
       backShell(0.4, 0.62);
-      if (hi && !hatHides) b.at(0, H.y + 0.11, faceZ(0, 0.09) - 0.004, -0.45, 0, 0).box(B.head, 0.18, 0.04, 0.035, col);
   }
-  // Sideburns for short styles.
-  if (hi && ['short', 'side', 'buzz'].includes(L.hairStyle)) for (const sd of [1, -1]) b.at(sd * (H.rx - 0.005), H.y + 0.006, H.z + 0.028, 0, sd * 0.2, 0).box(B.head, 0.008, 0.046, 0.026, col, 0.9);
+  // Sideburns.
+  if (hi && L.hairStyle === 'buzz') for (const sd of [1, -1]) b.at(sd * (H.rx - 0.005), H.y + 0.006, H.z + 0.028, 0, sd * 0.2, 0).box(B.head, 0.008, 0.046, 0.026, col, 0.9);
 }
 
 function buildHat(b, L) {

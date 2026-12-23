@@ -49,7 +49,12 @@ class GLB:
         self.j['images'].append(im)
         if not self.j['samplers']:
             self.j['samplers'].append({'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497})
-        self.j['textures'].append({'sampler': 0, 'source': len(self.j['images']) - 1})
+        src = {'source': len(self.j['images']) - 1}
+        if mime == 'image/webp':
+            src = {'extensions': {'EXT_texture_webp': src}}
+            for k in ('extensionsUsed', 'extensionsRequired'):
+                self.j[k] = ['EXT_texture_webp']
+        self.j['textures'].append({'sampler': 0, **src})
         return len(self.j['textures']) - 1
 
     def material(self, m):

@@ -1,9 +1,11 @@
 import { Radio, STATIONS } from './Radio.js';
+import { Voices } from './Voices.js';
+import { VOICE } from '../config/tuning.js';
 import { clamp } from '../core/math.js';
 import { t as tr } from '../core/i18n.js';
 
 /**
- * All game sound, synthesised with the Web Audio API (no audio files):
+ * All game sound, synthesised with the Web Audio API (only the voices are recordings, see Voices.js):
  * engine (follows rpm, throttle and gear), tyre screech, horn, police siren, footsteps,
  * city / beach ambience, impacts, explosions, UI and mission jingles, plus the radio.
  */
@@ -16,8 +18,9 @@ export class AudioSystem {
     this.paused = false;
     this.birdTimer = 2;
     this.ready = false;
+    this.voices = new Voices(this);
     game.bus.on('settings', ({ key }) => {
-      if (key === 'musicVolume' || key === 'sfxVolume') this.applyVolumes();
+      if (key === 'musicVolume' || key === 'sfxVolume' || key === 'voiceVolume') this.applyVolumes();
     });
   }
 
@@ -47,6 +50,8 @@ export class AudioSystem {
     this.sfx.connect(this.master);
     this.musicBus = ctx.createGain();
     this.musicBus.connect(this.master);
+    this.voiceBus = ctx.createGain(); // (not turned down with the rest while a mission is explained)
+    this.voiceBus.connect(comp);
     // Noise buffers.
     const len = ctx.sampleRate * 2;
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -71,13 +76,22 @@ export class AudioSystem {
     if (!this.ctx) return;
     const s = this.game.settings;
     const t = this.ctx.currentTime;
-    this.sfx.gain.setTargetAtTime(s.get('sfxVolume'), t, 0.05);
-    this.musicBus.gain.setTargetAtTime(s.get('musicVolume') * 0.9, t, 0.05);
+    const [music, sfx] = this.ducked ? VOICE.duck : [1, 1];
+    this.sfx.gain.setTargetAtTime(s.get('sfxVolume') * sfx, t, 0.08);
+    this.musicBus.gain.setTargetAtTime(s.get('musicVolume') * 0.9 * music, t, 0.08);
+    this.voiceBus.gain.setTargetAtTime(s.get('voiceVolume'), t, 0.05);
+  }
+
+  /** While somebody of the story speaks, the radio and the street step back. */
+  duck(on) {
+    this.ducked = on;
+    this.applyVolumes();
   }
 
   setPaused(p) {
     this.paused = p;
     if (!this.ctx) return;
+    this.voices.pause(p);
     this.master.gain.setTargetAtTime(p ? 0.35 : 1, this.ctx.currentTime, 0.1);
   }
 
@@ -355,7 +369,9 @@ export class AudioSystem {
     // Ambience.
     const night = g.world.night;
     const beach = clamp((-70 - p.x) / 45, 0, 1);
-    this.city.g.gain.setTargetAtTime(playing ? 0.05 * (1 - beach * 0.6) * (1 - night * 0.3) : 0.02, t, 0.5);
+    // In the forest the city fades away; there are more birds, and wind in the leaves.
+    const wild = clamp((p.x - 525) / 60, 0, 1);
+    this.city.g.gain.setTargetAtTime(playing ? 0.05 * (1 - wild * 0.55) * (1 - beach * 0.6) * (1 - night * 0.3) : 0.02, t, 0.5);
     this.wavesLevel.gain.setTargetAtTime(playing ? 0.025 + beach * 0.11 : 0.04, t, 0.5);
     let moving = 0;
     for (const o of g.vehicles.list) if (o !== v && o.speed > 3 && Math.abs(o.x - p.x) < 40 && Math.abs(o.z - p.z) < 40) moving += Math.min(1, o.speed / 14);
@@ -372,14 +388,14 @@ export class AudioSystem {
     this.crowdLevel.gain.setTargetAtTime(playing ? Math.min(0.2, people * 0.035) * (v && !v.bike ? 0.35 : 1) : 0, t, 0.6);
     this.talkT = (this.talkT ?? 3) - dt;
     if (playing && voice && this.talkT <= 0 && !(v && !v.bike)) {
-      this.talkT = 1.2 + Math.random() * 4;
-      this.play('talk', voice.x, voice.z);
+      this.talkT = VOICE.overheard[0] + Math.random() * VOICE.overheard[1];
+      g.talk?.overhear(voice);
     }
     // Birds by day, crickets at night (on foot only).
     if (playing && !v) {
       this.birdTimer -= dt;
       if (this.birdTimer <= 0) {
-        this.birdTimer = 2 + Math.random() * 6;
+        this.birdTimer = (2 + Math.random() * 6) * (1 - wild * 0.65);
         if (night < 0.4) this.bird();
         else this.cricket();
       }
@@ -387,7 +403,7 @@ export class AudioSystem {
     // The city further off: a horn, a car passing a block away, a distant siren at night.
     if (playing) {
       this.lifeT = (this.lifeT ?? 4) - dt;
-      if (this.lifeT <= 0 && beach < 0.8) {
+      if (this.lifeT <= 0 && beach < 0.8 && wild < 0.5) {
         this.lifeT = (night > 0.5 ? 5 : 2.5) + Math.random() * 8;
         this.cityLife(night);
       }
@@ -434,7 +450,7 @@ export class AudioSystem {
   }
 
   /** Output node for a positioned one-shot (gain by distance, stereo pan). */
-  spatial(x, z, vol, maxDist = 80) {
+  spatial(x, z, vol, maxDist = 80, bus = this.sfx) {
     const ctx = this.ctx;
     const g = ctx.createGain();
     let k = 1;
@@ -445,9 +461,9 @@ export class AudioSystem {
       if (ctx.createStereoPanner) {
         const pan = ctx.createStereoPanner();
         pan.pan.value = this.panFor(x, z) * 0.6;
-        g.connect(pan).connect(this.sfx);
-      } else g.connect(this.sfx);
-    } else g.connect(this.sfx);
+        g.connect(pan).connect(bus);
+      } else g.connect(bus);
+    } else g.connect(bus);
     g.gain.value = vol * k;
     return g;
   }
@@ -503,64 +519,6 @@ export class AudioSystem {
     vib.start(t);
     o.stop(t + len + 0.05);
     vib.stop(t + len + 0.05);
-  }
-
-  /**
-   * A voice without words: notes [frequency, length, vowel] sung or spoken through three formants
-   * that glide from vowel to vowel.
-   */
-  voice(out, t, notes, vol = 0.3, vibrato = 0.012) {
-    const ctx = this.ctx;
-    const V = { a: [760, 1250, 2550], e: [520, 1850, 2550], i: [310, 2250, 2950], o: [480, 860, 2500], u: [340, 780, 2300] };
-    const total = notes.reduce((s, n) => s + n[1], 0);
-    const o = ctx.createOscillator();
-    o.type = 'sawtooth';
-    const vib = ctx.createOscillator();
-    vib.frequency.value = 5.6;
-    const vg = ctx.createGain();
-    vg.gain.value = notes[0][0] * vibrato;
-    vib.connect(vg).connect(o.frequency);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    const F = [0, 1, 2].map((i) => {
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.value = 6 + i * 3;
-      const bg = ctx.createGain();
-      bg.gain.value = [1.5, 0.9, 0.35][i];
-      o.connect(bp).connect(bg).connect(g);
-      return bp;
-    });
-    let at = t;
-    for (const [f, len, v] of notes) {
-      o.frequency.setTargetAtTime(f, at, 0.022);
-      F.forEach((bp, i) => bp.frequency.setTargetAtTime(V[v][i], at, 0.025));
-      // Each syllable starts with a small dip, like a consonant.
-      g.gain.setTargetAtTime(vol * 0.12, at, 0.012);
-      g.gain.setTargetAtTime(vol, at + 0.045, 0.02);
-      at += len;
-    }
-    g.gain.setTargetAtTime(0.0001, at - 0.05, 0.05);
-    o.frequency.setValueAtTime(notes[0][0], t);
-    g.connect(out);
-    for (const x of [o, vib]) {
-      x.start(t);
-      x.stop(t + total + 0.3);
-    }
-  }
-
-  /** A street vendor calling out their goods, half sung: the last syllable is held. */
-  vendorCall(out, t) {
-    const f = 196 + Math.random() * 50;
-    const q = 2 ** (1.5 / 12); // a neutral second, as in Shur
-    const calls = [
-      [[1, 0.16, 'i'], [1, 0.16, 'a'], [q, 0.16, 'e'], [q * 1.12, 0.2, 'a'], [q * 1.12, 0.16, 'a'], [q, 0.75, 'e']],
-      [[1.26, 0.2, 'a'], [1.26, 0.14, 'e'], [q, 0.3, 'i'], [1.2, 0.14, 'o'], [1.2, 0.14, 'e'], [1, 0.85, 'a']],
-      [[1, 0.13, 'e'], [1.34, 0.42, 'a'], [1.2, 0.14, 'i'], [q, 0.14, 'e'], [1, 0.13, 'a'], [q, 0.6, 'i']],
-    ];
-    const c = calls[Math.floor(Math.random() * calls.length)];
-    this.voice(out, t, c.map(([m, len, v]) => [f * m, len, v]), 0.5, 0.016);
-    return c.reduce((s, n) => s + n[1], 0);
   }
 
   tone(out, t, freq, dur, type = 'sine', vol = 0.3, attack = 0.005, freqEnd = null) {
@@ -688,16 +646,6 @@ export class AudioSystem {
         this.noiseBurst(out, t, 0.12, 'lowpass', 900, 1, 0.6);
         this.tone(out, t, 120, 0.15, 'sine', 0.4, 0.002, 60);
         break;
-      case 'vendor':
-        this.vendorCall(out, t);
-        break;
-      case 'talk': {
-        // A few syllables of talk, high or low.
-        const f = Math.random() < 0.5 ? 115 + Math.random() * 35 : 190 + Math.random() * 45;
-        const n = 3 + Math.floor(Math.random() * 6);
-        this.voice(out, t, Array.from({ length: n }, (_, i) => [f * (1.12 - (i / n) * 0.2 + Math.random() * 0.12), 0.08 + Math.random() * 0.09, 'aeiou'[Math.floor(Math.random() * 5)]]), 0.11, 0.004);
-        break;
-      }
       case 'yelp':
         this.yelp(out, t);
         break;

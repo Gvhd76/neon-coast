@@ -116,6 +116,7 @@ export const DEFAULTS = {
   quality: 'medium',
   musicVolume: 0.55,
   sfxVolume: 0.85,
+  voiceVolume: 1,
   sensitivity: 1,
   showFps: false,
   dynamicRes: true,

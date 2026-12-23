@@ -11,7 +11,8 @@ from pose import Retarget
 from rig import BONES, PARENT, B, top4
 from glb import GLB, FLOAT, UBYTE, USHORT
 
-HAIR_RGB_B = (76, 54, 38)
+HAIR_RGB_B = (66, 46, 33)
+BEARD_RGB = (92, 64, 45)
 HEADJ = {'eye.L', 'eye.R', 'jaw', 'head', 'oris01', 'oris05', 'oris03.L', 'oris03.R', 'levator06.L',
          'levator06.R', 'oculi01.L', 'oculi01.R', 'neck01', 'neck03'}
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -71,8 +72,8 @@ def eye_material(g):
     im = np.array(Image.open('/home/user/makehumancommunity/makehuman/makehuman/data/eyes/materials/brown_eye.png').convert('RGB')).astype(np.float32)
     lum = im.mean(-1, keepdims=True)
     iris = ((im[..., 0] > im[..., 1] * 1.35) & (lum[..., 0] < 170)).astype(np.float32)[..., None]
-    brown = np.array([0.62, 0.42, 0.28]) * 1.25
-    im = im * (1 - iris) + np.clip(lum * brown * 0.95, 0, 255) * iris
+    tint = np.array([1.3, 1.36, 1.08])
+    im = im * (1 - iris) + np.clip(lum * tint + 24, 0, 255) * iris
     im = np.clip(im * np.where(iris > 0, 1.0, 0.93), 0, 255).astype(np.uint8)
     b = io.BytesIO()
     Image.fromarray(im).resize((512, 512), Image.LANCZOS).save(b, 'JPEG', quality=88)
@@ -193,53 +194,39 @@ def main():
     ctx = {k: z[k] for k in z.files}
     at = atlas()
     at.save(os.path.join(OUT, 'tex', 'hair_atlas.png'))
-    hb = io.BytesIO(); at.quantize(256, method=Image.Quantize.FASTOCTREE).save(hb, 'PNG', optimize=True)
-    hm = g.material({'name': 'hair', 'pbrMetallicRoughness': {'baseColorTexture': {'index': g.image(hb.getvalue(), 'image/png', 'hair')},
+    hb = io.BytesIO(); at.save(hb, 'WEBP', quality=88, alpha_quality=92, exact=True, method=6)
+    hm = g.material({'name': 'hair', 'pbrMetallicRoughness': {'baseColorTexture': {'index': g.image(hb.getvalue(), 'image/webp', 'hair')},
                      'metallicFactor': 0, 'roughnessFactor': 0.5}, 'alphaMode': 'MASK', 'alphaCutoff': 0.4, 'doubleSided': True})
-    # Fur shells: the full beard and moustache, and the swept-back hair over the scalp.
+    # Fur shells: the groomed beard and the short dense hair over the scalp.
     from cards import shell_base, shell_layers, shell_texture
-    from scipy.spatial import cKDTree
-    Gv = {'head': ctx['acc'][:, B['head']], 'neck': ctx['acc'][:, B['neck']]}
-    pv = Painter(ctx, {'P': ctx['pos'], 'N': ctx['nrm'], 'G': np.stack([Gv['head'], Gv['neck']] + [np.zeros(len(ctx['pos']))] * 7, 1),
-                       'mask': np.ones(len(ctx['pos']), bool),
-                       'names': np.array(['head', 'neck', 'torso', 'hips', 'uarm', 'farm', 'hand', 'leg', 'foot'])})
-    beard_v = pv.beard_mask()
-    scalp_v = pv.scalp_mask() * (Gv['head'] > 0.3)
+    from face import beard_flow, face_uv, scalp_uv
+    from textures import groups_of, vnoise as _vn
+    names_g, Gv = groups_of(ctx['acc'])
+    pv = Painter(ctx, {'P': ctx['pos'], 'N': ctx['nrm'], 'G': Gv, 'mask': np.ones(len(ctx['pos']), bool), 'names': np.array(names_g)})
     mouth = pv.mouth
-    tree = cKDTree(ctx['pos'])
     hc = np.array([0.0, (pv.eyeL[1] + pv.eyeR[1]) / 2 + 0.01, 0.025])
 
     def sflow(p, n):
-        i = tree.query(p)[1]
-        if beard_v[i] > scalp_v[i]:
-            q = p - mouth
-            if abs(q[0]) < 0.03 and 0.0 < q[1] < 0.03:
-                return np.array([np.sign(q[0]) * 0.8, -1.0, 0.1])
-            if q[1] < -0.035:
-                return np.array([0, -0.6, 0.6])
-            return np.array([0, -1.0, 0])
         q = p - hc
         back = np.clip(-q[2] / 0.08, 0, 1)
         side = np.clip(abs(q[0]) / 0.07, 0, 1)
-        return np.array([np.sign(q[0]) * 0.25 * side, -0.15 - 1.1 * back - 0.4 * side, -1.0 + 0.6 * back])
+        return np.array([np.sign(q[0]) * 0.2 * side + 0.3 * (1 - side), -0.1 - 1.1 * back - 0.55 * side, -1.0 + 0.6 * back])
 
-    sb = shell_base(ctx, np.maximum(beard_v, scalp_v), sflow, {'beard': beard_v, 'scalp': scalp_v})
-    isb = (sb['vmask']['beard'][sb['tri']].mean(1) >= sb['vmask']['scalp'][sb['tri']].mean(1))
-    q = sb['P'] - mouth
-    chin = np.clip((-q[:, 1] - 0.01) / 0.05, 0, 1) * np.clip(1 - np.abs(q[:, 0]) / 0.07, 0, 1)
-    hb = (0.006 + 0.011 * chin) * np.clip(sb['vmask']['beard'] * 1.5, 0.25, 1)
+    bb_ = shell_base(ctx, np.clip(pv.beard_mask() * 1.15 - 0.15, 0, 1), beard_flow(mouth), face_uv, 0, 0.006)
+    sb = shell_base(ctx, pv.scalp_mask() * (pv.g['head'] > 0.3), sflow, scalp_uv, 1)
+    q = bb_['P'] - mouth
+    chin = np.clip((-q[:, 1] - 0.012) / 0.035, 0, 1) * np.clip(1 - np.abs(q[:, 0]) / 0.065, 0, 1)
+    hb = (0.0032 + 0.006 * chin) * np.clip((bb_['vmask'] - 0.35) * 1.6, 0.06, 1) * (0.85 + 0.3 * (0.5 + 0.5 * _vn(bb_['P'], 70, 78)))
     qh = sb['P'] - hc
-    top = np.clip((qh[:, 1] + 0.01) / 0.08, 0, 1)
-    hs = (0.009 + 0.019 * top - 0.004 * np.clip(-qh[:, 2] / 0.1, 0, 1)) * np.clip(sb['vmask']['scalp'] * 1.5, 0.3, 1)
-    from textures import vnoise as _vn
-    hs = hs * (0.72 + 0.56 * (0.5 + 0.5 * _vn(sb['P'], 45, 77)))
-    hb = hb * (0.8 + 0.4 * (0.5 + 0.5 * _vn(sb['P'], 70, 78)))
-    stex = shell_texture([(sb['tmask']['beard'], 0.6, (0.35, 1.0), HAIR_RGB_B, 6.0), (sb['tmask']['scalp'], 0.36, (0.5, 1.0), HAIR_RGB_B, 12.0)],
-                         tflow=sb['tflow'])
+    top = np.clip((qh[:, 1] - 0.0) / 0.075, 0, 1)
+    hs = (0.005 + 0.007 * top) * np.clip((sb['vmask'] - 0.1) * 1.4, 0.12, 1) * (0.72 + 0.56 * (0.5 + 0.5 * _vn(sb['P'], 45, 77)))
+    stex = shell_texture([(bb_, 0.34, (0.35, 1.0), BEARD_RGB, 14.0), (sb, 0.3, (0.5, 1.0), HAIR_RGB_B, 20.0)])
     stex.save(os.path.join(OUT, 'tex', 'shell.png'))
-    bb = io.BytesIO(); stex.quantize(256, method=Image.Quantize.FASTOCTREE).save(bb, 'PNG', optimize=True)
-    sm = g.material({'name': 'shell', 'pbrMetallicRoughness': {'baseColorTexture': {'index': g.image(bb.getvalue(), 'image/png', 'shell')},
-                     'metallicFactor': 0, 'roughnessFactor': 0.6}, 'alphaMode': 'MASK', 'alphaCutoff': 0.5,
+    bb = io.BytesIO(); stex.save(bb, 'WEBP', quality=84, alpha_quality=88, exact=True, method=6)
+    # (The face map rides along as this material's emissive texture; the game gives it to the skin.)
+    ft = g.image(encode(os.path.join(OUT, 'tex', 'face_albedo.png'), 'jpeg', 88), 'image/jpeg', 'face_albedo')
+    sm = g.material({'name': 'shell', 'pbrMetallicRoughness': {'baseColorTexture': {'index': g.image(bb.getvalue(), 'image/webp', 'shell')},
+                     'metallicFactor': 0, 'roughnessFactor': 0.6}, 'emissiveTexture': {'index': ft}, 'alphaMode': 'MASK', 'alphaCutoff': 0.5,
                      'extras': {'shell': True}})
 
     def shell_prim(lay, name):
@@ -253,9 +240,9 @@ def main():
         names.append(name)
         print(name, 'shell tris', len(ST))
 
-    shell_prim(shell_layers(sb, isb, 4, hb, 0.9), 'beard')
-    shell_prim(shell_layers(sb, ~isb, 6, hs, 1.3), 'scalp')
-    shell_prim(shell_layers(sb, ~isb, 4, hs * 0.35, 1.0), 'scalpHat')
+    shell_prim(shell_layers(bb_, 4, hb, 0.9), 'beard')
+    shell_prim(shell_layers(sb, 6, hs, 1.3), 'scalp')
+    shell_prim(shell_layers(sb, 4, hs * 0.45, 1.0), 'scalpHat')
     for hat in (False, True):
         hair, face = build_cards(ctx, Painter, hat=hat)
         if not hat:

@@ -1,0 +1,337 @@
+# How each line is spoken: the line, a tab, and its sounds (see say.py for the letters).
+# A line without an entry here is read by the text-to-speech engine's own rules, which stumble over
+# colloquial words, so add one when you change or add a line.
+دیشب بازی رو دیدی؟	diSab bAzi ro did-i?
+هوا چه گرم شده	havA Ce garm Sod-e
+اجاره‌ها رو دیدی؟	ejArehA ro did-i?
+بچه‌ها خوبن؟	baCehA xub-an?
+یه چایی مهمون من	ye CAyi mehmun-e man
+سلام برسون	salAm be-resun
+جمعه بریم شمال؟	jom`e be-rim SomAl?
+بابا کم پیدایی!	bAbA, kam peydAy-i!
+مادر چطوره؟	mAdar Cetor-e?
+از کار چه خبر؟	az kAr Ce xabar?
+آره بابا، عالی بود	Are bAbA, Ali bud
+خدا رو شکر	xodA ro Sokr
+چی بگم والا	Ci be-gam vallA
+قربونت	qorbun-et
+حتماً، هماهنگ می‌کنیم	hatman, hamAhang mi-konim
+می‌گذره دیگه	mi-gzare dige
+سلامت باشی	salAmat bASi
+نه بابا، جدی؟	na bAbA, jeddi?
+آقا نوبت منه‌ها	AqA, nobat-e man-e hA!
+دو تا کنجدی لطفاً	do tA konjedi lotfan
+چقدر شلوغه امروز	Ceqadr Soluq-e emruz
+نون داغه!	nun dAq-e!
+آخر صف کیه؟	Axar-e saf ki-ye?
+سه تا ساده بده	se tA sAde be-de
+این چنده؟	in Cand-e?
+چقدر گرون شده!	Ceqadr gerun Sod-e!
+رنگ دیگه هم دارید؟	rang-e dige ham dAr-id?
+فردا می‌آم می‌خرم	fardA mi-yAm mi-xaram
+قشنگه، ولی گرونه	qaSang-e, vali gerun-e
+آخیش، خسته شدم	AxeyS, xaste Sod-am
+یه دقیقه بشینم	ye daqiqe be-Sinam
+چه هوای خوبیه	Ce havA-ye xubi-ye
+بدو که تموم شد!	bodo ke tamum Sod!
+ارزون کردم، ببر!	arzun kard-am, be-bar!
+بیا آقا، بیا خانم	biyA AqA, biyA xAnum!
+جنس خوب دارم	jens-e xub dAr-am
+انار دون‌کرده!	anAr-e dun karde!
+هندونه به شرط چاقو	hendune be Sart-e CAqu!
+میوه‌ی تازه، بدو!	mive-ye tAze, bodo!
+پرتقال شیرین دارم	porteqAl-e Sirin dAr-am
+تاکسی!	tAksi!
+دربست!	darbast!
+آقا، ولیعصر؟	AqA, valiy`asr?
+مستقیم؟	mostaqim?
+ای بابا، تاکسی نیست	ey bAbA, tAksi nist
+پیاده می‌رم	piyAde mi-ram
+امروز تاکسی قحطیه	emruz tAksi qahti-ye
+سلام، خسته نباشید	salAm, xaste na-bASid
+آقا یه کم عجله دارم	AqA, ye kam ajale dAr-am
+انقلاب، لطفاً	enqelAb, lotfan
+ممنون، خدا خیرت بده	mamnun, xodA xeyr-et bede
+دستت درد نکنه	dast-et dard na-kone
+خوبم، ممنون	xub-am, mamnun
+چه خبرته؟!	Ce xabar-et-e?!
+بوق نزن آقا!	buq na-zan AqA!
+مگه سر آوردی؟	mage sar Avord-i?
+کر شدم!	kar Sod-am!
+باشه، باشه	bASe, bASe
+ببخشید	be-baxSid
+رفتم کنار	raft-am kenAr
+مگه کوری؟!	mage kur-i?!
+حواست کجاست؟	havAs-et kojA-st?
+یواش آقا!	yavAS AqA!
+نزدیک بود لهم کنی!	nazdik bud leh-am koni!
+گواهی‌نامه داری؟	gavAhinAme dAr-i?
+هوی، حواست باشه!	hoy, havAs-et bASe!
+جلوت رو نگاه کن!	jolot ro negAh kon!
+چته؟!	Ce-te?!
+هل نده!	hol na-de!
+عه، معذرت	e, ma`zerat
+مواظب باش	movAzeb bAS
+با توام!	bA to-am!
+بیا پایین ببینم	biyA pAyin be-binam
+فکر کردی کی هستی؟	fekr kard-i ki hast-i?
+یه بار دیگه بکن ببین چی می‌شه	ye bAr-e dige be-kon be-bin Ci mi-Se
+خجالت نمی‌کشی؟	xejAlat ne-mikeSi?
+برو، دیگه نبینمت	boro, dige na-binamet
+حیف که کار دارم	heyf ke kAr dAr-am
+برو خدا رو شکر کن	boro xodA ro Sokr kon
+وای، چه تصادفی!	vAy, Ce tasAdofi!
+بدجور زد	badjur zad
+مقصر کدومه؟	moqasser kodum-e?
+دارم فیلم می‌گیرم	dAr-am film mi-giram
+بیمه داره؟	bime dAr-e?
+بلد نیستی نرون!	balad nist-i na-run!
+این چه وضع رانندگیه؟	in Ce vaz`-e rAnandegi-ye?
+خیابون رو بند آوردن	xiyAbun ro band Avord-an
+حالتون خوبه؟	hAletun xub-e?
+تکون نخور، اومدم	tekun na-xor, umad-am
+کسی چیزیش نشده؟	kasi Cizi-S na-Sode?
+دستت رو بده من	dast-et ro be-de man
+پاشو، چیزی نیست	pASo, Cizi nist
+نترس، کنارتم	na-tars, kenAr-et-am
+وای خدا...	vAy xodA!
+زنگ بزنید اورژانس!	zang be-zanid urJAns!
+تکون نمی‌خوره!	tekun ne-mixore!
+دعوا شد!	da`vA Sod!
+بزن، بزن!	be-zan, be-zan!
+یکی جداشون کنه	yeki jodASun kone
+فیلم بگیر، فیلم!	film be-gir, film!
+ولش کن آقا!	vel-eS kon AqA!
+بسه دیگه، زشته!	bas-e dige, zeSt-e!
+صلوات بفرستید!	salavAt be-ferestid!
+جداشون کنید!	jodASun konid!
+یا خدا!	yA xodA!
+فرار کنید!	farAr konid!
+کمک!	komak!
+وای مامان!	vAy mAmAn!
+بدو، بدو!	bodo, bodo!
+تفنگ داره!	tofang dAr-e!
+بخوابید زمین!	be-xAbid zamin!
+تیراندازیه، فرار کن!	tirandAzi-ye, farAr kon!
+یا ابوالفضل!	yA abolfazl!
+نزن، نزن!	na-zan, na-zan!
+هرچی بخوای می‌دم	harCi be-xAy mi-dam
+تو رو خدا، زن و بچه دارم	to ro xodA, zan o baCe dAr-am
+تسلیمم!	taslim-am!
+الو، پلیس؟	alo, polis?
+الو ۱۱۰؟ زود بیاید	alo, sad o dah? zud biyAyn!
+یه نفر اینجا دعوا راه انداخته	ye nafar injA da`vA rAh andAxte
+بله، همین الان، سر خیابون	bale, hamin al`An, sar-e xiyAbun
+باز این!	bAz in!
+خودشه، همونه!	xod-eS-e, hamun-e!
+دوباره پیداش شد	dobAre peydAS Sod
+ماشین مردم رو برد!	mASin-e mardom ro bord!
+دزد! بگیریدش!	dozd! be-giridaS!
+آی دزد!	Ay dozd!
+راه بده دیگه!	rAh be-de dige!
+برو دیگه، سبزه!	boro dige, sabz-e!
+خوابی؟	xAb-i?
+بکش کنار!	be-keS kenAr!
+این‌جا مگه پارکینگه؟	injA mage pArking-e?
+آقا زدی ماشینم رو داغون کردی!	AqA, zad-i mASin-am ro dAqun kard-i!
+کی خسارت می‌ده؟	ki xesArat mi-de?
+سپرم رفت!	separ-am raft!
+ندیدی منو؟	na-didi mano?
+از رو خط برو آقا!	az ru xat boro AqA!
+مواظب باش عزیزم	movAzeb bAS aziz-am
+وسط خیابون چی می‌خوای؟	vasat-e xiyAbun Ci mi-xAy?
+ایست، پلیس!	ist! polis!
+همون‌جا وایسا!	hamunjA vAysA!
+دست‌ها بالا!	dastA bAlA!
+فرار نکن!	farAr na-kon!
+من از اون‌ور می‌رم	man az unvar mi-ram
+راهش رو ببند!	rAh-eS ro be-band!
+دورش بزن!	dowr-eS be-zan!
+از چپ برو!	az Cap boro!
+کجا رفت؟	kojA raft?
+گمش کردم	gom-eS kard-am
+همین‌جا بود!	haminjA bud!
+این‌جا رو بگرد	injA ro be-gard
+نباید دور شده باشه	na-bAyad dur Sode bASe
+اون کوچه رو ببین	un kuCe ro be-bin
+چشمت باز باشه	CeSm-et bAz bASe
+ولش کن، رفت	vel-eS kon, raft
+برگردیم، گمش کردیم	bar-gardim, gom-eS kard-im
+این دفعه در رفت	in daf`e dar raft
+همه‌چی آرومه	hamaCi Arum-e
+مرکز، اوضاع عادیه	markaz, owzA` Addi-ye
+این‌جا محله‌ی ماست!	injA mahalle-ye mA-st!
+بگیریدش!	be-giridaS!
+اشتباه اومدی داداش	eStebAh umad-i dAdAS
+از پشت برو!	az poSt boro!
+تو از راست، من از چپ	to az rAst, man az Cap
+دورش کن!	dowr-eS kon!
+پوششم بده!	puSeS-am be-de!
+پناه بگیر!	panAh be-gir!
+سرت رو بدزد!	sar-et ro be-dozd!
+نوبت منه	nobat-e man-e
+بیا جلو ببینم!	biyA jelo be-binam!
+ترسیدی؟	tarsid-i?
+همین بود؟	hamin bud?
+تیر خوردم!	tir xord-am!
+من دیگه نیستم!	man dige nist-am!
+بچه‌ها، کمک!	baCehA, komak!
+عقب، عقب!	aqab, aqab!
+اومدیم داداش!	umad-im dAdAS!
+کی با شما کار داره؟	ki bA SomA kAr dAr-e?
+رسیدیم!	resid-im!
+پول بدین تا نشکنم!	pul be-din tA na-Skanam!
+اینم مال شاپور!	in-am mAl-e SApur!
+بزن بشکنه!	be-zan be-Skane!
+دیگه مغازه بی مغازه!	dige maqAze bi maqAze!
+کی اون‌جاست؟	ki unjA-st?
+صدای پا اومد؟	sedA-ye pA umad?
+هوم…	hum!
+یکی پشت سرمه؟	yeki poSt-e sar-am-e?
+باشه، باشه، تسلیم!	bASe, bASe, taslim!
+نزن، غلط کردم	na-zan, qalat kard-am
+دستام بالاست!	dastAm bAlA-st!
+یا خدا! حواست کجاست؟	yA xodA! havAs-et kojA-st?
+آخ سرم! یواش‌تر.	Ax sar-am! yavAStar.
+مگه چشم نداری؟	mage CeSm na-dAri?
+ماشین رو داغون کردی!	mASin ro dAqun kard-i!
+یواش! دلم ریخت.	yavAS! del-am rixt.
+مگه مسابقه‌ست؟	mage mosAbeqa-st?
+این چه وضع ترمز کردنه؟	in Ce vaz`-e tormoz kardan-e?
+آروم‌تر، حالم بد شد.	Arumtar, hAl-am bad Sod.
+از پیاده‌رو چرا می‌ری؟	az piyAdero CerA mi-ri?
+اینجا جای آدم‌هاست، نه ماشین!	injA jA-ye AdamA-st, na mASin!
+برگرد تو خیابون!	bar-gard tu xiyAbun!
+پلیس دنبالته؟! من پیاده می‌شم!	polis donbAl-et-e?! man piyAde mi-Sam!
+چی کار کردی؟ آژیر می‌آد!	Ci kAr kard-i? AJir mi-yAd!
+من دردسر نمی‌خوام.	man dardesar ne-mixAm.
+دیرم شد، یه کم زودتر.	dir-am Sod, ye kam zudtar.
+هنوز نرسیدیم؟	hanuz na-residim?
+اگه پیاده می‌رفتم رسیده بودم.	age piyAde mi-raftam reside bud-am.
+هوای ماشین عروس رو داشته باش!	havA-ye mASin-e arus ro dASte bAS!
+به ما نزن، به اون‌ها بزن!	be mA na-zan, be unA be-zan!
+گل‌ها ریخت! یواش‌تر.	golA rixt! yavAStar.
+وای، صدای شکستن بود؟	vAy, sedA-ye Sekastan bud?
+یواش! اون‌ها کاسه‌ست، نه آجر.	yavAS! unA kAsa-st, na Ajor.
+قیمت اون جعبه رو می‌دونی؟	qeymat-e un ja`be ro mi-duni?
+جان من آروم‌تر.	jun-e man Arumtar.
+خوش برگشتی. تعمیرگاه هنوز سرپاست، ولی به زور.	xoS bar-gaSti. ta`mirgAh hanuz sar-e pA-st, vali be zur.
+این تاکسی امروز مال تو. سه تا مسافر برسون، خرج این هفته درمی‌آد.	in tAksi emruz mAl-e to. se tA mosAfer be-resun, xarj-e in hafte dar-miyAd.
+نرم برون. مردم به راننده‌ی خوب انعام می‌دن.	narm be-run. mardom be rAnande-ye xub an`Am mi-dan.
+خدا خیرت بده. شمیران می‌رم، دم مدرسه.	xodA xeyr-et bede. SemirAn mi-ram, dam-e madrese.
+بازار این روزها خلوت شده؛ مغازه‌دارها می‌ترسن.	bAzAr in ruzA xalvat Sod-e; maqAzedArA mi-tarsan.
+می‌گن یکی به اسم شاپور ازشون پول زور می‌گیره.	mi-gan yeki be esm-e SApur azaSun pul-e zur mi-gire.
+همین‌جا خوبه. دستت درد نکنه.	haminjA xub-e. dast-et dard na-kone.
+داداش، میدون آزادی! کلاسم دیر شده.	dAdAS, meydun-e AzAdi! kelAs-am dir Sod-e.
+دیشب دو تا موتوری شیشه‌ی مغازه‌ی آقا مرتضی رو آوردن پایین.	diSab do tA motori SiSe-ye maqAze-ye AqA mortezA ro Avord-an pAyin.
+همه می‌دونن آدم‌های شاپور بودن. کسی حرف نمی‌زنه.	hame mi-dunan AdamA-ye SApur bud-an. kasi harf ne-mizane.
+دمت گرم، به موقع رسیدم!	dam-et garm, be mowqe` resid-am!
+بیمارستان مهر، بابا جان. نوبت دکتر دارم.	bimArestAn-e mehr, bAbA jAn. nobat-e doktor dAr-am.
+قدیم این شهر این‌جوری نبود. همه پشت هم بودن.	qadim in Sahr injuri na-bud. hame poSt-e ham bud-an.
+اوستا رحیم هم پول زور نداد. مواظبش باش.	ustA rahim ham pul-e zur na-dAd. movAzeb-eS bAS.
+پیر شی. خدا نگهدارت.	pir Si. xodA negahdAr-et.
+آفرین، دست‌فرمونت همونه که بود.	Afarin, dastfarmun-et hamun-e ke bud.
+یه سر به مینو بزن. پیکش مریض شده، کمک لازم داره.	ye sar be minu be-zan. peyk-eS mariz Sod-e, komak lAzem dAr-e.
+رحیم گفت کارت درسته. چهار تا سفارش داغ دارم و پیکم مریضه.	rahim goft kAr-et dorost-e. CAhAr tA sefAreS-e dAq dAr-am o peyk-am mariz-e.
+ترتیبش با خودت؛ فقط حواست باشه، کباب زودتر از بقیه سرد می‌شه.	tartib-eS bA xod-et; faqat havAs-et bASe, kabAb zudtar az baqiye sard mi-Se.
+موتور دم دره. پولش رو که گرفتی برگرد همین‌جا.	motor dam-e dar-e. pul-eS ro ke gereft-i, bar-gard haminjA.
+به‌به، هنوز بخار داره! مهمون‌ها منتظر بودن.	bah bah, hanuz boxAr dAr-e! mehmunA montazer bud-an.
+چه زود رسیدی! بوش کل کوچه رو برداشته.	Ce zud resid-i! bu-S kolle kuCe ro bar-dASte.
+کباب داغ! دمت گرم.	kabAb-e dAq! dam-et garm.
+خیر ببینی. بچه‌ها از گشنگی کلافه شدن.	xeyr be-bini. baCehA az goSnegi kalAfe Sod-an.
+همه زنگ زدن تشکر کردن. زود برگرد، کارت دارم.	hame zang zad-an taSakkor kard-an. zud bar-gard, kAr-et dAr-am.
+دستت طلا. دیروز آدم‌های شاپور اومدن؛ یا پول، یا مغازه رو آتیش می‌زنن.	dast-et talA. diruz AdamA-ye SApur umad-an; yA pul, yA maqAze ro AtiS mi-zanan.
+به آقا مرتضی تو بازار هم همین رو گفتن. برو ببینش، بار داره.	be AqA mortezA tu bAzAr ham hamin ro goft-an. boro be-bin-eS, bAr dAr-e.
+این وانت آبی سی ساله زیر پامه، یه کاسه هم باهاش نشکسته.	in vAnet-e Abi si sAl-e zir-e pA-me, ye kAse ham bAhAS na-Skaste.
+دوازده تا جعبه سفال و چینی باید برسه ستارخان.	davAzdah tA ja`be sofAl o Cini bAyad be-rese sattArxAn.
+شاپور گفته باری از بازار بیرون نره. این یکی باید برسه.	SApur gofte bAri az bAzAr birun na-re. in yeki bAyad be-rese.
+شش تا جعبه‌ی اول. بچه‌ها، یواش!	SiS tA ja`be-ye avval. baCehA, yavAS!
+از چاله و جدول دور شو. چینی با کسی شوخی نداره.	az CAle o jadval dur So. Cini bA kasi Suxi na-dAre.
+اینا چینی اصله. حواست باشه.	inA Cini-ye asl-e. havAs-et bASe.
+آخری دم کارگاه سفالگریه. بوی خاک رس همه‌جا رو برداشته.	Axari dam-e kArgAh-e sofAlgari-ye. bu-ye xAk-e ros hamejA ro bar-dASte.
+طناب رو هم سفت کردم. خدا به همراهت.	tanAb ro ham seft kard-am. xodA be hamrAh-et.
+مشتری ستارخان از رفیق‌های قدیمیه. منتظرته.	moStari-ye sattArxAn az rafiqA-ye qadimi-ye. montazer-et-e.
+اگه این بار برسه، بقیه‌ی بازار هم دل پیدا می‌کنن.	age in bAr be-rese, baqiye-ye bAzAr ham del peydA mi-konan.
+آخرهاشه. آروم.	AxarA-S-e. Arum.
+رسید؟ خدا خیرت بده! اولین باری بود که از بازار رد شد.	resid? xodA xeyr-et bede! avvalin bAri bud ke az bAzAr rad Sod.
+شاپور می‌فهمه. ولی این دفعه ما نترسیدیم.	SApur mi-fahme. vali in daf`e mA na-tarsidim.
+اوستا رحیم گفت فقط به تو اعتماد کنم. امشب عروسی من و گلناره، دختر اوستا.	ustA rahim goft faqat be to e`temAd konam. emSab arusi-ye man o golnAr-e, doxtar-e ustA.
+آدم‌های شاپور گفتن نمی‌ذارن کاروان به تالار برسه، چون اوستا بهشون باج نداده.	AdamA-ye SApur goft-an ne-mizAran kArevAn be tAlAr be-rese, Con ustA beheSun bAj na-dAde.
+تو ماشین پشتی بیا. هر کی خواست بین ما بیاد، ردش کن.	tu mASin-e poSti biyA. har ki xAst beyn-e mA biyAd, rad-eS kon.
+بوق بزن همه بفهمن عروسیه!	buq be-zan hame be-fahman arusi-ye!
+بابام گفت کنار دریا عکس بگیریم. چند دقیقه بیشتر نیست.	bAbA-m goft kenAr-e daryA aks be-girim. Cand daqiqe biStar nist.
+یه عکس با غروب… خب، بریم که مهمون‌ها منتظرن.	ye aks bA qorub. xob, be-rim ke mehmunA montazer-an.
+اون شاسی‌بلنده! مال آدم‌های شاپوره.	un SAsibolande! mAl-e AdamA-ye SApur-e.
+چراغ‌های تالار رو می‌بینم! یه کم دیگه.	CerAqA-ye tAlAr ro mi-binam! ye kam dige.
+باورم نمی‌شه همه با هم رسیدیم! بیا شام بمون.	bAvar-am ne-miSe hame bA ham resid-im! biyA SAm be-mun.
+نسرین، حسابدار بازار، دنبالت می‌گشت. گفت یه چیزی از شاپور دستشه.	nasrin, hesAbdAr-e bAzAr, donbAl-et mi-gaSt. goft ye Cizi az SApur dast-eS-e.
+کیفم! اون موتوری کیفم رو زد!	kif-am! un motori kif-am ro zad!
+دفتر حساب شاپور توشه؛ اسم همه‌ی اون‌هایی که ازشون باج گرفته.	daftar-e hesAb-e SApur tu-S-e; esm-e hame-ye unAyi ke azaSun bAj gerefte.
+موتورش خاموش کرده. این صحرا رو بردار، بجنب!	motor-eS xAmuS kard-e. in sahrA ro bar-dAr, be-jonb!
+آخ! بسه، بسه! کیف مال خودت!	Ax! bas-e, bas-e! kif mAl-e xod-et!
+می‌پیچه تو کوچه‌ها! چشم ازش برندار.	mi-piCe tu kuCehA! CeSm azaS bar-nadAr.
+این شاگرد شاپوره. می‌دونه تو کیف چیه.	in SAgerd-e SApur-e. mi-dune tu kif Ci-ye.
+ول کن دیگه! مگه کیف توئه؟	vel kon dige! mage kif-e to-e?
+گرفتیش؟! خدا خیرت بده. در خونه‌مونم، نازی‌آباد.	gerefti-S?! xodA xeyr-et bede. dar-e xunamun-am, nAzi AbAd.
+همه‌ی برگه‌ها سر جاشه. ولی دفتر دوم تو صندوق ماشینمه…	hame-ye bargehA sar-e jAS-e. vali daftar-e dovvom tu sanduq-e mASin-am-e.
+صبر کن. ماشینم کو؟ همین‌جا پارکش کرده بودم!	sabr kon. mASin-am ku? haminjA pArk-eS karde bud-am!
+ماشینم رخش سفیده. دفتر دوم شاپور تو صندوقشه، حتما برای همون بردنش.	mASin-am raxS-e sefid-e. daftar-e dovvom-e SApur tu sanduq-eS-e, hatman barA-ye hamun bord-an-eS.
+کاوه، پسر دکه‌دار، دیده کدوم طرف رفته. از اون شروع کن.	kAve, pesar-e dakkedAr, dide kodum taraf rafte. az un Soru` kon.
+کلید یدک رو بگیر. این پونه رو هم فعلا قرض کردم.	kelid-e yadak ro be-gir. in pune ro ham fe`lan qarz kard-am.
+رخش سفید؟ آره دیدمش! دیشب رفت طرف شهرک صنعتی، در تعمیرگاه اوس اکبر.	raxS-e sefid? Are did-am-eS! diSab raft taraf-e Sahrak-e san`ati, dar-e ta`mirgAh-e us akbar.
+به جون بچه‌هام نمی‌دونستم دزدیه! گفتن رنگش کن، آبی. منم آبی زدم.	be jun-e baCehAm ne-midunestam dozdi-ye! goft-an rang-eS kon, Abi. man-am Abi zad-am.
+کجا بردنش؟ از سروان راد بپرس، دوربین‌ها دست اونه.	kojA bord-an-eS? az sarvAn rAd be-pors, durbinA dast-e un-e.
+یه رخش آبی رفته پارکینگ طبقاتی مرکز، طبقه‌ی بالا. من رسمی نمی‌تونم برم تو.	ye raxS-e Abi rafte pArking-e tabaqAti-ye markaz, tabaqe-ye bAlA. man rasmi ne-mitunam be-ram tu.
+بی‌سروصدا برش دار. دزدگیر ماشین‌های دیگه رو هم در نیار.	bi sar o sedA bar-eS dAr. dozdgir-e mASinA-ye dige ro ham dar na-yAr.
+یکی دنبالته! آدم‌های شاپورن. نذار بهت بزنن.	yeki donbAl-et-e! AdamA-ye SApur-an. na-zAr behet be-zanan.
+دفتر هنوز تو صندوقه! با این دو تا دفتر کار شاپور تمومه.	daftar hanuz tu sanduq-e! bA in do tA daftar, kAr-e SApur tamum-e.
+مدرک خوبه، ولی باید سر قرار بگیریمش. شاپور شب‌ها کورس می‌ذاره. می‌تونی واردش بشی؟	madrak xub-e, vali bAyad sar-e qarAr be-girim-eS. SApur SabA kurs mi-zAre. mi-tuni vAred-eS be-Si?
+پس راننده‌ی جدید تویی؟ شاپور می‌خواد ببینه چند مرده حلاجی.	pas rAnande-ye jadid toy-i? SApur mi-xAd be-bine Cand marde hallAj-i.
+از بلوار ساحلی تا میدون آزادی و برگشت. قانون نداره؛ هر کی جا بمونه باخته.	az bolvAr-e sAheli tA meydun-e AzAdi o bar-gaSt. qAnun na-dAre; har ki jA be-mune bAxte.
+اوستا رحیم این گردباد رو برات کوک کرده؟ دستش درد نکنه.	ustA rahim in gerdbAd ro barAt kuk kard-e? dast-eS dard na-kone.
+برو کنار، بچه‌سوسول!	boro kenAr, baCe susul!
+بد نیستی. ولی پیچ‌ها رو باید نرم‌تر بگیری.	bad nist-i. vali piCA ro bAyad narmtar be-giri.
+پلیس! پلیس! هیچ‌کی وای‌نسته!	polis! polis! hiCki vAy-naste!
+دمت گرم. شاپور ازت خوشش اومده؛ می‌گه یکی مثل تو کم داشت.	dam-et garm. SApur azat xoS-eS umad-e; mi-ge yeki mesl-e to kam dASt.
+عالی شد. حالا راه داری به آدم‌هاش. گوش‌به‌زنگ باش، خبرت می‌کنم.	Ali Sod. hAlA rAh dAr-i be AdamAS. guS be zang bAS, xabar-et mi-konam.
+اون که داره می‌ره سیروسه، صندوق‌دار شاپور. امروز با یکی قرار داره.	un ke dAr-e mi-re sirus-e, sanduqdAr-e SApur. emruz bA yeki qarAr dAr-e.
+دنبالش برو، ولی نه خیلی نزدیک. بو ببره، همه‌چی می‌پره.	donbAl-eS boro, vali na xeyli nazdik. bu be-bare, hamaCi mi-pare.
+ببین چی می‌گن و زود خبرم کن.	be-bin Ci mi-gan o zud xabar-am kon.
+یه ماشین بین خودت و اون نگه دار.	ye mASin beyn-e xod-et o un negah dAr.
+داره می‌ره طرف بازار. حواست باشه.	dAr-e mi-re taraf-e bAzAr. havAs-et bASe.
+پیاده شد؟ از پشت درخت‌ها برو، صدای پات هم نیاد.	piyAde Sod? az poSt-e deraxtA boro, sedA-ye pAt ham na-yAd.
+شاپور می‌گه صبرش تموم شده. نوبت مغازه‌ی مرتضیه.	SApur mi-ge sabr-eS tamum Sod-e. nobat-e maqAze-ye mortezA-ye.
+چند نفر ببرم؟	Cand nafar be-baram?
+سه دسته. یه شیشه‌ی سالم هم نمونه، بقیه‌ی بازار حساب کار دستشون بیاد.	se daste. ye SiSe-ye sAlem ham na-mune, baqiye-ye bAzAr hesAb-e kAr dasteSun biyAd.
+خود شاپور چی؟	xod-e SApur Ci?
+پول‌ها رو جمع می‌کنه. شب بعدش از میدون آزادی می‌زنه بیرون شهر.	pulA ro jam` mi-kone. Sab-e ba`d-eS az meydun-e AzAdi mi-zane birun-e Sahr.
+مغازه‌ی مرتضی؟ برو بهش بگو، من نیرو جور می‌کنم.	maqAze-ye mortezA? boro beheS be-gu, man niru jur mi-konam.
+می‌خوان مغازه‌ی منو بزنن؟ سی ساله این‌جام، جایی نمی‌رم.	mi-xAn maqAze-ye mano be-zanan? si sAl-e injAm, jAyi ne-miram.
+تا من نیرو بگیرم دیر شده. خودت باید کنارش وایستی.	tA man niru be-giram dir Sod-e. xod-et bAyad kenAr-eS vAysti.
+به شاگردم گفتم بره خونه. من می‌مونم.	be SAgerd-am goft-am be-re xune. man mi-munam.
+وانت رو بردار، از اوس اکبر نرده و تخته بگیر. تا نرسیدن برگرد!	vAnet ro bar-dAr, az us akbar narde o taxte be-gir. tA na-residan bar-gard!
+برای مرتضی؟ هر چی نرده و تخته دارم ببر. یه بار گولم زدن، دیگه بسه.	barA-ye mortezA? har Ci narde o taxte dAr-am be-bar. ye bAr gul-am zad-an, dige bas-e.
+پسر، به رحیم و مینو هم خبر دادم. تنها نیستیم.	pesar, be rahim o minu ham xabar dAd-am. tanhA nist-im.
+رسیدی! بکوبش به شیشه‌ها. این چوب هم دستت باشه.	resid-i! be-kub-eS be SiSehA. in Cub ham dast-et bASe.
+پیرمرد! شاپور سلام رسوند.	piremard! SApur salAm resund.
+دارن می‌آن! این دفعه یکی‌شون اسلحه داره.	dAr-an mi-yAn! in daf`e yekiSun aslahe dAr-e.
+خودم اومدم. کنار وایستا، بچه!	xod-am umad-am. kenAr vAystA, baCe!
+نگاه کن! تابلو هنوز سر جاشه.	negAh kon! tAblo hanuz sar-e jAS-e.
+کل راسته اومده بیرون. دیگه هیچ‌کی به شاپور باج نمی‌ده.	kolle rAste umad-e birun. dige hiCki be SApur bAj ne-mide.
+فقط خودش مونده. گفتی میدون آزادی، آره؟	faqat xod-eS munde. goft-i meydun-e AzAdi, Are?
+شاپور امشب می‌ره. نصف کلانتری هم تو مشتشه، نمی‌تونم خبرشون کنم.	SApur emSab mi-re. nesf-e kalAntari ham tu moSt-eS-e, ne-mitunam xabareSun konam.
+اسم همه‌شون تو کیف خودشه. اگه با اون بره، ما هیچی نداریم.	esm-e hameSun tu kif-e xod-eS-e. age bA un be-re, mA hiCi na-dArim.
+ماشین رو برات جون دادم. برو، بازار پشتته.	mASin ro barAt jun dAd-am. boro, bAzAr poSt-et-e.
+یه کلت تو داشبورده. فقط برای خودت، حواست باشه.	ye kolt tu dASbord-e. faqat barA-ye xod-et, havAs-et bASe.
+باز هم تو؟ تا آخر دنیا هم بیای به من نمی‌رسی.	bAz ham to? tA Axar-e donyA ham biyAy, be man ne-miresi.
+دور خودش می‌چرخه تا جات بذاره. ولش نکن!	dowr-e xod-eS mi-Carxe tA jAt be-zAre. vel-eS na-kon!
+داره می‌ره طرف میدون!	dAr-e mi-re taraf-e meydun!
+بچه‌ها، از شرش خلاصم کنین.	baCehA, az Sarr-eS xalAs-am konin.
+کجایین پس؟! همه‌تون بیاین این‌جا!	kojAyin pas?! hamatun biyAyn injA!
+بسه… بسه. کیف مال تو. فقط بذار زنده بمونم.	bas-e! bas-e! kif mAl-e to. faqat be-zAr zende be-munam.
+کیف دستته؟ شاپور با من. بقیه‌ی باندش دارن می‌رسن؛ برو!	kif dast-et-e? SApur bA man. baqiye-ye bAnd-eS dAr-an mi-resan; boro!
+من کنار ساحل منتظرم، با بازپرس. فقط برسون خودت رو!	man kenAr-e sAhel montazer-am, bA bAzpors. faqat be-resun xod-et ro!
+همه‌ی اسم‌ها این‌جاست. تموم شد… واقعا تموم شد.	hame-ye esmA injA-st. tamum Sod! vAqe`an tamum Sod.
+شاپور رو همین الان بردن. کار خودت رو کردی، راننده.	SApur ro hamin al`An bord-an. kAr-e xod-et ro kard-i, rAnande.
+فردا صبح همه‌ی کرکره‌ها بالاست. بدون باج!	fardA sobh hame-ye kerkerehA bAlA-st. bedun-e bAj!
+بیا تعمیرگاه، چایی تازه‌دمه.	biyA ta`mirgAh, CAyi tAze dam-e.

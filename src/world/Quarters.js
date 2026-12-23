@@ -5,6 +5,7 @@ import { TEHRAN_SHOPS } from './Signs.js';
 import { cooler, dressShop } from './StreetLife.js';
 import { makeOBB, makeCircle } from '../physics/Collision.js';
 import { CURB, WORLD, V_EXTENT, H_EXTENT } from './CityLayout.js';
+import { GATES, GATE_HALF } from './Wilds.js';
 import { squareAt, sqPoint, sqNormal } from './SquareLayout.js';
 import { rectPoly } from './CityBuilder.js';
 
@@ -606,11 +607,31 @@ export function buildVerges(city) {
   }
   for (let z = V_EXTENT.z0; z < V_EXTENT.z1; z += step) {
     const e = Math.min(V_EXTENT.z1, z + step);
-    side([H_EXTENT.x1, z, WORLD.x1, e], { x0: true, x1: false, z0: false, z1: false }, [WORLD.x1 - 0.7, z, WORLD.x1 - 0.7, e], 1301 + z);
+    // Where the forest road goes through, the pavement stops on both sides of it.
+    const gate = GATES.find((g) => g.z > z && g.z < e);
+    const x = H_EXTENT.x1;
+    const piece = (a, b, sides, seed) => side([x, a, WORLD.x1, b], { x0: true, x1: false, z0: false, z1: false, ...sides }, [WORLD.x1 - 0.7, a, WORLD.x1 - 0.7, b], seed);
+    if (!gate) {
+      piece(z, e, {}, 1301 + z);
+      continue;
+    }
+    const a = gate.z - GATE_HALF;
+    const b = gate.z + GATE_HALF;
+    if (a - z > 1) piece(z, a, { z1: true }, 1301 + z);
+    if (e - b > 1) piece(b, e, { z0: true }, 1701 + z);
+    city.geoJob([x, a, WORLD.x1, b], () => {
+      city.ground.flat(x, a, WORLD.x1 + 0.3, b, 0, col('#3d4046'), 9);
+      for (const s of [-1, 1]) city.stripe(x + 1, gate.z + s * 0.14, WORLD.x1, gate.z + s * 0.14, 0, 0.1, col('#d9a92c'));
+    });
   }
   // One long collider per side.
   const wall = (ax, az, bx, bz) => city.physics.addStatic(makeOBB((ax + bx) / 2, (az + bz) / 2, Math.abs(bx - ax) / 2 + 0.4, Math.abs(bz - az) / 2 + 0.4, 0, -2, 5, 'wall'));
   wall(x0 - 8, WORLD.z0 + 0.7, WORLD.x1, WORLD.z0 + 0.7);
   wall(x0 - 8, WORLD.z1 - 0.7, WORLD.x1, WORLD.z1 - 0.7);
-  wall(WORLD.x1 - 0.7, WORLD.z0, WORLD.x1 - 0.7, WORLD.z1);
+  let from = WORLD.z0;
+  for (const g of [...GATES].sort((p, q) => p.z - q.z)) {
+    wall(WORLD.x1 - 0.7, from, WORLD.x1 - 0.7, g.z - GATE_HALF - 0.4);
+    from = g.z + GATE_HALF + 0.4;
+  }
+  wall(WORLD.x1 - 0.7, from, WORLD.x1 - 0.7, WORLD.z1);
 }

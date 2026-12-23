@@ -173,6 +173,7 @@ export class Game {
   /** Feature systems. Each may implement update, lateUpdate, reset, serialize, load, blips, context, onRespawn. */
   installSystems() {
     this.audio = new AudioSystem(this);
+    this.audio.voices.load();
     this.effects = new VehicleEffects(this);
     this.talk = new Talk(this);
     this.traffic = new TrafficSystem(this);
@@ -449,6 +450,7 @@ export class Game {
     // The fitting room and the showroom show only the hero or the car, and the shop panel.
     this.hud?.el.classList.toggle('fitting', name === 'clothes' || name === 'dealer');
     if (name !== 'dealer') this.dealer?.close();
+    if (name !== 'mission') this.missions?.stopBrief();
   }
 
   quitToMenu() {

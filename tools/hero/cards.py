@@ -8,15 +8,15 @@ from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out')
-AW = 512
+AW = 1024
 
 # Atlas regions (pixels): name -> (x0, y0, w, h, count); strips laid side by side, root at the top.
 REG = {
-    'long': (0, 0, 512, 384, 8),
-    'brow': (0, 384, 512, 64, 8),
-    'lash': (0, 448, 512, 64, 1),
+    'long': (0, 0, 1024, 832, 10),
+    'brow': (0, 832, 1024, 96, 8),
+    'lash': (0, 928, 1024, 96, 1),
 }
-HAIR_RGB = np.array([64, 44, 30])
+HAIR_RGB = np.array([60, 42, 30])
 
 
 def strip_uv(name, k):
@@ -41,9 +41,9 @@ def atlas(seed=3):
             amp = curl * w * r.uniform(0.3, 1.0)
             wav = r.uniform(0.6, 1.6)
             drift = r.normal(0, spread_tip) * w
-            base = HAIR_RGB * r.uniform(0.75, 1.1) * dark
+            base = HAIR_RGB * r.uniform(0.6, 1.25) * dark
             if r.random() < 0.18:
-                base = base + np.array([55, 38, 22]) * r.uniform(0.4, 1.0)
+                base = base + np.array([36, 25, 14]) * r.uniform(0.4, 1.0)
             pts = []
             steps = 18
             for i in range(steps + 1):
@@ -53,7 +53,7 @@ def atlas(seed=3):
                 pts.append((x0 * S + x * S, y0 * S + y * S))
             for i in range(steps):
                 t = i / steps
-                col = base * (0.7 + 0.5 * t)
+                col = base * (0.62 + 0.62 * t)
                 a = int(255 * (1 - 0.75 * max(0, t - 0.55) / 0.45))
                 wd = max(1, int(round(width * S * (1 - 0.55 * t))))
                 d.line([pts[i], pts[i + 1]], fill=(int(min(255, col[0])), int(min(255, col[1])), int(min(255, col[2])), a), width=wd)
@@ -63,7 +63,7 @@ def atlas(seed=3):
         for k in range(n):
             xx = x0 + k * sw
             if name == 'long':
-                strands(xx, y0, sw, h, 130, 0.12 + 0.05 * (k % 3), 0.9, 0.5, 0.1)
+                strands(xx, y0, sw, h, 105, 0.1 + 0.05 * (k % 3), 1.0, 0.42, 0.13)
             elif name == 'brow':
                 strands(xx, y0, sw, h, 38, 0.1, 0.9, 0.55, 0.2, dark=0.85)
             else:
@@ -204,91 +204,86 @@ def build_cards(ctx, painter_cls, hat=False, seed=5):
     hatk = 0.35 if hat else 1.0
 
     def flow(p, n, t):
+        """Swept back and a little to one side on top, down behind the ears and at the nape."""
         q = p - hc
         back = np.clip(-q[2] / 0.09, 0, 1)
-        side = np.clip(abs(q[0]) / 0.07, 0, 1)
-        f = np.array([0.0, 0.0, -1.0]) * (1 - 0.6 * back) + np.array([0, -1.0, 0]) * (0.25 + 1.2 * back * (1 - 0.3 * side))
-        f += np.array([np.sign(q[0]) * 0.35 * side, 0, 0])
-        # Front locks lift up first, then sweep back.
+        side = np.clip((abs(q[0]) - 0.03) / 0.04, 0, 1)
+        f = np.array([0.35 * (1 - side), 0.0, -1.0]) * (1 - 0.65 * back) + np.array([0, -1.0, 0]) * (0.1 + 1.3 * back + 0.75 * side)
         if q[2] > 0.04 and q[1] > 0.02:
-            f += np.array([0, 0.9 * (1 - t), 0])
+            f += np.array([0.3, 0.5 * (1 - t), 0])   # (the front rises before it falls back)
         return f
 
-    layers = [(240, 0.011, 0.019, (0.05, 0.09), 0.2), (90, 0.017, 0.027, (0.055, 0.095), 0.45)]
-    roots_all = sample_region(pos, tris, scalp * (pt.g['head'] > 0.5), 2000, rnd)
-    hl = roots_all - hc
+    def on_ear(p):
+        return abs(p[0]) > 0.06 and p[1] < 1.657 and 0.004 < p[2] < 0.07
+
+    # An under layer lying close, a full layer, and loose locks that break the outline.
+    layers = [(420, 0.010, 0.017, (0.045, 0.075), 0.15), (300, 0.014, 0.027, (0.055, 0.09), 0.3), (90, 0.016, 0.030, (0.05, 0.075), 0.5)]
+    roots_all = sample_region(pos, tris, np.clip(scalp - 0.35, 0, 1) * (pt.g['head'] > 0.5), 3000, rnd)
     for li, (cnt, h0, h1, (lmin, lmax), wild) in enumerate(layers):
-        idx = rnd.choice(len(roots_all), size=cnt, replace=False)
-        for root in roots_all[idx]:
+        for root in roots_all[rnd.choice(len(roots_all), size=cnt, replace=False)]:
             q = root - hc
-            back = q[2] < -0.04
-            crown = q[1] > 0.075
+            high = np.clip((q[1] - 0.025) / 0.055, 0, 1)      # 0 at the sides and nape, 1 on top
             if hat and q[1] > -0.005:
                 continue
-            if q[1] < -0.03 and rnd.random() < 0.6:
+            if li == 2 and high < 0.35:
                 continue
-            L = rnd.uniform(lmin, lmax) * (0.75 if back else 1.0) * (0.8 if abs(q[0]) > 0.06 else 1)
-            vol = 1.0 + 0.6 * np.clip((q[1] - 0.03) / 0.06, 0, 1) * (1 - np.clip(-q[2] / 0.08, 0, 1))
+            L = rnd.uniform(lmin, lmax) * (0.38 + 0.62 * high)
+            vol = (0.3 + 0.7 * high) * (1 + 0.45 * np.clip(q[2] / 0.09, 0, 1) * high)
             hh0, hh1 = h0 * hatk * vol, h1 * hatk * vol
-            lift = lambda t, a=hh0, b=hh1: a + (b - a) * np.sin(min(1, t * 1.3) * np.pi / 2) - 0.4 * (b - a) * max(0, t - 0.7)
+            lift = lambda t, a=hh0, b=hh1: 0.002 + (a + (b - a) * np.sin(min(1, t * 1.3) * np.pi / 2)) * min(1, 0.25 + t * 3) - 1.1 * (b - a) * max(0, t - 0.55)
             pts, nrms = grow(surf, root, flow, L, 6, lift, rnd, wild=wild)
-            sd = sides_for(pts, nrms, rnd.normal(0, 0.15 + 0.25 * li))
-            w0 = rnd.uniform(0.008, 0.013)
-            widths = w0 * (1 - 0.45 * np.linspace(0, 1, len(pts)) ** 1.5)
+            if any(on_ear(p) for p in pts):
+                continue
+            sd = sides_for(pts, nrms, rnd.normal(0, 0.2 + 0.25 * li))
+            w0 = rnd.uniform(0.009, 0.015) * (0.7 + 0.3 * high)
+            widths = w0 * (1 - 0.5 * np.linspace(0, 1, len(pts)) ** 1.5)
             _, _, vi = surf.near(root[None])
-            hair.ribbon(pts, nrms, sd, widths, strip_uv('long', rnd.integers(0, 8)), vi[0], surf)
-    # A few strands falling onto the forehead (as in the reference), not under a hat.
+            hair.ribbon(pts, nrms, sd, widths, strip_uv('long', rnd.integers(0, 10)), vi[0], surf)
+    # A few loose strands over the forehead (as in the reference), not under a hat.
     if not hat:
-        for k in range(5):
-            root = hc + np.array([rnd.uniform(-0.03, 0.03), 0.07, 0.085])
-            ff = lambda p, n, t, sx=rnd.uniform(-0.6, 0.6): np.array([sx, -1.0, 0.25])
-            lift = lambda t: 0.006 + 0.01 * np.sin(t * np.pi)
-            pts, nrms = grow(surf, root, ff, rnd.uniform(0.04, 0.06), 5, lift, rnd)
+        for k in range(9):
+            x0 = rnd.uniform(-0.045, 0.02)
+            root = np.array([x0, 1.73, 0.105])
+            ff = lambda p, n, t, sx=rnd.uniform(0.3, 1.2): np.array([sx, -0.9 + 0.5 * t, 0.3])
+            lift = lambda t: 0.009 + 0.006 * np.sin(t * np.pi * 0.8) - 0.006 * t
+            pts, nrms = grow(surf, root, ff, rnd.uniform(0.028, 0.042), 5, lift, rnd)
             sd = sides_for(pts, nrms, rnd.normal(0, 0.4))
-            widths = 0.012 * (1 - 0.6 * np.linspace(0, 1, len(pts)))
+            widths = rnd.uniform(0.007, 0.011) * (1 - 0.6 * np.linspace(0, 1, len(pts)))
             _, _, vi = surf.near(root[None])
-            hair.ribbon(pts, nrms, sd, widths, strip_uv('long', rnd.integers(0, 8)), vi[0], surf)
+            hair.ribbon(pts, nrms, sd, widths, strip_uv('long', rnd.integers(0, 10)), vi[0], surf)
 
-    # ------------------------------------------------------------------ beard clumps
-    # Short strand cards combed down over the beard shells: they give the full beard volume, a
-    # broken silhouette and strand direction (shells alone read as a painted carpet up close).
+    # ------------------------------------------------------------------ beard
+    # Fine short strands combed over the beard shells: they break its outline. None near the edges,
+    # where the hairs drawn on the skin thin out by themselves.
     if not hat:
-        beard = pt.beard_mask()
+        from face import beard_flow, outer
+        beard = pt.beard_mask() * outer(ctx)
         mouth = pt.mouth
-        roots = sample_region(pos, tris, np.clip(beard - 0.45, 0, 1) ** 1.5 * (pt.g['head'] + pt.g['neck'] > 0.3), 850, rnd)
-
-        def bflow(p, n, t):
-            q = p - mouth
-            if abs(q[0]) < 0.032 and -0.004 < q[1] < 0.03 and q[2] > -0.03:
-                return np.array([np.sign(q[0]) * 0.9, -1.0, 0.05])     # moustache sweeps outwards
-            if q[1] < -0.035:
-                return np.array([0, -0.7, 0.45 - 0.5 * t])           # chin hair falls forward then down
-            return np.array([np.sign(q[0]) * 0.1, -1.0, 0.05])
-        for root in roots:
+        bflow = beard_flow(mouth)
+        for root in sample_region(pos, tris, np.clip(beard - 0.6, 0, 1), 950, rnd):
             q = root - mouth
-            chin = np.clip((-q[1] - 0.01) / 0.05, 0, 1) * np.clip(1 - abs(q[0]) / 0.07, 0, 1)
-            mous = abs(q[0]) < 0.032 and -0.004 < q[1] < 0.03
-            L = rnd.uniform(0.012, 0.02) + 0.018 * chin
-            if mous:
-                L = rnd.uniform(0.009, 0.014)
-            h0 = 0.0015
-            h1 = (0.004 + 0.008 * chin) * rnd.uniform(0.7, 1.1)
-            lift = lambda t, a=h0, b=h1: a + (b - a) * np.sin(min(1, t * 1.6) * np.pi / 2)
-            pts, nrms = grow(surf, root, bflow, L, 2, lift, rnd, wild=0.25)
+            chin = np.clip((-q[1] - 0.015) / 0.03, 0, 1) * np.clip(1 - abs(q[0]) / 0.06, 0, 1)
+            mous = abs(q[0]) < 0.034 and q[1] > 0.004
+            L = rnd.uniform(0.007, 0.0095) if mous else rnd.uniform(0.008, 0.012) + 0.007 * chin
+            h1 = (0.0025 + 0.0045 * chin) * rnd.uniform(0.7, 1.15)
+            lift = lambda t, b=h1: 0.0008 + b * np.sin(min(1, t * 1.5) * np.pi / 2)
+            pts, nrms = grow(surf, root, lambda p, n, t: bflow(p, n), L, 2, lift, rnd, wild=0.3)
+            if any(((p - mouth)[0] / 0.025) ** 2 + ((p - mouth)[1] / 0.0095) ** 2 < 1 and (p - mouth)[2] > -0.02 for p in pts):
+                continue
             sd = sides_for(pts, nrms, rnd.normal(0, 0.2))
-            w0 = rnd.uniform(0.004, 0.0065)
-            widths = w0 * (1 - 0.5 * np.linspace(0, 1, len(pts)))
+            widths = rnd.uniform(0.004, 0.006) * (1 - 0.45 * np.linspace(0, 1, len(pts)))
             _, _, vi = surf.near(root[None])
-            face.ribbon(pts, nrms, sd, widths, strip_uv('long', rnd.integers(0, 8)), vi[0], surf)
+            u0, v0, u1, v1 = strip_uv('long', rnd.integers(0, 10))
+            face.ribbon(pts, nrms, sd, widths, (u0, v0 + (v1 - v0) * 0.55, u0 + (u1 - u0) * 0.6, v1 * 0.97), vi[0], surf)
 
     # ------------------------------------------------------------------ eyebrows
     brow = pt.brow_mask()
     for sg, eye in ((1, pt.eyeL), (-1, pt.eyeR)):
         bm = brow * (np.sign(pos[:, 0]) == sg)
-        roots = sample_region(pos, tris, bm, 260, rnd)
+        roots = sample_region(pos, tris, np.clip(bm - 0.3, 0, 1), 110, rnd)
         for root in roots:
             u = (abs(root[0]) - 0.012) / 0.05
-            ff = lambda p, n, t, u=u, sg=sg: np.array([sg * (0.3 + 0.9 * np.clip(u, 0, 1)), 0.7 * (1 - np.clip(u, 0, 1)) - 0.25 * np.clip(u - 0.6, 0, 1), 0])
+            ff = lambda p, n, t, u=u, sg=sg: np.array([sg * (0.35 + 0.9 * np.clip(u, 0, 1)), 0.85 * (1 - np.clip(u, 0, 1)) - 0.45 * np.clip(u, 0, 1), 0])
             lift = lambda t: 0.0008 + 0.0008 * t
             pts, nrms = grow(surf, root, ff, rnd.uniform(0.007, 0.011), 2, lift, rnd, wild=0.2)
             sd = sides_for(pts, nrms, rnd.normal(0, 0.15))
@@ -344,71 +339,52 @@ def lashes(base, r, rt, face, surf):
 SHELL_TEX = 1024
 
 
-def shell_base(ctx, region, flow_fn, extra, cell=0.0075):
-    """The region's triangles, simplified by vertex clustering (cells split by UV so seams stay
-    apart), with shell-texture UVs, per-vertex flow and masks rasterised in shell-texture space."""
+def shell_base(ctx, region, flow_fn, uv_fn, half, cell=0.0075):
+    """The region's triangles on the outside of the head, simplified by vertex clustering, laid out
+    by direction (uv_fn) in the left (0) or right (1) half of the shell texture, with the flow of
+    the strands and the mask rasterised in that layout."""
     from raster import raster
-    pos, nrm, tris, ttris, vt = (ctx[k] for k in ('pos', 'nrm', 'tris', 'ttris', 'vt'))
-    m = region[tris].max(axis=1) > 0.04
-    T, TT = tris[m], ttris[m]
-    uvs = vt[TT]
-    lo, hi = uvs.reshape(-1, 2).min(0) - 0.004, uvs.reshape(-1, 2).max(0) + 0.004
-    pairs = np.stack([T.reshape(-1), TT.reshape(-1)], 1)
-    uniq, inv = np.unique(pairs, axis=0, return_inverse=True)
-    vi, ti = uniq[:, 0], uniq[:, 1]
-    cp, cu = pos[vi], vt[ti]
-    key = np.concatenate([np.floor(cp / cell).astype(np.int64), np.floor(cu / 0.04).astype(np.int64)], 1)
-    ukey, cid = np.unique(key, axis=0, return_inverse=True)
+    from face import outer
+    pos, nrm = ctx['pos'], ctx['nrm']
+    ok = outer(ctx)
+    tris = ctx['tris']
+    T = tris[(region[tris].max(axis=1) > 0.04) & ok[tris].all(1)]
+    vi, inv = np.unique(T.reshape(-1), return_inverse=True)
+    cp = pos[vi]
+    ukey, cid = np.unique(np.floor(cp / cell).astype(np.int64), axis=0, return_inverse=True)
     cid = cid.reshape(-1)
     nc = len(ukey)
     cnt = np.bincount(cid, minlength=nc)[:, None]
     P0 = np.zeros((nc, 3)); np.add.at(P0, cid, cp); P0 /= cnt
     N0 = np.zeros((nc, 3)); np.add.at(N0, cid, nrm[vi]); N0 /= np.linalg.norm(N0, axis=1, keepdims=True)
-    U0 = np.zeros((nc, 2)); np.add.at(U0, cid, cu); U0 /= cnt
+    M0 = np.bincount(cid, region[vi], nc) / cnt[:, 0]
     rep = np.zeros(nc, np.int64)
     d = np.linalg.norm(cp - P0[cid], axis=1)
     order = np.argsort(-d)
     rep[cid[order]] = vi[order]
     tri = cid[inv.reshape(-1, 3)]
-    ok = (tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])
-    tri = tri[ok]
+    tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
     _, first = np.unique(np.sort(tri, 1), axis=0, return_index=True)
     tri = tri[np.sort(first)]
-    uv0 = (U0 - lo) / (hi - lo)
-    uv0[:, 1] = 1 - uv0[:, 1]
+    uv0 = uv_fn(P0)
     flow = np.array([flow_fn(p, n) for p, n in zip(P0, N0)], dtype=np.float64)
     flow -= N0 * (flow * N0).sum(1, keepdims=True)
     flow /= np.maximum(np.linalg.norm(flow, axis=1, keepdims=True), 1e-6)
-    px = (uv0 * SHELL_TEX)[tri]
-    vals = np.stack([extra[k][rep] for k in extra], 1)[tri].astype(np.float32)
-    msk, _, _ = raster(px, vals, SHELL_TEX)
-    # The flow's direction in shell-texture space, so strands can be drawn along it: per triangle,
-    # write the 3D flow in the basis of its edges and map those to texture-space edges.
-    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
-    e1, e2 = P0[b] - P0[a], P0[c] - P0[a]
-    d1, d2 = uv0[b] - uv0[a], uv0[c] - uv0[a]
-    f = flow[a] + flow[b] + flow[c]
-    g11, g12, g22 = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1)
-    r1, r2 = (f * e1).sum(1), (f * e2).sum(1)
-    det = g11 * g22 - g12 * g12
-    det[np.abs(det) < 1e-14] = 1e-14
-    al, be = (r1 * g22 - r2 * g12) / det, (r2 * g11 - r1 * g12) / det
-    duv = al[:, None] * d1 + be[:, None] * d2
-    fv = np.zeros((len(P0), 2))
-    for k in (a, b, c):
-        np.add.at(fv, k, duv)
+    # The flow's direction in the texture: where a small step along it lands.
+    fv = (uv_fn(P0 + flow * 0.002) - uv0)
     fv /= np.maximum(np.linalg.norm(fv, axis=1, keepdims=True), 1e-9)
-    fmap, _, _ = raster(px, fv[tri].astype(np.float32), SHELL_TEX)
-    return dict(P=P0, N=N0, uv=uv0, vi=rep, tri=tri, flow=flow, rect=(lo, hi), tflow=fmap,
-                vmask={k: extra[k][rep] for k in extra}, tmask={k: msk[..., i] for i, k in enumerate(extra)})
+    S = SHELL_TEX
+    img, _, _ = raster((uv0 * S)[tri], np.concatenate([M0[:, None], fv], 1)[tri].astype(np.float32), S)
+    return dict(P=P0, N=N0, uv=uv0 * [0.5, 1] + [0.5 * half, 0], vi=rep, tri=tri, flow=flow, half=half,
+                vmask=M0, tmask=img[..., 0], tflow=img[..., 1:3])
 
 
-def shell_layers(sb, sel_tri, layers, hmax, comb, lift_curve=lambda s: s):
+def shell_layers(sb, layers, hmax, comb, lift_curve=lambda s: s):
     """Layers over the selected triangles: positions pushed out along normals by hmax * s and
     combed along the flow (strands bend over as they grow)."""
-    used = np.unique(sb['tri'][sel_tri])
+    used = np.unique(sb['tri'])
     remap = -np.ones(len(sb['P']), np.int64); remap[used] = np.arange(len(used))
-    tri = remap[sb['tri'][sel_tri]]
+    tri = remap[sb['tri']]
     P0, N0, F, H = sb['P'][used], sb['N'][used], sb['flow'][used], hmax[used]
     out = []
     for li in range(layers):
@@ -418,63 +394,50 @@ def shell_layers(sb, sel_tri, layers, hmax, comb, lift_curve=lambda s: s):
     return out
 
 
-def shell_texture(masks, seed=9, tflow=None):
-    """RGBA: colour of the strand, alpha = how far up the shells it reaches (0 = none).
-    masks: (mask, density, (min, max length), colour, streak px). Strands thin out with the mask
-    (beards and hairlines fade rather than stop); with a streak length they are drawn as short
-    strokes along the flow (hair lying down), their tips reaching less high than their roots."""
+def shell_texture(layouts, seed=9):
+    """RGBA, one square per layout side by side: colour of the strand, alpha = how far up the shells it
+    reaches (0 = none). layouts: (shell_base, strands per texel, (min, max reach), colour, length px).
+    Strands thin out with the mask, are drawn as short strokes along the flow, darker at the root and
+    lighter at the tip, and their tips reach less high than their roots."""
+    from raster import dilate
     S = SHELL_TEX
     r = np.random.default_rng(seed)
-    img = np.zeros((S, S, 4), np.float32)
-    for msk, density, lens, col, streak in masks:
-        n = int(density * (msk > 0.05).sum())
+    out = []
+    for sb, density, lens, colr, streak in layouts:
+        img = np.zeros((S, S, 4), np.float32)
+        msk, tflow = sb['tmask'], sb['tflow']
         ys, xs = np.nonzero(msk > 0.05)
+        n = int(density * len(ys))
         k = r.integers(0, len(ys), n)
         mv = msk[ys[k], xs[k]]
-        keep = r.random(n) < np.clip(mv * 1.25, 0, 1) ** 1.5
+        keep = r.random(n) < np.clip(mv * 1.05, 0, 1) ** 2.4
         ys, xs, mv = ys[k][keep], xs[k][keep], mv[keep]
         n = len(ys)
-        yy = ys + r.random(n); xx = xs + r.random(n)
-        L = r.uniform(lens[0], lens[1], n) * np.clip(mv * 1.3, 0.25, 1)
-        order = np.argsort(L)
-        for i in order:
-            c = np.array(col) * r.uniform(0.7, 1.15)
-            if r.random() < 0.06:
-                c = c + np.array([26, 17, 9]) * r.uniform(0.4, 1.0)
-            rad = r.uniform(0.75, 1.25)
-            if streak and tflow is not None:
-                fx, fy = tflow[int(ys[i]), int(xs[i])]
-                nf = np.hypot(fx, fy)
-                if nf < 1e-6:
-                    fx, fy, nf = 0.0, 1.0, 1.0
-                fx, fy = fx / nf, fy / nf
-                ln = streak * r.uniform(0.6, 1.3)
-                ext = int(ln) + 3
-                x0, x1 = int(xx[i] - ext), int(xx[i] + ext + 1)
-                y0, y1 = int(yy[i] - ext), int(yy[i] + ext + 1)
-                gx, gy = np.meshgrid(np.arange(max(0, x0), min(S, x1)) + 0.5, np.arange(max(0, y0), min(S, y1)) + 0.5)
-                rx, ry = gx - xx[i], gy - yy[i]
-                t = np.clip(rx * fx + ry * fy, 0, ln)
-                d = np.hypot(rx - t * fx, ry - t * fy)
-                w = d < rad * (1 - 0.4 * t / ln)
-                a = L[i] * (1 - 0.55 * t / ln) * 255
-                sub = img[max(0, y0):min(S, y1), max(0, x0):min(S, x1)]
-                upd = w & (a > sub[..., 3])
-                sub[upd, :3] = c * (0.85 + 0.3 * (t / ln))[upd, None]
-                sub[upd, 3] = a[upd]
-                continue
-            x0, x1 = int(xx[i] - 2), int(xx[i] + 3)
-            y0, y1 = int(yy[i] - 2), int(yy[i] + 3)
-            gx, gy = np.meshgrid(np.arange(max(0, x0), min(S, x1)) + 0.5, np.arange(max(0, y0), min(S, y1)) + 0.5)
-            d = np.hypot(gx - xx[i], gy - yy[i])
-            w = d < rad
-            sub = img[max(0, y0):min(S, y1), max(0, x0):min(S, x1)]
-            sub[w, :3] = c
-            sub[w, 3] = np.maximum(sub[w, 3], L[i] * 255)
-    # Colour bleed under empty texels.
-    rgb = img[..., :3]
-    has = img[..., 3] > 0
-    from raster import dilate
-    rgb, _ = dilate(rgb, has, 6)
-    rgb[~has & (rgb.sum(-1) == 0)] = HAIR_RGB
-    return Image.fromarray(np.concatenate([np.clip(rgb, 0, 255), img[..., 3:]], -1).astype(np.uint8), 'RGBA')
+        yy, xx = ys + r.random(n), xs + r.random(n)
+        L = r.uniform(lens[0], lens[1], n) * np.clip(mv * 1.05, 0.1, 1) ** 1.6
+        for i in np.argsort(L):
+            c = np.array(colr) * r.uniform(0.55, 1.35)
+            if r.random() < 0.05:
+                c = c + np.array([34, 23, 13]) * r.uniform(0.3, 1.0)
+            fx, fy = tflow[int(ys[i]), int(xs[i])] + r.normal(0, 0.2, 2)
+            nf = np.hypot(fx, fy)
+            fx, fy = (fx / nf, fy / nf) if nf > 1e-6 else (0.0, 1.0)
+            ln = streak * r.uniform(0.6, 1.3)
+            rad = r.uniform(0.6, 0.95)
+            ext = int(ln) + 3
+            x0, x1 = max(0, int(xx[i] - ext)), min(S, int(xx[i] + ext + 1))
+            y0, y1 = max(0, int(yy[i] - ext)), min(S, int(yy[i] + ext + 1))
+            gx, gy = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+            rx, ry = gx - xx[i], gy - yy[i]
+            t = np.clip(rx * fx + ry * fy, 0, ln)
+            d = np.hypot(rx - t * fx, ry - t * fy)
+            a = L[i] * (1 - 0.6 * t / ln) * 255
+            sub = img[y0:y1, x0:x1]
+            upd = (d < rad * (1 - 0.35 * t / ln)) & (a > sub[..., 3])
+            sub[upd, :3] = c * (0.72 + 0.5 * (t / ln))[upd, None]
+            sub[upd, 3] = a[upd]
+        rgb, has = img[..., :3], img[..., 3] > 0
+        rgb, _ = dilate(rgb, has, 6)
+        rgb[~has & (rgb.sum(-1) == 0)] = HAIR_RGB
+        out.append(np.concatenate([np.clip(rgb, 0, 255), img[..., 3:]], -1))
+    return Image.fromarray(np.concatenate(out, 1).astype(np.uint8), 'RGBA')

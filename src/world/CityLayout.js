@@ -5,6 +5,7 @@
 
 import { deckAt } from './ParkingLayout.js';
 import { SQUARE, SQUARE_ARMS, squareAt, sqDistance } from './SquareLayout.js';
+import { FOREST, LIMITS, inForest, inGate, forestHeight, forestSurface, atLookout, forestRoadDistance, ROAD_HALF } from './Wilds.js';
 import { PLACES, STREETS } from '../config/names.js';
 
 export { SQUARE, SQUARE_ARMS, squareAt };
@@ -13,6 +14,10 @@ export const WORLD = { x0: -200, x1: 520, z0: -350, z1: 350 };
 export const WORLD_CENTER = { x: (WORLD.x0 + WORLD.x1) / 2, z: (WORLD.z0 + WORLD.z1) / 2 };
 /** Is (x, z) at least `pad` metres inside the map? */
 export const inWorld = (x, z, pad = 0) => x > WORLD.x0 + pad && x < WORLD.x1 - pad && z > WORLD.z0 + pad && z < WORLD.z1 - pad;
+/** Everything one can reach: the city and, east of its wall, the forest. */
+export const REACH = { x0: WORLD.x0, x1: LIMITS.x1, z0: WORLD.z0, z1: WORLD.z1 };
+export const inReach = (x, z) => x > REACH.x0 && x < REACH.x1 && z > REACH.z0 && z < REACH.z1;
+export { FOREST };
 /** East of this line is the district «تهران». */
 export const TEHRAN_X = 215;
 export const SIDEWALK = 4;
@@ -280,6 +285,7 @@ export function onRoad(x, z) {
 
 /** Metres from (x, z) to the nearest drivable road surface. */
 export function roadDistance(x, z) {
+  if (inForest(x)) return Math.max(0, forestRoadDistance(x, z) - ROAD_HALF);
   let best = 1e9;
   for (const r of V_ROADS) if (z >= r.s0 && z <= r.s1) best = Math.min(best, Math.abs(x - r.x) - roadHalf(r));
   for (const r of H_ROADS) if (isStreet(r) && x >= r.s0 && x <= r.s1) best = Math.min(best, Math.abs(z - r.z) - roadHalf(r));
@@ -323,6 +329,8 @@ export const ISLAND_TOP = CURB + 0.12;
 
 /** Height of the walkable/drivable surface. */
 export function groundHeightAt(x, z) {
+  if (inForest(x)) return forestHeight(x, z);
+  if (x > H_EXTENT.x1 && inGate(z)) return 0; // the road through the wall
   if (Math.abs(z - CANAL.z) < CANAL.half && x <= CANAL.x1) {
     const b = bridgeAt(x, z);
     if (b) return deckHeight(b, x, z);
@@ -343,6 +351,7 @@ export function groundHeightAt(x, z) {
 }
 
 export function waterDepthAt(x, z) {
+  if (inForest(x)) return 0;
   if (inCanal(x, z) && x >= PROMENADE.x0) return bridgeAt(x, z) ? 0 : WATER_LEVEL - CANAL.bed;
   if (x >= PROMENADE.x0 || inPier(x, z) || inJetty(x, z)) return 0;
   return Math.max(0, WATER_LEVEL - beachHeight(x, z));
@@ -355,6 +364,8 @@ export function waterExit(x, z) {
 }
 
 export function surfaceAt(x, z) {
+  if (inForest(x)) return forestSurface(x, z);
+  if (x > H_EXTENT.x1 && inGate(z)) return 'asphalt';
   if (inCanal(x, z) && x >= PROMENADE.x0) return bridgeAt(x, z) ? (onRoad(x, z) ? 'asphalt' : 'concrete') : 'water';
   if (x < PROMENADE.x0) return inPier(x, z) ? 'wood' : inJetty(x, z) ? 'concrete' : waterDepthAt(x, z) > 0.05 ? 'water' : 'sand';
   const rb = roundaboutAt(x, z);
@@ -387,6 +398,7 @@ const nameOf = (r, x) => (r.east && x > TEHRAN_X ? r.east : r.name);
 
 /** Name of the nearest road, for the HUD location label. */
 export function streetNameAt(x, z) {
+  if (inForest(x)) return STREETS.forest;
   const rb = roundaboutAt(x, z, 6);
   if (rb) return rb.o.name;
   if (squareAt(x, z, 6)) return SQUARE.name;
@@ -406,6 +418,7 @@ export function streetNameAt(x, z) {
 
 /** The key in PLACES of the quarter at (x, z). */
 export function districtIdAt(x, z) {
+  if (inForest(x)) return atLookout(x, z) ? 'lookout' : 'forest';
   if (x < PROMENADE.x0) return inPier(x, z) ? 'pier' : 'beach';
   if (roundaboutAt(x, z, 4)) return 'circle';
   if (squareAt(x, z, 8)) return 'square';

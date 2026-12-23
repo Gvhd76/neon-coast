@@ -125,9 +125,26 @@ void fist(inout vec3 p, inout vec3 n) {
 }
 `;
 
+// The face has a texture of its own, laid out by direction from the middle of the head (tools/hero/face.py):
+// longitude 125 degrees either side of the nose, latitude 80 below to 60 above the horizon.
+const FACE_GLSL = `
+uniform sampler2D uFace;
+varying vec3 vRest;
+vec3 faceColor(vec3 c) {
+	vec3 q = vRest - vec3(0.0, 1.60, 0.045);
+	float th = degrees(atan(q.x, q.z)), ph = degrees(atan(q.y, length(q.xz)));
+	vec3 f = texture2D(uFace, vec2(0.5 + th / 250.0, (60.0 - ph) / 140.0)).rgb;
+	float k = step(1.5, vRest.y) * (1.0 - smoothstep(100.0, 112.0, abs(th))) * smoothstep(-62.0, -56.0, ph) * (1.0 - smoothstep(48.0, 56.0, ph));
+	return mix(c, f, k);
+}
+`;
+
 function makeMaterials(part) {
   const src = (n) => part[n].material;
   const skinSrc = src('body');
+  const face = src('beard').emissiveMap;
+  face.wrapS = face.wrapT = THREE.ClampToEdgeWrapping;
+  face.anisotropy = 4;
   // Skin: albedo, tangent-space normal (glTF convention, green up), roughness from the ORM map.
   const skin = new THREE.MeshStandardMaterial({
     name: 'hero-skin',
@@ -142,11 +159,15 @@ function makeMaterials(part) {
   skin.onBeforeCompile = (sh) => {
     addRim(sh);
     sh.uniforms.uFist = HERO_FIST;
+    sh.uniforms.uFace = { value: face };
     sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
       .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${FIST_PARS}`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tvec3 fistPos = position;\n\tfist(fistPos, objectNormal);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed = fistPos;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvRest = position;\n\ttransformed = fistPos;');
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\n${FACE_GLSL}`)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n\tdiffuseColor.rgb = faceColor(diffuseColor.rgb);')
       // Rain makes skin glossier; a faint warm glow stands in for light scattered under the skin.
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor *= 1.0 - 0.42 * uWet;')
       .replace('#include <emissivemap_fragment>', `${rimChunk('(0.25 + 0.75 * diffuseColor.r)')}\n\ttotalEmissiveRadiance += diffuseColor.rgb * vec3(0.045, 0.016, 0.008);`);
@@ -167,7 +188,7 @@ function makeMaterials(part) {
       .replace('#include <common>', '#include <common>\nvarying float vShell;')
       .replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\n\tif (diffuseColor.a < vShell * 0.9 + 0.05) discard;\n\tdiffuseColor.a = 1.0;\n\tdiffuseColor.rgb *= 0.78 + 0.22 * vShell;',
+        '#include <map_fragment>\n\tif (diffuseColor.a < vShell * 0.9 + 0.05) discard;\n\tdiffuseColor.a = 1.0;\n\tdiffuseColor.rgb *= 0.6 + 0.4 * vShell;',
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor *= 1.0 - 0.3 * uWet;')
       .replace('#include <emissivemap_fragment>', rimChunk('0.07'))

@@ -5,6 +5,7 @@ import { PathFollower, steerTo, speedControl, obstacleAhead } from './Driver.js'
 import { RNG, clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math.js';
 import { DIRS } from '../world/RoadNetwork.js';
 import { WORLD, roadDistance } from '../world/CityLayout.js';
+import { inForest, forestLane } from '../world/Wilds.js';
 import { t } from '../core/i18n.js';
 import { WEAPONS, holdWeapon } from '../combat/Weapons.js';
 import { POLICE, AI } from '../config/tuning.js';
@@ -310,7 +311,8 @@ export class PoliceSystem {
   spawnUnit(nearX, nearZ, opts = {}) {
     const g = this.game;
     for (let tries = 0; tries < 14; tries++) {
-      const lp = this.roads.randomLanePoint(() => this.rng.next(), { x: nearX, z: nearZ, r: 150 });
+      const from = { x: nearX, z: nearZ, r: 150 };
+      const lp = (inForest(nearX) && forestLane(() => this.rng.next(), from)) || this.roads.randomLanePoint(() => this.rng.next(), from);
       const d = Math.hypot(lp.x - nearX, lp.z - nearZ);
       if (d < 70 || d > 150) continue;
       const pd = Math.hypot(lp.x - g.player.x, lp.z - g.player.z);

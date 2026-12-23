@@ -1,3 +1,4 @@
+import { inForest, forestWay, wayOut } from './Wilds.js';
 import { V_ROADS, H_ROADS, ROAD_TYPES, ROUNDABOUTS, CANAL, JUNCTIONS, SQUARE_JUNCTIONS, roadHalf, isStreet } from './CityLayout.js';
 import { SQUARE, sqPoint, sqTangent, sqAngle, sqRate, sqQ } from './SquareLayout.js';
 
@@ -372,6 +373,8 @@ export class RoadNetwork {
    * (used by police pursuit and the GPS line). Points are [x, z] pairs.
    */
   route(x0, z0, x1, z1, heading = null) {
+    const wild = this.throughForest(x0, z0, x1, z1, (...a) => this.route(...a), heading);
+    if (wild) return wild;
     // When a heading is known, start on a lane that goes roughly the same way.
     const fx = heading === null ? 0 : Math.sin(heading);
     const fz = heading === null ? 0 : Math.cos(heading);
@@ -380,8 +383,24 @@ export class RoadNetwork {
     return this.connect(a, b, x1, z1);
   }
 
+  /** Into, out of or about in the forest: along its road and, for the city, through one of its gates. */
+  throughForest(x0, z0, x1, z1, city, heading) {
+    if (inForest(x0) && inForest(x1)) return Math.hypot(x1 - x0, z1 - z0) < 25 ? [[x1, z1]] : forestWay(x0, z0, x1, z1);
+    if (inForest(x0)) {
+      const out = wayOut(x0, z0, x1, z1);
+      return [...out, ...city(...out[out.length - 1], x1, z1)];
+    }
+    if (inForest(x1)) {
+      const inn = wayOut(x1, z1, x0, z0).reverse();
+      return [...city(x0, z0, ...inn[0], heading), ...inn, [x1, z1]];
+    }
+    return null;
+  }
+
   /** The way on foot: either side of the street will do at both ends, so take the shortest. */
   walk(x0, z0, x1, z1) {
+    const wild = this.throughForest(x0, z0, x1, z1, (...a) => this.walk(...a.slice(0, 4)));
+    if (wild) return wild;
     const sides = (x, z) => {
       const a = this.nearestLane(x, z);
       if (!a) return [];

@@ -83,6 +83,15 @@ def mirror(pts):
     return [[-p[0], p[1], p[2]] for p in pts]
 
 
+def groups_of(acc):
+    """Bone groups per vertex: (names, weights)."""
+    groups = {'head': ['head'], 'neck': ['neck'], 'torso': ['chest', 'spine3', 'spine2', 'spine', 'clavL', 'clavR'],
+              'hips': ['hips'], 'uarm': ['upperArmL', 'upperArmR'], 'farm': ['lowerArmL', 'lowerArmR'],
+              'hand': ['handL', 'handR', 'fingersL', 'fingersR', 'thumbL', 'thumbR'],
+              'leg': ['upperLegL', 'upperLegR', 'lowerLegL', 'lowerLegR'], 'foot': ['footL', 'footR', 'toeL', 'toeR']}
+    return list(groups), np.stack([acc[:, [B[n] for n in v]].sum(1) for v in groups.values()], axis=1)
+
+
 # ------------------------------------------------------------------------------------- raster maps
 def maps(ctx):
     cache = os.path.join(OUT, f'maps{SIZE}.npz')
@@ -91,12 +100,7 @@ def maps(ctx):
         return {k: z[k] for k in z.files}
     pos, nrm, tris, ttris, vt, acc = (ctx[k] for k in ('pos', 'nrm', 'tris', 'ttris', 'vt', 'acc'))
     px = np.stack([vt[ttris][..., 0] * SIZE, (1 - vt[ttris][..., 1]) * SIZE], axis=-1)
-    # Bone groups per vertex.
-    groups = {'head': ['head'], 'neck': ['neck'], 'torso': ['chest', 'spine3', 'spine2', 'spine', 'clavL', 'clavR'],
-              'hips': ['hips'], 'uarm': ['upperArmL', 'upperArmR'], 'farm': ['lowerArmL', 'lowerArmR'],
-              'hand': ['handL', 'handR', 'fingersL', 'fingersR', 'thumbL', 'thumbR'],
-              'leg': ['upperLegL', 'upperLegR', 'lowerLegL', 'lowerLegR'], 'foot': ['footL', 'footR', 'toeL', 'toeR']}
-    G = np.stack([acc[:, [B[n] for n in v]].sum(1) for v in groups.values()], axis=1)
+    groups, G = groups_of(acc)
     vals = np.concatenate([pos, nrm, G], axis=1)[tris]
     img, mask, tid = raster(px, vals, SIZE)
     # Per-triangle world size of one texel step along u (columns) and v (rows).
@@ -143,22 +147,24 @@ class Painter:
         return self.P - c
 
     def beard_mask(self, wide=False):
+        """A full, groomed beard: from the sideburns along the jaw, moustache and chin. It ends at the
+        jaw: the throat is bare."""
         P = self.P
-        x = P[..., 0]
-        y = P[..., 1] - (self.eyeL[1] + self.eyeR[1]) / 2
-        z = P[..., 2] - 0.035
-        th = np.degrees(np.arctan2(np.abs(x), z))
+        x, y, z = P[..., 0], P[..., 1], P[..., 2]
+        th = np.degrees(np.arctan2(np.abs(x), z - 0.045))
         head = np.clip(self.g['head'] + self.g['neck'], 0, 1)
-        # Upper edge: under the nose, along the cheeks below the cheekbones, up the sideburns.
-        top = np.interp(th, [0, 10, 18, 30, 45, 62, 76, 84, 92, 100], [-0.046, -0.05, -0.048, -0.036, -0.03, -0.024, -0.01, 0.012, 0.04, 0.06])
-        top = top + 0.004 * vnoise(P, 160, 5)
+        top = np.interp(th, [0, 8, 14, 22, 32, 45, 58, 70, 78, 86, 95],
+                        [1.6005, 1.601, 1.6, 1.5965, 1.594, 1.6, 1.612, 1.631, 1.652, 1.675, 1.69])
+        top = top + 0.0025 * vnoise(P, 160, 5)
         # A soft, slightly irregular cheek line (beards thin out, they do not stop).
-        upper = 1 - sstep(top - 0.009, top + (0.03 if wide else 0.011), y + 0.003 * vnoise(P, 420, 6))
-        # Lower edge: down the throat to above the Adam's apple, up to the jaw angle at the sides.
-        low = np.interp(th, [0, 30, 55, 75, 95], [-0.168, -0.16, -0.14, -0.11, -0.07])
-        lower = sstep(low - 0.016, low + 0.012, y)
-        side = 1 - sstep(95, 104, th)
+        upper = 1 - sstep(top - 0.01, top + (0.02 if wide else 0.006), y + 0.002 * vnoise(P, 420, 6))
+        low = np.interp(th, [0, 25, 45, 60, 72, 82, 92], [1.5268, 1.529, 1.5405, 1.5525, 1.571, 1.591, 1.612])
+        lower = sstep(low - (0.014 if wide else 0.003), low + 0.0075, y + 0.0015 * vnoise(P, 300, 8))
+        side = 1 - sstep(np.interp(y, [1.585, 1.612], [82, 76]), np.interp(y, [1.585, 1.612], [93, 83]), th)
         m = upper * lower * side * head
+        # Thinner beside the tuft under the lower lip.
+        d = ((np.abs(x) - 0.015) / 0.008) ** 2 + ((y - 1.5585) / 0.006) ** 2
+        m = m * (1 - 0.25 * np.exp(-d) * (z > 0.1))
         return np.clip(m * (1 - self.lip_mask() * 1.2), 0, 1)
 
     def lip_mask(self):
@@ -167,14 +173,19 @@ class Painter:
         e = (x / 0.026) ** 2 + (y / 0.0115) ** 2
         return (1 - sstep(0.75, 1.0, e)) * sstep(-0.02, -0.005, z) * np.clip(self.g['head'], 0, 1)
 
+    def ear_mask(self):
+        x, y, z = self.P[..., 0], self.P[..., 1], self.P[..., 2]
+        return sstep(0.0715, 0.0745, np.abs(x)) * sstep(1.596, 1.601, y) * (1 - sstep(1.657, 1.663, y)) * sstep(0.004, 0.012, z) * (1 - sstep(0.06, 0.066, z))
+
     def scalp_mask(self, wide=False):
-        q = self.head_local()
-        x, y, z = q[..., 0], q[..., 1], q[..., 2]
-        ax = np.abs(x)
-        # Hairline: forehead at +6.5 cm above the eyes, temples, above the ears, nape.
-        line = np.interp(z, [-0.2, -0.09, -0.06, 0.0, 0.04, 0.07, 0.1], [-0.115, -0.1, -0.05, 0.02, 0.045, 0.062, 0.07])
-        line = line + 0.012 * np.cos(ax * 40) * sstep(0.04, 0.09, z)
-        return sstep(line - (0.02 if wide else 0.004), line + 0.01, y) * np.clip(self.g['head'] + 0.5 * self.g['neck'], 0, 1)
+        P = self.P
+        ax, y, z = np.abs(P[..., 0]), P[..., 1], P[..., 2]
+        # Hairline: nape, round the ears, sideburns, temples, forehead.
+        line = np.interp(z, [-0.05, -0.02, 0.0, 0.014, 0.024, 0.05, 0.062, 0.076, 0.09, 0.11, 0.13, 0.15],
+                         [1.55, 1.553, 1.572, 1.612, 1.66, 1.664, 1.648, 1.65, 1.684, 1.699, 1.709, 1.711])
+        line = line + 0.0035 * vnoise(P, 90, 15)
+        m = sstep(line - (0.014 if wide else 0.004), line + (0.006 if wide else 0.009), y)
+        return m * np.clip(self.g['head'] + 0.5 * self.g['neck'], 0, 1) * (1 - self.ear_mask())
 
     def brow_mask(self):
         out = 0
@@ -185,13 +196,13 @@ class Painter:
             # Brow arch over each eye: inner end low, thicker, tail thinner and lower.
             u = (x - 0.012) / 0.05
             arch = 0.0215 + 0.006 * np.sin(np.clip(u, 0, 1) * np.pi * 0.9) - 0.006 * np.clip(u - 0.75, 0, 1) * 4
-            thick = 0.0065 - 0.003 * np.clip(u, 0, 1)
+            thick = 0.0054 - 0.0024 * np.clip(u, 0, 1)
             d = np.abs(y - arch) / thick
-            out = out + (1 - sstep(0.6, 1.1, d)) * sstep(-0.05, 0.03, u) * (1 - sstep(0.95, 1.08, u)) * sstep(0.0, 0.02, z + 0.01)
+            out = out + (1 - sstep(0.6, 1.1, d)) * sstep(-0.06, 0.14, u) * (1 - sstep(0.95, 1.08, u)) * sstep(0.0, 0.02, z + 0.01)
         return np.clip(out, 0, 1) * np.clip(self.g['head'], 0, 1)
 
     # -- albedo ----------------------------------------------------------------------------------
-    def albedo(self, ao, hair=None):
+    def albedo(self, ao, hair=None, face=None):
         P, N = self.P, self.N
         base = np.array([170, 116, 82], dtype=np.float64) / 255  # warm olive tan
         col = np.broadcast_to(base, P.shape).copy()
@@ -218,7 +229,7 @@ class Painter:
         for e in (self.eyeL, self.eyeR):
             d = np.linalg.norm((P - e) * [1, 1.3, 1], axis=-1)
             k = np.exp(-(d / 0.024) ** 2) * head
-            col *= (1 - 0.12 * k)[..., None]
+            col *= (1 - 0.04 * k)[..., None]
             col[..., 2] *= 1 + 0.04 * k
         # Lips.
         lip = self.lip_mask()
@@ -240,21 +251,21 @@ class Painter:
             d = np.linalg.norm(P - c, axis=-1)
             k = 1 - sstep(0.008, 0.014, d)
             col = col * (1 - k[..., None] * 0.55) + np.array([140, 86, 70]) / 255 * k[..., None] * 0.55
-        # Stubble shadow under the beard and the scalp's dark base under the hair.
-        beard = self.beard_mask()
-        stub = beard * (0.75 + 0.25 * sstep(-0.3, 0.6, fbm(P, 400, 2, 41)))
-        col = col * (1 - stub[..., None] * 0.78) + np.array([46, 34, 28]) / 255 * stub[..., None] * 0.78
-        scalp = self.scalp_mask()
-        col = col * (1 - scalp[..., None] * 0.85) + np.array([40, 29, 22]) / 255 * scalp[..., None] * 0.85
-        # Soft fades beyond the hairline and the beard line (fine hairs and stubble thin out over a
-        # centimetre or two instead of ending at a hard edge).
-        fuzz = np.clip(self.scalp_mask(wide=True) - scalp, 0, 1) * 0.3 + np.clip(self.beard_mask(wide=True) - beard, 0, 1) * 0.32
-        fuzz = fuzz * (0.6 + 0.4 * sstep(-0.3, 0.6, fbm(P, 500, 2, 47)))
-        col = col * (1 - fuzz[..., None]) + np.array([60, 42, 32]) / 255 * fuzz[..., None]
-        brow = self.brow_mask()
-        brow = brow * (0.6 + 0.4 * sstep(-0.2, 0.5, vnoise(P, 700, 43)))
-        col = col * (1 - brow[..., None] * 0.72) + np.array([36, 26, 20]) / 255 * brow[..., None] * 0.72
+        # Under beard and hair the skin is only shaded a little: the hairs themselves are drawn on it,
+        # one by one (in the face map), so the edges thin out like real ones and nothing looks painted.
+        beard, scalp, brow = self.beard_mask(), self.scalp_mask(), self.brow_mask()
+        dark = np.array([52, 36, 26]) / 255
+        lay = lambda c, k, to: c * (1 - k[..., None]) + to * k[..., None]
+        col = lay(col, np.clip(beard - 0.15, 0, 1) ** 1.5 * (0.5 if face else 0.7), dark * 1.25)
+        col = lay(col, np.clip(self.beard_mask(wide=True), 0, 1) * 0.1, np.array([96, 74, 62]) / 255)
+        col = lay(col, scalp ** 1.5 * 0.8, dark)
+        col = lay(col, brow * (0.25 if face else 0.7), dark * 1.2)
+        if face:
+            col = lay(col, face['hairs'] * 0.75, dark)
+            col = lay(col, face['beard'] * 0.8, dark * (1 + 0.35 * vnoise(P, 500, 45))[..., None])
+            col = lay(col, face['brows'] * 0.85, dark * 0.9)
         # Moles.
+        rng = np.random.default_rng(7)
         for k in range(26):
             vi = rng.integers(0, len(self.ctx['pos']))
             c = self.ctx['pos'][vi]
@@ -580,6 +591,8 @@ def main():
     r3 = np.stack([ao, rough, np.zeros_like(rough)], axis=-1).astype(np.float32)
     r3, _ = dilate(r3, mask, 12)
     Image.fromarray((r3 * 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, 'tex', 'skin_orm.png'))
+    from face import paint
+    paint(ctx, ao_v)
     print('textures written')
 
 

@@ -5,7 +5,7 @@ import { ICONS } from './icons.js';
 import { t, getLanguage, digits, num, localizeDigits } from '../core/i18n.js';
 import { GAME } from '../config/names.js';
 import { drawBlip, drawArrow, drawRoute, MAP_VIEW } from './Minimap.js';
-import { inWorld } from '../world/CityLayout.js';
+import { inReach } from '../world/CityLayout.js';
 import { formatMoney, formatTime } from '../core/math.js';
 import { viewport } from './Viewport.js';
 import { HERO_SPLASH } from './heroArt.js';
@@ -195,6 +195,7 @@ export class Menus {
             <div class="srow"><label>${t('chaos')}</label><div class="segs">${seg('chaos', [['low', t('chaosLow')], ['medium', t('chaosMedium')], ['high', t('chaosHigh')]])}</div></div>
             <div class="srow"><label>${t('music')}</label>${range('musicVolume', 0, 1, 0.05)}</div>
             <div class="srow"><label>${t('sfx')}</label>${range('sfxVolume', 0, 1, 0.05)}</div>
+            <div class="srow"><label>${t('voices')}</label>${range('voiceVolume', 0, 1, 0.05)}</div>
             <div class="srow"><label>${t('steering')}</label><div class="segs">${seg('steerMode', [['arrows', t('steerArrows')], ['joystick', t('steerJoystick')]])}</div></div>
             <div class="srow"><label>${t('driveLayout')}</label><div class="segs">${seg('driveLayout', [['pedals', t('layoutPedals')], ['classic', t('layoutClassic')]])}</div></div>
             <div class="srow"><label>${t('driveAssist')}</label>${tog('driveAssist')}</div>
@@ -468,7 +469,7 @@ export class Menus {
       }
       const x = (p.x * dpr - v.w / 2) / v.scale + v.cx;
       const z = (p.y * dpr - v.h / 2) / v.scale + v.cz;
-      if (inWorld(x, z)) {
+      if (inReach(x, z)) {
         this.game.setWaypoint(x, z);
         this.drawMap();
       }
@@ -566,7 +567,8 @@ export class Menus {
       return Math.min(c + room, Math.max(c - room, v));
     };
     if (zoom > 1) this.mapAt = { x: mid(this.mapAt.x, MAP_VIEW.cx, MAP_VIEW.w, w), z: mid(this.mapAt.z, MAP_VIEW.cz, MAP_VIEW.h, h) };
-    this.mapView = { cx: zoom > 1 ? this.mapAt.x : MAP_VIEW.cx, cz: zoom > 1 ? this.mapAt.z : MAP_VIEW.cz, rot: 0, scale, w, h };
+    this.mapView = { // Spare width goes to the west side, where the list of kinds lies over the map.
+      cx: zoom > 1 ? this.mapAt.x : MAP_VIEW.cx - Math.max(0, w / scale - MAP_VIEW.w) / 2, cz: zoom > 1 ? this.mapAt.z : MAP_VIEW.cz, rot: 0, scale, w, h };
     const project = this.game.mapRenderer.drawBase(ctx, this.mapView);
     const dpr = this.mapDpr;
     // District labels: the ones that fit without covering each other or an icon.

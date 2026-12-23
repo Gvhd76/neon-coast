@@ -17,7 +17,6 @@ import {
   CURB,
   SIDEWALK,
   WORLD,
-  WORLD_CENTER,
   JUNCTIONS,
   CITY_BLOCKS,
   roadHalf,
@@ -1749,32 +1748,6 @@ export class CityBuilder {
     this.streetProps(b, { tree: 'tree' });
   }
 
-  buildBackdrop() {
-    // Low-poly hills around the north, east and south horizon.
-    const b = new MeshBuilder();
-    const r = new RNG(77);
-    const ring = (radius, height, count, a0, a1) => {
-      for (let i = 0; i < count; i++) {
-        const a = a0 + ((a1 - a0) * (i + r.next() * 0.5)) / count;
-        const x = WORLD_CENTER.x + Math.cos(a) * radius;
-        const z = WORLD_CENTER.z + Math.sin(a) * radius;
-        const h = height * r.range(0.5, 1.2);
-        const w = r.range(60, 120);
-        const geo = new THREE.ConeGeometry(w, h, 5, 1);
-        const m = new THREE.Matrix4().makeTranslation(x, h / 2 - 2, z).multiply(new THREE.Matrix4().makeRotationY(r.next() * 6));
-        b.addGeometry(geo, m, null, (p0, p1, p2) => {
-          const y = (p0[1] + p1[1] + p2[1]) / 3;
-          return y > 32 ? col('#c6c9cc') : y > 12 ? col('#6f8f6a') : col('#7da36f');
-        });
-      }
-    };
-    ring(620, 95, 22, -Math.PI * 0.42, Math.PI * 0.42);
-    ring(780, 160, 18, -Math.PI * 0.5, Math.PI * 0.5);
-    ring(620, 70, 7, Math.PI * 0.42, Math.PI * 0.62);
-    ring(620, 70, 7, -Math.PI * 0.62, -Math.PI * 0.42);
-    return b.build();
-  }
-
   // ---- assembly -----------------------------------------------------------------------------
 
   async build(scene, onProgress = () => {}, focus = POI.plaza, radius = 250) {
@@ -1813,10 +1786,6 @@ export class CityBuilder {
     await tick();
 
     this.mapColliders = this.realPhysics.grid.all.length;
-    const hills = new THREE.Mesh(this.buildBackdrop(), new THREE.MeshLambertMaterial({ vertexColors: true }));
-    hills.matrixAutoUpdate = false;
-    this.backdrop = hills;
-    scene.add(hills);
     scene.add(this.group);
     // The chunks round the start of the game.
     let k = 0;

@@ -1,5 +1,6 @@
 import { drawSymbol, spread } from './Symbols.js';
-import { surfaceAt, WORLD, WORLD_CENTER, V_ROADS, H_ROADS, BLOCKS, ROUNDABOUTS, BRIDGES, CANAL, PROMENADE, districtIdAt, inWorld, isStreet } from '../world/CityLayout.js';
+import { surfaceAt, WORLD, WORLD_CENTER, V_ROADS, H_ROADS, BLOCKS, ROUNDABOUTS, BRIDGES, CANAL, PROMENADE, districtIdAt, inWorld, isStreet, FOREST } from '../world/CityLayout.js';
+import { GRID, landHeight, forestHeight, forestRoadDistance, trackDistance, forestTrees, FOREST_ROAD, FOREST_TRACKS, LOOKOUT } from '../world/Wilds.js';
 import { PLACES } from '../config/names.js';
 import { SQUARE, sqPoint } from '../world/SquareLayout.js';
 import { obbCorners } from '../physics/Collision.js';
@@ -8,10 +9,12 @@ const PAD = 40; // metres of surroundings on the map image
 const X0 = WORLD.x0 - PAD;
 const Z0 = WORLD.z0 - PAD;
 const PPM = 1.75; // pixels per metre in the base image
-const W = Math.ceil((WORLD.x1 - WORLD.x0 + PAD * 2) * PPM);
+/** The map goes on east of the city: over the forest to the peaks. */
+const EAST = 1130;
+const W = Math.ceil((EAST - X0) * PPM);
 const H = Math.ceil((WORLD.z1 - WORLD.z0 + PAD * 2) * PPM);
 /** Width and height (metres) of what the full-screen map has to show, and its middle. */
-export const MAP_VIEW = { w: WORLD.x1 - WORLD.x0 + 16, h: WORLD.z1 - WORLD.z0 + 16, cx: WORLD_CENTER.x, cz: WORLD_CENTER.z };
+export const MAP_VIEW = { w: EAST - WORLD.x0 + 8, h: WORLD.z1 - WORLD.z0 + 16, cx: (EAST + WORLD.x0) / 2, cz: WORLD_CENTER.z };
 
 const SURF_COLORS = {
   water: '#2f84ad',
@@ -40,7 +43,7 @@ export class MapRenderer {
     // Ground surfaces (2 m cells).
     const cell = 2;
     for (let z = Z0; z < WORLD.z1 + PAD; z += cell) {
-      for (let x = X0; x < WORLD.x1 + PAD; x += cell) {
+      for (let x = X0; x < WORLD.x1; x += cell) {
         const out = !inWorld(x + 1, z + 1);
         let s = surfaceAt(x + 1, z + 1);
         if (out && s !== 'water') s = 'outside';
@@ -48,6 +51,7 @@ export class MapRenderer {
         g.fillRect(pxX(x), pxZ(z), cell * PPM + 0.5, cell * PPM + 0.5);
       }
     }
+    paintWilds(g);
     // Road centre lines.
     g.strokeStyle = 'rgba(255, 214, 90, 0.55)';
     g.lineWidth = 1;
@@ -162,6 +166,7 @@ export class MapRenderer {
     this.labels.push({ x: SQUARE.x, z: SQUARE.z - SQUARE.b - 8, text: SQUARE.name });
     for (const o of ROUNDABOUTS) this.labels.push({ x: o.x, z: o.z - o.r - 6, text: o.name });
     this.labels.push({ x: 60, z: CANAL.z, text: PLACES.canal });
+    this.labels.push({ x: 640, z: 60, text: PLACES.forest }, { x: LOOKOUT.x, z: LOOKOUT.z + 22, text: PLACES.lookout }, { x: 1000, z: -40, text: PLACES.mountains });
     // Where names would cover each other the first in this list wins.
     const first = ['square', 'circle', 'downtown', 'apartments', 'hotels', 'police', 'parking'].map((id) => PLACES[id]);
     const rank = (l) => (first.includes(l.text) ? first.indexOf(l.text) : first.length);
@@ -182,6 +187,8 @@ export class MapRenderer {
     // Land goes on past the edge of the picture everywhere but at sea.
     ctx.fillStyle = OUTSIDE;
     ctx.fillRect(pxX(PROMENADE.x0), -900, W + 1800, H + 1800);
+    ctx.fillStyle = '#dfe3e6'; // snow
+    ctx.fillRect(W - 2, -900, 1800, H + 1800);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.base, 0, 0);
     ctx.restore();
@@ -193,6 +200,76 @@ export class MapRenderer {
       return { x: w / 2 + dx * cos - dz * sin, y: h / 2 + dx * sin + dz * cos };
     };
   }
+}
+
+/** Forest and mountains: hills shaded by a light from the north-west, snow, trees, the road. */
+function paintWilds(g) {
+  const x0 = FOREST.x0;
+  const w = Math.ceil(EAST - x0);
+  const h = WORLD.z1 - WORLD.z0 + PAD * 2;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const k = c.getContext('2d');
+  const img = k.createImageData(w, h);
+  const y = (x, z) => (x < GRID.x0 + GRID.nx * GRID.cell - 8 ? forestHeight(x, z) : landHeight(x, z));
+  const S = 3;
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * Math.min(1, Math.max(0, t)));
+  for (let j = 0; j < h; j += S) {
+    for (let i = 0; i < w; i += S) {
+      const x = x0 + i;
+      const z = Z0 + j;
+      const e = y(x, z);
+      const light = Math.min(1.25, Math.max(0.55, 0.98 + (y(x + 7, z) - e) * 0.03 + (y(x, z + 7) - e) * 0.03));
+      let q = mix([126, 168, 98], [98, 140, 82], e / 60);
+      q = mix(q, [156, 146, 126], (e - 85) / 60);
+      q = mix(q, [246, 249, 252], (e - 200) / 45);
+      for (let b = 0; b < S && j + b < h; b++) {
+        for (let a = 0; a < S && i + a < w; a++) {
+          const n = (i + a + (j + b) * w) * 4;
+          img.data[n] = q[0] * light;
+          img.data[n + 1] = q[1] * light;
+          img.data[n + 2] = q[2] * light;
+          img.data[n + 3] = 255;
+        }
+      }
+    }
+  }
+  k.putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(c, pxX(x0), pxZ(Z0), w * PPM, h * PPM);
+  // Crowns, two tones, thinned out so that they read as trees and not as a texture.
+  forestTrees().forEach((t, i) => {
+    if (i % 2 || forestRoadDistance(t.x, t.z) < 10 || trackDistance(t.x, t.z) < 6) return;
+    g.fillStyle = 'rgba(28, 58, 30, 0.35)';
+    g.beginPath();
+    g.arc(pxX(t.x + 1), pxZ(t.z + 1.4), 3.6 * PPM, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = t.kind ? '#3f6f45' : '#5d9350';
+    g.beginPath();
+    g.arc(pxX(t.x), pxZ(t.z), 3.2 * PPM, 0, Math.PI * 2);
+    g.fill();
+  });
+  const path = (pts, width, color) => {
+    g.strokeStyle = color;
+    g.lineWidth = width * PPM;
+    g.beginPath();
+    pts.forEach(([x, z], i) => (i ? g.lineTo(pxX(x), pxZ(z)) : g.moveTo(pxX(x), pxZ(z))));
+    g.stroke();
+  };
+  g.save();
+  g.lineJoin = 'round';
+  for (const t of FOREST_TRACKS) path(t, 4.5, '#c9a873');
+  // From the wall on; the part before it is drawn with the city.
+  const road = FOREST_ROAD.filter(([x]) => x > 506);
+  path(road, 11, 'rgba(240, 236, 224, 0.85)');
+  path(road, 8.4, SURF_COLORS.asphalt);
+  path(road, 0.6, 'rgba(255, 214, 90, 0.55)');
+  g.fillStyle = SURF_COLORS.asphalt;
+  g.beginPath();
+  g.arc(pxX(LOOKOUT.x), pxZ(LOOKOUT.z), LOOKOUT.r * PPM, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
 }
 
 /** Plain shapes for things that move or are small (places and missions have symbols: Symbols.js). */

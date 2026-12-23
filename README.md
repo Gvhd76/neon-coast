@@ -4,9 +4,10 @@ A mobile-first open-world 3D game for the browser. Drive, run, fight and cause t
 **Neon Coast**, a 720 × 700 m sun-bleached coastal city cut by a canal, with the district
 «تهران» and its white tower on an oval square in the east. Everything is built in code: the city, the cars, the
 characters, the textures, the sound effects and the radio music are all generated at runtime.
-The one exception since v1.7 is the hero himself: a skinned glTF model (`assets/hero.glb`,
-about 5 MB) built by the scripts in `tools/hero` from the CC0 MakeHuman base mesh. If it
-cannot load, the game falls back to the procedural hero.
+There are two exceptions: the hero himself (since v1.7), a skinned glTF model (`assets/hero.glb`,
+about 6 MB) built by the scripts in `tools/hero` from the CC0 MakeHuman base mesh, and the Persian
+voices (since v1.21, `assets/voices.mp3`), recorded by `tools/voice`. If they cannot load, the game
+falls back to the procedural hero and to subtitles.
 
 **▶ Play: https://gvhd76.github.io/neon-coast/** · offline single file:
 [neon-coast-offline.html](https://gvhd76.github.io/neon-coast/neon-coast-offline.html)
@@ -33,6 +34,13 @@ The site is rebuilt and updated automatically on every push to `main`
 > `http://localhost:8080`. نسخهٔ نهایی با `npm run build` در پوشهٔ `dist/` ساخته می‌شود (برای
 > میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
 > بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
+>
+> **تازه‌های نسخهٔ ۱.۲۱:** آدم‌ها با صدای فارسی حرف می‌زنند: همهٔ جمله‌های داستان و خیابان ضبط شده است،
+> هر شخصیت داستان صدای خودش را دارد و مردم خیابان سه صدا (یک زن، دو مرد) با زیر و بم متفاوت. وقتی یکی
+> از داستان حرف می‌زند رادیو و شلوغی کم می‌شود؛ بلندی صدا در تنظیمات ← «صدای آدم‌ها» است. صورت قهرمان از نو
+> ساخته شد: ریش از تار موست و روی خط فک تمام می‌شود و گردن رنگ پوست است. طرف مقابل دریا (شرق شهر) جنگل
+> سپیدار و رشته‌کوه البرز است، با جادهٔ جنگلی از خیابان آزادی تا بام جنگل و برگشت از خیابان نیلوفر
+> (`src/world/Wilds.js`، `src/world/Forest.js`).
 >
 > **تازه‌های نسخهٔ ۱.۱۱:** نقشه حدود ۳ برابر شد و محله‌های قبلی سر جایشان ماندند. محلهٔ تازهٔ «تهران» در شرق:
 > برج آزادی (۴۵ متر، سنگ سفید، چهار پایهٔ خمیده، طاق بزرگ که می‌شود از زیرش رد شد، نورپردازی شب)، میدان
@@ -555,6 +563,7 @@ src/
   ui/                  HUD, Minimap, Symbols, MapPlaces, TouchControls, Menus, Viewport (landscape turn), icons, styles.css
   assets/fonts/        Russo One, Vazirmatn (woff2, OFL)
 public/                index.html, manifest, service worker template, icons, assets/hero.glb
+tools/voice/           records the Persian voices (voices.mp3 + voices.json) from the lines in the game
 tools/hero/            Python pipeline that builds hero.glb (body, rig, textures, hair cards),
                        preview.mjs for quick renders of the hero
 docs/                  HERO_PIPELINE.md (the hero model, its limits, the Blender workflow)
@@ -659,6 +668,8 @@ with Chromium installed (`npm i -D playwright && npx playwright install chromium
 
 - Game code, 3D models, textures, sound effects and music are original work made for Neon Coast.
   Everything is generated procedurally at runtime, except the hero model.
+- The Persian voices (`assets/voices.mp3`) were made by `tools/voice` with text-to-speech voices whose
+  recordings are in the public domain (CC0): Ganji and Ganji-adabi (Piper) and Haaniye (Mimic 3).
 - The hero model (`assets/hero.glb`) is derived from the [MakeHuman](http://www.makehumancommunity.org)
   base mesh, targets, skeleton and eye proxy, released under **CC0 1.0** (`licenses/MakeHuman-CC0.txt`).
 - [three.js](https://threejs.org): MIT License, © 2010–2026 three.js authors.

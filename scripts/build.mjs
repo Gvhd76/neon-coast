@@ -29,7 +29,7 @@ function thirdPartyNotices() {
     .filter((f) => f.endsWith('.txt'))
     .sort()
     .map((f) => `==== ${f.replace(/\.txt$/, '')} ====\n\n${readFileSync(join(dir, f), 'utf8').trim()}\n`);
-  return `Neon Coast includes the following third-party software, fonts and assets.\nAll other game code, models, textures, sounds and music are original and generated at runtime.\nThe hero model (assets/hero.glb) was built by tools/hero from the CC0 MakeHuman base mesh, targets, rig and eye texture.\n\n${parts.join('\n')}`;
+  return `Neon Coast includes the following third-party software, fonts and assets.\nAll other game code, models, textures, sounds and music are original and generated at runtime.\nThe Persian voices (assets/voices.mp3) were made by tools/voice with text-to-speech voices whose recordings are in the public domain (CC0).\nThe hero model (assets/hero.glb) was built by tools/hero from the CC0 MakeHuman base mesh, targets, rig and eye texture.\n\n${parts.join('\n')}`;
 }
 
 function listFiles(dir) {
@@ -80,6 +80,11 @@ function heroInline() {
   return existsSync(p) ? `<script>window.__NC_HERO='${readFileSync(p).toString('base64')}';</script>\n` : '';
 }
 
+function voicesInline() {
+  const p = join(root, 'public/assets/voices');
+  return existsSync(`${p}.mp3`) ? `<script>window.__NC_VOICES={index:${readFileSync(`${p}.json`, 'utf8')},data:'${readFileSync(`${p}.mp3`).toString('base64')}'};</script>\n` : '';
+}
+
 export async function buildStandalone() {
   rmSync(single, { recursive: true, force: true });
   mkdirSync(single, { recursive: true });
@@ -100,8 +105,8 @@ export async function buildStandalone() {
     .replace(/<link rel="icon"[^>]*>/, icon ? `<link rel="icon" href="${icon}" type="image/png">` : '')
     .replace(/<link rel="apple-touch-icon"[^>]*>\n?/, icon ? `<link rel="apple-touch-icon" href="${icon}">\n` : '')
     .replace('<link rel="stylesheet" href="game.css">', () => `<style>${css}</style>`)
-    // The hero model travels inline too (base64, read by HeroModel.loadHeroAsset).
-    .replace('<script src="game.js"></script>', () => `${heroInline()}<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`)
+    // The hero model and the voices travel inline too (base64, read by HeroModel.loadHeroAsset and Voices.load).
+    .replace('<script src="game.js"></script>', () => `${heroInline()}${voicesInline()}<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`)
     .replace('</body>', () => `<script type="text/plain" id="third-party-licenses">\n${thirdPartyNotices().replace(/<\/script/gi, '<\\/script')}</script>\n</body>`);
   writeFileSync(join(single, 'neon-coast.html'), html);
   console.log(`standalone: ${(html.length / 1024 / 1024).toFixed(2)} MB`);

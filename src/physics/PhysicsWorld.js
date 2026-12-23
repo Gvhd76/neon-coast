@@ -7,14 +7,14 @@ import {
   segmentVsObb,
   segmentVsCircle,
 } from './Collision.js';
-import { groundHeightAt, waterDepthAt, waterExit, WORLD } from '../world/CityLayout.js';
+import { groundHeightAt, waterDepthAt, waterExit, WORLD, REACH, FOREST } from '../world/CityLayout.js';
 
 const GRAVITY = 19;
 const STEP_UP = 0.36;
 
 /** Uniform spatial hash for static colliders. */
 export class StaticGrid {
-  constructor(cell = 10, box = { x0: WORLD.x0 - 40, x1: WORLD.x1 + 40, z0: WORLD.z0 - 40, z1: WORLD.z1 + 40 }) {
+  constructor(cell = 10, box = { x0: WORLD.x0 - 40, x1: REACH.x1 + 60, z0: WORLD.z0 - 40, z1: WORLD.z1 + 40 }) {
     this.cell = cell;
     this.box = box;
     this.n = Math.ceil((box.x1 - box.x0) / cell); // columns
@@ -102,7 +102,20 @@ export class PhysicsWorld {
     return best;
   }
 
+  /** Share of the way from one point to another before a hill of the forest is in between. */
+  hillBetween(x0, y0, z0, x1, y1, z1) {
+    if (x0 < FOREST.x0 && x1 < FOREST.x0) return 1;
+    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 3);
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      const x = x0 + (x1 - x0) * t;
+      if (x > FOREST.x0 && y0 + (y1 - y0) * t < groundHeightAt(x, z0 + (z1 - z0) * t) - 0.05) return t;
+    }
+    return 1;
+  }
+
   lineOfSight(x0, y0, z0, x1, y1, z1) {
+    if (this.hillBetween(x0, y0, z0, x1, y1, z1) < 1) return false;
     return this.raycast(x0, y0, z0, x1, y1, z1, 2.5) >= 0.999;
   }
 
@@ -143,9 +156,10 @@ export class PhysicsWorld {
 
   vehicleBounds(v) {
     const x0 = WORLD.x0 + 3;
-    const x1 = WORLD.x1 - 3;
-    const z0 = WORLD.z0 + 3;
-    const z1 = WORLD.z1 - 3;
+    const x1 = REACH.x1;
+    const pad = v.x > FOREST.x0 ? 7 : 3; // in the forest the slopes begin earlier
+    const z0 = WORLD.z0 + pad;
+    const z1 = WORLD.z1 - pad;
     if (v.x > x1) this.staticContact(v, -1, 0, v.x - x1, v.x + 1, v.z, null);
     if (v.z > z1) this.staticContact(v, 0, -1, v.z - z1, v.x, v.z + 1, null);
     if (v.z < z0) this.staticContact(v, 0, 1, z0 - v.z, v.x, v.z - 1, null);
@@ -253,12 +267,13 @@ export class PhysicsWorld {
     const r = ch.radius;
     let nx = ch.x + ch.vx * dt;
     let nz = ch.z + ch.vz * dt;
+    const edge = nx > FOREST.x0 ? 6 : 2;
     // Deep water and the world edge block movement; test axes separately so we slide.
-    if (waterDepthAt(nx, ch.z) > 1.05 || nx < WORLD.x0 + 2 || nx > WORLD.x1 - 2) {
+    if (waterDepthAt(nx, ch.z) > 1.05 || nx < WORLD.x0 + 2 || nx > REACH.x1) {
       nx = ch.x;
       ch.vx = 0;
     }
-    if (waterDepthAt(nx, nz) > 1.05 || nz < WORLD.z0 + 2 || nz > WORLD.z1 - 2) {
+    if (waterDepthAt(nx, nz) > 1.05 || nz < WORLD.z0 + edge || nz > WORLD.z1 - edge) {
       nz = ch.z;
       ch.vz = 0;
     }

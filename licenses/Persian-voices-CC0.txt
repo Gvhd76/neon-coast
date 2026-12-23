@@ -1,0 +1,7 @@
+The Persian voices of the game (assets/voices.mp3) were made with these text-to-speech voices:
+
+- Ganji and Ganji-adabi (fa_IR, medium), Piper voices by the rhasspy/piper-voices project.
+  Trained on recordings published at https://tts.datacula.com/ under CC0 (public domain).
+- Haaniye (fa, low), a Mimic 3 voice by Mycroft AI. Its recordings are under CC0 (public domain).
+
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/

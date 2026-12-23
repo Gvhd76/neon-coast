@@ -472,6 +472,7 @@ export class CombatSystem {
       const tg = (gy - oy) / (dy * range);
       if (tg > 0 && tg < best) best = tg;
     }
+    best = Math.min(best, g.physics.hillBetween(ox, oy, oz, ex, ey, ez));
     const sx = ex - ox;
     const sz = ez - oz;
     for (const a of this.actors()) {

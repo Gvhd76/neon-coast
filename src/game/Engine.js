@@ -70,7 +70,7 @@ export class Engine {
     this.dynScale = 1;
     this.dynTimer = 0;
     this.applyPixelRatio();
-    this.camera.far = Math.max(600, p.drawDistance * 3.2);
+    this.camera.far = 1700;
     this.post.setQuality(p);
     this.resize();
   }

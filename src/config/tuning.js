@@ -52,6 +52,7 @@ export const SURFACES = {
   concrete: { grip: 0.95, speed: 1, drag: 0 },
   wood: { grip: 0.9, speed: 1, drag: 0.1 },
   grass: { grip: 0.7, speed: 0.75, drag: 0.6 },
+  dirt: { grip: 0.78, speed: 0.85, drag: 0.3 },
   sand: { grip: 0.55, speed: 0.6, drag: 1.2 },
   water: { grip: 0.4, speed: 0.3, drag: 3 },
 };
@@ -272,6 +273,17 @@ export const STORY = {
   nightAt: 21.5, // با «تا شب صبر کن» ساعت بازی این می‌شود
 };
 
+/** صدای فارسی آدم‌ها (ضبط‌ها با tools/voice ساخته می‌شوند) */
+export const VOICE = {
+  story: 1, // بلندی صدای شخصیت‌های داستان
+  street: 1.1, // بلندی صدای مردم خیابان، نزدیک خودت
+  range: 42, // از این دورتر (متر) صدای کسی شنیده نمی‌شود
+  duck: [0.28, 0.55], // وقتی یکی از داستان حرف می‌زند، موسیقی و بقیه‌ی صداها تا این حد کم می‌شوند
+  tail: 0.45, // نوشته این‌قدر ثانیه بعد از تمام شدن صدا می‌ماند
+  overheard: [5, 9], // هر چند ثانیه یک حرف پراکنده از رهگذرها به گوش می‌رسد: کمترین، و تا این‌قدر بیشتر
+  keep: 14, // این‌قدر جمله‌ی آخر آماده در حافظه می‌ماند
+};
+
 /** راننده‌های ماموریت‌ها (کاروان، دزد، رقیب‌ها) */
 export const PILOT = {
   stuck: 1.6, // بعد از این‌قدر ثانیه گیر کردن دنده عقب می‌گیرند
@@ -349,4 +361,14 @@ export const AI = {
   // خلافکارها: زیر این سلامتی عقب می‌کشند؛ چند نفر به کمک می‌آیند
   weakHealth: 45,
   helpers: 2,
+};
+
+// ------------------------------------------------------------------ جنگل و کوه / forest and mountains
+export const FOREST_LOOK = {
+  haze: 0.36, // share of haze in front of the peaks on a clear day (0 = crisp, 1 = hidden)   مه جلوی قله‌ها
+  nearTrees: 0.36, // detailed trees up to this share of the preset's prop distance
+  plantRange: 34, // grass, ferns and stones round the camera (m)
+  plants: 900, // most plants of one kind at a time
+  lampEvery: 46, // metres between the lamps along the forest road
+  hillPull: 0.55, // how much of gravity a slope puts on a car (1 = all of it)   اثر سربالایی روی خودرو
 };

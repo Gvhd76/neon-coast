@@ -4,9 +4,9 @@ import { PlateSet } from './Plates.js';
 import { VEHICLES } from './VehicleCatalog.js';
 import { getVehicleGeometry, addCarSurfaces, carGlassMaterial, CAR_FX, STEER_R, STEER_TILT } from './VehicleModels.js';
 import { makeOBB, setOBB } from '../physics/Collision.js';
-import { groundHeightAt, surfaceAt } from '../world/CityLayout.js';
+import { groundHeightAt, surfaceAt, FOREST } from '../world/CityLayout.js';
 import { clamp, damp, lerp, wrapAngle } from '../core/math.js';
-import { DRIVING as D, SURFACES } from '../config/tuning.js';
+import { DRIVING as D, SURFACES, FOREST_LOOK } from '../config/tuning.js';
 
 let NEXT_ID = 1;
 const _m = new THREE.Matrix4();
@@ -327,6 +327,8 @@ export class Vehicle {
     // Tyres scrub speed in a corner, so lifting mid-turn settles the car (less so in a held
     // drift, where the throttle keeps the car moving sideways).
     accel -= Math.sign(vF) * Math.min(Math.abs(this.w) * Math.abs(vF) * 0.07, 3) * (1 - 0.6 * dr);
+    // Uphill the car labours, downhill it runs (only out in the hills).
+    if (this.x > FOREST.x0 && Math.abs(vF) > 1) accel += 9.8 * FOREST_LOOK.hillPull * Math.sin(this.pitch);
     const prevSign = Math.sign(vF);
     vF += accel * dt;
     // Do not let friction alone push the car backwards.
@@ -477,6 +479,8 @@ export class Vehicle {
     const gL = groundHeightAt(this.x + cosH * wl, this.z - sinH * wl);
     const gR = groundHeightAt(this.x - cosH * wl, this.z + sinH * wl);
     const gy = Math.max((gF + gB) / 2, (gL + gR) / 2, groundHeightAt(this.x, this.z) - 0.02);
+    // On a hillside the car keeps up with the ground instead of sinking into the slope at speed.
+    if (this.x > FOREST.x0) this.y += clamp(((gF - gB) / (fl * 2)) * this.forward * dt, -0.6, 0.6);
     this.y = damp(this.y, gy, 16, dt);
     this.pitch = damp(this.pitch, Math.atan2(gB - gF, fl * 2), 10, dt);
     this.roll = damp(this.roll, Math.atan2(gL - gR, wl * 2), 10, dt);

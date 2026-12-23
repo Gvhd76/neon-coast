@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LINES } from '../config/dialogue.js';
-import { AI } from '../config/tuning.js';
+import { AI, VOICE } from '../config/tuning.js';
+import { Voices } from '../audio/Voices.js';
 import { viewport } from '../ui/Viewport.js';
 import { Lines } from './Mind.js';
 
@@ -48,7 +49,7 @@ export class Talk {
     if (!text) return '';
     who.talkedAt = now;
     s.who = who;
-    s.t = T.time[0] + text.length * T.time[1];
+    s.t = Math.max(T.time[0] + text.length * T.time[1], this.voice(text, who, urgent ? 1.15 : 1) + VOICE.tail);
     s.losT = 0;
     s.el.textContent = text;
     s.w = s.el.offsetWidth || 100;
@@ -56,6 +57,19 @@ export class Talk {
     this.quiet = T.gap;
     this.said++;
     return text;
+  }
+
+  /** The line aloud, in their own voice. Returns its length in seconds. */
+  voice(text, who, vol) {
+    const v = Voices.of(who);
+    return this.game.audio?.voices.say(text, v.who, { x: who.x, z: who.z, rate: v.rate, vol }) || 0;
+  }
+
+  /** Something said nearby that is none of your business: heard, not shown. */
+  overhear(who) {
+    if (this.quiet > 0 || this.game.missions?.talking) return;
+    const text = this.lines.next(Math.random() < 0.6 ? 'chat' : 'chatReply');
+    this.quiet = Math.max(this.quiet, this.voice(text, who, 0.55));
   }
 
   /** Whoever spoke has left the street. */

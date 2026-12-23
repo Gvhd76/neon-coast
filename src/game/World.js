@@ -3,6 +3,7 @@ import { CityBuilder } from '../world/CityBuilder.js';
 import { Props } from '../world/Props.js';
 import { Sky } from '../world/Sky.js';
 import { Ocean } from '../world/Ocean.js';
+import { Forest } from '../world/Forest.js';
 import { RoadNetwork } from '../world/RoadNetwork.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld.js';
 
@@ -28,6 +29,8 @@ export class World {
     this.props = new Props(this.mats, this.physics);
     this.city = new CityBuilder(this.mats, this.physics, this.props);
     await this.city.build(scene, (p) => onProgress(p * 0.85));
+    this.forest = new Forest(this.mats, this.physics, this.props);
+    this.forest.build(scene);
     this.props.build(scene, q);
     onProgress(0.9);
     this.sky = new Sky(scene, renderer);
@@ -41,6 +44,7 @@ export class World {
     this.sky.setQuality(q);
     this.city.setShadows(q);
     this.props.setShadows(q.shadows);
+    this.forest.setShadows(q.shadows);
     this.props.dirty = true;
   }
 
@@ -57,6 +61,7 @@ export class World {
     this.ocean.update(dt, this.time, this.sky, this.engine.camera.position.x);
     this.city.update(dt, this.time, camPos.x, camPos.z, q);
     this.props.update(dt, camPos.x, camPos.z, q);
+    this.forest.update(this.engine.camera, q, this.sky);
     this.engine.renderer.toneMappingExposure = this.sky.exposure();
   }
 }

@@ -59,7 +59,7 @@ const _fc = new THREE.Color();
  * Foliage mass: lumps [[x, y, z, r], ...] around centre c (canopy radii rx, ry for shading).
  * pal: [dark, mid, light] colours.
  */
-function foliage(b, lumps, c, rx, ry, pal, seed = 1, lo = false) {
+export function foliage(b, lumps, c, rx, ry, pal, seed = 1, lo = false) {
   const base = lo ? LUMP_LO : LUMP;
   const P = base.attributes.position;
   const [dark, mid, light] = pal.map((h) => col(h));
@@ -105,7 +105,7 @@ function foliage(b, lumps, c, rx, ry, pal, seed = 1, lo = false) {
 }
 
 /** Crown lumps scattered over an ellipsoid shell around c. */
-function crownLumps(c, rx, ry, n, rMin, rMax, seed) {
+export function crownLumps(c, rx, ry, n, rMin, rMax, seed) {
   const out = [[c[0], c[1], c[2], (rMin + rMax) * 0.62]];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + vhash(i, seed, 2) * 0.8;

@@ -375,7 +375,7 @@ const meet = {
     a.byeT = 9;
     m.leaving.push(a);
     st.actor = null;
-    m.game.audio?.play('talk', a.ch.x, a.ch.z);
+    m.game.talk?.voice('ممنون، خدا خیرت بده', a.ch, 1);
     return true;
   },
   skip() {},

@@ -15,7 +15,7 @@ import { Lines } from '../ai/Mind.js';
 import { STEPS } from './steps.js';
 import { Actor } from './Actor.js';
 import { standSpot } from './stops.js';
-import { REWARDS, STORY } from '../config/tuning.js';
+import { REWARDS, STORY, VOICE } from '../config/tuning.js';
 import { PEOPLE, PLACES, STREETS } from '../config/names.js';
 
 addStrings('en', {
@@ -361,7 +361,7 @@ function briefHTML(brief) {
   let last = null;
   for (const [who, text] of brief) {
     if (who !== last) out.push([who, []]);
-    out[out.length - 1][1].push(text);
+    out[out.length - 1][1].push(`<span>${text}</span>`);
     last = who;
   }
   return out.map(([who, texts]) => `<p><b>${PEOPLE[who]}:</b> ${texts.join(' ')}</p>`).join('');
@@ -442,6 +442,23 @@ export class MissionSystem {
   openIntro(id) {
     this.introId = id;
     this.game.openPanel('mission');
+    this.readBrief(MISSIONS[id].data?.brief);
+  }
+
+  /** The people of the panel read out what they have to say; the line they are at is lit. */
+  readBrief(brief) {
+    if (!brief) return;
+    this.reading = true;
+    this.game.audio?.voices.read(brief, (i) => {
+      document.querySelectorAll('.brief span').forEach((el, k) => el.classList.toggle('now', k === i));
+      if (i < 0) this.reading = false;
+    });
+  }
+
+  /** The panel is closed. */
+  stopBrief() {
+    if (this.reading) this.game.audio?.voices.hush();
+    this.reading = false;
   }
 
   introHTML() {
@@ -653,9 +670,7 @@ export class MissionSystem {
     const p = g.player;
     const old = this.lost?.ride;
     this.lost = null;
-    this.lines.length = 0;
-    this.lineT = 0;
-    g.hud.say('');
+    this.silence();
     if (g.respawnTimer > 0) {
       g.respawnTimer = 0;
       p.spawn(p.x, p.z, p.ch.heading);
@@ -718,9 +733,7 @@ export class MissionSystem {
     const ride = m.ride;
     const detail = m.detail || '';
     this.end();
-    this.lines.length = 0;
-    this.lineT = 0;
-    g.hud.say('');
+    this.silence();
     if (again) this.lost = { id, reason: reasonKey, detail, ride, wait: fallen ? STORY.fallWait : STORY.lostWait };
     g.bus.emit('mission-fail', { id, reason: reasonKey });
     g.save.saveNow('mission');
@@ -764,6 +777,14 @@ export class MissionSystem {
     this.lines.push(...lines);
   }
 
+  /** Nobody says anything any more. */
+  silence() {
+    this.lines.length = 0;
+    this.lineT = 0;
+    this.game.hud.say('');
+    this.game.audio?.voices.hush();
+  }
+
   get talking() {
     return this.lineT > 0 || this.lines.length > 0;
   }
@@ -789,7 +810,8 @@ export class MissionSystem {
     if (!next) return;
     const [who, text] = next;
     this.game.hud.say(PEOPLE[who] || who, text);
-    this.lineT = STORY.talk[0] + text.length * STORY.talk[1];
+    const spoken = this.game.audio?.voices.say(text, who) || 0;
+    this.lineT = Math.max(STORY.talk[0] + text.length * STORY.talk[1], spoken && spoken + VOICE.tail);
   }
 
   // ------------------------------------------------------------------ who gives the jobs
@@ -886,9 +908,7 @@ export class MissionSystem {
     this.records = {};
     this.saved = {};
     this.lost = null;
-    this.lines.length = 0;
-    this.lineT = 0;
-    this.game.hud.say('');
+    this.silence();
     for (const id in this.givers) this.givers[id].remove();
     this.givers = {};
     this.refreshMarkers();
