@@ -309,6 +309,8 @@ export class PhysicsWorld {
   /** Pushes a character out of vehicles. Reports hits by moving vehicles. */
   collideCharacterVehicles(ch) {
     const vs = this.vehicles;
+    const x0 = ch.x;
+    const z0 = ch.z;
     for (let i = 0; i < vs.length; i++) {
       const v = vs[i];
       if (!v.active || v === ch.ignoreVehicle) continue;
@@ -336,5 +338,19 @@ export class PhysicsWorld {
         v.vz *= 0.94;
       }
     }
+    // A car must not press anyone into a wall: then they stay where they were.
+    if ((ch.x !== x0 || ch.z !== z0) && this.insideWall(ch)) {
+      ch.x = x0;
+      ch.z = z0;
+    }
+  }
+
+  /** Is the middle of a character inside something solid? */
+  insideWall(ch) {
+    for (const c of this.grid.query(ch.x - 0.1, ch.z - 0.1, ch.x + 0.1, ch.z + 0.1, LIST)) {
+      if (c.noCharacter || ch.y + ch.height <= c.yMin || ch.y >= c.yMax - STEP_UP) continue;
+      if (pointInCollider(c, ch.x, ch.z, 0)) return true;
+    }
+    return false;
   }
 }

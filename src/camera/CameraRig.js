@@ -365,6 +365,11 @@ export class CameraRig {
       }
     }
     const subject = v || player;
+    // A jump to somewhere else (respawn, garage, test): cut there instead of flying through walls.
+    if (this.initialized && Math.hypot(this.target.x - tx, this.target.z - tz) > 7) {
+      this.initialized = false;
+      this.blendT = 0;
+    }
     if (!this.initialized) {
       this.target.set(tx, ty, tz);
       this.off.set(0, 0, 0);

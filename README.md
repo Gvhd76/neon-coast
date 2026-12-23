@@ -557,6 +557,8 @@ licenses/              third-party licence texts
 
 ## Testing
 
+Known bugs, their causes and status are listed in [BUGS.md](BUGS.md) (in Persian).
+
 ```bash
 npm test           # unit tests: physics, gearbox, city layout, canal/bridges/roundabout, road and walk graphs
 npm run build && npm run e2e   # end-to-end smoke test in headless Chromium (Playwright)

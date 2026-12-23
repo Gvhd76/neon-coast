@@ -1773,7 +1773,7 @@ export class CityBuilder {
 
   /** Streams chunks in and out round the camera; small details and signs only show nearby. */
   update(dt, t, camX, camZ, quality) {
-    this.stream.update(camX, camZ, quality.drawDistance * 1.1, quality.detailDistance);
+    this.stream.update(camX, camZ, quality.drawDistance * 1.1, quality.detailDistance, quality.drawDistance);
     for (const a of this.animated) a.update(dt, t);
   }
 

@@ -100,3 +100,16 @@ test('character steps onto a bench but is blocked by a wall, and falls with grav
   for (let i = 0; i < 120; i++) world.moveCharacter(ch3, 1 / 60);
   assert.ok(ch3.grounded && ch3.y < 0.2);
 });
+
+test('a car cannot press someone into a wall', () => {
+  const world = new PhysicsWorld();
+  world.addStatic(makeOBB(0, 3, 6, 2, 0, 0, 20)); // wall from z = 1 on
+  const v = { active: true, x: 0, z: -1.2, y: 0, height: 1.4, vx: 0, vz: 6, w: 0, box: makeOBB(0, -1.2, 0.9, 2.2, 0) };
+  world.vehicles.push(v);
+  const ch = { x: 0, z: 0.68, y: 0, height: 1.8, radius: 0.32, vx: 0, vz: 0, vy: 0, grounded: true };
+  for (let i = 0; i < 120; i++) {
+    world.moveCharacter(ch, 1 / 60);
+    world.collideCharacterVehicles(ch);
+    assert.ok(ch.z < 1.01, `in the wall at z ${ch.z}`);
+  }
+});

@@ -303,7 +303,7 @@ export class MissionSystem {
   update(dt) {
     const g = this.game;
     const time = g.world.time;
-    for (const k in this.markers) this.markers[k].update(time, g.camRig.yaw);
+    for (const k in this.markers) this.markers[k].update(time, g.camRig.yaw, g.camRig.pos);
     for (const c of this.checkpoints) c.update(time);
     if (this.active && !this.active.over) this.active.update(dt);
   }

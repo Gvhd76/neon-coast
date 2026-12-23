@@ -9,16 +9,16 @@ import { WORLD } from './CityLayout.js';
 export const CHUNK = 120;
 const FACADE = { atlas: 4, seed: 1 };
 
-/** The kinds of mesh in a chunk: material, vertex layout, shadows. */
+/** The kinds of mesh in a chunk: material, vertex layout, shadows; near: only close by; fog: not drawn beyond the fog. */
 const LAYERS = [
   { key: 'ground', mat: 'ground', make: () => new MeshBuilder({ uv: true }), receive: true },
-  { key: 'paver', mat: 'paver', make: () => new MeshBuilder({ uv: true }), receive: true },
+  { key: 'paver', mat: 'paver', make: () => new MeshBuilder({ uv: true }), receive: true, fog: true },
   { key: 'markings', mat: 'markings', make: () => new MeshBuilder(), receive: true, near: true },
   { key: 'sand', mat: 'ground', make: () => new MeshBuilder({ uv: true }), receive: true },
   { key: 'buildings', mat: 'buildings', make: () => new MeshBuilder({ uv: true, extra: FACADE }), receive: true, cast: true },
   { key: 'marble', mat: 'marble', make: () => new MeshBuilder({ uv: true, extra: { glow: 1 } }), receive: true, cast: true },
   { key: 'details', mat: 'props', make: () => new MeshBuilder(), receive: true, cast: true, near: true },
-  { key: 'neon', mat: 'neon', make: () => new MeshBuilder() },
+  { key: 'neon', mat: 'neon', make: () => new MeshBuilder(), fog: true },
   { key: 'signs', mat: 'signs', make: () => new MeshBuilder({ uv: true }), near: true },
 ];
 
@@ -57,7 +57,7 @@ export function makeMeshes(builders, mats, group, shadows, keys = null) {
     m.matrixAutoUpdate = false;
     m.updateMatrix();
     group.add(m);
-    out.push({ m, near: !!l.near, cast: !!l.cast });
+    out.push({ m, near: !!l.near, fog: !!l.fog, cast: !!l.cast });
   }
   return out;
 }
@@ -142,7 +142,7 @@ export class ChunkStream {
   }
 
   /** Load what is within `radius` of the camera, a little every frame; drop what is far behind. */
-  update(x, z, radius, detail) {
+  update(x, z, radius, detail, fog = radius) {
     let next = null;
     for (const c of this.chunks) {
       if (!c.jobs.length) continue;
@@ -153,7 +153,10 @@ export class ChunkStream {
       }
       if (c.state === READY) {
         const near = c.d < detail;
-        for (const e of c.meshes) if (e.near) e.m.visible = near;
+        for (const e of c.meshes) {
+          if (e.near) e.m.visible = near;
+          else if (e.fog) e.m.visible = c.d < fog;
+        }
         continue;
       }
       // Right here and still missing (a jump across town): finish it now.

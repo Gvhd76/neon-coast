@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { groundHeightAt } from '../world/CityLayout.js';
 
 const additive = (color, opacity) =>
-  new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
 
 /** Soft vertical gradient for light columns (alpha fades out towards the top). */
 function columnGeometry(r, h, segs = 24) {
@@ -42,7 +42,7 @@ export class Checkpoint {
     s.lineTo(-1.4, -1.3);
     s.closePath();
     const cg = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2);
-    this.arrowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, side: THREE.DoubleSide, fog: false });
+    this.arrowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
     this.arrow = new THREE.Mesh(cg, this.arrowMat);
     this.arrow.position.y = 3.2;
     // Finish flag (checker board).
@@ -55,7 +55,7 @@ export class Checkpoint {
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
-    this.flag = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false }));
+    this.flag = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     this.flag.position.y = 3.6;
     this.group.add(this.column, this.ring, this.arrow, this.flag);
     this.group.visible = false;
@@ -109,6 +109,7 @@ export class StartMarker {
   constructor(scene, x, z, color, iconCanvas) {
     this.x = x;
     this.z = z;
+    this.shown = true;
     this.group = new THREE.Group();
     const y = groundHeightAt(x, z);
     this.group.position.set(x, y, z);
@@ -120,17 +121,20 @@ export class StartMarker {
     const tex = new THREE.CanvasTexture(iconCanvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     iconCanvas.addEventListener('update', () => (tex.needsUpdate = true));
-    this.icon = new THREE.Mesh(new THREE.CircleGeometry(0.9, 28), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, fog: false }));
+    this.icon = new THREE.Mesh(new THREE.CircleGeometry(0.9, 28), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     this.icon.position.y = 2.4;
     this.group.add(beam, ring, this.icon);
     scene.add(this.group);
   }
 
   setVisible(v) {
+    this.shown = v;
     this.group.visible = v;
   }
 
-  update(time, camYaw) {
+  /** cam: the camera's position; far away (the map shows the way) nothing is drawn. */
+  update(time, camYaw, cam) {
+    this.group.visible = this.shown && Math.hypot(this.x - cam.x, this.z - cam.z) < 240;
     if (!this.group.visible) return;
     this.icon.rotation.y = camYaw + Math.PI;
     this.icon.position.y = 2.4 + Math.sin(time * 2.2 + this.x) * 0.15;

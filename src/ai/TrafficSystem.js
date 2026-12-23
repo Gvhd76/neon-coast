@@ -282,7 +282,7 @@ export class TrafficSystem {
       v.steer = -steerTo(v, f.next ? f.next.x : v.x, f.next ? f.next.z : v.z);
       return;
     }
-    if (ai.stuck > 4 && !ob) {
+    if ((ai.stuck > 4 && !ob) || (ai.still > 32 && ai.still % 8 < dt * 1.5)) {
       ai.reverseT = 1.6;
       ai.stuck = 0;
     }
@@ -377,7 +377,9 @@ export class TrafficSystem {
           continue;
         }
       }
-      if (ai.stuck > 14 && !g.isVisible(v.x, 1, v.z, 3)) {
+      // (Longer than any red light: a jam nobody is going to sort out.)
+      ai.still = v.speed < 0.5 ? (ai.still || 0) + dt : 0;
+      if ((ai.stuck > 14 || ai.still > 40) && !g.isVisible(v.x, 1, v.z, 3)) {
         this.despawn(ai);
         continue;
       }

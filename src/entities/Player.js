@@ -92,7 +92,7 @@ export class Player {
       v.fall?.();
       this.vehicle = null;
       this.ch.detach();
-      const p = v.doorStandPoint();
+      const p = this.clearSpot(v);
       this.ch.teleport(p.x, p.z, v.h);
     }
     this.state = 'dead';
@@ -419,6 +419,20 @@ export class Player {
     return this.side < 0 ? [-v.info.doorFoot[0], v.info.seat[2] - 0.1] : v.info.doorFoot;
   }
 
+  /** Where to put someone taken out of a vehicle at once: beside, behind or in front of it. */
+  clearSpot(v) {
+    const [dx, dz] = v.info.doorStand;
+    const end = v.halfLength + 0.6;
+    for (const [lx, lz, side] of [[dx, dz, 1], [-dx, dz, -1], [0, -end, 0], [0, end, 0]]) {
+      if (!this.placeFree(v, lx, lz)) continue;
+      const p = v.groundPoint(lx, lz, { x: 0, z: 0 });
+      // (Not on the far side of a fence or a wall.)
+      if (!this.game.physics.lineOfSight(v.x, v.y + 1, v.z, p.x, v.y + 1, p.z)) continue;
+      return { x: p.x, z: p.z, side };
+    }
+    return { x: v.x, z: v.z, side: 0 };
+  }
+
   /** Can someone stand at this point of the car's frame (no wall, car or deep water there)? */
   placeFree(v, lx, lz) {
     const p = v.groundPoint(lx, lz, { x: 0, z: 0 });
@@ -613,8 +627,8 @@ export class Player {
     const v = this.vehicle;
     if (!v) return;
     if (v.speed > 9) {
-      // Bail out of a moving car.
-      const p = v.doorStandPoint();
+      // Bail out of a moving car, on the side with room.
+      const p = this.clearSpot(v);
       v.driver = null;
       v.throttle = 0;
       v.brake = 0;
@@ -624,7 +638,7 @@ export class Player {
       this.vehicle = null;
       this.ch.detach();
       this.ch.teleport(p.x, p.z, v.h - Math.PI / 2, v.y);
-      const out = 3.5;
+      const out = 3.5 * p.side;
       const lx = Math.cos(v.h);
       const lz = -Math.sin(v.h);
       this.ch.ignoreVehicle = v;
@@ -680,7 +694,7 @@ export class Player {
       v.doorTarget = 0;
       v.throttle = 0;
       v.handbrake = true;
-      const p = v.doorStandPoint();
+      const p = this.clearSpot(v);
       this.ch.detach();
       this.ch.teleport(p.x, p.z, v.h - Math.PI / 2, v.y);
       v.holding = false;

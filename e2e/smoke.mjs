@@ -521,6 +521,24 @@ try {
   });
   check('motorcycle: ride, wheelie and a fall in a hard crash', moto.wheelie > 0.3 && moto.seat === 'ride' && moto.state === 'knocked' && moto.fallen, JSON.stringify(moto));
 
+  // Moved across town at once: the camera cuts there instead of flying through the buildings.
+  const cut = await game(() => {
+    const g = __game;
+    const p = g.player;
+    if (p.vehicle) p.forceExitVehicle();
+    p.spawn(300, 200, 0);
+    let far = 0;
+    for (let i = 0; i < 20; i++) {
+      g.update(1 / 60);
+      const c = g.engine.camera.position;
+      far = Math.max(far, Math.hypot(c.x - p.ch.x, c.z - p.ch.z));
+    }
+    p.spawn(-60, 200, 0);
+    g.update(1 / 60);
+    return far;
+  });
+  check('camera cuts to a new place without flying through walls', cut < 9, `${cut.toFixed(1)} m from the player`);
+
   // City chaos: each kind of event can start near the player, and a reset leaves nothing behind.
   const chaos = await game(() => {
     const g = __game;
