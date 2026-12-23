@@ -122,7 +122,7 @@ export const PRICES = {
   weapons: { bat: 150, pistol: 400, smg: 1500, shotgun: 2200, m4: 3200, sniper: 5000 },
   ammo: { pistol: 60, smg: 120, shotgun: 100, m4: 150, sniper: 200 }, // per pack
   clothes: {
-    teeWhite: 60, teeBlack: 60, tankGrey: 45, poloNavy: 90, hawaiian: 120, flannel: 130, hoodie: 160,
+    teeWhite: 0, teeBlack: 60, tankGrey: 45, poloNavy: 90, hawaiian: 120, flannel: 130, hoodie: 160, openShirt: 0, joggers: 0, joggersGrey: 60,
     shirtWhite: 180, suit: 650, leather: 450, suede: 380, denim: 300, bomber: 340, jeansBlack: 120,
     chinos: 110, cargoShorts: 70, slacks: 200, sneakersWhite: 140, sneakersBlack: 140, oxfords: 240, sandals: 40,
     capBlack: 50, capRed: 50, beanie: 45, fedora: 160, sunglasses: 90, roundGlasses: 70, watch: 150,

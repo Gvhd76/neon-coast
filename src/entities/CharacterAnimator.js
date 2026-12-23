@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp, wrapAngle } from '../core/math.js';
-import { HERO_FIST } from './HeroModel.js';
+import { HERO_FIST, HERO_BEND } from './HeroModel.js';
 import { seatPose, SIT_HIP_Y } from './SeatPose.js';
 
 // Procedural animation: target poses are computed each frame and every bone eases towards them,
@@ -320,6 +320,10 @@ export class CharacterAnimator {
     if (this.mesh.userData.hero && this.owner) {
       // Bare hands clench fully; around a grip they stay as the grip needs them.
       const f = HERO_FIST.value;
+      // The creases of his clothes follow the joints.
+      const bend = (b) => clamp(Math.abs(this.bones[b].rotation.x) / 1.5, 0, 1);
+      HERO_BEND.left.value.set(bend(B.lowerArmL), bend(B.lowerLegL), bend(B.upperLegL));
+      HERO_BEND.right.value.set(bend(B.lowerArmR), bend(B.lowerLegR), bend(B.upperLegR));
       const w = this.weapon ? 0 : 1;
       f.x += (clamp((cl - 0.9) / 0.5, 0, 1) * w - f.x) * 0.3;
       f.y += (clamp((cr - 0.9) / 0.5, 0, 1) * w - f.y) * 0.3;

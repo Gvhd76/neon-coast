@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BONES, PARENT, B } from './HeroRig.js';
-import { MAT, makeChunk, prepareBody, buildOutfit, firmSkin } from './HeroClothes.js';
+import { MAT, makeChunk, prepareBody, firmSkin } from './HeroMesh.js';
+import { buildOutfit } from './HeroClothes.js';
 
 // The playable hero as a realistic skinned model (assets/hero.glb, made by tools/hero from the
 // CC0 MakeHuman base): one continuous body mesh with hands, fingers and toes, a painted PBR skin
@@ -92,6 +93,8 @@ function addRim(sh) {
 
 /** How far each hand is clenched (0..1): x left, y right. Set by the hero's animator. */
 export const HERO_FIST = { value: new THREE.Vector2() };
+/** How far his joints are bent (0..1): elbow, knee, hip, on the left and right side. */
+export const HERO_BEND = { left: { value: new THREE.Vector3() }, right: { value: new THREE.Vector3() } };
 
 // The skeleton turns all fingers as one group at the knuckles. A fist also needs the two joints
 // further along, so those bend here, in the rest pose, before the skinning (metres, rest pose).
@@ -238,20 +241,67 @@ function clothMaterial(src) {
   m.onBeforeCompile = (sh) => {
     addRim(sh);
     sh.uniforms.uDetail = { value: detail };
+    sh.uniforms.uWrinkle = { value: wrinkleTexture() };
+    sh.uniforms.uBendL = HERO_BEND.left;
+    sh.uniforms.uBendR = HERO_BEND.right;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 gar;\nattribute vec4 pat;\nattribute float edge;\nvarying vec4 vGar;\nvarying vec4 vPat;\nvarying float vEdge;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGar = gar;\n\tvPat = pat;\n\tvEdge = edge;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 gar;\nattribute vec4 pat;\nattribute float edge;\nattribute vec4 crs;\nuniform vec3 uBendL;\nuniform vec3 uBendR;\nvarying float vCrs;\nvarying vec4 vGar;\nvarying vec4 vPat;\nvarying float vEdge;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGar = gar;\n\tvPat = pat;\n\tvEdge = edge;\n\tvCrs = dot(crs.xyz, position.x > 0.0 ? uBendL : uBendR) + crs.w * 0.14;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uDetail;\nvarying vec4 vGar;\nvarying vec4 vPat;\nvarying float vEdge;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uDetail;\nuniform sampler2D uWrinkle;\nvarying float vCrs;\nvarying vec4 vGar;\nvarying vec4 vPat;\nvarying float vEdge;')
       .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\n${CLOTH_GLSL}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.rgb = clothColor(diffuseColor.rgb);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = vGar.x * (1.0 - 0.3 * uWet);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n\tmetalnessFactor = vGar.y;')
-      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * vGar.z;'))
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * vGar.z * step(vPat.z, 9.5);') + '\n\tnormal = clothBump(normal, faceDirection);')
       .replace('#include <emissivemap_fragment>', rimChunk('0.35 * (0.3 + diffuseColor.g)'));
   };
   m.customProgramCacheKey = () => 'nc-hero-cloth';
   return m;
+}
+
+let WRINKLES = null;
+/** Tiling heights for cloth: R sharp creases (across the cloth), G soft crumple, B grain. */
+function wrinkleTexture() {
+  if (WRINKLES) return WRINKLES;
+  const N = 256;
+  const rnd = (i, j, s) => {
+    const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const noise = (x, y, px, py, s) => {
+    const i = Math.floor(x);
+    const j = Math.floor(y);
+    let u = x - i;
+    let v = y - j;
+    u = u * u * (3 - 2 * u);
+    v = v * v * (3 - 2 * v);
+    const at = (a, b) => rnd(((a % px) + px) % px, ((b % py) + py) % py, s);
+    return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+  };
+  const d = new Uint8Array(4 * N * N);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const u = x / N;
+      const v = y / N;
+      const w = noise(u * 4, v * 4, 4, 4, 9);
+      const a = 1 - Math.abs(noise(u * 5, v * 22 + w * 2.2, 5, 22, 1) * 2 - 1);
+      const b = 1 - Math.abs(noise(u * 9, v * 40 + w * 3, 9, 40, 2) * 2 - 1);
+      const c = noise(u * 7, v * 7, 7, 7, 3) * 0.6 + noise(u * 17, v * 17, 17, 17, 4) * 0.28 + noise(u * 37, v * 37, 37, 37, 5) * 0.12;
+      const k = 4 * (y * N + x);
+      d[k] = 255 * (0.68 * a ** 1.5 + 0.32 * b ** 1.5);
+      d[k + 1] = 255 * c;
+      d[k + 2] = 255 * (0.6 * noise(u * 128, v * 128, 128, 128, 6) + 0.4 * noise(u * 64, v * 64, 64, 64, 7));
+      d[k + 3] = 255;
+    }
+  WRINKLES = new THREE.DataTexture(d, N, N);
+  WRINKLES.wrapS = WRINKLES.wrapT = THREE.RepeatWrapping;
+  WRINKLES.minFilter = THREE.LinearMipmapLinearFilter;
+  WRINKLES.magFilter = THREE.LinearFilter;
+  WRINKLES.generateMipmaps = true;
+  WRINKLES.anisotropy = 4;
+  WRINKLES.needsUpdate = true;
+  return WRINKLES;
 }
 
 const CLOTH_GLSL = /* glsl */ `
@@ -295,7 +345,89 @@ vec3 ncFloral(vec2 p, vec3 c) {
   col = mix(col, vec3(0.9, 0.62, 0.08), centre * fl);
   return col;
 }
+float ncLine(float d, float w) { return 1.0 - smoothstep(w * 0.5, w, abs(d)); }
+// Fine creases as a bump: they deepen where a joint bends under the cloth.
+vec3 clothBump(vec3 n, float face) {
+  if (vPat.z < 9.5 || vGar.z <= 0.0) return n;
+  float id = floor(vPat.z - 9.5);
+  vec2 q = vPat.xy * 4.0;
+  float h = (texture2D(uWrinkle, q).g - 0.5) * 0.0042 * vGar.z;
+  h += texture2D(uWrinkle, q * vec2(0.3, 0.42)).r * 0.0085 * min(vCrs, 1.1);
+  if (id == 7.0) h += texture2D(uWrinkle, q * 2.3).g * 0.0012;
+  vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+  vec3 r1 = cross(py, n), r2 = cross(n, px);
+  float det = dot(px, r1) * face;
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - g);
+}
+// Tailored cloth: pattern coordinates in metres (trunk 0 at the front, sleeves around 10, legs around 20).
+vec3 tailorColor(vec3 c) {
+  float m = floor(vPat.w + 0.5);
+  float rib = floor(m / 16.0); m -= rib * 16.0;
+  float plk = floor(m / 4.0);
+  float seam = m - plk * 4.0;
+  float id = floor(vPat.z - 9.5);
+  vec2 p = vPat.xy;
+  float grain = texture2D(uWrinkle, p * 5.0).b;
+  float ew = fwidth(vEdge);
+  float close = 1.0 - smoothstep(0.0008, 0.003, max(ew, fwidth(p.y)));
+  if (id == 1.0) c = ncPlaid(p, c);
+  else if (id == 2.0) c = ncFloral(p, c);
+  else if (id == 3.0) { float k = p.x * 1300.0; c *= (0.94 + 0.06 * sin(k) * ncFine(k)) * (0.94 + 0.12 * grain); }
+  else if (id == 4.0) {
+    // Denim: white weft showing through the twill.
+    float k = (p.x + p.y) * 2600.0;
+    c = mix(c, vec3(0.3, 0.34, 0.4), 0.05 + 0.13 * grain * grain);
+    c *= 0.93 + 0.07 * sin(k) * ncFine(k);
+  }
+  else if (id == 6.0) c *= 0.88 + 0.24 * grain;
+  else if (id == 7.0) c *= 0.85 + 0.3 * texture2D(uWrinkle, p * 9.0).g;
+  else if (id == 8.0) { float k = p.y * 1250.0; c *= mix(0.6, 0.45 + 0.55 * step(0.0, sin(k)), ncFine(k)); }
+  else c *= 0.95 + 0.1 * grain;
+  vec3 thread = id == 4.0 ? vec3(0.42, 0.24, 0.07) : c * 1.35 + 0.012;
+  float dash = step(0.35, fract((p.x + p.y) * 170.0));
+  float st = 0.0, dark = 0.0;
+  if (seam == 1.0) {
+    float ax = abs(p.x);
+    if (ax > 15.0) {
+      ax -= 20.0;
+      dark = max(ncLine(ax - 0.11, 0.0011), ncLine(ax - 0.33, 0.0011));
+      st = max(ncLine(ax - 0.3245, 0.0007), ncLine(ax - 0.3355, 0.0007));
+    } else {
+      dark = max(ncLine(ax - 0.2356, 0.0011), max(ncLine(ax - 0.4712, 0.0012), ncLine(p.x, 0.0011) * step(p.y, 1.0)));
+      // Front pockets.
+      vec2 e = vec2((ax - 0.2356) / 0.112, (p.y - 1.012) / 0.088);
+      float r = length(e);
+      if (ax < 0.2356 && p.y < 1.0) {
+        dark = max(dark, 1.4 * ncLine((r - 1.0) * 0.095, 0.0018));
+        st = max(ncLine((r - 1.045) * 0.095, 0.0007), ncLine((r - 1.1) * 0.095, 0.0007));
+      }
+      // The yoke across the back.
+      float yk = p.y - (0.994 - 0.1 * (ax - 0.2356));
+      if (ax > 0.2356 && ax < 0.4712) { dark = max(dark, ncLine(yk, 0.0011)); st = max(st, max(ncLine(yk + 0.004, 0.0007), ncLine(yk + 0.0085, 0.0007))); }
+      // The fly.
+      float jy = 0.905;
+      float fx = p.y > jy + 0.03 ? 0.03 : 0.03 * sqrt(clamp((p.y - jy) / 0.03, 0.0, 1.0));
+      if (p.x > 0.004 && p.y > jy) st = max(st, max(ncLine(p.x - fx, 0.0007), ncLine(p.x - fx + 0.0045, 0.0007)));
+    }
+  }
+  if (seam >= 1.0 && seam <= 2.0) st = max(st, max(ncLine(vEdge - 0.016, 0.0007), ncLine(vEdge - 0.0205, 0.0007)));
+  if (seam == 3.0) st = max(st, ncLine(vEdge - 0.0035, 0.0006));
+  c *= 1.0 - 0.55 * clamp(dark, 0.0, 1.0);
+  c = mix(c, thread, clamp(st, 0.0, 1.0) * dash * close * 0.75);
+  if (rib > 0.5) { float k = p.x * 1100.0; c *= 0.86 + 0.14 * sin(k) * ncFine(k); }
+  if (plk > 0.5) {
+    float top = plk == 1.0 ? 1.372 : 1.36;
+    float sp = plk == 1.0 ? 0.04 : 0.078;
+    float k = clamp(floor((top - p.y) / sp + 0.5), 0.0, plk == 1.0 ? 1.0 : 6.0);
+    float bd = length(vec2(p.x, p.y - (top - k * sp)));
+    vec3 bc = dot(c, vec3(0.33)) > 0.45 ? vec3(0.8, 0.79, 0.74) : vec3(0.05);
+    c = mix(c, bc * (0.85 + 0.3 * smoothstep(0.004, 0.001, bd)), 1.0 - smoothstep(0.0045, 0.0055, bd));
+  }
+  return gl_FrontFacing ? c : c * 0.3;
+}
 vec3 clothColor(vec3 c) {
+  if (vPat.z > 9.5) return tailorColor(c);
   vec4 det = texture2D(uDetail, vNormalMapUv);
   float m = floor(vPat.w + 0.5);
   float lapel = floor(m / 32.0); m -= lapel * 32.0;
@@ -494,6 +626,7 @@ function merge(chunks) {
   const gar = new Float32Array(4 * nv);
   const pat = new Float32Array(4 * nv);
   const edge = new Float32Array(nv);
+  const crs = new Float32Array(4 * nv);
   const index = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   const geo = new THREE.BufferGeometry();
   let v0 = 0;
@@ -511,6 +644,7 @@ function merge(chunks) {
     gar.set(c.gar, 4 * v0);
     pat.set(c.pat, 4 * v0);
     edge.set(c.edge, v0);
+    if (c.crs) crs.set(c.crs, 4 * v0);
     for (let k = 0; k < c.ni; k++) index[i0 + k] = c.idx[k] + v0;
     if (c.mat !== gMat) {
       if (gMat >= 0) geo.addGroup(gStart, i0 - gStart, gMat);
@@ -531,6 +665,7 @@ function merge(chunks) {
   geo.setAttribute('gar', new THREE.BufferAttribute(gar, 4));
   geo.setAttribute('pat', new THREE.BufferAttribute(pat, 4));
   geo.setAttribute('edge', new THREE.BufferAttribute(edge, 1));
+  geo.setAttribute('crs', new THREE.BufferAttribute(crs, 4));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.computeBoundingSphere();
   geo.computeBoundingBox();
@@ -540,7 +675,17 @@ function merge(chunks) {
 const LOOK_KEYS = ['top', 'topColor', 'sleeves', 'jacket', 'bottom', 'bottomColor', 'belt', 'buckle', 'shoes', 'shoeColor', 'hat', 'hatColor', 'glasses'];
 const lookKey = (look, lod) => LOOK_KEYS.map((k) => look[k] ?? '').join('|') + '|' + (look.acc || []).join(',') + '|' + lod;
 
-/** The hero's merged geometry for a look and level of detail (cached for the last few looks). */
+/** Garments, each a skinned mesh of its own on the hero's skeleton. */
+const GARMENTS = ['trousers', 'belt', 'undershirt', 'top', 'jacket', 'shoes', 'hat'];
+
+/** The parts of a geometry the shadow pass needs, as one group. */
+function solidOf(g) {
+  for (const k of ['color', 'shell', 'gar', 'pat', 'edge', 'crs', 'uv']) g.deleteAttribute(k);
+  g.clearGroups();
+  return g;
+}
+
+/** The hero's body, face and hair (merged) for a look; its clothes are in userData.garments. The geometry for a look and level of detail (cached for the last few looks). */
 export function heroGeometry(look, lod = 0) {
   const key = lookKey(look, lod);
   const cache = ASSET.cache;
@@ -554,7 +699,7 @@ export function heroGeometry(look, lod = 0) {
   // The coarsest body is too rough to tailor (its legs and toes merge): its clothes are cut on
   // the middle level of detail and hide the skin under them by nearest vertex.
   const tailor = lod >= 2 ? bodyFor(1) : body;
-  const outfit = buildOutfit(tailor, look, ASSET.lm);
+  const outfit = buildOutfit(tailor, look, ASSET.lm, lod, bodyFor(1));
   if (tailor !== body) {
     outfit.cover = mapCover(tailor, body, outfit.cover);
     outfit.firm = null;
@@ -571,15 +716,19 @@ export function heroGeometry(look, lod = 0) {
     hat ? partChunk('scalpHat', MAT.shell, layers(4, L1 ? [1, 3] : [2])) : partChunk('scalp', MAT.shell, layers(6, L1 ? [2, 5] : [3])),
     partChunk(hat ? 'hairHat' : 'hair', MAT.hair, null, [1, 0.32, 0.12][lod]),
     partChunk('face', MAT.hair, null, [1, 0.32, 0][lod]),
-    ...outfit.chunks,
+    ...(outfit.garments.extras || []),
   ];
   const geo = merge(chunks);
   geo.userData.heroKey = key;
+  geo.userData.garments = {};
+  for (const name of GARMENTS) if (outfit.garments[name]) geo.userData.garments[name] = merge(outfit.garments[name]);
+  // The shadow is cast by everything in one piece.
+  if (lod >= 2) geo.userData.solid = solidOf(merge([...chunks, ...GARMENTS.flatMap((n) => outfit.garments[n] || [])]));
   cache.set(key, geo);
   while (cache.size > 8) {
     const [k, g] = cache.entries().next().value;
     cache.delete(k);
-    g.dispose();
+    for (const c of [g, g.userData.solid, ...Object.values(g.userData.garments)]) c?.dispose();
   }
   return geo;
 }
@@ -618,23 +767,34 @@ export function createHeroMesh(look, lod = 0) {
   mesh.userData.hero = true;
   mesh.userData.handY = ASSET.lm.handY ?? -0.34;
   mesh.userData.keepGeometry = true;
+  mesh.userData.garments = {};
+  wearGarments(mesh, geo);
   addShadowBody(mesh, look);
   return mesh;
 }
 
 let SHADOW_MAT = null;
-/** The coarse body as one piece, for the shadow pass. */
-function shadowGeometry(look) {
-  const g = heroGeometry(look, 2);
-  if (!g.userData.solid) {
-    const s = new THREE.BufferGeometry();
-    for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) if (g.attributes[k]) s.setAttribute(k, g.attributes[k]);
-    s.setIndex(g.index);
-    s.boundingSphere = g.boundingSphere;
-    s.boundingBox = g.boundingBox;
-    g.userData.solid = s;
+const shadowGeometry = (look) => heroGeometry(look, 2).userData.solid;
+
+/** Dresses the mesh: one skinned mesh per garment, on the same bones. */
+function wearGarments(mesh, geo) {
+  const have = mesh.userData.garments;
+  for (const name of GARMENTS) {
+    const g = geo.userData.garments[name];
+    let m = have[name];
+    if (g && !m) {
+      m = have[name] = new THREE.SkinnedMesh(g, ASSET.materials);
+      m.name = name;
+      m.bind(mesh.skeleton, mesh.bindMatrix);
+      m.frustumCulled = false;
+      m.receiveShadow = mesh.receiveShadow;
+      mesh.add(m);
+    }
+    if (m) {
+      m.visible = !!g;
+      if (g) m.geometry = g;
+    }
   }
-  return g.userData.solid;
 }
 
 /**
@@ -664,6 +824,7 @@ export function setHeroDetail(mesh, look, lod) {
   if (mesh.userData.shown === lod) return;
   mesh.userData.shown = lod;
   mesh.geometry = heroGeometry(look, lod);
+  wearGarments(mesh, mesh.geometry);
 }
 
 export { B as HERO_BONES };

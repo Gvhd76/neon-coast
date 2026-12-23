@@ -1,6 +1,7 @@
 import { PRICES } from '../config/tuning.js';
 import { SERVICES } from '../world/CityLayout.js';
 import { PLAYER_LOOK } from '../entities/CharacterModel.js';
+import { heroAssetReady, prepareHero } from '../entities/HeroModel.js';
 import { t, addStrings } from '../core/i18n.js';
 import { formatMoney } from '../core/math.js';
 import { ICONS } from '../ui/icons.js';
@@ -26,6 +27,7 @@ addStrings('en', {
   c_hawaiian: 'Beach shirt',
   c_flannel: 'Red flannel',
   c_hoodie: 'Grey hoodie',
+  c_openShirt: 'Open shirt over a tank',
   c_shirtWhite: 'White shirt',
   c_suit: 'Black suit',
   c_noJacket: 'No jacket',
@@ -36,6 +38,8 @@ addStrings('en', {
   c_jeans: 'Blue jeans',
   c_jeansBlack: 'Black jeans',
   c_chinos: 'Khaki chinos',
+  c_joggers: 'Black joggers',
+  c_joggersGrey: 'Grey joggers',
   c_cargoShorts: 'Cargo shorts',
   c_slacks: 'Black trousers',
   c_boots: 'Leather boots',
@@ -77,6 +81,7 @@ addStrings('fa', {
   c_hawaiian: 'پیراهن ساحلی',
   c_flannel: 'پیراهن چهارخانه قرمز',
   c_hoodie: 'هودی طوسی',
+  c_openShirt: 'پیراهن دکمه‌باز با رکابی',
   c_shirtWhite: 'پیراهن سفید',
   c_suit: 'کت‌وشلوار مشکی',
   c_noJacket: 'بدون کاپشن',
@@ -87,6 +92,8 @@ addStrings('fa', {
   c_jeans: 'شلوار جین آبی',
   c_jeansBlack: 'شلوار جین مشکی',
   c_chinos: 'شلوار کتان خاکی',
+  c_joggers: 'شلوار اسلش مشکی',
+  c_joggersGrey: 'شلوار اسلش طوسی',
   c_cargoShorts: 'شلوارک کارگو',
   c_slacks: 'شلوار پارچه‌ای مشکی',
   c_boots: 'بوت چرمی',
@@ -127,6 +134,7 @@ export const CLOTHES = [
   item('hawaiian', 'top', '#e0614a', { top: 'hawaiian', topColor: '#e0614a', sleeves: 'short' }),
   item('flannel', 'top', '#9b2b2b', { top: 'flannel', topColor: '#9b2b2b', sleeves: 'long' }),
   item('hoodie', 'top', '#5d6168', { top: 'hoodie', topColor: '#5d6168', sleeves: 'long' }),
+  item('openShirt', 'top', '#7fa3b8', { top: 'openshirt', topColor: '#7fa3b8', sleeves: 'long' }),
   item('shirtWhite', 'top', '#e9edf2', { top: 'shirt', topColor: '#e9edf2', sleeves: 'long' }),
   item('suit', 'top', '#1b1c20', { top: 'suit', topColor: '#1b1c20', sleeves: 'long' }),
   // Jackets.
@@ -139,6 +147,8 @@ export const CLOTHES = [
   item('jeans', 'bottom', '#1e2b45', { bottom: 'jeans', bottomColor: '#1e2b45' }),
   item('jeansBlack', 'bottom', '#1d1f24', { bottom: 'jeans', bottomColor: '#1d1f24' }),
   item('chinos', 'bottom', '#b59f7b', { bottom: 'chinos', bottomColor: '#b59f7b' }),
+  item('joggers', 'bottom', '#33363d', { bottom: 'joggers', bottomColor: '#33363d' }),
+  item('joggersGrey', 'bottom', '#7d8189', { bottom: 'joggers', bottomColor: '#7d8189' }),
   item('cargoShorts', 'bottom', '#6b6a4b', { bottom: 'shorts', bottomColor: '#6b6a4b' }),
   item('slacks', 'bottom', '#18191c', { bottom: 'pants', bottomColor: '#18191c' }),
   // Shoes.
@@ -207,6 +217,9 @@ export class WardrobeSystem {
     if ((ch.lookKey || DEFAULT_KEY) === key) return;
     ch.lookKey = key;
     ch.setLook(lookFor(this.worn));
+    // The other levels of detail, before they are needed (getting into a car).
+    clearTimeout(this.prep);
+    if (ch.look.hero && heroAssetReady()) this.prep = setTimeout(() => prepareHero(ch.look), 400);
   }
 
   // ------------------------------------------------------------------ boutique
