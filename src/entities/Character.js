@@ -5,6 +5,8 @@ import { CharacterAnimator } from './CharacterAnimator.js';
 import { clamp, damp, wrapAngle } from '../core/math.js';
 import { groundHeightAt } from '../world/CityLayout.js';
 import { holdWeapon, wearGuns, showWorn } from '../combat/Weapons.js';
+import { makeFall } from './Falls.js';
+import { WOUND } from '../config/weapons.js';
 
 /** A physical humanoid (player, pedestrian or police officer). */
 export class Character {
@@ -35,7 +37,9 @@ export class Character {
     this.floor = this.y;
     this.blocked = false;
     this.ignoreVehicle = null;
-    this.animState = { mode: 'locomotion', speed: 0, vy: 0, t: 0, steer: 0, spin: 0, turn: 0, aim: 0, aimAt: null, aimDir: 0, aimYaw: 0, pitch: 0, reload: -1, recoil: 0, wall: 0, shells: 0, trigger: false };
+    this.animState = { mode: 'locomotion', speed: 0, vy: 0, t: 0, steer: 0, spin: 0, turn: 0, aim: 0, aimAt: null, aimDir: 0, aimYaw: 0, pitch: 0, reload: -1, recoil: 0, wall: 0, shells: 0, trigger: false, limp: 0, limpSide: 1, fall: null };
+    this.legT = 0; // seconds of limping left
+    this.armT = 0; // ... and of a shaky aim
     this.attached = null; // vehicle when seated
     this.downOffset = 0;
   }
@@ -58,6 +62,34 @@ export class Character {
     return Math.hypot(this.vx, this.vz);
   }
 
+  /** Share of the usual speed they can walk or run at. */
+  get pace() {
+    return this.legT > 0 ? WOUND.pace : 1;
+  }
+
+  /** A bullet in the leg (side +1: the left one). */
+  lame(seconds, side) {
+    this.legT = Math.max(this.legT, seconds);
+    this.animState.limpSide = side || 1;
+  }
+
+  /** A bullet in the arm. */
+  sore(seconds) {
+    this.armT = Math.max(this.armT, seconds);
+  }
+
+  /** Shot dead: goes down on the spot. (dx, dz): the way of the bullet; at: { zone, side }. */
+  fall(dx, dz, at) {
+    const c = Math.cos(this.heading);
+    const sn = Math.sin(this.heading);
+    const F = makeFall(at?.zone || 'chest', at?.side || 0, dx * c - dz * sn, dx * sn + dz * c);
+    this.animState.fall = F;
+    this.animState.duck = 0;
+    const f = F.kind === 'back' || F.kind === 'front' ? 1.5 : 0.7;
+    this.vx = this.vx * 0.5 + dx * f;
+    this.vz = this.vz * 0.5 + dz * f;
+  }
+
   teleport(x, z, heading = this.heading, y = null) {
     this.x = x;
     this.z = z;
@@ -65,6 +97,7 @@ export class Character {
     this.visY = this.y;
     this.vx = this.vy = this.vz = 0;
     this.heading = heading;
+    this.legT = this.armT = 0;
   }
 
   animate(dt) {
@@ -77,6 +110,15 @@ export class Character {
     s.aimDir += clamp(wrapAngle(to - s.aimDir), -most, most);
     s.pitch += clamp((s.aimPitch || 0) - s.pitch, -most, most);
     s.aimYaw = clamp(wrapAngle(s.aimDir - this.heading), -1, 1);
+    this.legT = Math.max(0, this.legT - dt);
+    s.limp = damp(s.limp, this.legT > 0 ? 1 : 0, 6, dt);
+    if (this.armT > 0) {
+      // The gun wavers.
+      this.armT -= dt;
+      const k = Math.min(1, this.armT);
+      s.pitch += Math.sin(this.armT * 9.3) * 0.5 * dt * k;
+      s.aimYaw += Math.sin(this.armT * 7.1) * 0.05 * k;
+    }
     this.anim.update(dt, s);
   }
 
@@ -133,7 +175,7 @@ export class Character {
     if (this.attached) return;
     this.visY = this.y - this.visY > 0.5 || this.visY - this.y > 0.6 ? this.y : damp(this.visY, this.y, 22, dt);
     const lying = this.animState.mode === 'down' || this.animState.mode === 'dead';
-    this.downOffset = damp(this.downOffset, lying ? 0.14 : 0, 8, dt);
+    this.downOffset = damp(this.downOffset, lying ? this.animState.fall?.lift ?? 0.14 : 0, 8, dt);
     this.group.position.set(this.x, this.visY + this.downOffset, this.z);
     this.group.quaternion.setFromAxisAngle(UP, this.heading);
   }

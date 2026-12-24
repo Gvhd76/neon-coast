@@ -76,7 +76,8 @@ export class Player {
     this.invulnerable = 2;
   }
 
-  hurt(amount, source = '') {
+  /** source: 'gun' (a bullet where the vest is), 'limb' or 'head' (where it is not), 'melee', ... */
+  hurt(amount, source = '', dx = 0, dz = 0, zone = null) {
     if (this.state === 'dead' || this.invulnerable > 0 || this.game.godMode) return;
     // The vest takes its share of bullets, blasts and blows, until it is worn out.
     const share = this.armor > 0 ? VEST.stops[source] || 0 : 0;
@@ -90,7 +91,11 @@ export class Player {
     this.health = Math.max(0, this.health - amount);
     this.lastHurt = performance.now();
     this.game.bus.emit('hurt', { amount, source });
-    if (this.health <= 0) this.die();
+    if (this.health <= 0) {
+      const shot = zone && this.state === 'foot';
+      this.die();
+      if (shot) this.ch.fall(dx, dz, { zone });
+    }
   }
 
   /** Puts a vest on (or takes it off): `n` is what it can still stop. */

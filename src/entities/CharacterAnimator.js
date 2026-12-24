@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { poseFall } from './Falls.js';
 import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp, wrapAngle } from '../core/math.js';
 import { HERO_FIST, HERO_GRIP, HERO_BEND } from './HeroModel.js';
@@ -234,6 +235,8 @@ export class CharacterAnimator {
     this.prevH = null;
     this.hitT = 9;
     this.hitX = this.hitZ = this.hitTwist = this.hitK = 0;
+    this.hitZone = null;
+    this.hitSide = 0;
     this.pivT = 9;
     this.pivPos = new THREE.Vector3();
     this.pivQ = new THREE.Quaternion();
@@ -289,14 +292,18 @@ export class CharacterAnimator {
 
   /**
    * A blow (or a bullet) lands: (dx, dz) is where it pushes in the world, power about 1 for a
-   * punch, twist -1..1 turns the head and shoulders (+ : towards their left).
+   * punch, twist -1..1 turns the head and shoulders (+ : towards their left). For a bullet: the
+   * part of the body and its side.
    */
-  hit(dx, dz, power = 1, twist = 0) {
+  hit(dx, dz, power = 1, twist = 0, zone = null, side = 0) {
     const h = this.owner?.heading || 0;
     const l = Math.hypot(dx, dz) || 1;
     this.hitX = (dx * Math.cos(h) - dz * Math.sin(h)) / l;
     this.hitZ = (dx * Math.sin(h) + dz * Math.cos(h)) / l;
-    this.hitTwist = twist;
+    this.hitZone = zone; // a bullet: where, and on which side (+1 their left)
+    this.hitSide = side;
+    // (A shoulder or an arm is thrown the way the bullet goes, and the body turns after it.)
+    this.hitTwist = zone === 'arm' ? clamp(-this.hitZ * side + this.hitX * 0.3, -1, 1) : twist;
     this.hitK = Math.min(1.7, power);
     this.hitT = 0;
   }
@@ -328,6 +335,10 @@ export class CharacterAnimator {
     if (s.mode === 'air') this.airVy = s.vy || 0;
     if (this.prevMode === 'down' && s.mode === 'locomotion') this.riseT = 0;
     this.prevMode = s.mode;
+    if (s.fall) {
+      if (s.mode === 'dead') this.fallOver(s.fall, dt);
+      else if (s.fall.on) s.fall = null;
+    }
     this.landT += dt;
     this.airT += dt;
     this.riseT += dt;
@@ -841,6 +852,22 @@ export class CharacterAnimator {
       add[B.head * 3] -= a * 0.5;
       add[B.upperArmL * 3] += RISE.arm.at(u);
       add[B.upperArmR * 3] += RISE.arm.at(u);
+    }
+    // Dragging a wounded leg: down on it for as short as can be, the body thrown over the other.
+    if (s.limp > 0.01) {
+      const sd = s.limpSide;
+      const f = sd > 0 ? fL : fR;
+      const on = s.limp * (f < 0.52 ? Math.sin((f / 0.52) * Math.PI) : 0) * moving;
+      const off = s.limp * (f >= 0.5 ? Math.sin(((f - 0.5) / 0.5) * Math.PI) : 0) * moving;
+      lo.hipY -= 0.085 * on + 0.02 * s.limp;
+      lo.hipX -= 0.03 * sd * s.limp * idle;
+      this.rootRoll += (0.05 * off - 0.11 * on) * sd;
+      add[B.spine * 3] += 0.14 * s.limp + 0.12 * on;
+      add[B.spine * 3 + 2] += 0.1 * sd * on;
+      add[B.head * 3] -= 0.1 * s.limp;
+      const arm = (sd > 0 ? B.upperArmL : B.upperArmR) * 3;
+      add[arm] = lerp(add[arm], 0.02, s.limp * 0.7);
+      add[arm + 3] = lerp(add[arm + 3], -0.35, s.limp * 0.7);
     }
     this.exact = true;
     // Crouch before a jump, give at the knees after landing (the IK bends them).
@@ -1466,7 +1493,24 @@ export class CharacterAnimator {
     this.blend = 9;
   }
 
+  /** Time goes on in a fall; the body turns on its way down. */
+  fallOver(F, dt) {
+    F.on = true;
+    const T = F.dur + F.hold;
+    const d = clamp(T - F.t, 0, dt);
+    if (this.owner) this.owner.heading += (F.spin * d) / T;
+    F.t += dt;
+  }
+
   poseDown(s) {
+    if (s.fall && s.mode === 'dead') {
+      const T = this.tgt;
+      const r = poseFall(s.fall, (b, k, v) => (T[b * 3 + k] += v));
+      this.hipY = r.hip;
+      this.rootPitch = r.tilt;
+      this.blend = 26;
+      return;
+    }
     this.rootPitch = -Math.PI / 2;
     this.rootRoll = 0.1;
     this.set(B.upperArmL, -2.6, 0, 0.6);
@@ -1666,6 +1710,27 @@ export class CharacterAnimator {
     T[B.spine * 3 + 2] -= 0.3 * x * c;
     T[B.chest * 3 + 1] += 0.15 * tw * c;
     const lo = this.loco;
+    if (this.hitZone === 'head') {
+      T[B.head * 3] += 0.35 * z * h;
+      T[B.neck * 3] += 0.2 * z * h;
+    } else if (this.hitZone === 'belly') {
+      // Doubles up, whichever way it came.
+      T[B.spine * 3] += 0.6 * p * c;
+      T[B.head * 3] += 0.15 * p * c;
+      lo.hipZ -= 0.05 * p * g;
+    } else if (this.hitZone === 'leg') {
+      // That knee gives.
+      const sd = this.hitSide;
+      lo.hipY -= 0.13 * p * g;
+      lo.hipX += 0.05 * sd * p * g;
+      this.rootRoll -= 0.13 * sd * p * g;
+      T[B.spine * 3] += 0.28 * p * c;
+      T[B.spine * 3 + 2] += 0.12 * sd * p * c;
+    } else if (this.hitZone === 'arm') {
+      const sd = this.hitSide;
+      T[(sd > 0 ? B.clavL : B.clavR) * 3 + 1] -= 0.35 * z * sd * c;
+      T[(sd > 0 ? B.upperArmL : B.upperArmR) * 3] -= 0.9 * z * a;
+    }
     lo.hipX += 0.07 * x * g;
     lo.hipZ += 0.08 * z * g;
     lo.hipY -= 0.06 * p * g;

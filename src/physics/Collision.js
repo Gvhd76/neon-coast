@@ -236,3 +236,38 @@ export function segmentVsCircle(ox, oz, dx, dz, cx, cz, r) {
   const t = (-b - Math.sqrt(disc)) / (2 * a);
   return t >= 0 && t <= 1 ? t : Infinity;
 }
+
+/**
+ * Segment (ox, oy, oz) + t (dx, dy, dz) against an upright box or cylinder between the heights y0
+ * and y1, top and bottom included. Returns t (0 when it starts inside) or Infinity.
+ */
+export function segmentVsSolid(ox, oy, oz, dx, dy, dz, c, y0 = c.yMin, y1 = c.yMax) {
+  let t0 = 0;
+  let t1 = 1;
+  const slab = (o, d, lo, hi) => {
+    if (Math.abs(d) < 1e-9) return o >= lo && o <= hi;
+    const a = (lo - o) / d;
+    const b = (hi - o) / d;
+    t0 = Math.max(t0, Math.min(a, b));
+    t1 = Math.min(t1, Math.max(a, b));
+    return t0 <= t1;
+  };
+  if (!slab(oy, dy, y0, y1)) return Infinity;
+  const rx = ox - c.x;
+  const rz = oz - c.z;
+  if (c.kind === 1) {
+    const a = dx * dx + dz * dz;
+    const b = rx * dx + rz * dz;
+    const k = rx * rx + rz * rz - c.r * c.r;
+    if (a < 1e-12) return k <= 0 ? t0 : Infinity;
+    const h = b * b - a * k;
+    if (h < 0) return Infinity;
+    const q = Math.sqrt(h);
+    t0 = Math.max(t0, (-b - q) / a);
+    t1 = Math.min(t1, (-b + q) / a);
+    return t0 <= t1 ? t0 : Infinity;
+  }
+  if (!slab(rx * c.c - rz * c.s, dx * c.c - dz * c.s, -c.hx, c.hx)) return Infinity;
+  if (!slab(rx * c.s + rz * c.c, dx * c.s + dz * c.c, -c.hz, c.hz)) return Infinity;
+  return t0;
+}

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { WEAPONS, ORDER, holdWeapon, wearGuns, showWorn, createPickupMesh, weaponId } from './Weapons.js';
-import { segmentVsCircle, segmentVsObb, pointInCollider } from '../physics/Collision.js';
+import { segmentVsCircle, segmentVsObb, segmentVsSolid, pointInCollider } from '../physics/Collision.js';
+import { rayBody, zoneCentre } from './Hitboxes.js';
 import { RNG, clamp, wrapAngle, formatMoney } from '../core/math.js';
 import { t, num, addStrings } from '../core/i18n.js';
 import { ICONS } from '../ui/icons.js';
 import { MeshBuilder } from '../world/MeshBuilder.js';
 import { Ejecta } from '../fx/Ejecta.js';
 import { MELEE, VEST, PRICES } from '../config/tuning.js';
-import { HOLD } from '../config/weapons.js';
+import { HOLD, ZONES, HEAD, SPREAD, WOUND, NPC_FIRE, BLAST, falloff, speedSpread } from '../config/weapons.js';
 import { GUN_NAMES, SHOPS } from '../config/names.js';
 import { SERVICES, WEAPON_SPOTS, VEST_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
 
@@ -38,7 +39,7 @@ addStrings('en', {
   vestOn: 'You are wearing a bulletproof vest',
   vestGone: 'Your vest is shot to pieces!',
   vestFull: 'Good as new',
-  vestDesc: 'Stops {n}% of every bullet',
+  vestDesc: 'Stops {n}% of every bullet to the chest and belly',
   damage: 'Damage',
   fireRate: 'Rate',
   rangeL: 'Range',
@@ -65,7 +66,7 @@ addStrings('fa', {
   vestOn: 'جلیقه‌ی ضدگلوله پوشیدی',
   vestGone: 'جلیقه‌ات از کار افتاد!',
   vestFull: 'سالم است',
-  vestDesc: '{n}٪ از ضرب هر گلوله را می‌گیرد',
+  vestDesc: '{n}٪ از ضرب گلوله به سینه و شکم را می‌گیرد',
   damage: 'قدرت',
   fireRate: 'سرعت',
   rangeL: 'برد',
@@ -75,8 +76,6 @@ const MAX_TRACERS = 48;
 const TRACER_LIFE = 0.07;
 const SPOT_RESPAWN = 120;
 const DROP_LIFE = 45;
-const BODY_H = 1.75;
-const HEAD_Y = 1.5; // hits above this (x height) are headshots
 const _dir = new THREE.Vector3();
 const _mz = new THREE.Vector3();
 
@@ -143,6 +142,8 @@ export class CombatSystem {
     this.bloom = 0;
     this.hitMarkT = 0;
     this.headT = 0;
+    this.hitAt = null; // the bullet being dealt with: { x, y, z, zone, side, head }
+    this.tick = 0;
     this.resetArsenal();
     this.buildTracers(game.scene);
     this.buildMarker(game.scene);
@@ -527,15 +528,6 @@ export class CombatSystem {
     return h?.flying ? h : null;
   }
 
-  /** What bullets hit of somebody standing: [bottom, top, radius] of the body and of the head. */
-  hitZones(ch) {
-    const h = ch.look?.height || 1;
-    return [
-      [0, HEAD_Y * h, 0.36],
-      [HEAD_Y * h, BODY_H * h, 0.36],
-    ];
-  }
-
   /** Can `a` still be aimed at? */
   valid(a) {
     return a.kind === 'heli' ? a === this.sky() : a.ref.state !== 'dead' && this.actors().includes(a);
@@ -543,51 +535,52 @@ export class CombatSystem {
 
   /**
    * Casts a bullet from (ox, oy, oz) along the unit vector (dx, dy, dz). Returns the first thing
-   * hit: { t (metres), actor | vehicle | null } (null = wall, ground or nothing).
+   * hit: { t (metres), actor | vehicle | null } (null = wall, ground or nothing), and for people
+   * the part of the body: zone, side (+1 their left).
    */
   trace(ox, oy, oz, dx, dy, dz, range, ignoreCh = null, ignoreVehicle = null) {
     const g = this.game;
-    const ex = ox + dx * range;
-    const ey = oy + dy * range;
-    const ez = oz + dz * range;
-    let best = g.physics.raycast(ox, oy, oz, ex, ey, ez, 0.3);
+    const sx = dx * range;
+    const sy = dy * range;
+    const sz = dz * range;
+    const ex = ox + sx;
+    const ey = oy + sy;
+    const ez = oz + sz;
+    let best = g.physics.bulletCast(ox, oy, oz, ex, ey, ez);
     let hitActor = null;
     let hitVehicle = null;
+    let zone = null;
+    let side = 0;
     // Ground.
     if (dy < -1e-3) {
       const gy = groundHeightAt(ox, oz);
-      const tg = (gy - oy) / (dy * range);
+      const tg = (gy - oy) / sy;
       if (tg > 0 && tg < best) best = tg;
     }
     best = Math.min(best, g.physics.hillBetween(ox, oy, oz, ex, ey, ez));
-    const sx = ex - ox;
-    const sz = ez - oz;
-    for (const a of this.actors()) {
-      const ch = a.ch;
-      if (ch === ignoreCh || !ch.group.visible) continue;
-      const lying = a.down || (a.kind === 'ped' && a.ref.state === 'sit');
-      const r = lying ? 0.6 : 0.36;
-      const tt = segmentVsCircle(ox, oz, sx, sz, ch.x, ch.z, r);
-      if (tt >= best) continue;
-      const y = oy + (ey - oy) * tt;
-      const top = ch.y + (lying ? 0.6 : BODY_H * (ch.look?.height || 1));
-      if (y < ch.y - 0.1 || y > top) continue;
-      best = tt;
-      hitActor = a;
-      hitVehicle = null;
-    }
     for (const v of g.vehicles.list) {
       if (!v.active || v === ignoreVehicle) continue;
       // Quick reject by distance from the segment's bounding box.
       const r = v.halfLength + 1;
       if (v.x < Math.min(ox, ex) - r || v.x > Math.max(ox, ex) + r || v.z < Math.min(oz, ez) - r || v.z > Math.max(oz, ez) + r) continue;
-      const tt = segmentVsObb(ox, oz, sx, sz, v.box);
+      const tt = segmentVsSolid(ox, oy, oz, sx, sy, sz, v.box, v.y + 0.15, v.y + v.height);
       if (tt >= best) continue;
-      const y = oy + (ey - oy) * tt;
-      if (y < v.y + 0.15 || y > v.y + v.height) continue;
       best = tt;
       hitVehicle = v;
-      hitActor = null;
+    }
+    for (const a of this.actors()) {
+      const ch = a.ch;
+      if (ch === ignoreCh || !ch.group.visible) continue;
+      // (Only the hit boxes count; whoever is nowhere near the line is left alone.)
+      const near = a.down || ch.animState.mode === 'dead' ? 2.3 : 1.25;
+      if (segmentVsCircle(ox, oz, sx, sz, ch.x, ch.z, near) >= best) continue;
+      const b = rayBody(ch, ox, oy, oz, dx, dy, dz, best * range, this.tick);
+      if (!b) continue;
+      best = b.t / range;
+      zone = b.zone;
+      side = b.side;
+      hitActor = a;
+      hitVehicle = null;
     }
     // The helicopter: a fat capsule from the nose to the tail (only the player shoots at it).
     const H = ignoreCh === g.player.ch ? this.sky() : null;
@@ -605,22 +598,39 @@ export class CombatSystem {
         best = Math.max(0, along - Math.sqrt(r * r - off * off)) / range;
         hitActor = H;
         hitVehicle = null;
+        zone = null;
       }
     }
-    return { t: best * range, actor: hitActor, vehicle: hitVehicle, x: ox + dx * best * range, y: oy + dy * best * range, z: oz + dz * best * range, clear: best >= 1 };
+    return { t: best * range, actor: hitActor, vehicle: hitVehicle, zone, side, x: ox + dx * best * range, y: oy + dy * best * range, z: oz + dz * best * range, clear: best >= 1 };
   }
 
-  /** Is there a clear line of fire between two points (walls and cars block)? */
+  /** Is there a clear line of fire between two points (walls, covers and cars block)? */
   clearShot(x0, y0, z0, x1, y1, z1, ignoreVehicle = null) {
     const g = this.game;
-    if (!g.physics.lineOfSight(x0, y0, z0, x1, y1, z1)) return false;
+    if (g.physics.hillBetween(x0, y0, z0, x1, y1, z1) < 1) return false;
+    if (g.physics.bulletCast(x0, y0, z0, x1, y1, z1) < 0.98) return false;
     for (const v of g.vehicles.list) {
       if (!v.active || v === ignoreVehicle) continue;
       if (Math.abs(v.x - (x0 + x1) / 2) > Math.abs(x1 - x0) / 2 + 4 || Math.abs(v.z - (z0 + z1) / 2) > Math.abs(z1 - z0) / 2 + 4) continue;
-      const tt = segmentVsObb(x0, z0, x1 - x0, z1 - z0, v.box);
-      if (tt < 0.97 && tt > 0.03 && y0 + (y1 - y0) * tt < v.y + v.height - 0.2) return false;
+      const tt = segmentVsSolid(x0, y0, z0, x1 - x0, y1 - y0, z1 - z0, v.box, v.y + 0.15, v.y + v.height - 0.2);
+      if (tt < 0.97 && tt > 0.03) return false;
     }
     return true;
+  }
+
+  /** The middle of a part of somebody's body (their chest, if nothing else is asked for). */
+  bodyPoint(ch, zone = 'chest', side = 0, out = {}) {
+    return zoneCentre(ch, zone, side, out, this.tick);
+  }
+
+  /**
+   * What a bullet with the chest damage `dmg` (distance counted in) does to `a` where it hit.
+   * The player's bullet to anybody else's head kills.
+   */
+  wound(a, zone, dmg, byPlayer) {
+    if (zone !== 'head') return dmg * ZONES[zone];
+    if (a.kind === 'player') return Math.min(HEAD.mostToPlayer, dmg * HEAD.toPlayer);
+    return byPlayer ? Math.max(a.ref.health, dmg) : dmg * HEAD.others;
   }
 
   /** Applies damage to anyone (routes to the ped, police or player code). */
@@ -628,24 +638,32 @@ export class CombatSystem {
     const g = this.game;
     const ch = a.ch;
     const p = a.kind === 'player' ? g.player : null;
+    const at = kind === 'bullet' ? this.hitAt : null;
+    const zone = at?.zone || null;
+    const y = at ? at.y : ch.y + (a.down ? 0.3 : 1.25);
+    const x = (at ? at.x : ch.x) + dx * 0.1;
+    const z = (at ? at.z : ch.z) + dz * 0.1;
     // A bullet that hits the vest leaves no wound.
-    if (a.kind === 'dummy') g.fx?.burst('dust', ch.x, this.hitAt?.y ?? ch.y + 1.25, ch.z, 2, { spread: 0.15 });
-    else if (p?.armor > 0 && kind === 'bullet') g.fx?.burst('sparks', ch.x + dx * 0.1, ch.y + 1.25, ch.z + dz * 0.1, 3);
-    else g.fx?.burst('hit', ch.x + dx * 0.1, ch.y + (a.down ? 0.3 : 1.25), ch.z + dz * 0.1, kind === 'bullet' ? 5 : 3, { vx: dx * 1.5, vz: dz * 1.5 });
+    if (a.kind === 'dummy') g.fx?.burst('dust', x, y, z, 2, { spread: 0.15 });
+    else if (p?.armor > 0 && (zone === 'chest' || zone === 'belly')) g.fx?.burst('sparks', x, y, z, 3);
+    else g.fx?.burst('hit', x, y, z, at?.head ? 8 : at ? 5 : 3, { vx: dx * 1.5, vz: dz * 1.5 });
     // The body reacts to where the blow came from, unless it goes down.
     const im = this.impact;
     if (!a.down) {
-      ch.anim?.hit?.(dx, dz, im ? im.power : 0.8, im ? im.twist : (this.rng.next() - 0.5) * 0.8);
+      ch.anim?.hit?.(dx, dz, im ? im.power : 0.8, im ? im.twist : (this.rng.next() - 0.5) * 0.8, zone, at?.side || 0);
       if (im && ch.grounded && !ch.attached) {
         ch.vx += dx * im.push;
         ch.vz += dz * im.push;
       }
     }
-    if (a.kind === 'dummy') g.range.hit(a.ref, amount, dx, dz, kind === 'bullet' ? this.hitAt : null);
+    // Limping, or a shaky aim, for a while.
+    if (!p && zone === 'leg') ch.lame(WOUND.leg, at.side);
+    else if (!p && zone === 'arm') ch.sore(WOUND.arm);
+    if (a.kind === 'dummy') g.range.hit(a.ref, amount, dx, dz, at);
     else if (a.kind === 'ped') g.peds.damage(a.ref, amount, dx, dz, byPlayer, kind, knock);
     else if (a.kind === 'cop') g.police.damageOfficer(a.ref, amount, dx, dz, byPlayer, kind, knock);
     else if (p) {
-      p.hurt(amount * (byPlayer ? 1 : g.missions?.active?.data?.armour ?? 1), kind === 'bullet' ? 'gun' : 'melee');
+      p.hurt(amount * (byPlayer ? 1 : g.missions?.active?.data?.armour ?? 1), at ? (zone === 'chest' || zone === 'belly' ? 'gun' : at.head ? 'head' : 'limb') : 'melee', dx, dz, zone);
       if (knock && p.state === 'foot') p.knock(dx * 3.5, dz * 3.5, 2.6);
       g.camRig.shake(kind === 'bullet' ? 0.12 : 0.2);
       if (g.settings.get('vibration')) navigator.vibrate?.(25);
@@ -654,43 +672,43 @@ export class CombatSystem {
   }
 
   /**
-   * Fires one shot (all pellets) of weapon `w` from a character towards (tx, ty, tz).
-   * `spreadMul` widens the cone (NPC inaccuracy). Returns true if something living was hit.
+   * Fires one shot (all pellets) of weapon `w` from a character at the point (tx, ty, tz). Bullets
+   * leave the muzzle; what stands between the shooter and the muzzle is in their way as well.
+   * `spreadMul` widens the cone. Returns true if something living was hit.
    */
   fire(shooterCh, w, tx, ty, tz, opts = {}) {
     const g = this.game;
     const byPlayer = !!opts.byPlayer;
+    const own = opts.ignoreVehicle || null;
     const h = shooterCh.heading;
     const fx = Math.sin(h);
     const fz = Math.cos(h);
-    const hs = shooterCh.look?.height || 1;
-    // Tracers start at the gun's muzzle; rays start at the chest so walls can't be shot through.
     let mx = shooterCh.x + fx * 0.62 - fz * 0.06;
-    let my = shooterCh.y + 1.36 * hs;
+    let my = shooterCh.y + 1.36 * (shooterCh.look?.height || 1);
     let mz = shooterCh.z + fz * 0.62 + fx * 0.06;
-    const piv = shooterCh.weaponMesh;
-    const mdl = shooterCh.anim?.weapon?.model;
-    if (piv?.parent && mdl) {
-      piv.updateWorldMatrix(true, false);
-      _mz.fromArray(mdl.points.muzzle).applyMatrix4(piv.matrixWorld);
-      if (Math.hypot(_mz.x - shooterCh.x, _mz.z - shooterCh.z) < 1.8) {
-        mx = _mz.x;
-        my = _mz.y;
-        mz = _mz.z;
-      }
+    if (this.gunPoint(shooterCh, 'muzzle') && Math.hypot(_mz.x - shooterCh.x, _mz.z - shooterCh.z) < 1.8) [mx, my, mz] = [_mz.x, _mz.y, _mz.z];
+    // From the body to the muzzle.
+    const ax = mx - shooterCh.x;
+    const az = mz - shooterCh.z;
+    const al = Math.hypot(ax, az);
+    const inWay = al > 0.05 ? this.trace(shooterCh.x, my, shooterCh.z, ax / al, 0, az / al, al, shooterCh, own) : null;
+    const stuck = inWay && !inWay.clear ? inWay : null;
+    let bx = tx - mx;
+    let by = ty - my;
+    let bz = tz - mz;
+    // (A target nearer than the muzzle: straight along the line from the body.)
+    if (bx * (tx - shooterCh.x) + bz * (tz - shooterCh.z) < 0.02) {
+      bx = tx - shooterCh.x || fx;
+      by = 0;
+      bz = tz - shooterCh.z || fz;
     }
-    const ox = shooterCh.x;
-    const oy = shooterCh.y + 1.36 * hs;
-    const oz = shooterCh.z;
-    let bx = tx - ox;
-    let by = ty - oy;
-    let bz = tz - oz;
     const bl = Math.hypot(bx, by, bz) || 1;
     bx /= bl;
     by /= bl;
     bz /= bl;
     const spread = w.spread * (opts.spreadMul ?? 1);
     let hitLiving = false;
+    let headLeft = HEAD.mostToPlayer;
     for (let k = 0; k < (w.pellets || 1); k++) {
       // Random direction inside the spread cone.
       const a = this.rng.next() * Math.PI * 2;
@@ -707,30 +725,29 @@ export class CombatSystem {
       dx /= dl;
       dy /= dl;
       dz /= dl;
-      const hit = this.trace(ox, oy, oz, dx, dy, dz, w.range, shooterCh, opts.ignoreVehicle || null);
-      const falloff = hit.t > w.range * 0.6 ? 0.7 : 1;
+      const hit = stuck || this.trace(mx, my, mz, dx, dy, dz, w.range, shooterCh, own);
+      const dmg = w.dmg * falloff(w, stuck ? 0 : hit.t) * (opts.dmgMul ?? 1);
       if (hit.actor?.kind === 'heli') {
-        hit.actor.hit(w.dmg * falloff, hit.x, hit.y, hit.z);
+        hit.actor.hit(dmg, hit.x, hit.y, hit.z);
         this.hitMarkT = 0.2;
       } else if (hit.actor) {
-        const a = hit.actor;
-        // Headshots (player shots only) do much more damage.
-        const head = byPlayer && !a.down && hit.y > a.ch.y + HEAD_Y * (a.ch.look?.height || 1);
-        const mul = head ? (w.scope ? 3 : 2.2) : 1;
-        this.hitAt = { y: hit.y, head };
-        this.damage(a, w.dmg * falloff * mul * (opts.dmgMul ?? 1), dx, dz, byPlayer, 'bullet', w.pellets > 1 && hit.t < 8);
+        const head = hit.zone === 'head';
+        let n = this.wound(hit.actor, hit.zone, dmg, byPlayer);
+        // (All the pellets of one shot together.)
+        if (head && hit.actor.kind === 'player') headLeft -= n = Math.min(n, headLeft);
+        this.strike(hit, n, dx, dz, byPlayer, w.pellets > 1 && hit.t < BLAST && !head);
         hitLiving = true;
         if (byPlayer) {
           this.hitMarkT = 0.2;
           if (head) {
+            if (this.headT < 0.6) g.audio?.play('hit', hit.x, hit.z);
             this.headT = 0.6;
-            if (k === 0) g.audio?.play('hit', hit.x, hit.z);
           }
         }
         if (!byPlayer && opts.onHitPlayer && hit.actor.kind === 'player') opts.onHitPlayer();
       } else if (hit.vehicle) {
         const v = hit.vehicle;
-        v.damage(w.dmg * 1.2 * (opts.dmgMul ?? 1));
+        v.damage(dmg * 1.2);
         g.fx?.burst('sparks', hit.x, hit.y, hit.z, 3);
         if (k === 0) g.audio?.play('ricochet', hit.x, hit.z);
         if (byPlayer && v.ai?.kind === 'traffic') v.ai.angry = 8;
@@ -743,7 +760,7 @@ export class CombatSystem {
         g.fx?.burst('dust', hit.x, hit.y, hit.z, 2, { spread: 0.3 });
         g.fx?.burst('sparks', hit.x, hit.y, hit.z, 2, { spread: 0.5 });
       }
-      if (k < 3) this.addTracer(mx, my, mz, hit.x, hit.y, hit.z, !byPlayer);
+      if (k < 3 && !stuck) this.addTracer(mx, my, mz, hit.x, hit.y, hit.z, !byPlayer);
     }
     g.fx?.burst('flash', mx + fx * 0.08, my, mz + fz * 0.08, 2);
     this.eject(w, shooterCh, mx, my, mz, fx, fz);
@@ -751,6 +768,38 @@ export class CombatSystem {
     if (byPlayer) this.reportGunfire(mx, mz);
     else g.peds?.panic(mx, mz, 30, 7);
     return hitLiving;
+  }
+
+  /** A bullet lands: `damage` with the place it hit. */
+  strike(hit, amount, dx, dz, byPlayer, knock = false) {
+    this.hitAt = { x: hit.x, y: hit.y, z: hit.z, zone: hit.zone, side: hit.side, head: hit.zone === 'head' };
+    this.damage(hit.actor, amount, dx, dz, byPlayer, 'bullet', knock);
+    this.hitAt = null;
+  }
+
+  /**
+   * One of the people of the game shoots at f: { x, y, z, ch (on foot) or v (their car), moving }.
+   * Whether it hits is drawn first, from the numbers of `kind` in NPC_FIRE; a miss goes past them.
+   */
+  npcShoot(ch, w, f, kind, own = null, level = 0) {
+    const N = NPC_FIRE[kind];
+    const base = Array.isArray(N.hit) ? N.hit[level] : N.hit;
+    const dx = f.x - ch.x;
+    const dz = f.z - ch.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const sore = ch.armT > 0;
+    const hit = this.rng.chance(clamp(base * (1 - d / N.far) * (f.moving ? NPC_FIRE.moving : 1) * (sore ? WOUND.aim : 1), NPC_FIRE.least, 0.6));
+    let { x, y, z } = f;
+    if (!f.v && f.ch) ({ x, y, z } = this.bodyPoint(f.ch, hit && this.rng.chance(NPC_FIRE.head) ? 'head' : 'chest'));
+    if (!hit) {
+      const [from, to] = NPC_FIRE.miss;
+      const off = (this.rng.chance(0.5) ? 1 : -1) * (from + this.rng.next() * (to - from));
+      x += (-dz / d) * off;
+      z += (dx / d) * off;
+      y += this.rng.next() * 0.9 - 0.2;
+    }
+    ch.animState.recoil = 1;
+    return this.fire(ch, w, x, y, z, { byPlayer: false, spreadMul: (hit ? 0.25 : 1) * (sore ? WOUND.spread : 1), dmgMul: N.dmg, ignoreVehicle: own });
   }
 
   /** A round fired at the player from the helicopter. */
@@ -771,7 +820,7 @@ export class CombatSystem {
     const n = Math.hypot(dx, dy, dz);
     (dx /= n), (dy /= n), (dz /= n);
     const hit = this.trace(from.x, oy, from.z, dx, dy, dz, l + 25);
-    if (hit.actor) this.damage(hit.actor, gun.dmg, dx, dz, false, 'bullet');
+    if (hit.actor) this.strike(hit, this.wound(hit.actor, hit.zone, gun.dmg, false), dx, dz, false);
     else if (hit.vehicle) {
       hit.vehicle.damage(gun.dmg * 1.6);
       g.fx?.burst('sparks', hit.x, hit.y, hit.z, 3);
@@ -954,8 +1003,7 @@ export class CombatSystem {
   aimPoint(a) {
     const ch = a.ch;
     if (a.kind === 'heli') return { x: a.x + a.vx * 0.03, y: a.y, z: a.z + a.vz * 0.03 };
-    const hs = ch.look?.height || 1;
-    return { x: ch.x + ch.vx * 0.05, y: ch.y + (a.down ? 0.3 : 1.25 * hs), z: ch.z + ch.vz * 0.05 };
+    return this.bodyPoint(ch);
   }
 
   /** Enters or leaves aim mode (over-the-shoulder camera, lock-on). */
@@ -1066,6 +1114,11 @@ export class CombatSystem {
     return true;
   }
 
+  /** How many times wider than its own the gun's cone is now: standing or not, aimed or not. */
+  spreadNow(w, ch, aimed) {
+    return (aimed ? 1 : w.hip) * speedSpread(ch.horizontalSpeed) * (ch.animState.crouch ? SPREAD.crouch : 1);
+  }
+
   /** Shoots once if the gun is ready (handles empty clips and reloading). */
   tryShoot(w, ap, spreadMul) {
     const g = this.game;
@@ -1109,10 +1162,12 @@ export class CombatSystem {
     if (L && (!this.valid(L) || Math.hypot(L.ch.x - ch.x, L.ch.z - ch.z) > w.range)) this.lock = null;
     if (this.lock && cam.aimManual) this.lock = null;
     cam.aimLock = this.lock ? this.aimPoint(this.lock) : null;
-    // Ray through the crosshair.
+    // What is in the middle of the picture (from as far ahead of the camera as the shooter stands:
+    // what is between the two does not count).
     const o = g.camera.position;
     g.camera.getWorldDirection(_dir);
-    const hit = this.trace(o.x, o.y, o.z, _dir.x, _dir.y, _dir.z, w.range + 6, ch);
+    const skip = Math.max(0, (ch.x - o.x) * _dir.x + (ch.y + 1.4 - o.y) * _dir.y + (ch.z - o.z) * _dir.z);
+    const hit = this.trace(o.x + _dir.x * skip, o.y + _dir.y * skip, o.z + _dir.z * skip, _dir.x, _dir.y, _dir.z, w.range + 2, ch);
     this.crossActor = hit.actor && hit.actor.kind !== 'player' ? hit.actor : null;
     const ap = this.lock ? this.aimPoint(this.lock) : { x: hit.x, y: hit.y, z: hit.z };
     this.aimPt = ap;
@@ -1130,7 +1185,7 @@ export class CombatSystem {
     this.target = this.lock;
     ch.mesh.visible = !(this.aimScope && cam.scopeIn > 0.5);
     if (attack && this.cool <= 0 && this.reloadT <= 0 && this.gunUp(ch) && Math.abs(wrapAngle(ch.heading - aimH)) < 0.9) {
-      this.tryShoot(w, ap, ch.horizontalSpeed > 1 ? 1.6 : 1);
+      this.tryShoot(w, ap, this.spreadNow(w, ch, true));
     }
   }
 
@@ -1172,7 +1227,7 @@ export class CombatSystem {
       } else s.aimPitch = 0;
       if (attack && this.cool <= 0 && this.reloadT <= 0 && this.gunUp(ch) && Math.abs(wrapAngle(ch.heading - aimH)) < 0.9) {
         const ap = tgt ? this.aimPoint(tgt) : { x: ch.x + Math.sin(aimH) * 30, y: ch.y + 1.3, z: ch.z + Math.cos(aimH) * 30 };
-        this.tryShoot(w, ap, w.hip * (ch.horizontalSpeed > 3 ? 1.4 : 1));
+        this.tryShoot(w, ap, this.spreadNow(w, ch, false));
       }
       this.emptyT -= dt;
     } else {
@@ -1383,6 +1438,7 @@ export class CombatSystem {
 
   // ------------------------------------------------------------------ system hooks
   update(dt) {
+    this.tick++;
     this.updatePlayer(dt);
     this.updatePickups(dt);
     const cam = this.game.camera.position;

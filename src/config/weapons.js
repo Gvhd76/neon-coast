@@ -36,7 +36,7 @@ export const GUNS = {
   },
   // شات‌گان
   shotgun: {
-    dmg: 14, pellets: 8, perSecond: 1, clip: 6, eff: 10, range: 30, spread: 0.075, hip: 1.25, reload: 3.2, kick: 0.11, length: 1.0,
+    dmg: 14, pellets: 8, perSecond: 1, clip: 6, eff: 10, range: 34, spread: 0.075, hip: 1.25, reload: 3.2, kick: 0.11, length: 1.0,
     // دانه‌دانه پر می‌شود: شروع، هر فشنگ، پمپ آخر (ثانیه)   loaded one by one: start, each shell, last pump (s)
     shells: { start: 0.32, each: 0.4, end: 0.48 },
     price: 2200, ammoPrice: 100, ammoPack: 18, maxAmmo: 96, start: 24,
@@ -72,6 +72,72 @@ export const HOLD = {
   draw: 0.34, // برداشتن تفنگ نو (ثانیه)                   seconds to draw the next one
   wall: 0.28, // فاصله‌ای که تفنگ در آن جمع می‌شود (متر)      distance over which a gun folds up at a wall (m)
 };
+
+// ---------------------------------------------------------------------------------------------
+// دمیج                                         damage
+
+// ضریب هر عضو                                  what a bullet does to each part of the body
+export const ZONES = { chest: 1, belly: 0.85, leg: 0.6, arm: 0.55 };
+
+export const HEAD = {
+  // تیر بازیکن به سر هر کس، با هر تفنگ و از هر فاصله‌ای، کشنده است (افت فاصله شاملش نمی‌شود)
+  // (the player's bullet to a head kills, whatever the gun and the distance)
+  toPlayer: 3.2, // تیر دیگران به سر بازیکن: چند برابر سینه       others' bullets to the player's head, against the chest
+  mostToPlayer: 55, // ولی یک شلیک بیشتر از این از جانش کم نمی‌کند   but one shot never takes more than this
+  others: 2.5, // تیر آدم‌های بازی به سر همدیگر                  the people of the game to each other
+};
+
+// افت دمیج: تا برد موثر کامل، بعد کم‌کم، و در چند برابر آن به چه سهمی می‌رسد (بعدش ثابت می‌ماند)
+// full up to the effective range, then less and less: `share` of it at `at` times that range, and beyond
+export const FALLOFF = { at: 2, share: 0.5 };
+
+export const falloff = (w, metres) => {
+  if (!w.eff || metres <= w.eff) return 1;
+  return Math.max(FALLOFF.share, 1 - ((1 - FALLOFF.share) * (metres - w.eff)) / (w.eff * (FALLOFF.at - 1)));
+};
+
+// پخش تیر: چند برابر عدد خود تفنگ                 how much wider the cone gets
+export const SPREAD = {
+  // [سرعت (متر بر ثانیه)، چند برابر]             [speed (m/s), times]
+  speed: [[0.4, 1], [1.6, 1.6], [5.5, 2.4]],
+  crouch: 0.65, // نشسته                          crouching
+};
+
+export const speedSpread = (v) => {
+  const S = SPREAD.speed;
+  if (v <= S[0][0]) return S[0][1];
+  for (let i = 1; i < S.length; i++) if (v < S[i][0]) return S[i - 1][1] + ((S[i][1] - S[i - 1][1]) * (v - S[i - 1][0])) / (S[i][0] - S[i - 1][0]);
+  return S[S.length - 1][1];
+};
+
+// زخم                                          wounds
+export const WOUND = {
+  leg: 6, // تیر به پا: چند ثانیه می‌لنگد            seconds of limping after a bullet in the leg
+  pace: 0.45, // سرعتش هنگام لنگیدن                share of their speed meanwhile
+  arm: 7, // تیر به بازو: چند ثانیه بد نشانه می‌گیرد   seconds of bad aim after a bullet in the arm
+  aim: 0.35, // احتمال زدنش چند برابر می‌شود          their chance to hit is multiplied by this
+  spread: 2.2, // و تیرش چند برابر پخش می‌شود         and their cone by this
+};
+
+// تیراندازی آدم‌های بازی                         how the people of the game shoot
+//   dmg   سهمی از دمیج تفنگ                      share of the gun's damage
+//   hit   احتمال زدن از نزدیک (پلیس: با هر ستاره)   chance to hit from close by (police: for each star)
+//   far   فاصله‌ای که این احتمال به صفر می‌رسد (متر)  where that chance runs out (m)
+export const NPC_FIRE = {
+  gang: { dmg: 0.5, hit: 0.42, far: 45 },
+  cop: { dmg: 0.42, hit: [0, 0, 0.3, 0.36, 0.42, 0.48, 0.5], far: 50 },
+  crook: { dmg: 0.4, hit: 0.34, far: 45 },
+  least: 0.05, // کمترین احتمال                    the least chance
+  moving: 0.58, // وقتی هدف می‌دود یا ماشینش راه می‌رود  against somebody on the move
+  head: 0.07, // سهم تیرهایی که به سر نشانه می‌روند     share of the hits that go for the head
+  miss: [0.55, 1.3], // تیر خطا از چند متری رد می‌شود     how far beside the target a miss goes (m)
+};
+
+// جان                                          health
+export const HEALTH = { enemy: 100 }; // خلافکار، پلیس و آدم‌های معمولی   crooks, officers and ordinary people
+
+// شات‌گان از نزدیک‌تر از این (متر) آدم را پرت می‌کند   a shotgun throws people over from nearer than this (m)
+export const BLAST = 8;
 
 // مشت و چوب                                    fists and the bat
 export const HAND = {

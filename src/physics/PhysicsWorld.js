@@ -6,6 +6,7 @@ import {
   pointInCollider,
   segmentVsObb,
   segmentVsCircle,
+  segmentVsSolid,
 } from './Collision.js';
 import { groundHeightAt, waterDepthAt, waterExit, WORLD, REACH, FOREST } from '../world/CityLayout.js';
 
@@ -98,6 +99,25 @@ export class PhysicsWorld {
         const y = y0 + (y1 - y0) * t;
         if (y >= c.yMin - 0.1 && y <= c.yMax + 0.1) best = t;
       }
+    }
+    return best;
+  }
+
+  /**
+   * The way of a bullet: like `raycast`, but the solids have tops as well, so nothing comes down
+   * through the top of a low wall. Kerbs and the like (lower than `minTop`) do not count.
+   */
+  bulletCast(x0, y0, z0, x1, y1, z1, minTop = 0.3) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dz = z1 - z0;
+    const list = this.grid.query(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), LIST);
+    let best = 1;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (c.yMax < minTop || c.noRay) continue;
+      const t = segmentVsSolid(x0, y0, z0, dx, dy, dz, c);
+      if (t < best) best = t;
     }
     return best;
   }

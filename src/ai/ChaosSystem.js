@@ -6,6 +6,7 @@ import { RNG, clamp, damp, lerp, wrapAngle, formatMoney } from '../core/math.js'
 import { SERVICES, waterDepthAt } from '../world/CityLayout.js';
 import { addStrings, t } from '../core/i18n.js';
 import { CHAOS, MELEE } from '../config/tuning.js';
+import { HEALTH } from '../config/weapons.js';
 
 addStrings('en', {
   chaos: 'City chaos',
@@ -185,7 +186,7 @@ export class ChaosSystem {
     p.agent = a;
     p.extra = true;
     p.phone = false;
-    p.health = a.side === 'cop' ? 120 : 110;
+    p.health = HEALTH.enemy;
     a.ped = p;
     holdWeapon(p.ch, a.weapon);
   }
@@ -1476,19 +1477,7 @@ export class ChaosSystem {
     if (a.los && a.fireT <= 0 && f.player && !g.turns.ask('shoot', a, g.world.time, 2.2, 1.4)) a.fireT = 0.25; // (a few at a time)
     if (a.los && a.fireT <= 0 && Math.abs(wrapAngle(ch.heading - p.faceH)) < 0.35) {
       a.fireT = w.rate + 0.35 + this.rng.next() * 0.6;
-      let ax = f.x;
-      let ay = f.y;
-      let az = f.z;
-      const hit = this.rng.chance(clamp(0.34 * (1 - f.d / 45), 0.05, 0.34));
-      if (!hit) {
-        const k = this.rng.next() * Math.PI * 2;
-        const r = 1 + this.rng.next() * 1.3;
-        ax += Math.cos(k) * r;
-        az += Math.sin(k) * r;
-        ay += this.rng.next() * 0.7;
-      }
-      s.recoil = 1;
-      g.combat.fire(ch, w, ax, ay, az, { byPlayer: false, spreadMul: hit ? 0.25 : 1, dmgMul: 0.4, ignoreVehicle: a.cover?.v || null });
+      g.combat.npcShoot(ch, w, f, 'crook', a.cover?.v || null);
     }
     return [out, 0];
   }

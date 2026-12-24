@@ -1082,6 +1082,36 @@ try {
         return g.range.last ? g.range.last.d : 0;
       });
     }
+    // Every part of the body by its own number; a head from afar with the weakest gun.
+    const parts = {};
+    C.select('rifle');
+    const D1 = g.range.dummies[1];
+    const at = (zone, side, id = 'rifle', d = D1) => {
+      C.select(id);
+      g.range.raise(d, true);
+      run(3);
+      g.range.last = null;
+      const q = C.bodyPoint(d.ch, zone, side);
+      C.fire(g.player.ch, C.weapon, q.x, q.y, q.z, { byPlayer: true, spreadMul: 0 });
+      const hurt = [d.ch.legT > 0, d.ch.armT > 0].map(Number).join('');
+      run(1);
+      return g.range.last ? `${g.range.last.zone}${g.range.last.d}${hurt}${d.state === 'dead' ? '!' : ''}` : '-';
+    };
+    for (const [zone, side] of [['chest', 0], ['belly', 0], ['leg', 1], ['arm', -1]]) parts[zone] = at(zone, side);
+    parts.head = at('head', 0, 'pistol', g.range.dummies[3]);
+    // Behind a low wall: the legs are safe, the chest is not. Behind a tall one: nothing gets through.
+    const cover = [];
+    const [px, pz] = [g.player.ch.x, g.player.ch.z];
+    for (const [x, z, zone, side] of [[-117.4, 288, 'leg', 1], [-117.4, 288, 'chest', 0], [-123, 300.5, 'chest', 0]]) {
+      D1.x = x;
+      D1.z = z - 1.2;
+      g.player.ch.teleport(x, z + 5, Math.PI);
+      run(40);
+      cover.push(at(zone, side));
+    }
+    [D1.x, D1.z] = [-118.4, 297];
+    g.player.ch.teleport(px, pz, Math.PI);
+    g.range.raise(D1, true);
     // The hands stay on every gun while it is drawn, aimed, run with, fired and loaded; the guns not in use are worn.
     const hold = {};
     const ch = g.player.ch;
@@ -1139,9 +1169,11 @@ try {
     C.load({ arsenal, armor: 0 });
     const old = [C.cur, C.ammo.rifle, C.clip.rifle, C.ammo.pistol].join();
     C.load(here);
-    return { before, after, guns: guns.length, hits, fell, up, look, hold, kept, wanted, on: g.range.on, saving: g.save.enabled, view: !!g.engine.view, old };
+    return { before, after, parts, cover, guns: guns.length, hits, fell, up, look, hold, kept, wanted, on: g.range.on, saving: g.save.enabled, view: !!g.engine.view, old };
   });
   check('shooting range: six guns reach the dummies, which get up again', range.guns === 6 && Object.values(range.hits).every((h) => h[0] > 0 && h[1] > 0) && range.hits.sniper[3] > 0 && range.fell === 'dead' && range.up === 'up' && !!range.look, JSON.stringify(range.hits));
+  check('damage: chest, belly, leg and arm count by their own share, a head shot kills at 60 m, wounds follow', Object.values(range.parts).join() === 'chest3000,belly2600,leg1810,arm1701,head10000!', JSON.stringify(range.parts));
+  check('bullets do not pass through covers, low or tall', range.cover[0] === '-' && range.cover[1].startsWith('chest') && range.cover[2] === '-', JSON.stringify(range.cover));
   check('both hands stay on every gun, the others are worn, shells go in one by one', range.hold.off < 0.03 && range.hold.worn >= 3 && !range.hold.short && !range.hold.nan && range.hold.shells >= 1 && range.hold.shells < 6, JSON.stringify(range.hold));
   check('shooting range: nothing done there is kept', range.before === range.after && range.kept && !range.wanted && !range.on && range.saving && !range.view, JSON.stringify([range.before, range.after, range.kept, range.wanted, range.saving]));
   check('old saves: the M4 is now the rifle, with its ammunition', range.old === 'rifle,55,30,20', range.old);

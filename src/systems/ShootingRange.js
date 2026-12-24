@@ -3,13 +3,14 @@ import { Character } from '../entities/Character.js';
 import { POLICE_LOOK } from '../entities/CharacterModel.js';
 import { WEAPONS, ORDER, createWeaponMesh } from '../combat/Weapons.js';
 import { GunMotion } from '../combat/guns/GunMotion.js';
+import { hitboxes, placeHitboxes } from '../combat/Hitboxes.js';
 import { GUNS, RANGE } from '../config/weapons.js';
 import { makeOBB } from '../physics/Collision.js';
 import { groundHeightAt } from '../world/CityLayout.js';
 import { viewport } from '../ui/Viewport.js';
 import { ICONS } from '../ui/icons.js';
 import { t, addStrings, num, localizeDigits } from '../core/i18n.js';
-import { clamp, damp } from '../core/math.js';
+import { clamp, damp, dampAngle } from '../core/math.js';
 
 addStrings('en', {
   range: 'Shooting range',
@@ -18,8 +19,12 @@ addStrings('en', {
   rgExit: 'Leave',
   rgNone: 'dummies at {n} m',
   rgLast: '{z} · {m} m · damage {d} · health {h}',
-  rgHead: 'Head',
-  rgBody: 'Body',
+  rg_head: 'Head',
+  rg_chest: 'Chest',
+  rg_belly: 'Belly',
+  rg_arm: 'Arm',
+  rg_leg: 'Leg',
+  rg_body: 'Body',
   rgMetres: '{n} m',
   rgComma: ', ',
   rgShoot: 'Fire',
@@ -42,8 +47,12 @@ addStrings('fa', {
   rgExit: 'خروج',
   rgNone: 'آدمک‌ها در {n} متری',
   rgLast: '{z} · {m} متر · دمیج {d} · جان {h}',
-  rgHead: 'سر',
-  rgBody: 'بدن',
+  rg_head: 'سر',
+  rg_chest: 'سینه',
+  rg_belly: 'شکم',
+  rg_arm: 'بازو',
+  rg_leg: 'پا',
+  rg_body: 'بدن',
   rgMetres: '{n} متر',
   rgComma: '، ',
   rgShoot: 'شلیک',
@@ -98,7 +107,11 @@ const DUMMY_LOOK = {
   acc: [],
 };
 
+/** Colours of the hit boxes. */
+const ZONE_COLORS = { head: '#ff3b3b', chest: '#ff9a1f', belly: '#ffe23a', arm: '#38b8ff', leg: '#49e07a' };
+
 const V = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * «میدان تیر» of the hidden test menu: every gun with endless ammunition, dummies at the distances
@@ -216,10 +229,8 @@ export class ShootingRange {
     const line = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.05, 0.1), new THREE.MeshStandardMaterial({ color: '#d23b3b', roughness: 0.7 }));
     line.position.set(LINE.x, groundHeightAt(LINE.x, LINE.z - 0.7) + 0.01, LINE.z - 0.7);
     root.add(line);
-    this.boxMats = [
-      new THREE.MeshBasicMaterial({ color: '#37b6ff', transparent: true, opacity: 0.28, depthWrite: false }),
-      new THREE.MeshBasicMaterial({ color: '#ff4242', transparent: true, opacity: 0.4, depthWrite: false }),
-    ];
+    this.boxMats = {};
+    for (const [zone, color] of Object.entries(ZONE_COLORS)) this.boxMats[zone] = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.42, depthWrite: false });
     RANGE.distances.forEach((m, i) => {
       const x = LANES[i % LANES.length];
       const z = LINE.z - m;
@@ -235,10 +246,9 @@ export class ShootingRange {
       d.box = new THREE.Group();
       d.box.visible = false;
       root.add(d.box);
-      for (const [k, [y0, y1, r]] of g.combat.hitZones(ch).entries()) {
-        const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 18), this.boxMats[k]);
-        c.position.y = (y0 + y1) / 2;
-        d.box.add(c);
+      for (const c of hitboxes(ch)) {
+        const len = Math.hypot(c.a[0] - c.b[0], c.a[1] - c.b[1], c.a[2] - c.b[2]);
+        d.box.add(new THREE.Mesh(new THREE.CapsuleGeometry(c.r, len, 5, 14), this.boxMats[c.zone]));
       }
     });
     // Damage numbers.
@@ -278,7 +288,7 @@ export class ShootingRange {
         <button data-rg="look">${t('rgLook')}</button>
         <button class="out" data-rg="exit">${t('rgExit')}</button>
       </div>
-      <div class="rg-last">${t('w_' + cur)} — ${l ? t('rgLast', { z: t(l.head ? 'rgHead' : 'rgBody'), m: num(l.m), d: num(l.d), h: num(l.h) }) : t('rgNone', { n: RANGE.distances.map(num).join(t('rgComma')) })}</div>`;
+      <div class="rg-last">${t('w_' + cur)} — ${l ? t('rgLast', { z: t('rg_' + l.zone), m: num(l.m), d: num(l.d), h: num(l.h) }) : t('rgNone', { n: RANGE.distances.map(num).join(t('rgComma')) })}</div>`;
     if (html === this.html) return;
     this.html = html;
     this.bar.innerHTML = html;
@@ -296,15 +306,18 @@ export class ShootingRange {
     const s = d.ch.animState;
     s.mode = 'locomotion';
     s.speed = 0;
+    s.fall = null;
+    d.ch.legT = d.ch.armT = 0;
     if (now) d.ch.teleport(d.x, d.z, 0);
   }
 
-  /** A bullet (or a fist) landed; at: { y, head, m } from the combat code. */
+  /** A bullet (or a fist) landed; at: { x, y, z, zone, side, head } from the combat code. */
   hit(d, amount, dx, dz, at) {
     d.health = Math.max(0, d.health - amount);
     const q = this.pend.get(d) || { d: 0, head: false };
     q.d += amount;
     q.head ||= !!at?.head;
+    if (!q.zone || at?.head) q.zone = at?.zone || 'body';
     q.y = at?.y ?? d.ch.y + 1.3;
     q.m = Math.hypot(this.game.player.x - d.ch.x, this.game.player.z - d.ch.z);
     this.pend.set(d, q);
@@ -312,8 +325,8 @@ export class ShootingRange {
     d.state = 'dead';
     d.t = RANGE.back;
     d.ch.animState.mode = 'dead';
-    d.ch.vx += dx * 1.6;
-    d.ch.vz += dz * 1.6;
+    if (at) d.ch.fall(dx, dz, at);
+    else (d.ch.vx += dx * 1.6), (d.ch.vz += dz * 1.6);
   }
 
   hideNumber(n) {
@@ -342,6 +355,7 @@ export class ShootingRange {
       if (d.state === 'up') {
         c.x = damp(c.x, d.x, 3, dt);
         c.z = damp(c.z, d.z, 3, dt);
+        c.heading = dampAngle(c.heading, 0, 5, dt);
       }
       c.animState.speed = 0;
       d.actor.down = d.state !== 'up';
@@ -351,7 +365,7 @@ export class ShootingRange {
       Object.assign(n, { t: RANGE.number, x: d.ch.x + (Math.random() - 0.5) * 0.5, y: q.y + 0.25, z: d.ch.z });
       n.el.textContent = num(Math.round(q.d));
       n.el.className = `on${q.head ? ' head' : ''}${d.health <= 0 ? ' kill' : ''}`;
-      this.last = { head: q.head, d: Math.round(q.d), h: Math.round(d.health), m: Math.round(q.m) };
+      this.last = { zone: q.zone, head: q.head, d: Math.round(q.d), h: Math.round(d.health), m: Math.round(q.m) };
     }
     this.pend.clear();
     this.say();
@@ -362,8 +376,13 @@ export class ShootingRange {
     for (const d of this.dummies) {
       d.ch.sync(dt);
       d.ch.animate(dt);
-      d.box.visible = this.boxes && d.state === 'up';
-      if (d.box.visible) d.box.position.set(d.ch.x, d.ch.y, d.ch.z);
+      d.box.visible = this.boxes;
+      if (!this.boxes) continue;
+      placeHitboxes(d.ch).forEach((c, i) => {
+        const m = d.box.children[i];
+        m.position.set((c.wa[0] + c.wb[0]) / 2, (c.wa[1] + c.wb[1]) / 2, (c.wa[2] + c.wb[2]) / 2);
+        m.quaternion.setFromUnitVectors(UP, V.set(c.wb[0] - c.wa[0], c.wb[1] - c.wa[1], c.wb[2] - c.wa[2]).normalize());
+      });
     }
     const cam = this.game.camera;
     for (const n of this.numbers) {

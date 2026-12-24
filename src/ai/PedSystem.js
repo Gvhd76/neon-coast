@@ -8,6 +8,7 @@ import { holdWeapon } from '../combat/Weapons.js';
 import { PedGraph } from './PedGraph.js';
 import { RNG, clamp, damp, dampAngle, wrapAngle } from '../core/math.js';
 import { MELEE, AI } from '../config/tuning.js';
+import { HEALTH } from '../config/weapons.js';
 import { groundHeightAt, waterDepthAt, PROMENADE, SERVICES, GANG_TURFS } from '../world/CityLayout.js';
 
 const RUN = 5.0;
@@ -129,7 +130,8 @@ export class PedSystem {
     ch.ignoreVehicle = null;
     ch.animState.mode = 'locomotion';
     ch.animState.speed = 0;
-    Object.assign(ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0, duck: 0 });
+    Object.assign(ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0, duck: 0, limp: 0, fall: null });
+    ch.legT = ch.armT = 0;
     holdWeapon(ch, null);
     p.agent = null;
     Object.assign(p, {
@@ -163,6 +165,7 @@ export class PedSystem {
       scene: null, // the queue or stall they belong to (StreetScenes.js)
       weapon: null,
       dropped: false,
+      fell: false,
       crimeAt: -1e9,
       faceH: undefined,
       los: false,
@@ -465,7 +468,7 @@ export class PedSystem {
   }
 
   damage(p, amount, dx, dz, byPlayer, kind, knock = false) {
-    if (!p.active || p.state === 'dead') return;
+    if (!p.active || p.state === 'dead' || p.fell) return;
     const g = this.game;
     const ch = p.ch;
     if (p.state === 'sit') this.standUp(p);
@@ -473,7 +476,15 @@ export class PedSystem {
     p.health -= amount;
     if (p.agent) p.health = Math.max(p.agent.spare || (byPlayer ? -999 : 12), p.health);
     const dead = p.health <= 0;
-    if (dead || knock) {
+    if (dead && kind === 'bullet' && !knock) {
+      // Shot: goes down where they stand, each time in another way.
+      p.fell = true;
+      ch.fall(dx, dz, g.combat.hitAt);
+      p.state = 'down';
+      p.t = 1;
+      this.clearCombatAnim(p);
+    } else if (dead || knock) {
+      p.fell = dead;
       const f = kind === 'bullet' ? 1.8 : kind === 'bat' ? 4.2 : 3.2;
       ch.vx = dx * f;
       ch.vz = dz * f;
@@ -677,22 +688,7 @@ export class PedSystem {
       if (p.los && facing && p.atkCd <= 0 && d < w.range * 0.85) {
         p.atkCd = w.rate * (w.id === 'smg' ? 1 : 1) + 0.7 + this.rng.next() * 0.8;
         const moving = (inCar ? pl.vehicle.speed : pl.ch.horizontalSpeed) > 3;
-        const acc = clamp(0.42 * (1 - d / 45) * (moving ? 0.55 : 1), 0.06, 0.5);
-        let ax = pl.x;
-        let ay = py;
-        let az = pl.z;
-        let spreadMul = 0.25;
-        if (!this.rng.chance(acc)) {
-          // Miss: aim past the player.
-          const a = this.rng.next() * Math.PI * 2;
-          const r = 1.2 + this.rng.next() * 1.4;
-          ax += Math.cos(a) * r;
-          az += Math.sin(a) * r;
-          ay += this.rng.next() * 0.8;
-          spreadMul = 1;
-        }
-        s.recoil = 1;
-        combat.fire(ch, w, ax, ay, az, { byPlayer: false, spreadMul, dmgMul: 0.5 });
+        combat.npcShoot(ch, w, { x: pl.x, y: py, z: pl.z, ch: pl.ch, v: inCar ? pl.vehicle : null, moving }, 'gang');
       }
     } else {
       s.aim = 0;
@@ -775,7 +771,7 @@ export class PedSystem {
       }
       const p = this.obtain(pt.x, pt.z, true);
       p.gang = turf;
-      p.health = 110;
+      p.health = HEALTH.enemy;
       p.spotX = turf.x + this.rng.range(-1.5, 1.5);
       p.spotZ = turf.z + this.rng.range(-1.5, 1.5);
       p.weapon = this.rng.chance(0.5) ? 'pistol' : 'bat';
@@ -824,7 +820,7 @@ export class PedSystem {
       const p = this.obtain(x, z, true);
       p.gang = turf;
       p.state = 'hang';
-      p.health = 130;
+      p.health = HEALTH.enemy;
       p.spotX = x;
       p.spotZ = z;
       p.weapon = i === 0 || this.rng.chance(0.35) ? 'pistol' : this.rng.chance(0.6) ? 'bat' : null;
@@ -1349,8 +1345,8 @@ export class PedSystem {
     if (state === 'fight' || state === 'hang' || ((state === 'chaos' || state === 'act') && p.faceH !== undefined)) {
       if (p.faceH !== undefined) ch.heading = dampAngle(ch.heading, p.faceH, state === 'hang' ? 4 : 12, dt);
     } else if (Math.abs(tvx) + Math.abs(tvz) > 0.05) ch.heading = dampAngle(ch.heading, Math.atan2(tvx, tvz), state === 'dodge' ? 14 : 8, dt);
-    ch.vx = damp(ch.vx, tvx, accel, dt);
-    ch.vz = damp(ch.vz, tvz, accel, dt);
+    ch.vx = damp(ch.vx, tvx * ch.pace, accel, dt);
+    ch.vz = damp(ch.vz, tvz * ch.pace, accel, dt);
     ch.blocked = false;
     if (p.far) {
       ch.x += ch.vx * dt;

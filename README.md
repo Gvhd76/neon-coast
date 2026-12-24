@@ -379,6 +379,15 @@ through its scope.
 - **Loading (v1.25)**: the left hand pulls the magazine, drops it, brings a new one from the belt, seats it
   and works the charging handle, slide or (right hand) the sniper's bolt; the revolver swings open, drops its
   cases and takes a speed loader; the shotgun takes one shell after the other and can be fired in between.
+- **Shots and damage (v1.26)**: `combat/Hitboxes.js` gives everybody 18 capsules fixed to the bones (head,
+  chest, belly, arms, legs), and bullets hit nothing else. The middle of the picture finds the point aimed
+  at, then the bullet flies there from the muzzle, so walls and covers in between stop it
+  (`PhysicsWorld.bulletCast`, which also knows the tops of low walls). Chest 1, belly 0.85, leg 0.6, arm
+  0.55; full up to the effective range, half at twice that. The player's bullet to a head kills at any
+  distance (people the story needs give up instead); one to the player's head hurts badly but never takes
+  more than 55. A hit leg limps, a hit arm spoils the aim for a while. All numbers: `config/weapons.js`.
+- **Falls (v1.26)**: `entities/Falls.js` makes up each fall from where the bullet hit and came from: back,
+  crumpling, onto the knees, doubled up, spun round or forwards, never twice the same.
 - **Worn guns (v1.25)**: the guns you own hang on the belt and across the back (two of each, those used last
   first), one draw call each, and are drawn from there and put back. Officers wear their pistol on the hip.
 - **Brass and reload sounds (v1.5.1)**: every shot throws a brass case out to the right of the

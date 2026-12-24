@@ -9,6 +9,7 @@ import { inForest, forestLane } from '../world/Wilds.js';
 import { t } from '../core/i18n.js';
 import { WEAPONS, holdWeapon, wearGuns, showGun, showWorn } from '../combat/Weapons.js';
 import { POLICE, AI, HELI, REWARDS } from '../config/tuning.js';
+import { HEALTH } from '../config/weapons.js';
 import { canSee } from './Mind.js';
 import { view } from './PedMind.js';
 import { coverSpot, sendRound, flankGoal } from './Tactics.js';
@@ -20,7 +21,7 @@ const VIEW = Object.fromEntries(['cop', 'copSearch', 'copCar', 'copCarSearch'].m
 const EYE = { x: 0, y: 0, z: 0 };
 const AT = { x: 0, y: 0, z: 0 };
 
-const { units: UNITS, crimes: CRIMES, accuracy: ACCURACY, officerRun: OFFICER_RUN } = POLICE;
+const { units: UNITS, crimes: CRIMES, officerRun: OFFICER_RUN } = POLICE;
 
 // (The walking helpers of the pedestrians keep their detour in these fields.)
 const patrolBody = (o) => {
@@ -435,6 +436,7 @@ export class PoliceSystem {
     wearGuns(o.ch, [o.weapon]);
     if (o.ch.weaponMesh) o.ch.weaponMesh.visible = false;
     Object.assign(o.ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0 });
+    Object.assign(o.ch.animState, { limp: 0, fall: null });
     Object.assign(o, { patrol: false, fireT: 0.6 + this.rng.next(), los: false, losT: 0, dropped: false, sees: true, seeT: 0, flank: null, check: null, cover: null, coverT: 0, look: null, wait: 0 });
     return o;
   }
@@ -452,7 +454,7 @@ export class PoliceSystem {
     const z = v.z - ox * s + lz * c;
     o.ch.teleport(x, z, v.h + side * Math.PI * 0.5);
     o.ch.ignoreVehicle = v;
-    Object.assign(o, { unit: u, state: 'chase', t: 0, health: 100, hitCd: 0, side, punchT: 0, animAcc: 0 });
+    Object.assign(o, { unit: u, state: 'chase', t: 0, health: HEALTH.enemy, hitCd: 0, side, punchT: 0, animAcc: 0, dropped: false });
     o.ch.animState.mode = 'locomotion';
     u.out.push(o);
     this.officers.push(o);
@@ -480,12 +482,17 @@ export class PoliceSystem {
 
   /** Bullet, punch or bat hit (from the combat system). */
   damageOfficer(o, amount, dx, dz, byPlayer, kind, knock = false) {
-    if (o.state === 'dead') return;
+    if (o.state === 'dead' || o.health <= 0) return;
     const g = this.game;
     const ch = o.ch;
     o.health -= amount;
     const dead = o.health <= 0;
-    if (dead || knock) {
+    if (dead && kind === 'bullet' && !knock) {
+      ch.fall(dx, dz, g.combat.hitAt);
+      ch.animState.aim = 0;
+      o.state = 'dead';
+      o.t = 0;
+    } else if (dead || knock) {
       const f = kind === 'bullet' ? 1.8 : kind === 'bat' ? 4 : 3;
       ch.vx = dx * f;
       ch.vz = dz * f;
@@ -579,7 +586,7 @@ export class PoliceSystem {
       const o = this.takeOfficer();
       o.ch.teleport(pt.x, pt.z, this.rng.next() * Math.PI * 2);
       o.ch.ignoreVehicle = null;
-      Object.assign(o, { unit: null, state: 'patrol', patrol: true, t: 0, health: 100, hitCd: 0, side: 1, punchT: 0, animAcc: 0, node: pt.edge.b, prev: pt.edge.a });
+      Object.assign(o, { unit: null, state: 'patrol', patrol: true, t: 0, health: HEALTH.enemy, hitCd: 0, side: 1, punchT: 0, animAcc: 0, dropped: false, node: pt.edge.b, prev: pt.edge.a });
       o.ch.animState.mode = 'locomotion';
       this.officers.push(o);
       return o;
@@ -1042,21 +1049,7 @@ export class PoliceSystem {
             if (o.fireT <= 0 && Math.abs(wrapAngle(ch.heading - face)) < 0.35) {
               o.fireT = (w.id === 'smg' || w.id === 'rifle' ? 0.35 : w.rate) + 0.55 + this.rng.next() * 0.7;
               const moving = (pvs ? pvs.speed : p.ch.horizontalSpeed) > 3;
-              const acc = clamp(ACCURACY[this.stars] * (1 - d0 / 50) * (moving ? 0.6 : 1), 0.05, 0.55);
-              let ax = p.x;
-              let ay = py;
-              let az = p.z;
-              let spreadMul = 0.25;
-              if (!this.rng.chance(acc)) {
-                const a = this.rng.next() * Math.PI * 2;
-                const r = 1.1 + this.rng.next() * 1.5;
-                ax += Math.cos(a) * r;
-                az += Math.sin(a) * r;
-                ay += this.rng.next() * 0.8;
-                spreadMul = 1;
-              }
-              s.recoil = 1;
-              combat.fire(ch, w, ax, ay, az, { byPlayer: false, spreadMul, dmgMul: 0.42, ignoreVehicle: o.unit?.v || null });
+              combat.npcShoot(ch, w, { x: p.x, y: py, z: p.z, ch: p.ch, v: pvs || null, moving }, 'cop', o.unit?.v || null, this.stars);
             }
             break;
           }
@@ -1153,6 +1146,11 @@ export class PoliceSystem {
         return false;
       case 'dead':
         s.mode = 'dead';
+        if (o.t < 1.5) {
+          ch.vx = damp(ch.vx, 0, 5, dt);
+          ch.vz = damp(ch.vz, 0, 5, dt);
+          g.physics.moveCharacter(ch, dt);
+        }
         if (o.t > 25 && !g.isVisible(ch.x, 1, ch.z, 1)) this.releaseOfficer(o);
         else this.animate(o, dt);
         return false;
@@ -1165,8 +1163,8 @@ export class PoliceSystem {
     // (A pistol stays in the holster until it is needed; long guns are always in the hands.)
     showGun(ch, s.aim > 0 || WEAPONS[o.weapon]?.cls === 'rifle');
     showWorn(ch);
-    ch.vx = damp(ch.vx, tvx, 9, dt);
-    ch.vz = damp(ch.vz, tvz, 9, dt);
+    ch.vx = damp(ch.vx, tvx * ch.pace, 9, dt);
+    ch.vz = damp(ch.vz, tvz * ch.pace, 9, dt);
     g.physics.moveCharacter(ch, dt);
     g.physics.collideCharacterVehicles(ch);
     if (ch.ignoreVehicle && o.t > 1) ch.ignoreVehicle = null;

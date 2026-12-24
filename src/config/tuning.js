@@ -247,7 +247,6 @@ export const POLICE = {
     'aid-crooks': [2, 0.8, 1],
     gunfire: [1, 0.4, 0.6],
   },
-  accuracy: [0, 0, 0.3, 0.36, 0.42, 0.48, 0.5], // officers' aim by star level
   officerRun: 6.1, // m/s
   roadblockStars: 3,
   // Getting away: seconds out of sight before they start searching, then until they give up.
