@@ -1,37 +1,5 @@
-import { waterDepthAt } from '../world/CityLayout.js';
-
-// Fighting sense shared by gangs, crooks and police: where to hide and how to come round the side.
-
-const VEH = [];
-
-/**
- * The nearest place behind a standing car, out of the line of fire of `from`: { x, z, v } or null.
- * `side` shifts the spot along the car, so that two can hide behind the same one.
- */
-export function coverSpot(game, ch, from, side = 0, reach = 15) {
-  let best = null;
-  let bd = reach;
-  for (const v of game.vehicles.near(ch.x, ch.z, reach, VEH)) {
-    if (v.speed > 1 || v.bike || v.driver === 'player') continue;
-    const dx = v.x - from.x;
-    const dz = v.z - from.z;
-    const l = Math.hypot(dx, dz);
-    if (l < 3) continue;
-    const ux = dx / l;
-    const uz = dz / l;
-    const f = Math.abs(ux * Math.sin(v.h) + uz * Math.cos(v.h));
-    const r = Math.abs(ux * Math.cos(v.h) - uz * Math.sin(v.h));
-    const ext = Math.min(v.halfLength / Math.max(0.001, f), v.halfWidth / Math.max(0.001, r)) + 0.65;
-    const x = v.x + ux * ext - uz * side;
-    const z = v.z + uz * ext + ux * side;
-    const d = Math.hypot(x - ch.x, z - ch.z);
-    if (d < bd && waterDepthAt(x, z) < 0.2 && game.physics.lineOfSight(ch.x, ch.y + 1.2, ch.z, x, ch.y + 1.2, z)) {
-      bd = d;
-      best = { x, z, v };
-    }
-  }
-  return best;
-}
+// Fighting sense shared by gangs, crooks and police: how to come round the side.
+// (Where to hide: Gunner.js.)
 
 /**
  * A point `dist` metres from the target, `angle` radians round it from where the attacker's

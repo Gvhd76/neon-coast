@@ -35,6 +35,8 @@ export class TouchControls {
         <button class="tb tb-aim" data-a="aim" aria-label="Aim">${ICONS.aim}</button>
         <button class="tb tb-jump" data-a="jump" aria-label="Jump">${ICONS.jump}</button>
         <button class="tb tb-sprint" data-a="sprint" aria-label="Sprint">${ICONS.sprint}</button>
+        <button class="tb tb-crouch" data-a="crouch" aria-label="Crouch">${ICONS.crouch}</button>
+        <button class="tb tb-cover ctx" data-a="cover" aria-label="Take cover">${ICONS.cover}</button>
         <button class="tb tb-enter ctx" data-a="enter" aria-label="Enter vehicle">${ICONS.car}</button>
         <button class="tb tb-action ctx" data-a="action" aria-label="Interact">${ICONS.hand}</button>
       </div>
@@ -212,7 +214,10 @@ export class TouchControls {
   }
 
   /** Contextual buttons (enter car / interact) only show when useful. */
-  setContext({ canEnter = false, canAct = false, actLabel = '' } = {}) {
+  setContext({ canEnter = false, canAct = false, actLabel = '', canCover = false, covered = false, crouched = false } = {}) {
+    this.el.classList.toggle('can-cover', canCover || covered);
+    this.el.classList.toggle('covered', covered);
+    this.el.classList.toggle('crouched', crouched);
     this.el.classList.toggle('can-enter', canEnter);
     this.el.classList.toggle('can-act', canAct);
     if (actLabel !== this._actLabel) {

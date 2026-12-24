@@ -1,12 +1,13 @@
 import { gangAppearance, policeAppearance, prepareLook } from '../entities/CharacterModel.js';
-import { coverSpot, flankPoint } from './Tactics.js';
+import { flankPoint } from './Tactics.js';
+import { behind, leaveCover, eyeOf } from './Gunner.js';
 import { PathFollower, steerTo, speedControl, obstacleAhead } from './Driver.js';
 import { WEAPONS, holdWeapon } from '../combat/Weapons.js';
 import { RNG, clamp, damp, lerp, wrapAngle, formatMoney } from '../core/math.js';
 import { SERVICES, waterDepthAt } from '../world/CityLayout.js';
 import { addStrings, t } from '../core/i18n.js';
 import { CHAOS, MELEE } from '../config/tuning.js';
-import { HEALTH } from '../config/weapons.js';
+import { HEALTH, NPC_COVER } from '../config/weapons.js';
 
 addStrings('en', {
   chaos: 'City chaos',
@@ -1396,13 +1397,12 @@ export class ChaosSystem {
     }
   }
 
-  /** The nearest place behind a car, out of the line of fire of `from`. Kept in a.cover. */
+  /** Something to hide behind from `from`? Kept in a.cover. */
   findCover(a, from) {
-    // (Side by side, when two hide behind the same car.)
-    const best = coverSpot(this.game, a.ped.ch, from, (a.ev.agents.filter((b) => b.side === a.side).indexOf(a) - 0.5) * 1.1);
-    a.cover = best;
-    a.coverT = 2.5;
-    return best;
+    const C = this.game.combat.covers;
+    if (a.cover && C.good(a.cover, from)) return a.cover;
+    leaveCover(this.game, a);
+    return (a.cover = C.spot(a, a.ped.ch, from, this.game.combat.clock));
   }
 
   /** Is this the second man of a side (then: the partner who leads), or the lead (null)? */
@@ -1418,31 +1418,29 @@ export class ChaosSystem {
     const ch = p.ch;
     const s = ch.animState;
     const w = WEAPONS[a.weapon] || WEAPONS.pistol;
-    a.coverT -= dt;
-    if (a.coverT <= 0) this.findCover(a, f);
     p.faceH = Math.atan2(f.x - ch.x, f.z - ch.z);
     s.recoil = Math.max(0, (s.recoil || 0) - dt * 6);
     s.guard = false;
     let out = [0, 0];
-    let hid = false;
-    if (a.cover) {
-      const d = Math.hypot(a.cover.x - ch.x, a.cover.z - ch.z);
-      if (d > 0.7) {
-        out = go(a.cover.x, a.cover.z, 4.8, 0.4);
-        if (d > 2) {
-          p.faceH = undefined;
-          s.aim = 0;
-          return [out, 0.3];
-        }
+    const load = ch.loadT > 0;
+    const c = f.v ? null : behind(g, a, ch, f, dt, a.up, go);
+    if (f.v && a.cover) leaveCover(g, a);
+    if (c) {
+      out = [c.vx, c.vz];
+      if (c.run) {
+        p.faceH = undefined;
+        s.aim = 0;
+        return [out, 0];
       }
       a.peekT -= dt;
-      if (a.peekT <= 0) {
+      if (a.peekT <= 0 && !load) {
         a.up = !a.up;
         if (!a.up && a.side === 'crook' && this.rng.chance(0.3)) g.talk?.say('gangCover', ch);
-        a.peekT = a.up ? 1.3 + this.rng.next() * 0.9 : 0.9 + this.rng.next() * 1.3;
+        const [from, to] = a.up ? NPC_COVER.up : NPC_COVER.down;
+        a.peekT = from + this.rng.next() * (to - from);
         a.fireT = 0.45;
       }
-      hid = !a.up;
+      p.faceH = c.face;
     } else if (f.d > 6 && this.flanker(a)) {
       // Nothing to hide behind: one keeps them busy, the other comes round the side.
       const lead = this.flanker(a).ped.ch;
@@ -1457,25 +1455,28 @@ export class ChaosSystem {
       const side = Math.sin(g.world.time * 0.9 + p.laneOff * 20) > 0 ? 1.2 : -1.2;
       out = [(-(f.z - ch.z) / (f.d || 1)) * side, ((f.x - ch.x) / (f.d || 1)) * side];
     }
-    if (hid) {
+    if (c?.hid || load) {
+      // Down; loading in the open, at least on one knee.
       s.aim = 0;
-      return [out, 1];
+      if (!c && Math.hypot(out[0], out[1]) < 2) s.crouchTo = 1;
+      return [out, 0];
     }
     s.aim = 1;
     s.aimAt = p.faceH;
     if ((a.wallT = (a.wallT || 0) - dt) <= 0) {
       a.wallT = 0.15;
-      s.wall = g.combat.gunWall(ch, p.faceH, true);
+      s.wall = g.combat.gunWall(ch, p.faceH, true, a.cover?.v);
     }
     s.aimPitch = Math.atan2(f.y - (ch.y + 1.36), f.d || 1);
     a.losT -= dt;
     if (a.losT <= 0) {
       a.losT = 0.35;
-      a.los = f.d < 40 && g.combat.clearShot(ch.x, ch.y + 1.4, ch.z, f.x, f.y, f.z, f.v || a.cover?.v || null);
+      const eye = eyeOf(a, ch);
+      a.los = f.d < 40 && g.combat.clearShot(eye.x, ch.y + 1.4, eye.z, f.x, f.y, f.z, f.v || a.cover?.v || null);
     }
     a.fireT -= dt;
     if (a.los && a.fireT <= 0 && f.player && !g.turns.ask('shoot', a, g.world.time, 2.2, 1.4)) a.fireT = 0.25; // (a few at a time)
-    if (a.los && a.fireT <= 0 && Math.abs(wrapAngle(ch.heading - p.faceH)) < 0.35) {
+    if (a.los && a.fireT <= 0 && (!c || c.ready) && Math.abs(wrapAngle(ch.heading - p.faceH)) < 0.35) {
       a.fireT = w.rate + 0.35 + this.rng.next() * 0.6;
       g.combat.npcShoot(ch, w, f, 'crook', a.cover?.v || null);
     }

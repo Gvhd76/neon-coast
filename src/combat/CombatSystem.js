@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { WEAPONS, ORDER, holdWeapon, wearGuns, showWorn, createPickupMesh, weaponId } from './Weapons.js';
-import { segmentVsCircle, segmentVsObb, segmentVsSolid, pointInCollider } from '../physics/Collision.js';
+import { segmentVsCircle, segmentVsObb, pointInCollider } from '../physics/Collision.js';
+import { Covers } from './Cover.js';
+import { shellCast } from '../vehicles/Shell.js';
 import { rayBody, zoneCentre } from './Hitboxes.js';
 import { RNG, clamp, wrapAngle, formatMoney } from '../core/math.js';
 import { t, num, addStrings } from '../core/i18n.js';
@@ -8,7 +10,7 @@ import { ICONS } from '../ui/icons.js';
 import { MeshBuilder } from '../world/MeshBuilder.js';
 import { Ejecta } from '../fx/Ejecta.js';
 import { MELEE, VEST, PRICES } from '../config/tuning.js';
-import { HOLD, ZONES, HEAD, SPREAD, WOUND, NPC_FIRE, BLAST, falloff, speedSpread } from '../config/weapons.js';
+import { HOLD, ZONES, HEAD, SPREAD, WOUND, NPC_FIRE, BLAST, COVER, CROUCH, NPC_COVER, falloff, speedSpread } from '../config/weapons.js';
 import { GUN_NAMES, SHOPS } from '../config/names.js';
 import { SERVICES, WEAPON_SPOTS, VEST_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
 
@@ -144,6 +146,10 @@ export class CombatSystem {
     this.headT = 0;
     this.hitAt = null; // the bullet being dealt with: { x, y, z, zone, side, head }
     this.tick = 0;
+    this.covers = new Covers(game);
+    this.blind = false; // the player holds just the gun out of the cover
+    this.clock = 0;
+    this.glass = []; // the windows on the way of the last bullet: { t, v, pane }
     this.resetArsenal();
     this.buildTracers(game.scene);
     this.buildMarker(game.scene);
@@ -536,9 +542,11 @@ export class CombatSystem {
   /**
    * Casts a bullet from (ox, oy, oz) along the unit vector (dx, dy, dz). Returns the first thing
    * hit: { t (metres), actor | vehicle | null } (null = wall, ground or nothing), and for people
-   * the part of the body: zone, side (+1 their left).
+   * the part of the body: zone, side (+1 their left). Car windows do not stop it: those on its way
+   * go into this.glass. `over`: the car the shooter is behind (its roof is not in the way).
    */
-  trace(ox, oy, oz, dx, dy, dz, range, ignoreCh = null, ignoreVehicle = null) {
+  trace(ox, oy, oz, dx, dy, dz, range, ignoreCh = null, ignoreVehicle = null, over = null) {
+    this.glass.length = 0;
     const g = this.game;
     const sx = dx * range;
     const sy = dy * range;
@@ -563,9 +571,10 @@ export class CombatSystem {
       // Quick reject by distance from the segment's bounding box.
       const r = v.halfLength + 1;
       if (v.x < Math.min(ox, ex) - r || v.x > Math.max(ox, ex) + r || v.z < Math.min(oz, ez) - r || v.z > Math.max(oz, ez) + r) continue;
-      const tt = segmentVsSolid(ox, oy, oz, sx, sy, sz, v.box, v.y + 0.15, v.y + v.height);
-      if (tt >= best) continue;
-      best = tt;
+      const S = shellCast(v, ox, oy, oz, sx, sy, sz, Math.min(1, best), !!v.driver, v === over);
+      for (const [t, pane] of S.panes) this.glass.push({ t: t * range, v, pane, x: ox + sx * t, y: oy + sy * t, z: oz + sz * t });
+      if (S.t >= best) continue;
+      best = S.t;
       hitVehicle = v;
     }
     for (const a of this.actors()) {
@@ -612,7 +621,8 @@ export class CombatSystem {
     for (const v of g.vehicles.list) {
       if (!v.active || v === ignoreVehicle) continue;
       if (Math.abs(v.x - (x0 + x1) / 2) > Math.abs(x1 - x0) / 2 + 4 || Math.abs(v.z - (z0 + z1) / 2) > Math.abs(z1 - z0) / 2 + 4) continue;
-      const tt = segmentVsSolid(x0, y0, z0, x1 - x0, y1 - y0, z1 - z0, v.box, v.y + 0.15, v.y + v.height - 0.2);
+      // (One can see in and out of the windows.)
+      const tt = shellCast(v, x0, y0, z0, x1 - x0, y1 - y0, z1 - z0, 1, false, true).t;
       if (tt < 0.97 && tt > 0.03) return false;
     }
     return true;
@@ -680,6 +690,7 @@ export class CombatSystem {
     const g = this.game;
     const byPlayer = !!opts.byPlayer;
     const own = opts.ignoreVehicle || null;
+    const over = opts.over || null;
     const h = shooterCh.heading;
     const fx = Math.sin(h);
     const fz = Math.cos(h);
@@ -688,10 +699,12 @@ export class CombatSystem {
     let mz = shooterCh.z + fz * 0.62 + fx * 0.06;
     if (this.gunPoint(shooterCh, 'muzzle') && Math.hypot(_mz.x - shooterCh.x, _mz.z - shooterCh.z) < 1.8) [mx, my, mz] = [_mz.x, _mz.y, _mz.z];
     // From the body to the muzzle.
-    const ax = mx - shooterCh.x;
-    const az = mz - shooterCh.z;
+    const fromX = opts.from ? opts.from.x : shooterCh.x;
+    const fromZ = opts.from ? opts.from.z : shooterCh.z;
+    const ax = mx - fromX;
+    const az = mz - fromZ;
     const al = Math.hypot(ax, az);
-    const inWay = al > 0.05 ? this.trace(shooterCh.x, my, shooterCh.z, ax / al, 0, az / al, al, shooterCh, own) : null;
+    const inWay = al > 0.05 ? this.trace(fromX, my, fromZ, ax / al, 0, az / al, al, shooterCh, own, over) : null;
     const stuck = inWay && !inWay.clear ? inWay : null;
     let bx = tx - mx;
     let by = ty - my;
@@ -725,7 +738,8 @@ export class CombatSystem {
       dx /= dl;
       dy /= dl;
       dz /= dl;
-      const hit = stuck || this.trace(mx, my, mz, dx, dy, dz, w.range, shooterCh, own);
+      const hit = stuck || this.trace(mx, my, mz, dx, dy, dz, w.range, shooterCh, own, over);
+      if (this.glass.length) this.shatter(hit.t, dx, dz);
       const dmg = w.dmg * falloff(w, stuck ? 0 : hit.t) * (opts.dmgMul ?? 1);
       if (hit.actor?.kind === 'heli') {
         hit.actor.hit(dmg, hit.x, hit.y, hit.z);
@@ -770,6 +784,16 @@ export class CombatSystem {
     return hitLiving;
   }
 
+  /** The windows the last bullet went through before it stopped, `far` metres on, break. */
+  shatter(far, dx, dz) {
+    const g = this.game;
+    for (const { t, v, pane, x, y, z } of this.glass.splice(0)) {
+      if (t > far + 0.4 || !v.breakPane(pane)) continue;
+      g.fx?.burst('glass', x, y, z, 12, { spread: 0.45, vx: dx * 1.4, vz: dz * 1.4 });
+      g.audio?.play('glass', x, z);
+    }
+  }
+
   /** A bullet lands: `damage` with the place it hit. */
   strike(hit, amount, dx, dz, byPlayer, knock = false) {
     this.hitAt = { x: hit.x, y: hit.y, z: hit.z, zone: hit.zone, side: hit.side, head: hit.zone === 'head' };
@@ -782,6 +806,7 @@ export class CombatSystem {
    * Whether it hits is drawn first, from the numbers of `kind` in NPC_FIRE; a miss goes past them.
    */
   npcShoot(ch, w, f, kind, own = null, level = 0) {
+    if (ch.loadT > 0) return false;
     const N = NPC_FIRE[kind];
     const base = Array.isArray(N.hit) ? N.hit[level] : N.hit;
     const dx = f.x - ch.x;
@@ -799,6 +824,14 @@ export class CombatSystem {
       y += this.rng.next() * 0.9 - 0.2;
     }
     ch.animState.recoil = 1;
+    // The last round in the magazine: load (whoever has cover does it out of sight).
+    if (ch.mag === null) ch.mag = NPC_COVER.rounds[w.id] ?? w.clip;
+    if (--ch.mag <= 0) {
+      const S = w.shells;
+      ch.animState.shells = NPC_COVER.rounds[w.id];
+      ch.loadLen = ch.loadT = S ? S.start + ch.animState.shells * S.each + S.end : w.reload;
+      this.game.audio?.play('magout', ch.x, ch.z);
+    }
     return this.fire(ch, w, x, y, z, { byPlayer: false, spreadMul: (hit ? 0.25 : 1) * (sore ? WOUND.spread : 1), dmgMul: N.dmg, ignoreVehicle: own });
   }
 
@@ -867,7 +900,9 @@ export class CombatSystem {
    * A wall in front of the gun: 0 (free) to 1 (right at it), for the hold to fold it up. at: where
    * it is aimed (heading).
    */
-  gunWall(ch, at, aiming) {
+  gunWall(ch, at, aiming, over = null) {
+    const s = ch.animState;
+    if (s.cover > 0.5 || s.blindAt) return 0; // (held close already, or out of it on purpose)
     const w = WEAPONS[ch.weaponId];
     const M = ch.anim?.weapon?.model;
     if (w?.kind !== 'gun' || !M || !ch.weaponMesh.visible) return 0;
@@ -876,13 +911,14 @@ export class CombatSystem {
     // (From the middle of the body to the muzzle; lowered it does not reach as far.)
     const len = (long ? 0.12 + P.muzzle[2] - P.stock[2] : 0.5 + P.muzzle[2]) * (aiming ? 1 : 0.74);
     const h = aiming || !long ? at : at + 0.42;
-    const y = ch.y + (aiming ? 1.42 : 1.05);
+    const y = ch.y + (aiming ? 1.42 : 1.05) - s.crouch * CROUCH.camera;
     const g = this.game;
     const x1 = ch.x + Math.sin(h) * (len + 0.05);
     const z1 = ch.z + Math.cos(h) * (len + 0.05);
     let t = g.physics.raycast(ch.x, y, ch.z, x1, y, z1, ch.y + 0.8);
     for (const v of g.vehicles.list) {
       if (!v.active || Math.abs(v.x - ch.x) > 9 || Math.abs(v.z - ch.z) > 9 || y > v.y + v.height - 0.1) continue;
+      if (v === over) continue; // (the gun goes over the roof one hides behind)
       t = Math.min(t, segmentVsObb(ch.x, ch.z, x1 - ch.x, z1 - ch.z, v.box));
     }
     return clamp(((1 - t) * (len + 0.05)) / HOLD.wall, 0, 1);
@@ -891,7 +927,7 @@ export class CombatSystem {
   /** Is the gun up, so that a bullet goes where it is aimed? */
   gunUp(ch) {
     const gun = ch.anim.gun;
-    return !gun || (gun.wt.aim > 0.5 && gun.drawT >= HOLD.draw);
+    return !gun || (gun.wt.aim + gun.wt.blind > 0.5 && gun.drawT >= HOLD.draw);
   }
 
   /** Reload sounds and the dropped magazine, in step with the reload animation (u: 0..1). */
@@ -968,6 +1004,7 @@ export class CombatSystem {
     const yaw = g.camRig.yaw;
     const melee = w.kind === 'melee';
     const range = melee ? 4.5 : w.range * 0.9;
+    const eye = melee ? pch : g.player.hide.eye();
     const cands = [];
     for (const a of this.actors()) {
       if (a.kind === 'player' || a.ref?.agent?.friend) continue;
@@ -995,7 +1032,7 @@ export class CombatSystem {
     cands.sort((p, q) => q.score - p.score);
     for (let i = 0; i < Math.min(4, cands.length); i++) {
       const a = cands[i].a;
-      if (melee || this.clearShot(pch.x, pch.y + 1.4, pch.z, a.ch.x, a.ch.y + 1.2, a.ch.z)) return a;
+      if (melee || this.clearShot(eye.x, pch.y + 1.4, eye.z, a.ch.x, a.ch.y + 1.2, a.ch.z)) return a;
     }
     return null;
   }
@@ -1077,6 +1114,10 @@ export class CombatSystem {
     if (!gun) this.aimToggle = false;
     else if (input.pressed('aim')) this.aimToggle = !this.aimToggle;
     this.setAiming(gun && (this.aimToggle || input.held('aimHold')), w);
+    // Behind cover the trigger alone fires blindly: only the gun goes out.
+    const { hide } = p;
+    this.blind = !!hide.on && gun && !this.aiming && (input.held('attack') || (this.blind && this.aimT > 0));
+    if (hide.on) this.covers.hold('player', ch.x, ch.z, this.clock);
     const attack = input.held('attack');
     // Whoever has to shoot breaks off putting shells in.
     if (w.shells && this.reloadT > 0 && this.clip[this.cur] > 0 && input.pressed('attack')) {
@@ -1088,7 +1129,7 @@ export class CombatSystem {
     if (this.aiming) this.updateAimed(dt, w, attack);
     else this.updateHip(dt, w, attack);
     s.aimAt = s.aim ? p.aimHeading : null;
-    s.wall = gun ? this.gunWall(ch, s.aim ? p.aimHeading : ch.heading, !!s.aim) : 0;
+    s.wall = gun ? this.gunWall(ch, s.aim ? p.aimHeading : ch.heading, !!s.aim, p.hide.on?.mode === 'over' ? p.hide.on.f.vehicle : null) : 0;
     // Target marker over the locked / auto-aimed target (the HUD draws a bracket when aiming).
     const tgt = this.target;
     if (tgt && this.aimT > 0 && !this.aiming) {
@@ -1116,7 +1157,7 @@ export class CombatSystem {
 
   /** How many times wider than its own the gun's cone is now: standing or not, aimed or not. */
   spreadNow(w, ch, aimed) {
-    return (aimed ? 1 : w.hip) * speedSpread(ch.horizontalSpeed) * (ch.animState.crouch ? SPREAD.crouch : 1);
+    return (aimed ? 1 : w.hip) * speedSpread(ch.horizontalSpeed) * (ch.animState.crouch > 0.5 || this.game.player.hide.leaning ? SPREAD.crouch : 1);
   }
 
   /** Shoots once if the gun is ready (handles empty clips and reloading). */
@@ -1139,7 +1180,8 @@ export class CombatSystem {
     this.clip[this.cur]--;
     this.recoil = 1;
     this.bloom = Math.min(1, this.bloom + 0.35 + w.kick * 3);
-    this.fire(ch, w, ap.x, ap.y, ap.z, { byPlayer: true, spreadMul });
+    const { hide } = g.player;
+    this.fire(ch, w, ap.x, ap.y, ap.z, { byPlayer: true, spreadMul, over: hide.on?.f.vehicle, from: ch.animState.blindAt ? hide.hand : null });
     if (this.aiming) g.camRig.kick(w.kick);
     g.camRig.shake(w.id === 'shotgun' || w.id === 'sniper' ? 0.14 : 0.04);
     if (this.clip[this.cur] <= 0) this.startReload();
@@ -1167,7 +1209,7 @@ export class CombatSystem {
     const o = g.camera.position;
     g.camera.getWorldDirection(_dir);
     const skip = Math.max(0, (ch.x - o.x) * _dir.x + (ch.y + 1.4 - o.y) * _dir.y + (ch.z - o.z) * _dir.z);
-    const hit = this.trace(o.x + _dir.x * skip, o.y + _dir.y * skip, o.z + _dir.z * skip, _dir.x, _dir.y, _dir.z, w.range + 2, ch);
+    const hit = this.trace(o.x + _dir.x * skip, o.y + _dir.y * skip, o.z + _dir.z * skip, _dir.x, _dir.y, _dir.z, w.range + 2, ch, null, p.hide.on?.f.vehicle);
     this.crossActor = hit.actor && hit.actor.kind !== 'player' ? hit.actor : null;
     const ap = this.lock ? this.aimPoint(this.lock) : { x: hit.x, y: hit.y, z: hit.z };
     this.aimPt = ap;
@@ -1184,7 +1226,7 @@ export class CombatSystem {
     this.aimT = 0.5;
     this.target = this.lock;
     ch.mesh.visible = !(this.aimScope && cam.scopeIn > 0.5);
-    if (attack && this.cool <= 0 && this.reloadT <= 0 && this.gunUp(ch) && Math.abs(wrapAngle(ch.heading - aimH)) < 0.9) {
+    if (attack && this.cool <= 0 && this.reloadT <= 0 && this.gunUp(ch) && p.hide.ready && Math.abs(wrapAngle(ch.heading - aimH)) < 0.9) {
       this.tryShoot(w, ap, this.spreadNow(w, ch, true));
     }
   }
@@ -1199,10 +1241,10 @@ export class CombatSystem {
     if (attack) {
       if (input.pressed('attack') || !this.target || this.retargetT <= 0) {
         this.retargetT = 0.25;
-        this.target = this.pickTarget(w);
+        this.target = this.blind ? null : this.pickTarget(w);
       }
       this.retargetT -= dt;
-      this.aimT = w.kind === 'gun' ? 1.4 : 0.9;
+      this.aimT = this.blind ? 0.45 : w.kind === 'gun' ? 1.4 : 0.9;
     } else {
       this.aimT -= dt;
       this.retargetT = 0;
@@ -1216,7 +1258,8 @@ export class CombatSystem {
     p.aimHeading = aimH;
     p.lunge = 0;
     if (w.kind === 'gun') {
-      s.aim = this.aimT > 0 ? (w.hands === 1 ? 1 : 2) : 0;
+      const over = !!s.blindAt;
+      s.aim = this.aimT > 0 && !over ? (w.hands === 1 ? 1 : 2) : 0;
       s.recoil = this.recoil;
       s.guard = false;
       s.atk = null;
@@ -1226,8 +1269,8 @@ export class CombatSystem {
         s.aimPitch = Math.atan2(ap.y - (ch.y + 1.36), dist);
       } else s.aimPitch = 0;
       if (attack && this.cool <= 0 && this.reloadT <= 0 && this.gunUp(ch) && Math.abs(wrapAngle(ch.heading - aimH)) < 0.9) {
-        const ap = tgt ? this.aimPoint(tgt) : { x: ch.x + Math.sin(aimH) * 30, y: ch.y + 1.3, z: ch.z + Math.cos(aimH) * 30 };
-        this.tryShoot(w, ap, this.spreadNow(w, ch, false));
+        const ap = tgt && !over ? this.aimPoint(tgt) : { x: ch.x + Math.sin(aimH) * 30, y: ch.y + 1.3, z: ch.z + Math.cos(aimH) * 30 };
+        this.tryShoot(w, ap, over ? 1 + COVER.blind / w.spread : this.spreadNow(w, ch, false));
       }
       this.emptyT -= dt;
     } else {
@@ -1439,6 +1482,7 @@ export class CombatSystem {
   // ------------------------------------------------------------------ system hooks
   update(dt) {
     this.tick++;
+    this.clock += dt;
     this.updatePlayer(dt);
     this.updatePickups(dt);
     const cam = this.game.camera.position;
@@ -1475,6 +1519,7 @@ export class CombatSystem {
 
   reset() {
     this.ejecta.clear();
+    this.covers.reset();
     this.prevReloadU = -1;
     for (const pk of [...this.pickups]) this.removePickup(pk);
     for (const s of this.spots) {

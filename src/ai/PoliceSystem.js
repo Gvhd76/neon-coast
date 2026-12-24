@@ -12,7 +12,8 @@ import { POLICE, AI, HELI, REWARDS } from '../config/tuning.js';
 import { HEALTH } from '../config/weapons.js';
 import { canSee } from './Mind.js';
 import { view } from './PedMind.js';
-import { coverSpot, sendRound, flankGoal } from './Tactics.js';
+import { sendRound, flankGoal } from './Tactics.js';
+import { behind, leaveCover, eyeOf } from './Gunner.js';
 
 const TMP = { x: 0, z: 0 };
 const TMP2 = { x: 0, z: 0 };
@@ -437,7 +438,7 @@ export class PoliceSystem {
     if (o.ch.weaponMesh) o.ch.weaponMesh.visible = false;
     Object.assign(o.ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0 });
     Object.assign(o.ch.animState, { limp: 0, fall: null });
-    Object.assign(o, { patrol: false, fireT: 0.6 + this.rng.next(), los: false, losT: 0, dropped: false, sees: true, seeT: 0, flank: null, check: null, cover: null, coverT: 0, look: null, wait: 0 });
+    Object.assign(o, { patrol: false, fireT: 0.6 + this.rng.next(), los: false, losT: 0, dropped: false, sees: true, seeT: 0, flank: null, check: null, cover: null, coverT: 0, noCover: 0, blindT: 0, look: null, wait: 0 });
     return o;
   }
 
@@ -1000,32 +1001,37 @@ export class PoliceSystem {
           const py = pvs ? pvs.y + 0.9 : p.ch.y + 1.25;
           if (o.losT <= 0) {
             o.losT = 0.4;
-            o.los = combat.clearShot(ch.x, ch.y + 1.4, ch.z, p.x, py, p.z, pvs || null);
+            const eye = eyeOf(o, ch);
+            o.los = combat.clearShot(eye.x, ch.y + 1.4, eye.z, p.x, py, p.z, pvs || o.cover?.v || null);
           }
-          // Sent round the side: get there first.
-          const go = !pvs && flankGoal(o, p, clamp(d0, 6, 13), g.world.time);
+          // Sent round the side: get there first. (Against a gun only every other one goes, while
+          // the rest shoot from cover.)
+          const go = !pvs && !(o.side > 0 && combat.armed()) && flankGoal(o, p, clamp(d0, 6, 13), g.world.time);
           if (go) {
             s.aim = 0;
             [tvx, tvz] = g.peds.mind.go(patrolBody(o), go.x, go.z, 5.4, 0.5);
             if (tvx || tvz) break;
           }
-          // A few at a time; the others take cover.
-          const turn = o.los && g.turns.ask('shoot', o, g.world.time, 2.2, 1.4);
-          if (o.los && !turn && !pvs) {
-            s.aim = 0;
-            o.coverT -= dt;
-            if (o.coverT <= 0) {
-              o.coverT = 2.5;
-              o.cover = combat?.armed() ? coverSpot(g, ch, p, o.side * 0.55, 10) : null;
-            }
-            if (o.cover) {
-              if (Math.hypot(o.cover.x - ch.x, o.cover.z - ch.z) > 0.7) [tvx, tvz] = g.peds.mind.go(patrolBody(o), o.cover.x, o.cover.z, 5, 0.5);
-              else {
-                s.duck = Math.min(1, s.duck + dt * 9);
-                ch.heading = dampAngle(ch.heading, Math.atan2(p.x - ch.x, p.z - ch.z), 8, dt);
-              }
+          // A few at a time; whoever faces a gun does it from behind something, and loads there.
+          const load = ch.loadT > 0;
+          const turn = o.los && !load && g.turns.ask('shoot', o, g.world.time, 2.2, 1.4);
+          // (Nothing to be seen from there for long: on, closer.)
+          o.blindT = o.los ? 0 : (o.blindT || 0) + dt;
+          if (o.cover && (pvs || !combat.armed() || o.blindT > 3)) leaveCover(g, o, 4);
+          const c = !pvs && combat.armed() && d0 < 27 ? behind(g, o, ch, p, dt, !!turn, (x, z, v, stop) => g.peds.mind.go(patrolBody(o), x, z, v, stop), 11) : null;
+          if (c) {
+            tvx = c.vx;
+            tvz = c.vz;
+            if (c.run || c.hid) {
+              s.aim = 0;
+              if (!c.run) ch.heading = dampAngle(ch.heading, c.face, 8, dt);
+              o.still = !c.run;
               break;
             }
+          }
+          if ((o.los || load) && !turn && !pvs) {
+            s.aim = 0;
+            if (load) s.crouchTo = 1;
             ch.heading = dampAngle(ch.heading, Math.atan2(p.x - ch.x, p.z - ch.z), 10, dt);
             break;
           }
@@ -1037,24 +1043,25 @@ export class PoliceSystem {
             s.aimAt = face;
             if ((o.wallT = (o.wallT || 0) - dt) <= 0) {
               o.wallT = 0.15;
-              s.wall = combat.gunWall(ch, face, true);
+              s.wall = combat.gunWall(ch, face, true, o.cover?.v);
             }
             s.aimPitch = Math.atan2(py - (ch.y + 1.36), d0);
             s.recoil = Math.max(0, (s.recoil || 0) - dt * 6);
-            if (d0 > 20) {
+            if (d0 > 20 && !c) {
               tvx = ((p.x - ch.x) / d0) * 3.2;
               tvz = ((p.z - ch.z) / d0) * 3.2;
             }
             o.fireT -= dt;
-            if (o.fireT <= 0 && Math.abs(wrapAngle(ch.heading - face)) < 0.35) {
+            if (o.fireT <= 0 && (!c || c.ready) && Math.abs(wrapAngle(ch.heading - face)) < 0.35) {
               o.fireT = (w.id === 'smg' || w.id === 'rifle' ? 0.35 : w.rate) + 0.55 + this.rng.next() * 0.7;
               const moving = (pvs ? pvs.speed : p.ch.horizontalSpeed) > 3;
-              combat.npcShoot(ch, w, { x: p.x, y: py, z: p.z, ch: p.ch, v: pvs || null, moving }, 'cop', o.unit?.v || null, this.stars);
+              combat.npcShoot(ch, w, { x: p.x, y: py, z: p.z, ch: p.ch, v: pvs || null, moving }, 'cop', o.cover?.v || o.unit?.v || null, this.stars);
             }
             break;
           }
         }
         s.aim = 0;
+        if (o.cover) leaveCover(g, o);
         // Run to the player, or to their driver door.
         const pv = p.driving;
         let tx = p.ch.x;
@@ -1159,7 +1166,9 @@ export class PoliceSystem {
     }
     s.gesture = null;
     if (o.state !== 'chase') s.duck = 0;
-    if (!s.aim && Math.abs(tvx) + Math.abs(tvz) > 0.1) ch.heading = dampAngle(ch.heading, Math.atan2(tvx, tvz), 10, dt);
+    const still = o.still; // (shuffling into place behind cover, not walking there)
+    o.still = false;
+    if (!s.aim && !still && Math.abs(tvx) + Math.abs(tvz) > 0.1) ch.heading = dampAngle(ch.heading, Math.atan2(tvx, tvz), 10, dt);
     // (A pistol stays in the holster until it is needed; long guns are always in the hands.)
     showGun(ch, s.aim > 0 || WEAPONS[o.weapon]?.cls === 'rifle');
     showWorn(ch);

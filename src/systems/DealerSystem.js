@@ -439,6 +439,8 @@ export class DealerSystem {
     const out = this.carOut(this.model);
     if (out) {
       v.health = out.health;
+      v.panes = out.panes;
+      v.showGlass();
       v.fuel = Math.max(0.15, out.fuel);
       if (g.lastCar === out) g.lastCar = null;
       g.vehicles.remove(out);

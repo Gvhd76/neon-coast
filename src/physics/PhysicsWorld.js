@@ -105,7 +105,8 @@ export class PhysicsWorld {
 
   /**
    * The way of a bullet: like `raycast`, but the solids have tops as well, so nothing comes down
-   * through the top of a low wall. Kerbs and the like (lower than `minTop`) do not count.
+   * through the top of a low wall. Kerbs and the like (lower than `minTop`) do not count, and
+   * rails and posts let it through; solid things that only the camera ignores (`stops`) do not.
    */
   bulletCast(x0, y0, z0, x1, y1, z1, minTop = 0.3) {
     const dx = x1 - x0;
@@ -115,7 +116,7 @@ export class PhysicsWorld {
     let best = 1;
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
-      if (c.yMax < minTop || c.noRay) continue;
+      if (c.yMax < minTop || (c.noRay && !c.stops)) continue;
       const t = segmentVsSolid(x0, y0, z0, dx, dy, dz, c);
       if (t < best) best = t;
     }

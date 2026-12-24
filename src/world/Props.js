@@ -416,15 +416,15 @@ function makeTypes(mats) {
     bin: { parts: [{ geo: binGeo(), mat: mats.props }], lod: 0.5, collider: { circle: 0.3, h: 1.05 }, breakSpeed: 4 },
     hydrant: { parts: [{ geo: hydrantGeo(), mat: mats.props }], lod: 0.45, collider: { circle: 0.2, h: 0.7 }, breakSpeed: 4, spray: true },
     busstop: { parts: [{ geo: busStopGeo(), mat: mats.props, shadow: true }], lod: 0.8, collider: { box: [1.85, 0.8], h: 2.6 } },
-    news: { parts: [{ geo: newsGeo(), mat: mats.props }], lod: 0.45, collider: { box: [0.28, 0.25], h: 1.05 }, breakSpeed: 4 },
-    planter: { parts: [{ geo: planterGeo(), mat: mats.props }], lod: 0.6, collider: { box: [0.7, 0.7], h: 0.6 } },
-    dumpster: { parts: [{ geo: dumpsterGeo(), mat: mats.props }], lod: 0.5, collider: { box: [0.95, 0.6], h: 1.3 } },
+    news: { parts: [{ geo: newsGeo(), mat: mats.props }], lod: 0.45, collider: { box: [0.28, 0.25], h: 1.05, stops: true }, breakSpeed: 4 },
+    planter: { parts: [{ geo: planterGeo(), mat: mats.props }], lod: 0.6, collider: { box: [0.7, 0.7], h: 0.6, stops: true } },
+    dumpster: { parts: [{ geo: dumpsterGeo(), mat: mats.props }], lod: 0.5, collider: { box: [0.95, 0.6], h: 1.3, stops: true } },
     umbrella: { parts: [{ geo: umbrellaPoleGeo(), mat: mats.props }, { geo: umbrellaTopGeo(), mat: mats.props, tint: true }], lod: 0.9, collider: { circle: 0.1, h: 2.4 }, breakSpeed: 3 },
     lounger: { parts: [{ geo: loungerGeo(), mat: mats.props }], lod: 0.5, collider: { box: [0.38, 0.9], h: 0.45 }, breakSpeed: 3 },
     lifeguard: { parts: [{ geo: lifeguardGeo(), mat: mats.props, shadow: true }], lod: 1.6, collider: { box: [1.5, 1.5], h: 4.4 } },
     bollard: { parts: [{ geo: bollardGeo(), mat: mats.props }], lod: 0.45, collider: { circle: 0.15, h: 0.9 } },
     cone: { parts: [{ geo: coneGeo(), mat: mats.props }], lod: 0.4, collider: { circle: 0.2, h: 0.7 }, breakSpeed: 1 },
-    rock: { parts: [{ geo: rockGeo(), mat: mats.props }], lod: 0.9, collider: { circle: 1.0, h: 0.9 } },
+    rock: { parts: [{ geo: rockGeo(), mat: mats.props }], lod: 0.9, collider: { circle: 1.0, h: 0.9, stops: true } },
   };
 }
 
@@ -474,6 +474,7 @@ export class Props {
         c.breakable = (vehicle) => this.breakProp(rec, vehicle);
       }
       c.noRay = C.h < 2;
+      c.stops = !!C.stops; // (bullets, and people can hide behind it)
       rec.collider = this.physics.addStatic(c);
     }
     this.items[type].push(rec);

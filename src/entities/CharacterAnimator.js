@@ -398,6 +398,13 @@ export class CharacterAnimator {
       else if (s.gesture) this.poseGesture(s);
       else if (s.guard) bat = this.poseGuard();
       if (this.hitT < 0.7) this.poseHit();
+      // Leaning out of cover, to the right (+) or the left.
+      const n = s.lean || 0;
+      if (n) {
+        this.loco.hipX -= 0.05 * n;
+        this.tgt[B.spine * 3 + 2] += 0.2 * n;
+        this.tgt[B.head * 3 + 2] -= 0.08 * n;
+      }
     }
     if (s.reachK > 0 && s.reachAt) this.reach(s);
     if (!this.loco.active) this.planned = false;
@@ -695,7 +702,9 @@ export class CharacterAnimator {
     this.vSm += (v - this.vSm) * (1 - Math.exp(-6 * dt));
     const vs = this.vSm;
     const moving = smooth(vs / 0.6);
-    const run = smooth((vs - 1.95) / 1.35);
+    const low = (this.low = s.crouch || 0);
+    const tuck = (s.tuck || 0) * low;
+    const run = smooth((vs - 1.95) / 1.35) * (1 - low);
     const sprint = smooth((vs - 4.7) / 1.9);
     const acc = dt > 0 ? (v - this.prevV) / dt : 0;
     this.prevV = v;
@@ -704,7 +713,7 @@ export class CharacterAnimator {
     // cadence is whatever makes the planted foot move backwards exactly at the walking speed.
     // (A slightly quicker, shorter step when walking keeps the pelvis from dipping at each
     // footfall.)
-    const S = (0.8 + 0.55 * v - 0.012 * v * v) * lerp(0.88, 1, run);
+    const S = (0.8 + 0.55 * v - 0.012 * v * v) * lerp(0.88, 1, run) * (1 - 0.2 * low);
     // (A little faster or slower when the planted foot trails or leads its place in the cycle.)
     if (v > 0.02) this.phase01 = (this.phase01 + (v / S) * (1 + this.phErr) * dt) % 1;
     this.phase = this.phase01 * TAU;
@@ -714,7 +723,7 @@ export class CharacterAnimator {
     const back = lerp(0.12, 0.2, run);
     const a0 = lerp(-0.3, -0.06, run);
     const aOff = lerp(0.5, 0.8, run);
-    const lift = lerp(0.07, 0.25, run) + 0.12 * sprint;
+    const lift = lerp(0.07, 0.25, run) + 0.12 * sprint + 0.05 * low;
     this.fight += (this.fightTo - this.fight) * (1 - Math.exp(-9 * dt));
     this.fightTo = 0;
     const pinned = !!this.owner && !this.lite;
@@ -756,11 +765,14 @@ export class CharacterAnimator {
         const gw = sd * lerp(0.105, 0.078, run);
         const gx = gw * Math.cos(legYaw) + mx * _fo.z;
         const gz = -gw * Math.sin(legYaw) + mz * _fo.z;
-        L.x = lerp(sd * 0.112, gx, moving);
-        L.z = lerp(sd * 0.018, gz, moving);
-        L.y = lerp(ANKLE_H, _fo.y, moving);
-        L.pitch = _fo.pitch * moving;
-        L.toe = _fo.toe * moving;
+        // (Crouching: one foot ahead, the other on its ball.)
+        const up = i === 1 ? 0.72 * low : 0;
+        this.ankleFrom(0, up, _fa);
+        L.x = lerp(sd * lerp(0.112, 0.15, low), gx, moving);
+        L.z = lerp(sd * lerp(0.018, 0.21, low) + (up ? _fa.z : 0), gz, moving);
+        L.y = lerp(up ? _fa.y : ANKLE_H, _fo.y, moving);
+        L.pitch = lerp(up, _fo.pitch, moving);
+        L.toe = lerp(-up, _fo.toe, moving);
         L.yaw = sd * 0.08 + legYaw;
         L.kneeYaw = legYaw;
         L.ground = ground ? ground(L.x, L.z) : 0;
@@ -878,6 +890,29 @@ export class CharacterAnimator {
       this.tgt[B.spine * 3] += 0.42 * duck;
       this.tgt[B.head * 3] -= 0.18 * duck;
     }
+    // Crouching: down between the feet, the back forward, the eyes ahead; well down behind
+    // something low, the back round and the head in.
+    if (low > 0.001) {
+      const st = 1 - 0.45 * (this.gun ? this.gun.wt.aim : 0);
+      lo.hipY -= 0.35 * low + 0.12 * tuck;
+      lo.hipZ -= 0.05 * low + 0.05 * tuck;
+      add[B.hips * 3] += 0.12 * low + 0.12 * tuck;
+      add[B.spine * 3] += (0.3 * low + 0.4 * tuck) * st;
+      add[B.chest * 3] += 0.12 * tuck;
+      add[B.neck * 3] -= 0.12 * low * st;
+      add[B.head * 3] -= (0.24 * low + 0.2 * tuck) * st;
+      add[B.upperArmL * 3] -= 0.25 * low;
+      add[B.upperArmR * 3] -= 0.25 * low;
+      add[B.lowerArmL * 3] -= 0.45 * low;
+      add[B.lowerArmR * 3] -= 0.45 * low;
+      this.heel = Math.max(this.heel, 0.72 * low * idle);
+    }
+    // Up on the toes, to shoot over the roof of a car.
+    if (s.tip > 0.001) {
+      lo.hipY += 0.19 * s.tip * idle; // (first of all the knees are straight again)
+      this.heel = Math.max(this.heel, 0.6 * s.tip * idle);
+      this.heelF = Math.max(this.heelF, 0.6 * s.tip * idle);
+    }
     const prep = s.prep || 0;
     if (prep > 0) {
       const st = prep * (1 - 0.7 * smooth((vs - 1) / 2.5)); // hardly any from a run
@@ -983,7 +1018,7 @@ export class CharacterAnimator {
       const sd = LEGS[i].sd;
       const f = this.feet[i];
       const L = lo.legs[i];
-      const gx = sd * lerp(0.105, 0.078, run);
+      const gx = sd * (lerp(0.105, 0.078, run) + 0.035 * this.low);
       let y = ANKLE_H;
       let pitch = 0;
       let d = 0; // ankle ahead of the foot's place on the ground, along the direction of travel
@@ -1029,8 +1064,9 @@ export class CharacterAnimator {
           f.yaw = f.sYaw + wrapAngle(o.heading + this.legYaw - f.sYaw) * e;
         }
       } else {
-        const nx = sd * lerp(0.112, 0.13, this.fight) * sc;
-        const nz = sd * lerp(0.018, 0.17, this.fight) * sc;
+        // (Crouching: the left foot well ahead, the right one behind, on its ball.)
+        const nx = sd * lerp(lerp(0.112, 0.13, this.fight), 0.15, this.low) * sc;
+        const nz = (sd * lerp(lerp(0.018, 0.17, this.fight), 0.21, this.low) - 0.02 * this.low) * sc;
         const tx = o.x + nx * cs + nz * sn;
         const tz = o.z - nx * sn + nz * cs;
         const other = this.feet[1 - i];

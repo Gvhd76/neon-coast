@@ -4,6 +4,7 @@ import { groundHeightAt } from '../world/CityLayout.js';
 import { segmentVsObb } from '../physics/Collision.js';
 import { B } from '../entities/CharacterModel.js';
 import { CAMERA as C } from '../config/tuning.js';
+import { COVER, CROUCH } from '../config/weapons.js';
 
 const _cm = new THREE.Matrix4();
 const _cv = new THREE.Vector3();
@@ -56,6 +57,9 @@ export class CameraRig {
     this.lag = 0; // the car gets away a little under power and closes in under braking
     this.off = new THREE.Vector3(); // eases the look-at point between the hero and a car
     this.subject = null;
+    this.low = 0; // how far down the hero is (0..1, eased)
+    this.shoulder = 1; // over which shoulder one looks (+1 right, -1 left, eased)
+    this.aside = 0; // how far the view moves over to see past the end of a cover
   }
 
   /** How far the view is raised above the horizon (rad). */
@@ -101,7 +105,7 @@ export class CameraRig {
     this.aimPitch = clamp(this.aimPitch - look.y * 0.0042 * sens * zoom, -1.05, 1.25);
     const hs = ch.look?.height || 1;
     const ex = ch.x;
-    const ey = ch.visY + 1.56 * hs;
+    const ey = ch.visY + 1.56 * hs - this.low * CROUCH.camera;
     const ez = ch.z;
     if (this.aimLock && !this.aimManual) {
       const L = this.aimLock;
@@ -132,13 +136,13 @@ export class CameraRig {
       pz = ez + fz * 0.25;
     } else {
       const back = 1.75;
-      const side = 0.55;
+      const side = 0.55 * this.shoulder;
       px = ex + rx * side - fx * back;
       py = ey + 0.14 - fy * back * 0.8;
       pz = ez + rz * side - fz * back;
       // Pull in against walls (from just over the shoulder).
-      const sx = ex + rx * 0.3;
-      const sz = ez + rz * 0.3;
+      const sx = ex + rx * 0.3 * this.shoulder;
+      const sz = ez + rz * 0.3 * this.shoulder;
       const t = this.physics.raycast(sx, ey, sz, px, py, pz, 1.4);
       if (t < 1) {
         const k = Math.max(0.05, t - 0.12);
@@ -293,9 +297,20 @@ export class CameraRig {
     this.initialized = false;
   }
 
+  /** Follows the hero down into a crouch, and changes shoulders at the ends of a cover. */
+  stance(dt, player) {
+    const s = player.ch.animState;
+    const foot = player.state === 'foot';
+    const { hide } = player;
+    this.low = damp(this.low, foot ? s.crouch : 0, 7, dt);
+    this.shoulder = damp(this.shoulder, foot && hide.on ? hide.shoulder : 1, COVER.shoulder, dt);
+    this.aside = damp(this.aside, foot && hide.on && !this.aimMode ? hide.shoulder * 0.42 : 0, 4, dt);
+  }
+
   update(dt, player, input) {
     const sens = this.settings.get('sensitivity');
     const look = input.consumeLook();
+    this.stance(dt, player);
     if (this.aimMode && player.state === 'foot') {
       this.updateAim(dt, player, look, sens);
       return;
@@ -358,11 +373,13 @@ export class CameraRig {
       this.pitch = clamp(this.pitch + look.y * 0.0045 * sens, -0.3, 1.15);
       const ch = player.ch;
       const moving = ch.horizontalSpeed > 1.2;
-      if (moving && this.idle > 1.4) this.yaw = dampAngle(this.yaw, ch.heading, 1.3, dt);
+      // (Behind cover the view stays put, so that left on the stick stays left.)
+      if (moving && this.idle > 1.4 && !player.hide.on && !player.hide.run) this.yaw = dampAngle(this.yaw, ch.heading, 1.3, dt);
       this.dist = damp(this.dist, this.far ? 7.2 : 5.0, 4, dt);
-      tx = ch.x;
-      ty = ch.visY + 1.55;
-      tz = ch.z;
+      // (Behind cover: moved over to the side one would look round.)
+      tx = ch.x - Math.cos(this.yaw) * this.aside;
+      ty = ch.visY + 1.55 - this.low * CROUCH.camera;
+      tz = ch.z + Math.sin(this.yaw) * this.aside;
       if (player.state === 'dead' || player.state === 'busted') {
         this.yaw += dt * 0.25;
         this.dist = damp(this.dist, 7.5, 1.5, dt);

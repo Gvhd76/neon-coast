@@ -139,6 +139,43 @@ export const HEALTH = { enemy: 100 }; // خلافکار، پلیس و آدم‌�
 // شات‌گان از نزدیک‌تر از این (متر) آدم را پرت می‌کند   a shotgun throws people over from nearer than this (m)
 export const BLAST = 8;
 
+// ---------------------------------------------------------------------------------------------
+// نشستن و کاور                                 crouching and cover
+
+export const CROUCH = {
+  speed: 0.45, // سرعت، نسبت به ایستاده           speed, against standing
+  height: 1.2, // قد بدن برای برخورد (ایستاده ۱.۸)   height of the body's collider (standing: 1.8)
+  camera: 0.48, // دوربین چقدر پایین می‌آید (متر)    how far the camera comes down (m)
+};
+
+export const COVER = {
+  reach: 1.3, // دکمه از این فاصله تا دیوار پیدا می‌شود     the button shows from this far off the surface (m)
+  low: 0.6, // کوتاه‌تر از این پناه نیست                  nothing lower than this hides anybody (m)
+  tall: 1.6, // از این بلندتر: ایستاده پشت آن             from this height on one stands behind it (m)
+  gap: 0.42, // فاصله‌ی وسط بدن تا سطح                   from the middle of the body to the surface (m)
+  end: 0.3, // تا این‌قدر مانده به لبه می‌رود              how near the end of it one goes (m)
+  snap: 4.6, // سرعت چسبیدن (متر بر ثانیه)               speed of getting to it (m/s)
+  speed: [2.1, 1.8], // حرکت در طول آن: ایستاده، نشسته     moving along it: standing, crouching (m/s)
+  peek: [0.15, 0.27], // وسط بدن چقدر از لبه‌ی راست / چپ بیرون می‌آید    how far past the right / left end the body leans out (m)
+  toEnd: 1.7, // پشت دیوار بلند، تا این فاصله خودش برای نشانه‌گیری به لبه می‌رود   behind a wall, aiming goes to an end this near (m)
+  leave: [0.6, 0.16], // کشیدن دسته به عقب: چقدر، چند ثانیه    pulling the stick back: how far, for how long (s)
+  hop: 7, // کاور بعدی حداکثر چند متر آن‌طرف‌تر              the next cover may be this far (m)
+  hopSpeed: 5.6, // سرعت دویدن تا کاور بعدی                 speed of the run to it (m/s)
+  blind: 0.11, // پخش شلیک کور (رادیان)                      the cone of blind fire (rad); aimed guns: 0.002 to 0.03
+  shoulder: 7, // سرعت عوض شدن شانه‌ی دوربین                  how fast the camera changes shoulders (1/s)
+};
+
+// کاور گرفتن پلیس و خلافکارها                  officers and crooks behind cover
+export const NPC_COVER = {
+  reach: 14, // تا این فاصله دنبال کاور می‌گردند (متر)   how far they look for one (m)
+  apart: 1.0, // دو نفر از این به هم نزدیک‌تر نمی‌نشینند (متر)   no two of them nearer than this (m)
+  up: [1.3, 2.2], // چند ثانیه سرک می‌کشند                seconds up
+  down: [0.9, 2.2], // چند ثانیه پنهان می‌مانند            seconds down
+  speed: 4.8, // سرعت دویدن به کاور                     speed of getting there (m/s)
+  // بعد از این تعداد تیر خشاب عوض می‌کنند                rounds before they have to load
+  rounds: { pistol: 7, revolver: 6, smg: 10, rifle: 10, shotgun: 4, sniper: 3 },
+};
+
 // مشت و چوب                                    fists and the bat
 export const HAND = {
   fist: { dmg: 11, range: 1.35, rate: 0.4, knock: 0.18 },

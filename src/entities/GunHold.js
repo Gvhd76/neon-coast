@@ -30,8 +30,8 @@ const ease = (x) => {
 /** 0 before a, 1 after b, eased. */
 const ramp = (x, a, b) => ease((x - a) / (b - a));
 
-const HOLDS = ['carry', 'ready', 'aim', 'run', 'load', 'wall'];
-const SPEED = { carry: 17, ready: 15, aim: 21, run: 12, load: 17, wall: 19 };
+const HOLDS = ['carry', 'ready', 'aim', 'run', 'load', 'wall', 'cover', 'blind'];
+const SPEED = { carry: 17, ready: 15, aim: 21, run: 12, load: 17, wall: 19, cover: 15, blind: 17 };
 
 const euler = new THREE.Euler();
 const eq = (x, y, z, order = 'YXZ') => new Q4().setFromEuler(euler.set(x, y, z, order));
@@ -287,12 +287,14 @@ export class GunHold {
     let to = 'carry';
     if (vis && upright && !s.atk && !this.away) {
       if (loading) to = 'load';
+      else if (s.blindAt) to = 'blind';
       else if (s.aim) to = 'aim';
+      else if (s.cover > 0.5 && !this.running) to = 'cover';
       else if (long) to = this.running || s.mode === 'air' ? 'run' : 'ready';
       else if (this.readyT > 0 && !this.running) to = 'ready';
     }
     this.now = to;
-    const fold = to === 'load' || to === 'carry' ? 0 : wall;
+    const fold = to === 'load' || to === 'carry' || to === 'blind' || to === 'cover' ? 0 : wall;
     let sum = 0;
     for (const k of HOLDS) {
       const want = k === 'wall' ? fold : k === to ? 1 - fold : 0;
@@ -307,7 +309,7 @@ export class GunHold {
     for (const k of HOLDS) wt[k] /= sum;
     if (!loading) this.restParts();
     // The finger lies along the frame and goes to the trigger only to fire.
-    const fire = s.aim && !loading && (this.motion.shotT < 0.3 || s.trigger);
+    const fire = (s.aim || s.blindAt) && !loading && (this.motion.shotT < 0.3 || s.trigger);
     this.trig += ((fire ? 1 : 0) - this.trig) * (1 - Math.exp(-(fire ? 45 : 14) * dt));
   }
 
@@ -338,7 +340,7 @@ export class GunHold {
     this.roll.step(dt, w * 0.9);
     this.body.step(dt, w * 0.6);
     this.prevRec = rec;
-    this.readyT = s.aim ? HOLD.ready : Math.max(0, this.readyT - dt);
+    this.readyT = s.aim || s.blindAt ? HOLD.ready : Math.max(0, this.readyT - dt);
     this.drawT += dt;
     motion.update(dt, !!s.empty, this.readyT > 0);
     if (P.flash) P.flash.visible = motion.shotT < 0.05 && rec > 0;
@@ -559,10 +561,32 @@ export class GunHold {
           p.set(-0.04, 0.08, 0.2);
         }
         break;
+      case 'cover':
+        // Hiding: up in front of the chest, close to the body, the muzzle clear of the head.
+        if (long) {
+          q.copy(eq2(-1.02, 0.42, 0.1));
+          p.set(-0.1, 0.0, 0.215);
+        } else {
+          q.copy(eq2(-0.95, 0.2, 0));
+          p.set(-0.035, 0.125, 0.285);
+        }
+        break;
+      case 'blind': {
+        // Held out over the top or round the end, level, the head staying where it is.
+        const at = s.blindAt || this.blindAt;
+        if (s.blindAt) Object.assign(this.blindAt || (this.blindAt = {}), s.blindAt);
+        _q.setFromEuler(_e.set(-this.up.x * 1.6, this.side.x * 2, this.roll.x, 'YXZ'));
+        _qi.copy(chest.q).invert();
+        q.multiplyQuaternions(_qi, _q);
+        p.set(at.x, at.y, at.z).sub(chest.p).applyQuaternion(_qi);
+        p.addScaledVector(_a.set(0, 0, 1).applyQuaternion(q), -this.back.x);
+        break;
+      }
       default:
         // Ready: lowered, the muzzle down.
+        // (Crouching, less so: the knee is in the way.)
         if (long) {
-          q.copy(eq2(0.66 + 0.02 * Math.sin(gait * 2) * go, 0.42 + 0.03 * Math.sin(gait) * go, 0));
+          q.copy(eq2(0.66 - 0.4 * (s.crouch || 0) + 0.02 * Math.sin(gait * 2) * go, 0.42 + 0.03 * Math.sin(gait) * go, 0));
           butt(-0.115, 0.15 + 0.008 * Math.sin(gait * 2) * go, 0.09);
         } else {
           q.copy(eq2(0.74, 0.12, 0));

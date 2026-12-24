@@ -845,7 +845,7 @@ export class Game {
       }
     }
     if (!this.range.on) act ||= this.missions.fallbackContext();
-    this.touch.setContext({ canEnter, canAct: !!act?.run, actLabel: act?.run ? act.label : '' });
+    this.touch.setContext({ canEnter, canAct: !!act?.run, actLabel: act?.run ? act.label : '', canCover: p.state === 'foot' && !!p.hide.next, covered: !!(p.hide.on || p.hide.run), crouched: p.crouched });
     this.hud.setPrompt(act ? act.prompt : '');
     this.contextAction = act;
   }

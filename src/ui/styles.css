@@ -205,6 +205,7 @@ svg {
   display: none;
 }
 .touch:not(.can-enter) .tb-enter,
+.touch:not(.can-cover) .tb-cover,
 .touch:not(.can-act) .tb-action,
 .touch:not(.can-act) .tb-action2 {
   display: none;
@@ -266,6 +267,23 @@ svg {
   --w: 58px;
   right: calc(var(--sr) + 194px * var(--s));
   bottom: calc(var(--sb) + 20px * var(--s));
+}
+.tb-crouch {
+  --w: 54px;
+  right: calc(var(--sr) + 262px * var(--s));
+  bottom: calc(var(--sb) + 24px * var(--s));
+}
+.tb-cover {
+  --w: 56px;
+  right: calc(var(--sr) + 248px * var(--s));
+  bottom: calc(var(--sb) + 92px * var(--s));
+  border-color: var(--aqua);
+}
+.crouched .tb-crouch,
+.covered .tb-cover {
+  background: rgba(46, 230, 214, 0.5);
+  border-color: #fff;
+  opacity: 1;
 }
 .tb-enter {
   --w: 62px;

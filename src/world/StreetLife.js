@@ -184,6 +184,7 @@ export function dressShop(city, id, x, z, nx, nz, W) {
       const [px, pz] = F.at(u, v);
       const c = city.physics.addStatic(makeOBB(px, pz, hu, hv, F.rot, CURB, CURB + h, 'prop'));
       c.noRay = true;
+      c.stops = h >= 0.7 && hv >= 0.2; // (crates and counters stop bullets)
     }
     if (kind === 'bakery' || kind === 'fruit' || kind === 'teahouse') city.scene(kind, x, z, nx, nz, W);
   } else if (W > 8.5 && r.chance(0.17)) vendor(city, ...new Front(null, x, z, nx, nz).at(W * 0.24, 0.75), nx, nz, r);

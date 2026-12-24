@@ -155,6 +155,8 @@ npm run build      # dist/ (PWA) + dist-standalone/neon-coast.html (single file)
 | Steer (driving) | ◀ ▶ arrow buttons on the right (on the left in the *Classic* layout) | A D / ← → |
 | Look around | Drag on the right half of the screen | Mouse drag on the right half |
 | Sprint | Sprint button (on foot) | Shift |
+| Crouch | Crouch button | Z or B |
+| Take cover (near a wall, car or crate; again: next cover or leave) | Cover button (appears when there is something to hide behind) | G |
 | Jump / handbrake | Jump button / ✋ handbrake button | Space |
 | Gas / brake & reverse | ▲ ▼ buttons on the left (pedals on the right in the *Classic* layout) | W / S |
 | Enter / exit a vehicle | Door button (appears next to cars) | F or Enter |
@@ -388,6 +390,13 @@ through its scope.
   more than 55. A hit leg limps, a hit arm spoils the aim for a while. All numbers: `config/weapons.js`.
 - **Falls (v1.26)**: `entities/Falls.js` makes up each fall from where the bullet hit and came from: back,
   crumpling, onto the knees, doubled up, spun round or forwards, never twice the same.
+- **Crouching and cover (v1.27)**: `entities/TakeCover.js` puts the player behind a wall, car or crate:
+  hidden, leaning round an end, up over the top (on the toes for a tall car) or firing blindly; the stick
+  moves along it, pulled back it leaves, the button again runs to the next one. `combat/Cover.js` finds the
+  places and keeps each for one person; `ai/Gunner.js` makes police and crooks use the same ones, look out
+  to shoot and stay down to load. `CROUCH`, `COVER` and `NPC_COVER` in `config/weapons.js`.
+- **Cars and bullets (v1.27)**: `vehicles/Shell.js` reads the shape of a car from its model: the bodywork
+  stops bullets, the windows break one by one and let them through. A repair puts the glass back.
 - **Worn guns (v1.25)**: the guns you own hang on the belt and across the back (two of each, those used last
   first), one draw call each, and are drawn from there and put back. Officers wear their pistol on the hip.
 - **Brass and reload sounds (v1.5.1)**: every shot throws a brass case out to the right of the

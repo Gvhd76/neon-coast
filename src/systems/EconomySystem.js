@@ -249,6 +249,7 @@ export class EconomySystem {
     if (!g.spend(cost)) return;
     v.health = 1000;
     v.burning = 0;
+    v.fixGlass();
     const spec = VEHICLES[v.model];
     const choices = (v.police ? spec.colors : PAINTS).filter((c) => c !== v.color);
     if (choices.length) v.setPaint(choices[Math.floor(Math.random() * choices.length)]);

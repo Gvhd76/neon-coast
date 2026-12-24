@@ -99,7 +99,7 @@ export class Talk {
         continue;
       }
       const cam = g.camera;
-      const top = w.y + (w.halfLength ? (w.height || 1.4) + 0.25 : 1.98 * (w.look?.height || 1) - (w.animState?.duck || 0) * 0.45);
+      const top = w.y + (w.halfLength ? (w.height || 1.4) + 0.25 : 1.98 * (w.look?.height || 1) - (w.animState?.duck || 0) * 0.45 - (w.animState?.crouch || 0) * 0.5);
       V.set(w.x, top, w.z).project(cam);
       s.losT -= dt;
       if (s.losT <= 0) {

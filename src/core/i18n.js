@@ -87,6 +87,7 @@ const en = {
   howList: [
     'Left joystick: walk and run (push all the way). Hold the runner button to sprint.',
     'Drag anywhere on the right to look around.',
+    'The crouch button lowers you. Near a wall, a car or a crate the cover button appears: aim to lean out, fire without aiming to shoot blindly, pull the stick back to leave.',
     'Car button near a vehicle: get in (you can take any car, even ones with drivers).',
     'Driving: GAS, BRAKE and the tall HANDBRAKE on the left, steering arrows on the right. BRAKE when stopped reverses.',
     'Slide your thumb from GAS onto HANDBRAKE in a turn, then back onto GAS to hold the drift. Long drifts pay cash.',
@@ -196,6 +197,7 @@ const fa = {
   howList: [
     'جوی‌استیک چپ: راه رفتن و دویدن (تا انتها فشار دهید). دکمه دونده را برای دوی سرعت نگه دارید.',
     'برای چرخاندن دوربین، هر جای سمت راست صفحه را بکشید.',
+    'دکمهٔ نشستن: قد کوتاه‌تر و هدف کوچک‌تر. کنار دیوار، ماشین یا جعبه دکمهٔ کاور پیدا می‌شود: با نشانه‌گیری بیرون بیا، بدون نشانه شلیک کن تا کور بزند، برای خروج جوی‌استیک را عقب بکش.',
     'دکمه خودرو کنار یک ماشین: سوار شوید (هر ماشینی، حتی با راننده).',
     'رانندگی: گاز، ترمز و ترمز دستیِ بلند سمت چپ، فلش‌های فرمان سمت راست. ترمز در حالت توقف = دنده عقب.',
     'در پیچ انگشت را از گاز روی ترمز دستی بکشید و دوباره روی گاز برگردید تا دریفت ادامه پیدا کند. دریفت‌های طولانی پول دارد.',

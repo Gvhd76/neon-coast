@@ -2,6 +2,7 @@ import { upgradedSpec } from './Upgrades.js';
 import * as THREE from 'three';
 import { PlateSet } from './Plates.js';
 import { VEHICLES } from './VehicleCatalog.js';
+import { glassWithout, PANES } from './Shell.js';
 import { getVehicleGeometry, addCarSurfaces, carGlassMaterial, CAR_FX, STEER_R, STEER_TILT } from './VehicleModels.js';
 import { makeOBB, setOBB } from '../physics/Collision.js';
 import { groundHeightAt, surfaceAt, FOREST } from '../world/CityLayout.js';
@@ -104,6 +105,7 @@ export class Vehicle {
     this.wheelSpin = 0; // front wheels
     this.wheelSpinR = 0; // rear wheels: they lock under the handbrake and spin up under power
     this.lastImpact = 0;
+    this.panes = 0; // the windows shot out so far, one bit each (Shell.js)
     this.persistent = !!opts.persistent;
     this.sleeping = false;
     this.wake = 0;
@@ -209,7 +211,7 @@ export class Vehicle {
     this.color = color;
     this.geo = this.geometryFor(color);
     this.bodyMesh.geometry = this.geo.body;
-    this.glassMesh.geometry = this.geo.glass;
+    this.glassMesh.geometry = glassWithout(this.geo.glass, this.panes);
     this.doorMesh.geometry = this.geo.door;
     this.driverMesh.geometry = this.geo.driver;
     this.lightsMesh.geometry = this.geo.lights;
@@ -616,6 +618,26 @@ export class Vehicle {
     if (this.health < 120 && !this.burning) this.burning = 0.001;
   }
 
+  /** A window (one of PANES) is shot out. False: it was gone already. */
+  breakPane(k) {
+    if (this.panes & (1 << k) || this.wrecked || this.bike) return false;
+    this.panes |= 1 << k;
+    this.showGlass();
+    return true;
+  }
+
+  /** New windows. */
+  fixGlass() {
+    this.panes = 0;
+    this.showGlass();
+  }
+
+  showGlass() {
+    if (!this.geo.glass) return;
+    this.glassMesh.geometry = glassWithout(this.geo.glass, this.panes);
+    this.glassMesh.visible = this.near && !this.wrecked && this.panes !== PANES.all;
+  }
+
   setWrecked() {
     this.wrecked = true;
     this.burning = 0;
@@ -643,7 +665,7 @@ export class Vehicle {
   setDetail(near) {
     this.near = near;
     this.bodyMesh.visible = near;
-    this.glassMesh.visible = near && !this.wrecked;
+    this.glassMesh.visible = near && !this.wrecked && this.panes !== PANES.all;
     this.doorMesh.visible = near;
     this.lightsMesh.visible = near;
     if (this.steerPivot) this.steerPivot.visible = near;

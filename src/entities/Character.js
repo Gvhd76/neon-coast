@@ -37,9 +37,12 @@ export class Character {
     this.floor = this.y;
     this.blocked = false;
     this.ignoreVehicle = null;
-    this.animState = { mode: 'locomotion', speed: 0, vy: 0, t: 0, steer: 0, spin: 0, turn: 0, aim: 0, aimAt: null, aimDir: 0, aimYaw: 0, pitch: 0, reload: -1, recoil: 0, wall: 0, shells: 0, trigger: false, limp: 0, limpSide: 1, fall: null };
+    this.animState = { mode: 'locomotion', speed: 0, vy: 0, t: 0, steer: 0, spin: 0, turn: 0, aim: 0, aimAt: null, aimDir: 0, aimYaw: 0, pitch: 0, reload: -1, recoil: 0, wall: 0, shells: 0, trigger: false, limp: 0, limpSide: 1, fall: null, crouch: 0, crouchTo: 0, tuck: 0, tuckTo: 0, cover: 0, coverTo: 0, lean: 0, tip: 0, tipTo: 0, leanTo: 0, blindAt: null };
     this.legT = 0; // seconds of limping left
     this.armT = 0; // ... and of a shaky aim
+    this.mag = null; // rounds left before they have to load (people of the game)
+    this.loadT = 0; // ... and seconds of loading left
+    this.loadLen = 1;
     this.attached = null; // vehicle when seated
     this.downOffset = 0;
   }
@@ -85,6 +88,7 @@ export class Character {
     const F = makeFall(at?.zone || 'chest', at?.side || 0, dx * c - dz * sn, dx * sn + dz * c);
     this.animState.fall = F;
     this.animState.duck = 0;
+    this.loadT = 0;
     const f = F.kind === 'back' || F.kind === 'front' ? 1.5 : 0.7;
     this.vx = this.vx * 0.5 + dx * f;
     this.vz = this.vz * 0.5 + dz * f;
@@ -97,7 +101,9 @@ export class Character {
     this.visY = this.y;
     this.vx = this.vy = this.vz = 0;
     this.heading = heading;
-    this.legT = this.armT = 0;
+    this.legT = this.armT = this.loadT = 0;
+    this.mag = null;
+    this.animState.reload = -1;
   }
 
   animate(dt) {
@@ -110,7 +116,20 @@ export class Character {
     s.aimDir += clamp(wrapAngle(to - s.aimDir), -most, most);
     s.pitch += clamp((s.aimPitch || 0) - s.pitch, -most, most);
     s.aimYaw = clamp(wrapAngle(s.aimDir - this.heading), -1, 1);
+    if (this.loadT > 0) {
+      // Loading (the player's own is run by the combat code).
+      this.loadT -= dt;
+      s.reload = this.loadT > 0 ? clamp(1 - this.loadT / this.loadLen, 0, 0.999) : -1;
+      if (this.loadT <= 0) this.mag = null;
+    }
     this.legT = Math.max(0, this.legT - dt);
+    // Crouching, well down behind something, the gun held close, leaning out of cover: whoever wants
+    // it says so every frame.
+    for (const [k, to, w] of LOW) {
+      s[k] = damp(s[k], s[to], w, dt);
+      if (Math.abs(s[k] - s[to]) < 0.002) s[k] = s[to];
+      s[to] = 0;
+    }
     s.limp = damp(s.limp, this.legT > 0 ? 1 : 0, 6, dt);
     if (this.armT > 0) {
       // The gun wavers.
@@ -210,4 +229,5 @@ export class Character {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+const LOW = [['crouch', 'crouchTo', 9], ['tuck', 'tuckTo', 9], ['cover', 'coverTo', 10], ['lean', 'leanTo', 9], ['tip', 'tipTo', 9]];
 const TMP = new THREE.Vector3();

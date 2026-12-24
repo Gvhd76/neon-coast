@@ -292,7 +292,8 @@ function buildBridge(city, b, neonColor) {
       C.neon.box(x, CURB + 2.0, z, 0.42, 0.22, 0.42, col(neonColor));
       city.physics.addStatic(makeOBB(x, z, 0.36, 0.36, 0, CURB, CURB + 2.1, 'building'));
     }
-    city.physics.addStatic(makeOBB(x + (x < b.road.x ? -0.18 : 0.18), CANAL.z, 0.2, CANAL.half + 0.2, 0, -1.5, CURB + BRIDGE_RISE + 1.05, 'wall')).noRay = true;
+    const parapet = city.physics.addStatic(makeOBB(x + (x < b.road.x ? -0.18 : 0.18), CANAL.z, 0.2, CANAL.half + 0.2, 0, -1.5, CURB + BRIDGE_RISE + 1.05, 'wall'));
+    parapet.noRay = parapet.stops = true;
   }
   // Lamps on both footpaths at mid-span.
   city.props.add('lamp', b.x0 + 0.9, CANAL.z, Math.PI / 2, { force: true });

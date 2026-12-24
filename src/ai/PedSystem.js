@@ -1,6 +1,7 @@
 import { StreetScenes } from './StreetScenes.js';
 import { PedMind } from './PedMind.js';
-import { coverSpot, sendRound, flankGoal } from './Tactics.js';
+import { sendRound, flankGoal } from './Tactics.js';
+import { behind, leaveCover, eyeOf } from './Gunner.js';
 import { Character } from '../entities/Character.js';
 import { randomAppearance, gangAppearance, applyLook, prepareLook, archetypeWeight, ARCHETYPES } from '../entities/CharacterModel.js';
 import { WEAPONS } from '../combat/Weapons.js';
@@ -130,8 +131,9 @@ export class PedSystem {
     ch.ignoreVehicle = null;
     ch.animState.mode = 'locomotion';
     ch.animState.speed = 0;
-    Object.assign(ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0, duck: 0, limp: 0, fall: null });
-    ch.legT = ch.armT = 0;
+    Object.assign(ch.animState, { aim: 0, atk: null, guard: false, gesture: null, recoil: 0, duck: 0, limp: 0, fall: null, reload: -1, crouch: 0, tuck: 0, cover: 0, lean: 0 });
+    ch.legT = ch.armT = ch.loadT = 0;
+    ch.mag = null;
     holdWeapon(ch, null);
     p.agent = null;
     Object.assign(p, {
@@ -184,7 +186,7 @@ export class PedSystem {
     p.saidCover = p.arriving = p.helped = false;
     p.flank = null;
     p.cover = null;
-    p.coverT = 0;
+    p.coverT = p.noCover = p.blindT = 0;
     this.mind.init(p);
     this.list.push(p);
     return p;
@@ -567,6 +569,7 @@ export class PedSystem {
   endFight(p) {
     this.clearCombatAnim(p);
     this.mind.turns.drop(p);
+    leaveCover(this.game, p);
     p.ch.animState.duck = 0;
     if (p.gang) {
       p.state = 'toSpot';
@@ -626,29 +629,34 @@ export class PedSystem {
       }
     }
     // Only a couple of them attack at a time; the others hide, come round the side or wait.
-    const wantTurn = w.kind === 'gun' ? d < w.range * 0.85 : d < 7 && !inCar;
+    const load = ch.loadT > 0;
+    const wantTurn = w.kind === 'gun' ? d < w.range * 0.85 && !load : d < 7 && !inCar;
     const turn = p.atkT >= 0 || (wantTurn && mind.turns.ask(w.kind === 'gun' ? 'shoot' : 'melee', p, now, w.kind === 'gun' ? 2.4 : 2.8, w.kind === 'gun' ? 1.6 : 1.2));
+    // Shooting from behind something, and loading there.
+    let c = null;
+    if (w.kind === 'gun') {
+      p.blindT = p.los || !turn ? 0 : (p.blindT || 0) + dt;
+      if (p.cover && (inCar || p.blindT > 2.5)) leaveCover(g, p, 4);
+      c = !inCar && d < 27 ? behind(g, p, ch, pl, dt, turn, (x, z, v, stop) => mind.go(p, x, z, v, stop), 11) : null;
+      if (c && (c.run || c.hid)) {
+        s.aim = 0;
+        s.guard = false;
+        p.faceH = c.run ? undefined : c.face;
+        if (!c.run && !p.saidCover) {
+          p.saidCover = true;
+          mind.say('gangCover', ch, true);
+        }
+        return [c.vx, c.vz];
+      }
+      if (load) {
+        s.aim = 0;
+        s.crouchTo = 1;
+        return [0, 0];
+      }
+    }
     if (!turn && wantTurn) {
       s.aim = 0;
-      if (w.kind === 'gun') {
-        p.coverT -= dt;
-        if (p.coverT <= 0) {
-          p.coverT = 2.5;
-          p.cover = coverSpot(g, ch, pl, (p.id % 3 - 1) * 1.1, 11);
-        }
-        if (p.cover) {
-          if (Math.hypot(p.cover.x - ch.x, p.cover.z - ch.z) > 0.7) {
-            p.faceH = undefined;
-            return mind.go(p, p.cover.x, p.cover.z, 4.8, 0.5);
-          }
-          if (!p.saidCover) {
-            p.saidCover = true;
-            mind.say('gangCover', ch, true);
-          }
-          s.duck = Math.min(1, s.duck + dt * 9);
-          return [0, 0];
-        }
-      } else {
+      if (w.kind !== 'gun') {
         // Circling with the fists up, out of reach.
         s.guard = d < 6;
         const side = p.id % 2 ? 1 : -1;
@@ -662,7 +670,7 @@ export class PedSystem {
       s.aimAt = p.faceH ?? null;
       if ((p.wallT = (p.wallT || 0) - dt) <= 0) {
         p.wallT = 0.15;
-        s.wall = combat.gunWall(ch, s.aimAt ?? ch.heading, true);
+        s.wall = combat.gunWall(ch, s.aimAt ?? ch.heading, true, p.cover?.v);
       }
       s.guard = false;
       s.recoil = Math.max(0, (s.recoil || 0) - dt * 6);
@@ -671,7 +679,8 @@ export class PedSystem {
       p.losT = (p.losT || 0) - dt;
       if (p.losT <= 0) {
         p.losT = 0.4;
-        p.los = combat.clearShot(ch.x, ch.y + 1.4, ch.z, pl.x, py, pl.z, inCar ? pl.vehicle : null);
+        const eye = eyeOf(p, ch);
+        p.los = combat.clearShot(eye.x, ch.y + 1.4, eye.z, pl.x, py, pl.z, inCar ? pl.vehicle : p.cover?.v || null);
       }
       // Keep a fighting distance; close in without a clear shot.
       const want = p.los ? (d > 16 ? 1 : d < 5 ? -1 : 0) : 1;
@@ -684,11 +693,15 @@ export class PedSystem {
         tvx += (-dz / d) * 1.3 * side;
         tvz += (dx / d) * 1.3 * side;
       }
-      const facing = Math.abs(wrapAngle(ch.heading - p.faceH)) < 0.35;
+      if (c) {
+        tvx = c.vx;
+        tvz = c.vz;
+      }
+      const facing = (!c || c.ready) && Math.abs(wrapAngle(ch.heading - p.faceH)) < 0.35;
       if (p.los && facing && p.atkCd <= 0 && d < w.range * 0.85) {
         p.atkCd = w.rate * (w.id === 'smg' ? 1 : 1) + 0.7 + this.rng.next() * 0.8;
         const moving = (inCar ? pl.vehicle.speed : pl.ch.horizontalSpeed) > 3;
-        combat.npcShoot(ch, w, { x: pl.x, y: py, z: pl.z, ch: pl.ch, v: inCar ? pl.vehicle : null, moving }, 'gang');
+        combat.npcShoot(ch, w, { x: pl.x, y: py, z: pl.z, ch: pl.ch, v: inCar ? pl.vehicle : null, moving }, 'gang', p.cover?.v || null);
       }
     } else {
       s.aim = 0;
@@ -726,6 +739,7 @@ export class PedSystem {
     const pl = this.game.player;
     const turf = p.gang;
     this.clearCombatAnim(p);
+    leaveCover(this.game, p);
     p.ch.animState.duck = 0;
     this.mind.turns.drop(p);
     p.state = 'walk';

@@ -949,6 +949,10 @@ export class AudioSystem {
       case 'yelp':
         this.yelp(out, t);
         break;
+      case 'glass':
+        this.noiseBurst(out, t, 0.14, 'highpass', 3800, 0.8, 0.8, 0.001);
+        for (let i = 0; i < 9; i++) this.tone(out, t + 0.02 + Math.random() * 0.4, 2600 + Math.random() * 4200, 0.06 + Math.random() * 0.1, 'sine', 0.12, 0.001);
+        break;
       case 'pistol':
         this.noiseBurst(out, t, 0.16, 'bandpass', 1500, 0.7, 0.9, 0.001);
         this.noiseBurst(out, t, 0.09, 'highpass', 3500, 0.7, 0.35, 0.001);

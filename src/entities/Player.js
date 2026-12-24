@@ -7,6 +7,8 @@ import { rideFeet } from './RidePose.js';
 import { groundHeightAt, waterDepthAt } from '../world/CityLayout.js';
 import { pointInCollider, pointInOBB } from '../physics/Collision.js';
 import { FOOT, VEST } from '../config/tuning.js';
+import { CROUCH } from '../config/weapons.js';
+import { TakeCover } from './TakeCover.js';
 
 const { walk: WALK, sprint: SPRINT, jump: JUMP_V } = FOOT;
 const JOG = FOOT.jog[1];
@@ -44,6 +46,8 @@ export class Player {
     this.lastHurt = 0;
     this.aimHeading = null; // set by the combat system while aiming / fighting
     this.lunge = 0; // forward step towards a melee target
+    this.crouched = false;
+    this.hide = new TakeCover(this); // behind cover
   }
 
   get x() {
@@ -66,6 +70,7 @@ export class Player {
     this.state = 'foot';
     this.aimHeading = null;
     this.lunge = 0;
+    this.standUp();
     this.vehicle = null;
     this.target = null;
     this.ch.detach();
@@ -151,6 +156,7 @@ export class Player {
     this.t += dt;
     const ch = this.ch;
     ch.animState.gripL = null;
+    if (this.state !== 'foot') this.standUp();
     switch (this.state) {
       case 'foot':
         this.updateFoot(dt, input, camYaw);
@@ -208,8 +214,25 @@ export class Player {
     let dx = fx * mv.y + rx * mv.x;
     let dz = fz * mv.y + rz * mv.x;
     const mag = clamp(Math.hypot(mv.x, mv.y), 0, 1);
+    if (mag > 0.01) {
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+    }
+    if (input.pressed('crouch') && ch.grounded) this.crouch(!this.crouched);
+    if (input.pressed('enter') && this.tryEnter()) return;
+    if (this.hide.update(dt, input, dx, dz, mag)) {
+      this.stamina = clamp(this.stamina + dt * 0.2, 0, 1);
+      this.jumpPrep = this.jumpAsk = 0;
+      this.fitHeight();
+      return;
+    }
     const aiming = this.aimHeading !== null && this.aimHeading !== undefined;
-    const sprinting = !aiming && input.held('sprint') && mag > 0.2 && this.stamina > 0.05;
+    // Running or jumping, one gets up.
+    const rise = this.crouched && input.pressed('jump');
+    if (this.crouched && ((input.held('sprint') && mag > 0.2 && !aiming) || rise)) this.crouch(false);
+    const low = this.crouched;
+    const sprinting = !aiming && !low && input.held('sprint') && mag > 0.2 && this.stamina > 0.05;
     // Walking or jogging, nothing in between: a stride that is half of each looks like neither.
     const [up, down] = FOOT.jogAt;
     this.jogging = mag > (this.jogging ? down : up);
@@ -218,14 +241,10 @@ export class Player {
     else if (this.jogging) speed = lerp(FOOT.jog[0], JOG, clamp((mag - down) / 0.27, 0, 1));
     else if (mag >= 0.08) speed = lerp(WALK[0], WALK[1], mag / up);
     if (aiming) speed = Math.min(speed, FOOT.aim); // strafe while aiming
+    if (low) speed *= CROUCH.speed;
     this.stamina = clamp(this.stamina + (sprinting ? -dt * 0.09 : dt * 0.2), 0, 1);
     const depth = waterDepthAt(ch.x, ch.z);
     if (depth > 0.25) speed *= 0.5;
-    if (mag > 0.01) {
-      const l = Math.hypot(dx, dz) || 1;
-      dx /= l;
-      dz /= l;
-    }
     const prev = ch.heading;
     // Turning has a little weight to it (wider arcs when sprinting); aiming turns sharply.
     const pace = ch.horizontalSpeed;
@@ -260,7 +279,7 @@ export class Player {
     this.physicsStep(dt, vx, vz, ch.grounded ? (aiming ? 12 : 16) : 2.5);
     // A short crouch before take-off (anticipation), then the jump.
     if (flying && ch.grounded && sink < -2) this.game.audio?.play('land', undefined, undefined, clamp(-sink / 9, 0.3, 1.2));
-    this.jumpAsk = input.pressed('jump') ? FOOT.jumpEarly : Math.max(0, (this.jumpAsk || 0) - dt);
+    this.jumpAsk = input.pressed('jump') && !low && !rise ? FOOT.jumpEarly : Math.max(0, (this.jumpAsk || 0) - dt);
     if (this.jumpAsk > 0 && ch.grounded && !(this.jumpPrep > 0)) {
       this.jumpAsk = 0;
       this.jumpPrep = this.jumpLen = lerp(FOOT.jumpPrep[0], FOOT.jumpPrep[1], clamp((pace - 1) / 2, 0, 1));
@@ -276,6 +295,8 @@ export class Player {
       }
     }
     ch.animState.prep = this.jumpPrep > 0 ? Math.sin((1 - this.jumpPrep / this.jumpLen) * Math.PI * 0.5) : 0;
+    ch.animState.crouchTo = low ? 1 : 0;
+    this.fitHeight();
     ch.animState.mode = ch.grounded ? 'locomotion' : 'air';
     ch.animState.speed = ch.horizontalSpeed;
     ch.animState.vy = ch.vy;
@@ -293,7 +314,35 @@ export class Player {
       ch.animState.moveX = 0;
       ch.animState.moveZ = 1;
     }
-    if (input.pressed('enter')) this.tryEnter();
+  }
+
+  /** Down on the haunches, or up again (if there is room). */
+  crouch(on) {
+    if (!on && this.crouched && !this.headroom()) return;
+    if (on !== this.crouched && this.state === 'foot') this.game.audio?.play('step-hard', undefined, undefined, 0.25);
+    this.crouched = on;
+  }
+
+  /** Is there nothing over the head of somebody crouching here? */
+  headroom() {
+    const { ch } = this;
+    for (const c of this.game.physics.queryStatic(ch.x - 0.4, ch.z - 0.4, ch.x + 0.4, ch.z + 0.4, _near)) {
+      if (c.noCharacter || c.yMin < ch.y + CROUCH.height - 0.05 || c.yMin > ch.y + 1.8) continue;
+      if (pointInCollider(c, ch.x, ch.z, ch.radius * 0.8)) return false;
+    }
+    return true;
+  }
+
+  /** On their feet, away from any cover. */
+  standUp() {
+    this.crouched = false;
+    if (this.hide.on || this.hide.run || this.hide.next) this.hide.leave();
+    this.ch.height = 1.8;
+  }
+
+  /** The collider is as high as the body. */
+  fitHeight() {
+    this.ch.height = this.crouched || (this.hide.on && this.hide.low) ? CROUCH.height : 1.8;
   }
 
   tryEnter() {
