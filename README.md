@@ -161,11 +161,12 @@ npm run build      # dist/ (PWA) + dist-standalone/neon-coast.html (single file)
 | Gas / brake & reverse | ▲ ▼ buttons on the left (pedals on the right in the *Classic* layout) | W / S |
 | Enter / exit a vehicle | Door button (appears next to cars) | F or Enter |
 | Interact (shops, services, missions) | Hand button (appears when available) | E |
-| Punch / swing / shoot | Fire button (crosshair when a gun is out) | J or X |
+| Punch / swing / shoot | Fire button (crosshair when a gun is out); slide the thumb on it to aim while shooting | J or X |
 | Aim (over the shoulder; scope on the sniper) | Aim button (appears when a gun is out) | K, or hold the right mouse button |
-| Switch weapon | Weapon button in the top bar | Q or Tab |
+| Reload | Small button above the aim button (hidden with a full magazine, gold when it runs low) | R (on foot) |
+| Switch weapon | The gun in the top right corner | Q or Tab |
 | Horn | Horn button | H |
-| Radio station | Radio button in the top bar | R |
+| Radio station | Radio button in the top bar | R (in a car) |
 | Camera (in a car: close chase, far chase, driver's seat; on foot: close or far) | Camera button in the top bar | C |
 | Map / waypoint | Map button, then tap the map (**+** zooms in, drag moves it) | M |
 | Pause | Pause button | Esc / P |
@@ -397,6 +398,14 @@ through its scope.
   to shoot and stay down to load. `CROUCH`, `COVER` and `NPC_COVER` in `config/weapons.js`.
 - **Cars and bullets (v1.27)**: `vehicles/Shell.js` reads the shape of a car from its model: the bodywork
   stops bullets, the windows break one by one and let them through. A repair puts the glass back.
+- **Touch and feedback (v1.28)**: sliding on the fire button looks round and raises the gun
+  (`TouchControls.bindButton`, `aimDrag`). The aim assist (`CombatSystem.assist`, setting *Aim assist*)
+  turns the camera softly towards the chest of whoever is near the sights; the thumb always wins, and it
+  never moves sights that are on a head. The gap in the sights is the real cone of the gun in pixels.
+  A hit, a kill and a head shot have their own mark and tick (`setMark`). Large buttons keep clear of
+  each other and of the top bar (`TouchControls.fit`). Numbers: `ASSIST`, `SIGHTS` in `config/weapons.js`.
+- **Gun sounds (v1.28)**: `SOUND` in `config/weapons.js` holds a recipe for each gun. With distance the shot
+  comes later (speed of sound) and fades from its sharp near version into a dull far one with more echo.
 - **Worn guns (v1.25)**: the guns you own hang on the belt and across the back (two of each, those used last
   first), one draw call each, and are drawn from there and put back. Officers wear their pistol on the hip.
 - **Brass and reload sounds (v1.5.1)**: every shot throws a brass case out to the right of the
@@ -702,6 +711,7 @@ touch events. It currently covers 66 checks:
     again from the save point, won with stars;
   - saving;
   - fighting: punching, shooting, buying an SMG at the gun shop and switching weapons;
+  - aiming by sliding on the fire button, reloading, aim assist on and off, hit marks, the width of the sights;
   - the shooting range: six guns, dummies at four distances, nothing kept on leaving; old saves with an M4;
   - buying, upgrading and painting a car in the garage;
   - riding a motorcycle, a wheelie and a fall;

@@ -10,7 +10,7 @@ import { ICONS } from '../ui/icons.js';
 import { MeshBuilder } from '../world/MeshBuilder.js';
 import { Ejecta } from '../fx/Ejecta.js';
 import { MELEE, VEST, PRICES } from '../config/tuning.js';
-import { HOLD, ZONES, HEAD, SPREAD, WOUND, NPC_FIRE, BLAST, COVER, CROUCH, NPC_COVER, falloff, speedSpread } from '../config/weapons.js';
+import { HOLD, ZONES, HEAD, SPREAD, WOUND, NPC_FIRE, BLAST, COVER, CROUCH, NPC_COVER, ASSIST, SIGHTS, falloff, speedSpread } from '../config/weapons.js';
 import { GUN_NAMES, SHOPS } from '../config/names.js';
 import { SERVICES, WEAPON_SPOTS, VEST_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
 
@@ -138,12 +138,13 @@ export class CombatSystem {
     this.aiming = false;
     this.aimToggle = false;
     this.aimScope = false;
-    this.lock = null;
+    this.help = null; // whom the aim assist draws towards
+    this.helpYaw = 0; // where they were seen last (heading from the camera)
+    this.openT = 0; // the gun has just come up: more help for a moment
+    this.lingerT = 0; // the thumb has just left the fire button
     this.crossActor = null;
     this.aimPt = null;
-    this.bloom = 0;
-    this.hitMarkT = 0;
-    this.headT = 0;
+    this.mark = { kind: '', t: 0, n: 0 }; // the last hit of the player: 'hit', 'head' or 'kill'
     this.hitAt = null; // the bullet being dealt with: { x, y, z, zone, side, head }
     this.tick = 0;
     this.covers = new Covers(game);
@@ -743,20 +744,17 @@ export class CombatSystem {
       const dmg = w.dmg * falloff(w, stuck ? 0 : hit.t) * (opts.dmgMul ?? 1);
       if (hit.actor?.kind === 'heli') {
         hit.actor.hit(dmg, hit.x, hit.y, hit.z);
-        this.hitMarkT = 0.2;
+        if (byPlayer) this.setMark(hit.actor.flying ? 'hit' : 'kill');
       } else if (hit.actor) {
         const head = hit.zone === 'head';
         let n = this.wound(hit.actor, hit.zone, dmg, byPlayer);
         // (All the pellets of one shot together.)
         if (head && hit.actor.kind === 'player') headLeft -= n = Math.min(n, headLeft);
+        const up = hit.actor.kind !== 'player' && hit.actor.ref.health > 0;
         this.strike(hit, n, dx, dz, byPlayer, w.pellets > 1 && hit.t < BLAST && !head);
         hitLiving = true;
         if (byPlayer) {
-          this.hitMarkT = 0.2;
-          if (head) {
-            if (this.headT < 0.6) g.audio?.play('hit', hit.x, hit.z);
-            this.headT = 0.6;
-          }
+          if (up) this.setMark(head ? 'head' : hit.actor.ref.health <= 0 ? 'kill' : 'hit');
         }
         if (!byPlayer && opts.onHitPlayer && hit.actor.kind === 'player') opts.onHitPlayer();
       } else if (hit.vehicle) {
@@ -782,6 +780,19 @@ export class CombatSystem {
     if (byPlayer) this.reportGunfire(mx, mz);
     else g.peds?.panic(mx, mz, 30, 7);
     return hitLiving;
+  }
+
+  /** Shows (and sounds) what a bullet of the player did; the worst counts when several land at once. */
+  setMark(kind) {
+    const M = this.mark;
+    const rank = { hit: 1, kill: 2, head: 3 };
+    if (M.t > SIGHTS.mark - 0.1 && rank[kind] <= rank[M.kind]) return;
+    M.kind = kind;
+    M.t = kind === 'hit' ? SIGHTS.mark : SIGHTS.mark * 2;
+    M.n++;
+    const g = this.game;
+    g.audio?.play(`mark-${kind}`);
+    if (kind !== 'hit' && g.settings.get('vibration')) navigator.vibrate?.(kind === 'head' ? [12, 40, 18] : 18);
   }
 
   /** The windows the last bullet went through before it stopped, `far` metres on, break. */
@@ -1013,7 +1024,7 @@ export class CombatSystem {
       const d = Math.hypot(dx, dz);
       if (d > range || d < 0.05) continue;
       const ang = Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw));
-      const cone = melee ? 1.5 : 0.62 + 0.5 * clamp(1 - d / 12, 0, 1);
+      const cone = melee ? 1.5 : ASSIST.hip[0] + ASSIST.hip[1] * clamp(1 - d / 12, 0, 1);
       // (Somebody who attacks within arm's reach counts even from behind the camera.)
       if (ang > cone && !(a.hostile && !a.down && d < 3.2)) continue;
       let score = -ang * 2.2 - (d / range) * 1.2;
@@ -1037,13 +1048,74 @@ export class CombatSystem {
     return null;
   }
 
+  /**
+   * Whom the aim assist helps with: the one nearest the middle of the picture, if they are close
+   * to it and in sight (enemies first). Gives the camera their chest to be drawn towards, softly:
+   * a drag always wins, and up and down it leaves alone whoever is on the body already, so that a
+   * head can be aimed at.
+   */
+  assist(dt, w) {
+    const g = this.game;
+    const cam = g.camRig;
+    const was = this.help;
+    this.help = null;
+    cam.aimHelp = null;
+    this.openT -= dt;
+    if (cam.aimManual) this.openT = 0;
+    if (!g.settings.get('aimAssist')) return;
+    const o = g.camera.position;
+    const pch = g.player.ch;
+    const open = this.openT > 0;
+    const zoom = this.aimScope ? 0.3 : 1;
+    const best = [];
+    const add = (a, share) => {
+      const heli = a.kind === 'heli';
+      // (Most people are nowhere near: no need to look for their chest.)
+      const rx = a.ch.x - o.x;
+      const rz = a.ch.z - o.z;
+      if (Math.abs(wrapAngle(Math.atan2(rx, rz) - cam.aimYaw)) > 0.2 + (open ? 0.9 : 0) + 1.2 / Math.max(1, Math.hypot(rx, rz))) return;
+      const q = this.aimPoint(a);
+      const dx = q.x - o.x;
+      const dz = q.z - o.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.8 || d > w.range) return;
+      const yaw = Math.atan2(dx, dz);
+      const pitch = Math.atan2(q.y - o.y, d);
+      const off = Math.hypot(wrapAngle(yaw - cam.aimYaw) * Math.cos(pitch), pitch - cam.aimPitch);
+      // (Whoever was shot at unaimed is meant, wherever the camera looks.)
+      const most = open ? (a === this.target ? 0.9 : ASSIST.open) : Math.max(heli ? ASSIST.sky : ASSIST.cone, ASSIST.body / d) * share * zoom;
+      if (off > most) return;
+      // On the body, up and down (from the hips to above the head)?
+      const y = o.y + Math.tan(cam.aimPitch) * d;
+      const on = !heli && !open && y > q.y - 0.55 && y < q.y + 0.62;
+      best.push({ a, q, d, yaw, pitch, on, score: off / most - (a.hostile || heli ? 1 : 0) - (a === was ? 0.15 : 0) - (open && a === this.target ? 2 : 0) });
+    };
+    for (const a of this.actors()) if (a.kind !== 'player' && !a.down && !a.ref.agent?.friend) add(a, a.hostile || a.kind === 'dummy' ? 1 : ASSIST.bystander);
+    const H = this.sky();
+    if (H) add(H, 1);
+    best.sort((p, q) => p.score - q.score);
+    const eye = g.player.hide.eye();
+    const B = best.slice(0, 2).find((b) => b.a.kind === 'heli' || this.clearShot(eye.x, pch.y + 1.4, eye.z, b.q.x, b.q.y, b.q.z, g.player.hide.on?.f.vehicle));
+    if (!B) return;
+    this.help = B.a;
+    const turn = B.a === was && dt > 0 ? clamp(wrapAngle(B.yaw - this.helpYaw) / dt, -1.2, 1.2) : 0;
+    this.helpYaw = B.yaw;
+    cam.aimHelp = {
+      yaw: B.yaw,
+      pitch: B.on ? null : B.pitch,
+      turn: turn * ASSIST.follow,
+      pull: open ? ASSIST.openPull : ASSIST.pull * zoom,
+      slow: Math.abs(wrapAngle(B.yaw - cam.aimYaw)) < Math.max(0.02, 0.35 / B.d) ? ASSIST.slow : 1,
+    };
+  }
+
   aimPoint(a) {
     const ch = a.ch;
     if (a.kind === 'heli') return { x: a.x + a.vx * 0.03, y: a.y, z: a.z + a.vz * 0.03 };
     return this.bodyPoint(ch);
   }
 
-  /** Enters or leaves aim mode (over-the-shoulder camera, lock-on). */
+  /** Enters or leaves aim mode (over-the-shoulder camera). */
   setAiming(on, w = this.weapon) {
     const g = this.game;
     const scope = !!(on && w.scope);
@@ -1052,11 +1124,11 @@ export class CombatSystem {
     this.aiming = on;
     this.aimScope = scope;
     if (on) {
-      this.lock = scope ? null : this.pickTarget(w);
+      this.openT = scope ? 0 : ASSIST.openFor;
       g.camRig.enterAim(scope, w.cls === 'pistol' ? 54 : 48);
       if (!was) g.audio?.play('reload');
     } else {
-      this.lock = null;
+      this.help = null;
       this.crossActor = null;
       g.camRig.exitAim();
       g.player.ch.mesh.visible = true;
@@ -1072,10 +1144,8 @@ export class CombatSystem {
     const input = g.input;
     this.cool -= dt;
     this.comboT -= dt;
-    this.hitMarkT -= dt;
-    this.headT -= dt;
+    this.mark.t -= dt;
     this.recoil = Math.max(0, this.recoil - dt * 7);
-    this.bloom = Math.max(0, this.bloom - dt * 3);
     if (input.pressed('weapon')) this.cycle();
     const w = this.weapon;
     if (ch.weaponMesh) ch.weaponMesh.visible = !p.inVehicle && p.state !== 'busted';
@@ -1111,9 +1181,14 @@ export class CombatSystem {
     s.empty = gun && this.clip[this.cur] <= 0;
     if (s.reload >= 0) this.reloadCues(w, Math.max(0, this.prevReloadU), s.reload, ch);
     this.prevReloadU = s.reload;
+    if (gun && input.pressed('reload')) this.startReload();
     if (!gun) this.aimToggle = false;
     else if (input.pressed('aim')) this.aimToggle = !this.aimToggle;
-    this.setAiming(gun && (this.aimToggle || input.held('aimHold')), w);
+    // Sliding the thumb on the fire button aims as well, and a moment longer.
+    this.lingerT = gun && input.held('aimDrag') ? SIGHTS.linger : this.lingerT - dt;
+    if (input.pressed('aim')) this.lingerT = 0;
+    this.setAiming(gun && (this.aimToggle || input.held('aimHold') || this.lingerT > 0), w);
+    g.touch?.setMagazine?.(gun ? (this.reloadT > 0 ? 'loading' : this.clip[this.cur] >= w.clip || this.ammo[this.cur] <= 0 ? 'full' : this.clip[this.cur] <= w.clip * SIGHTS.low ? 'low' : 'some') : '');
     // Behind cover the trigger alone fires blindly: only the gun goes out.
     const { hide } = p;
     this.blind = !!hide.on && gun && !this.aiming && (input.held('attack') || (this.blind && this.aimT > 0));
@@ -1179,7 +1254,6 @@ export class CombatSystem {
     this.cool = w.rate;
     this.clip[this.cur]--;
     this.recoil = 1;
-    this.bloom = Math.min(1, this.bloom + 0.35 + w.kick * 3);
     const { hide } = g.player;
     this.fire(ch, w, ap.x, ap.y, ap.z, { byPlayer: true, spreadMul, over: hide.on?.f.vehicle, from: ch.animState.blindAt ? hide.hand : null });
     if (this.aiming) g.camRig.kick(w.kick);
@@ -1189,9 +1263,8 @@ export class CombatSystem {
   }
 
   /**
-   * Aim mode: the camera sits over the right shoulder (or looks through the scope). A target
-   * picked when aim starts stays locked until the player drags to aim freely; otherwise shots go
-   * where the crosshair points.
+   * Aim mode: the camera sits over the right shoulder (or looks through the scope). Shots go where
+   * the sights point; the aim assist only turns the camera (see `assist`).
    */
   updateAimed(dt, w, attack) {
     const g = this.game;
@@ -1200,10 +1273,7 @@ export class CombatSystem {
     const s = ch.animState;
     const cam = g.camRig;
     this.emptyT -= dt;
-    const L = this.lock;
-    if (L && (!this.valid(L) || Math.hypot(L.ch.x - ch.x, L.ch.z - ch.z) > w.range)) this.lock = null;
-    if (this.lock && cam.aimManual) this.lock = null;
-    cam.aimLock = this.lock ? this.aimPoint(this.lock) : null;
+    this.assist(dt, w);
     // What is in the middle of the picture (from as far ahead of the camera as the shooter stands:
     // what is between the two does not count).
     const o = g.camera.position;
@@ -1211,7 +1281,7 @@ export class CombatSystem {
     const skip = Math.max(0, (ch.x - o.x) * _dir.x + (ch.y + 1.4 - o.y) * _dir.y + (ch.z - o.z) * _dir.z);
     const hit = this.trace(o.x + _dir.x * skip, o.y + _dir.y * skip, o.z + _dir.z * skip, _dir.x, _dir.y, _dir.z, w.range + 2, ch, null, p.hide.on?.f.vehicle);
     this.crossActor = hit.actor && hit.actor.kind !== 'player' ? hit.actor : null;
-    const ap = this.lock ? this.aimPoint(this.lock) : { x: hit.x, y: hit.y, z: hit.z };
+    const ap = { x: hit.x, y: hit.y, z: hit.z };
     this.aimPt = ap;
     const hs = ch.look?.height || 1;
     const dist = Math.hypot(ap.x - ch.x, ap.z - ch.z);
@@ -1224,7 +1294,7 @@ export class CombatSystem {
     s.guard = false;
     s.atk = null;
     this.aimT = 0.5;
-    this.target = this.lock;
+    this.target = this.help;
     ch.mesh.visible = !(this.aimScope && cam.scopeIn > 0.5);
     if (attack && this.cool <= 0 && this.reloadT <= 0 && this.gunUp(ch) && p.hide.ready && Math.abs(wrapAngle(ch.heading - aimH)) < 0.9) {
       this.tryShoot(w, ap, this.spreadNow(w, ch, true));
@@ -1241,7 +1311,7 @@ export class CombatSystem {
     if (attack) {
       if (input.pressed('attack') || !this.target || this.retargetT <= 0) {
         this.retargetT = 0.25;
-        this.target = this.blind ? null : this.pickTarget(w);
+        this.target = this.blind || (w.kind === 'gun' && !g.settings.get('aimAssist')) ? null : this.pickTarget(w);
       }
       this.retargetT -= dt;
       this.aimT = this.blind ? 0.45 : w.kind === 'gun' ? 1.4 : 0.9;
@@ -1264,12 +1334,13 @@ export class CombatSystem {
       s.guard = false;
       s.atk = null;
       if (tgt) {
-        const ap = this.aimPoint(tgt);
-        const dist = Math.hypot(ap.x - ch.x, ap.z - ch.z);
-        s.aimPitch = Math.atan2(ap.y - (ch.y + 1.36), dist);
+        const q = this.aimPoint(tgt);
+        const dist = Math.hypot(q.x - ch.x, q.z - ch.z);
+        s.aimPitch = Math.atan2(q.y - (ch.y + 1.36), dist);
       } else s.aimPitch = 0;
-      if (attack && this.cool <= 0 && this.reloadT <= 0 && this.gunUp(ch) && Math.abs(wrapAngle(ch.heading - aimH)) < 0.9) {
-        const ap = tgt && !over ? this.aimPoint(tgt) : { x: ch.x + Math.sin(aimH) * 30, y: ch.y + 1.3, z: ch.z + Math.cos(aimH) * 30 };
+      const ap = aimH === null ? null : tgt && !over ? this.aimPoint(tgt) : { x: ch.x + Math.sin(aimH) * 30, y: ch.y + 1.3, z: ch.z + Math.cos(aimH) * 30 };
+      this.hipPt = ap;
+      if (ap && attack && this.cool <= 0 && this.reloadT <= 0 && this.gunUp(ch) && Math.abs(wrapAngle(ch.heading - aimH)) < 0.9) {
         this.tryShoot(w, ap, over ? 1 + COVER.blind / w.spread : this.spreadNow(w, ch, false));
       }
       this.emptyT -= dt;
@@ -1316,26 +1387,30 @@ export class CombatSystem {
     else if (mv && !tgt && this.atkT > mv.hit - 0.12 && this.atkT < mv.hit) p.lunge = 0.9;
   }
 
-  /** State for the HUD's crosshair, lock bracket, scope and hit marker. */
+  /** State for the HUD: the sights, the bracket round the one helped with, scope and hit marks. */
   aimHud() {
-    if (!this.aiming) return null;
-    const L = this.lock;
-    let lock = null;
+    const w = this.weapon;
+    const ch = this.game.player.ch;
+    const hip = !this.aiming && w.kind === 'gun' && this.aimT > 0 && this.game.player.state === 'foot';
+    const H = this.hud || (this.hud = { mark: this.mark });
+    H.mode = this.aiming ? (this.aimScope ? 'scope' : 'aim') : hip ? 'hip' : '';
+    H.gun = w.id;
+    if (!H.mode) return H;
+    const L = this.aiming ? this.help : null;
+    H.lock = null;
     if (L) {
-      const hs = L.ch.look?.height || 1;
+      const hs = L.ch?.look?.height || 1;
       const hp = L.kind === 'heli' ? L.healthPct : (L.ref.health ?? 100) / 100;
-      if (L.kind === 'heli') lock = { x: L.x, y: L.y + 0.2, z: L.z, h: 4.2, hp };
-      else lock = { x: L.ch.x, y: L.ch.y + 1.15 * hs, z: L.ch.z, h: 1.9 * hs, hp: clamp(hp, 0, 1) };
+      if (L.kind === 'heli') H.lock = { x: L.x, y: L.y + 0.2, z: L.z, h: 4.2, hp };
+      else H.lock = { x: L.ch.x, y: L.ch.y + 1.15 * hs, z: L.ch.z, h: 1.9 * hs, hp: clamp(hp, 0, 1) };
     }
-    return {
-      scope: this.aimScope,
-      lock,
-      enemy: !!this.crossActor,
-      spread: this.bloom,
-      hit: this.hitMarkT > 0,
-      head: this.headT > 0,
-      reloading: this.reloadT > 0,
-    };
+    // (Unaimed, the sights are where the gun points, not in the middle.)
+    H.at = hip ? this.hipPt : null;
+    H.enemy = this.aiming ? !!this.crossActor : !!this.target;
+    H.cone = w.spread * (hip && ch.animState.blindAt ? 1 + COVER.blind / w.spread : this.spreadNow(w, ch, this.aiming));
+    H.kick = this.recoil;
+    H.reloading = this.reloadT > 0;
+    return H;
   }
 
   /** Melee strike from `ch`: hits the nearest person in front (the bat can hit two). */

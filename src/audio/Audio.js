@@ -1,6 +1,7 @@
 import { Radio, STATIONS } from './Radio.js';
 import { Voices } from './Voices.js';
 import { VOICE, AUDIO } from '../config/tuning.js';
+import { SOUND } from '../config/weapons.js';
 import { rotor, squeal, drops, surf } from './Loops.js';
 import { clamp } from '../core/math.js';
 import { t as tr } from '../core/i18n.js';
@@ -12,11 +13,18 @@ const BAKED = {
   ui: [0.15, 1], door: [0.25, 1, 1], jump: [0.2, 1, 1], land: [0.15, 1, 1], thud: [0.35, 1, 1], metal: [1, 2, 1], horn: [0.45, 3, 1], alarm: [1, 1],
   explosion: [1.8, 2, 1], cash: [0.55, 1], pickup: [0.55, 1], buy: [0.45, 1], checkpoint: [0.5, 1], countdown: [0.3, 1], go: [0.6, 1],
   'mission-start': [0.8, 1], 'mission-pass': [1.7, 1], 'mission-fail': [1, 1], star: [0.45, 1], stinger: [2.4, 1], refuel: [0.75, 1], repair: [0.7, 1],
-  hit: [0.25, 2, 1], pistol: [0.55, 2, 1], smg: [0.3, 3, 1], rifle: [0.4, 3, 1], revolver: [0.7, 2, 1], sniper: [1.3, 1, 1], shotgun: [0.8, 2, 1], ricochet: [0.3, 3, 1],
+  hit: [0.25, 2, 1], 'mark-hit': [0.06, 1], 'mark-kill': [0.2, 1], 'mark-head': [0.32, 1], ricochet: [0.3, 3, 1],
   reload: [0.25, 1, 1], empty: [0.1, 1], magout: [0.25, 1, 1], magin: [0.2, 1, 1], rack: [0.3, 1, 1], bolt: [0.45, 1, 1], shell: [0.18, 1, 1], pump: [0.3, 1, 1],
   tink: [0.16, 3, 1], hulldrop: [0.12, 1, 1], magdrop: [0.17, 1, 1], swish: [0.26, 1, 1], punch: [0.22, 1, 1], bat: [0.25, 1, 1], plate: [0.4, 2, 1], hull: [0.45, 2, 1],
   'step-hard': [0.12, 4, 1], 'step-sand': [0.16, 3, 1], 'step-wood': [0.16, 3, 1],
 };
+// The guns (see SOUND): from close by, and what is left of the shot from far away.
+for (const [id, S] of Object.entries(SOUND)) {
+  if (!S.crack) continue;
+  const parts = Math.max(0, ...S.parts.map((p) => p[0] + 0.1));
+  BAKED[id] = [Math.max(S.tail[1] * 1.3 + 0.1, S.crack[1] * 2 + 0.05, S.body[2] * 2 + 0.05, parts), S.tail[1] > 0.6 ? 2 : 3, 1];
+  BAKED[`${id}-far`] = [Math.max(S.tail[1] * 2 + 0.12, S.crack[1] * 4 + 0.25), 2, 1];
+}
 
 const WRITTEN = new Map(); // the loops of Loops.js, once written
 
@@ -325,7 +333,7 @@ export class AudioSystem {
   }
 
   /** Plays a ready-made sound through `out` (from `spatial`). */
-  shot(buf, out, rate) {
+  shot(buf, out, rate, late = 0) {
     while (this.shots.size >= AUDIO.maxShots) {
       const old = this.shots.values().next().value;
       this.shots.delete(old);
@@ -343,7 +351,7 @@ export class AudioSystem {
       out.disconnect();
       out.pan?.disconnect();
     };
-    src.start();
+    src.start(late ? this.ctx.currentTime + late : 0);
   }
 
   applyVolumes() {
@@ -850,21 +858,62 @@ export class AudioSystem {
   // ------------------------------------------------------------------ one-shots
   play(name, x, z, vol = 1) {
     if (!this.ctx || this.ctx.state !== 'running') return;
-    const far = name === 'explosion' ? 220 : name === 'pistol' || name === 'revolver' || name === 'smg' || name === 'shotgun' || name === 'rifle' ? 150 : name === 'sniper' ? 260 : name === 'horn' || name === 'alarm' ? 90 : name === 'hull' ? 130 : name === 'tink' || name === 'hulldrop' || name === 'magdrop' ? 22 : 60;
-    const out = this.spatial(x, z, vol, far);
+    if (SOUND[name]?.crack) return this.gunshot(name, x, z, vol);
+    const far = name === 'explosion' ? 220 : name === 'horn' || name === 'alarm' ? 90 : name === 'hull' ? 130 : name === 'tink' || name === 'hulldrop' || name === 'magdrop' ? 22 : 60;
+    this.sound(name, this.spatial(x, z, vol, far));
+  }
+
+  /**
+   * A gun going off. The further away, the later, the duller and the more echo: the sharp crack
+   * fades into the far version, made of the thump and what the houses throw back.
+   */
+  gunshot(id, x, z, vol) {
+    const { far, dull, speed } = SOUND;
+    const d = x === undefined ? 0 : Math.hypot(x - this.listener.x, z - this.listener.z);
+    const { carry } = SOUND[id];
+    const u = clamp((d - dull / 2) / (far - dull / 2), 0, 1);
+    const late = d / speed;
+    const rate = 1 - 0.1 * clamp(d / carry, 0, 1);
+    if (u < 1) this.sound(id, this.spatial(x, z, vol * Math.cos((u * Math.PI) / 2), carry), late, rate);
+    if (u > 0) this.sound(`${id}-far`, this.spatial(x, z, vol * Math.sin((u * Math.PI) / 2), carry), late, rate);
+  }
+
+  // (A phone's speaker gives nothing below some 300 Hz: every thump has its share above that.)
+  gunNear({ crack, air, body, tail, parts }, out, t) {
+    this.noiseBurst(out, t, crack[1] * 2, 'bandpass', crack[0], 0.7, crack[2], 0.001);
+    this.noiseBurst(out, t, air[1], 'highpass', air[0], 0.7, air[2], 0.001);
+    this.noiseBurst(out, t, body[2] * 2, 'lowpass', body[0] * 5, 0.8, body[3] * 0.8, 0.002);
+    this.tone(out, t, body[0], body[2], 'sine', body[3] * 0.6, 0.001, body[1]);
+    this.tone(out, t, body[0] * 3.4, body[2] * 0.8, 'triangle', body[3] * 0.5, 0.001, body[1] * 3);
+    this.noiseBurst(out, t + 0.03, tail[1] * 1.3, 'bandpass', tail[0], 0.5, tail[2] * 1.8, 0.02);
+    for (const [at, f, v] of parts) this.noiseBurst(out, t + at, 0.06, 'bandpass', f, 2.2, v * 1.4);
+  }
+
+  gunFar({ crack, body, tail }, out, t) {
+    this.noiseBurst(out, t, crack[1] * 4, 'lowpass', 260 + crack[0] * 0.3, 0.6, crack[2] * 0.8, 0.008);
+    this.tone(out, t, body[0] * 0.9, body[2] * 1.4, 'sine', body[3] * 0.4, 0.006, body[1] * 0.9);
+    this.noiseBurst(out, t + 0.05, tail[1] * 2, 'bandpass', 180 + tail[0] * 0.45, 0.5, tail[2] * 3.4, 0.06);
+    // (Thrown back by the houses.)
+    this.noiseBurst(out, t + 0.17, crack[1] * 3, 'lowpass', 220 + crack[0] * 0.2, 0.6, crack[2] * 0.28, 0.015);
+  }
+
+  /** Plays a short sound through `out` (from `spatial`): the version made beforehand, if there is one. */
+  sound(name, out, late = 0, rate = 1) {
     if (!out) return;
     const b = BAKED[name];
     if (b) {
       let had = this.baked.get(name);
       if (!had) this.baked.set(name, (had = []));
       if (had.length < b[1] && !had.busy) this.bake(name, had);
-      if (had.length) return this.shot(had[Math.floor(Math.random() * had.length)], out, b[2] ? 0.96 + Math.random() * 0.08 : 1);
+      if (had.length) return this.shot(had[Math.floor(Math.random() * had.length)], out, (b[2] ? 0.96 + Math.random() * 0.08 : 1) * rate, late);
     }
-    this.synth(name, out, this.ctx.currentTime);
+    this.synth(name, out, this.ctx.currentTime + late);
   }
 
   /** The recipes of the short sounds. */
   synth(name, out, t) {
+    const id = name.replace('-far', '');
+    if (SOUND[id]?.crack) return id === name ? this.gunNear(SOUND[id], out, t) : this.gunFar(SOUND[id], out, t);
     switch (name) {
       case 'ui':
         this.tone(out, t, 880, 0.06, 'sine', 0.12);
@@ -953,45 +1002,17 @@ export class AudioSystem {
         this.noiseBurst(out, t, 0.14, 'highpass', 3800, 0.8, 0.8, 0.001);
         for (let i = 0; i < 9; i++) this.tone(out, t + 0.02 + Math.random() * 0.4, 2600 + Math.random() * 4200, 0.06 + Math.random() * 0.1, 'sine', 0.12, 0.001);
         break;
-      case 'pistol':
-        this.noiseBurst(out, t, 0.16, 'bandpass', 1500, 0.7, 0.9, 0.001);
-        this.noiseBurst(out, t, 0.09, 'highpass', 3500, 0.7, 0.35, 0.001);
-        this.tone(out, t, 150, 0.12, 'sine', 0.55, 0.001, 55);
-        this.noiseBurst(out, t + 0.03, 0.4, 'lowpass', 700, 0.7, 0.18, 0.01); // tail / echo
+      case 'mark-hit':
+        this.tone(out, t, 1900, 0.04, 'triangle', 0.2, 0.001, 1500);
         break;
-      case 'revolver':
-        this.noiseBurst(out, t, 0.2, 'bandpass', 1050, 0.7, 1, 0.001);
-        this.noiseBurst(out, t, 0.08, 'highpass', 3200, 0.7, 0.4, 0.001);
-        this.tone(out, t, 115, 0.2, 'sine', 0.75, 0.001, 42);
-        this.noiseBurst(out, t + 0.04, 0.6, 'lowpass', 560, 0.7, 0.24, 0.015);
+      case 'mark-kill':
+        this.tone(out, t, 760, 0.07, 'triangle', 0.17, 0.001, 520);
+        this.tone(out, t + 0.06, 380, 0.12, 'triangle', 0.17, 0.001, 240);
         break;
-      case 'smg':
-        this.noiseBurst(out, t, 0.08, 'bandpass', 2200, 0.8, 0.7, 0.001);
-        this.tone(out, t, 190, 0.07, 'sine', 0.35, 0.001, 80);
-        this.noiseBurst(out, t + 0.02, 0.18, 'lowpass', 900, 0.7, 0.1, 0.01);
-        break;
-      case 'rifle':
-        this.noiseBurst(out, t, 0.1, 'bandpass', 1800, 0.7, 0.85, 0.001);
-        this.noiseBurst(out, t, 0.05, 'highpass', 4200, 0.7, 0.3, 0.001);
-        this.tone(out, t, 130, 0.09, 'sine', 0.5, 0.001, 60);
-        this.noiseBurst(out, t + 0.025, 0.26, 'lowpass', 800, 0.7, 0.14, 0.01);
-        break;
-      case 'sniper':
-        this.noiseBurst(out, t, 0.22, 'bandpass', 1100, 0.6, 1, 0.001);
-        this.noiseBurst(out, t, 0.08, 'highpass', 3000, 0.7, 0.45, 0.001);
-        this.tone(out, t, 80, 0.35, 'sine', 0.9, 0.001, 32);
-        this.noiseBurst(out, t + 0.06, 1.1, 'lowpass', 420, 0.6, 0.3, 0.03); // rolling echo
-        // Bolt cycling.
-        this.noiseBurst(out, t + 0.55, 0.05, 'bandpass', 2200, 2.5, 0.22);
-        this.noiseBurst(out, t + 0.75, 0.05, 'bandpass', 1600, 2.5, 0.22);
-        break;
-      case 'shotgun':
-        this.noiseBurst(out, t, 0.32, 'lowpass', 2600, 0.6, 1, 0.001);
-        this.tone(out, t, 95, 0.3, 'sine', 0.8, 0.001, 38);
-        this.noiseBurst(out, t + 0.05, 0.6, 'lowpass', 500, 0.7, 0.25, 0.02);
-        // Pump.
-        this.noiseBurst(out, t + 0.42, 0.06, 'bandpass', 1800, 2, 0.25);
-        this.noiseBurst(out, t + 0.55, 0.06, 'bandpass', 1400, 2, 0.25);
+      case 'mark-head':
+        this.tone(out, t, 2350, 0.26, 'sine', 0.12, 0.001);
+        this.tone(out, t, 3530, 0.16, 'sine', 0.06, 0.001);
+        this.tone(out, t, 420, 0.09, 'triangle', 0.18, 0.001, 210);
         break;
       case 'ricochet':
         this.tone(out, t, 2400 + Math.random() * 1200, 0.18, 'sine', 0.07, 0.002, 1100);

@@ -133,6 +133,7 @@ export const DEFAULTS = {
   cameraFar: false,
   cameraCockpit: false, // driver's-seat view while driving
   vibration: true,
+  aimAssist: true, // soft help towards the chest of whoever is near the sights
   mapHide: '', // kinds switched off in the map's filter, e.g. 'shop,service'
 };
 

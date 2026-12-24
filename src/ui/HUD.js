@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { ICONS } from './icons.js';
 import { t, carName, digits, num } from '../core/i18n.js';
 import { POLICE, VEST } from '../config/tuning.js';
-import { formatMoney } from '../core/math.js';
+import { SIGHTS } from '../config/weapons.js';
+import { formatMoney, clamp } from '../core/math.js';
 import { Minimap } from './Minimap.js';
+import { viewport } from './Viewport.js';
 import { HERO_PORTRAIT } from './heroArt.js';
 
 /**
@@ -36,7 +38,7 @@ export class HUD {
         <div class="cash-row"><div class="clock">--:--</div><div class="money"></div></div>
         <div class="stars">${('<span class="star">' + ICONS.star + '</span>').repeat(POLICE.maxStars)}</div>
         <div class="escape" aria-hidden="true"><i></i></div>
-        <button class="wpn" aria-label="Switch weapon"><span class="wpn-ico">${ICONS.fist}</span><span class="wpn-ammo"></span></button>
+        <button class="wpn" aria-label="Switch weapon"><span class="wpn-ico">${ICONS.fist}</span><span class="wpn-ammo"></span><i class="wpn-swap">${ICONS.swap}</i></button>
         <div class="radio-name"></div>
       </div>
       <div class="hud-top">
@@ -81,7 +83,8 @@ export class HUD {
       <div class="fps"></div>
       <div class="aimui">
         <div class="scope"><div class="scope-ring"></div><i class="sc-h"></i><i class="sc-v"></i><i class="sc-dot"></i></div>
-        <div class="reticle"><i class="rt rt-t"></i><i class="rt rt-b"></i><i class="rt rt-l"></i><i class="rt rt-r"></i><i class="rt-dot"></i><i class="rt-hit"></i></div>
+        <div class="reticle"><i class="rt rt-t"></i><i class="rt rt-b"></i><i class="rt rt-l"></i><i class="rt rt-r"></i><i class="rt-dot"></i></div>
+        <div class="hitmark"><i></i><i></i><i></i><i></i><b></b></div>
         <div class="lockbox"><i class="lc lc-tl"></i><i class="lc lc-tr"></i><i class="lc lc-bl"></i><i class="lc lc-br"></i><b class="lb-hp"><i></i></b></div>
         <div class="headshot"></div>
       </div>
@@ -423,34 +426,64 @@ export class HUD {
     this.updateAim(this.game?.combat?.aimHud());
   }
 
-  /** Crosshair (spreads with recoil, red over a target), lock bracket with health, scope. */
+  /** The sights (as wide open as the bullets spread), bracket with health, scope and hit marks. */
   updateAim(a) {
     const el = this.aimEl || (this.aimEl = {
       root: this.el.querySelector('.aimui'),
       ret: this.el.querySelector('.reticle'),
+      mark: this.el.querySelector('.hitmark'),
       box: this.el.querySelector('.lockbox'),
       hp: this.el.querySelector('.lb-hp i'),
       head: this.el.querySelector('.headshot'),
     });
-    const mode = a ? (a.scope ? 'scope' : 'aim') : '';
+    const mode = a?.mode || '';
     if (this.cache.aimMode !== mode) {
       this.cache.aimMode = mode;
       el.root.dataset.mode = mode;
+      this.gap = 0;
     }
-    if (!a) return;
-    el.ret.style.setProperty('--spread', `${(6 + a.spread * 14).toFixed(1)}px`);
-    el.ret.classList.toggle('enemy', a.enemy || !!a.lock);
-    el.ret.classList.toggle('hit', a.hit);
-    if (a.head !== this.cache.head) {
-      this.cache.head = a.head;
-      el.head.textContent = a.head ? t('headshot') : '';
-      el.head.classList.toggle('show', a.head);
+    if (!a || (!mode && a.mark.t <= 0 && !this.cache.mark)) return void el.box.classList.remove('on');
+    const cam = this.game.camera;
+    const W = viewport.w;
+    const H = viewport.h;
+    // Where the sights are: in the middle, or (unaimed) where the gun points.
+    let x = W / 2;
+    let y = H / 2;
+    let seen = true;
+    if (mode === 'hip' && a.at) {
+      _v.set(a.at.x, a.at.y, a.at.z).project(cam);
+      seen = _v.z < 1;
+      x = clamp(((_v.x + 1) / 2) * W, 20, W - 20);
+      y = clamp(((1 - _v.y) / 2) * H, 20, H - 20);
     }
+    // (The mark stays where the shot was when the gun comes down.)
+    if (mode) this.markAt = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    const M = a.mark;
+    if (M.n !== this.cache.markN) {
+      this.cache.markN = M.n;
+      el.mark.dataset.k = '';
+      void el.mark.offsetWidth; // (starts the animation again)
+      el.mark.dataset.k = M.kind;
+      if (M.kind === 'head') el.head.textContent = t('headshot');
+    }
+    const on = M.t > 0 && M.n > 0;
+    if (on) this.set('markAt', el.mark.style, this.markAt || `translate(${W / 2}px, ${H / 2}px)`, 'transform');
+    if (on !== this.cache.mark) el.mark.classList.toggle('show', (this.cache.mark = on));
+    const head = on && M.kind === 'head';
+    if (head !== this.cache.head) el.head.classList.toggle('show', (this.cache.head = head));
+    if (!mode) return el.box.classList.remove('on');
+    // The gap between the lines is the cone of the gun, seen from here.
+    const cone = clamp((Math.tan(a.cone) / Math.tan((cam.fov * Math.PI) / 360)) * (H / 2), SIGHTS.gap[0], SIGHTS.gap[1]);
+    this.gap = this.gap ? this.gap + (cone - this.gap) * 0.3 : cone;
+    const open = `${(this.gap + a.kick * SIGHTS.jump).toFixed(1)}px`;
+    if (open !== this.cache.spread) el.ret.style.setProperty('--spread', (this.cache.spread = open));
+    this.set('retAt', el.ret.style, this.markAt, 'transform');
+    el.ret.classList.toggle('away', !seen);
+    el.ret.classList.toggle('enemy', a.enemy);
+    el.ret.classList.toggle('loading', a.reloading);
+    el.ret.classList.toggle('round', a.gun === 'shotgun');
     const L = a.lock;
     if (L) {
-      const cam = this.game.camera;
-      const W = this.el.clientWidth;
-      const H = this.el.clientHeight;
       _v.set(L.x, L.y, L.z).project(cam);
       const size = Math.max(26, Math.min(160, (H * 0.9 * L.h) / Math.max(1, cam.position.distanceTo(_v2.set(L.x, L.y, L.z))) / Math.tan((cam.fov * Math.PI) / 360) / 2));
       if (_v.z < 1) {

@@ -46,7 +46,7 @@ export class CameraRig {
     this.aimFov = 50;
     this.aimYaw = 0;
     this.aimPitch = 0;
-    this.aimLock = null; // world point to track (lock-on)
+    this.aimHelp = null; // where the aim assist draws to (see CombatSystem.assist)
     this.aimManual = false; // the player dragged this frame
     this.aimBlend = 1;
     this.scopeIn = 0;
@@ -82,7 +82,7 @@ export class CameraRig {
   exitAim() {
     if (!this.aimMode) return;
     this.aimMode = false;
-    this.aimLock = null;
+    this.aimHelp = null;
     this.yaw = this.aimYaw;
     this.pitch = clamp(0.3 - this.aimPitch * 0.8, -0.3, 1.15);
     this.idle = 0;
@@ -99,7 +99,8 @@ export class CameraRig {
 
   updateAim(dt, player, look, sens) {
     const ch = player.ch;
-    const zoom = this.camera.fov / 62;
+    const L = this.aimHelp;
+    const zoom = (this.camera.fov / 62) * (L ? L.slow : 1);
     this.aimManual = Math.abs(look.x) + Math.abs(look.y) > 1.5;
     this.aimYaw = wrapAngle(this.aimYaw - look.x * 0.0048 * sens * zoom);
     this.aimPitch = clamp(this.aimPitch - look.y * 0.0042 * sens * zoom, -1.05, 1.25);
@@ -107,12 +108,13 @@ export class CameraRig {
     const ex = ch.x;
     const ey = ch.visY + 1.56 * hs - this.low * CROUCH.camera;
     const ez = ch.z;
-    if (this.aimLock && !this.aimManual) {
-      const L = this.aimLock;
-      const dx = L.x - ex;
-      const dz = L.z - ez;
-      this.aimYaw = dampAngle(this.aimYaw, Math.atan2(dx, dz), 12, dt);
-      this.aimPitch = damp(this.aimPitch, Math.atan2(L.y - ey, Math.hypot(dx, dz)), 12, dt);
+    if (L) {
+      // (Never against the thumb: while it drags, only the target's own movement is followed.)
+      this.aimYaw = wrapAngle(this.aimYaw + L.turn * dt);
+      if (!this.aimManual) {
+        this.aimYaw = dampAngle(this.aimYaw, L.yaw, L.pull, dt);
+        if (L.pitch !== null) this.aimPitch = damp(this.aimPitch, L.pitch, L.pull, dt);
+      }
     }
     if (this.recoilDebt > 0) {
       const r = this.recoilDebt * Math.min(1, dt * 6);

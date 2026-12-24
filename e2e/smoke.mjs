@@ -1229,6 +1229,95 @@ try {
     }));
     hide.shown = rects.length;
     g.updateContext(1);
+    // The fire button: a tap shoots, sliding aims and shoots, and lets go of both. Reload, marks, sights.
+    const ui = {};
+    const el = document.querySelector('.touch');
+    const pt = (sel, type, x, y, id) => document.querySelector(sel).dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    const lang = [g.settings.get('aimAssist'), g.settings.get('vibration')];
+    g.settings.set('vibration', false);
+    P.teleport(-120, 313, Math.PI);
+    g.camRig.yaw = Math.PI;
+    C.select('rifle');
+    C.reloadT = 0;
+    C.clip.rifle = 30;
+    run(60);
+    pt('.tb-fire', 'pointerdown', 700, 300, 71);
+    run(12);
+    ui.tap = [30 - C.clip.rifle > 0, C.aiming];
+    // (Whichever way the screen is turned: some way along both axes.)
+    const yaw0 = g.camRig.yaw;
+    for (let i = 1; i <= 20; i++) {
+      pt('.tb-fire', 'pointermove', 700 - i * 4, 300 - i * 2, 71);
+      run(1);
+    }
+    const left = C.clip.rifle;
+    run(20);
+    ui.slide = [C.aiming, left - C.clip.rifle > 0, Math.abs(g.camRig.yaw - yaw0) > 0.05];
+    pt('.tb-fire', 'pointerup', 600, 250, 71);
+    run(60);
+    const rest = C.clip.rifle;
+    run(20);
+    ui.off = [C.aiming, g.input.held('attack') || g.input.held('aimDrag'), rest === C.clip.rifle];
+    ui.mag = [el.dataset.mag];
+    pt('.tb-reload', 'pointerdown', 0, 0, 72);
+    run(1);
+    pt('.tb-reload', 'pointerup', 0, 0, 72);
+    run(1);
+    ui.mag.push(el.dataset.mag);
+    run(Math.ceil(C.reloadLen * 60) + 5);
+    ui.mag.push(el.dataset.mag, C.clip.rifle);
+    // Help towards the chest, only when switched on.
+    const D = g.range.dummies[1];
+    const beside = (zone, metres) => {
+      for (let i = 0; i < 4; i++) {
+        const q = C.bodyPoint(D.ch, zone);
+        const o = g.camera.position;
+        const d = Math.hypot(q.x - o.x, q.z - o.z);
+        g.camRig.aimYaw = Math.atan2(q.x - o.x, q.z - o.z) + metres / d;
+        g.camRig.aimPitch = Math.atan2(q.y - o.y, d);
+        run(1);
+      }
+      return g.camRig.aimYaw;
+    };
+    ui.help = [true, false].map((on) => {
+      g.settings.set('aimAssist', on);
+      g.range.raise(D, true);
+      C.aimToggle = true;
+      run(60);
+      const was = beside('chest', 0.4);
+      run(60);
+      return +Math.abs(g.camRig.aimYaw - was).toFixed(4);
+    });
+    // The marks: a hit, a kill, a head.
+    const mark = (zone, health) => {
+      g.range.raise(D, true);
+      run(40);
+      D.health = health;
+      beside(zone, 0);
+      const n = C.mark.n;
+      C.clip.rifle = 30;
+      const q = C.bodyPoint(D.ch, zone);
+      C.fire(P, C.weapon, q.x, q.y, q.z, { byPlayer: true, spreadMul: 0 });
+      g.hud.updateAim(C.aimHud());
+      const m = document.querySelector('.hitmark');
+      return `${C.mark.n > n && m.classList.contains('show') ? m.dataset.k : '-'}`;
+    };
+    ui.marks = [mark('chest', 100), mark('chest', 5), mark('head', 100)];
+    // The sights are as wide as the cone.
+    const wide = (id) => {
+      C.select(id);
+      run(60);
+      for (let i = 0; i < 30; i++) g.hud.updateAim(C.aimHud());
+      return parseFloat(document.querySelector('.reticle').style.getPropertyValue('--spread'));
+    };
+    ui.sights = ['pistol', 'smg', 'shotgun'].map(wide);
+    g.player.crouched = true;
+    ui.sights.push(wide('shotgun'));
+    g.player.crouched = false;
+    C.aimToggle = false;
+    run(40);
+    g.settings.set('aimAssist', lang[0]);
+    g.settings.set('vibration', lang[1]);
     g.range.openView();
     const look = document.querySelector('.rg-view b')?.textContent;
     g.range.onMenuAct('rangeback');
@@ -1244,7 +1333,7 @@ try {
     C.load({ arsenal, armor: 0 });
     const old = [C.cur, C.ammo.rifle, C.clip.rifle, C.ammo.pistol].join();
     C.load(here);
-    return { before, after, parts, cover, hide, guns: guns.length, hits, fell, up, look, hold, kept, wanted, on: g.range.on, saving: g.save.enabled, view: !!g.engine.view, old };
+    return { before, after, parts, cover, hide, ui, guns: guns.length, hits, fell, up, look, hold, kept, wanted, on: g.range.on, saving: g.save.enabled, view: !!g.engine.view, old };
   });
   check('shooting range: six guns reach the dummies, which get up again', range.guns === 6 && Object.values(range.hits).every((h) => h[0] > 0 && h[1] > 0) && range.hits.sniper[3] > 0 && range.fell === 'dead' && range.up === 'up' && !!range.look, JSON.stringify(range.hits));
   check('damage: chest, belly, leg and arm count by their own share, a head shot kills at 60 m, wounds follow', Object.values(range.parts).join() === 'chest3000,belly2600,leg1810,arm1701,head10000!', JSON.stringify(range.parts));
@@ -1254,6 +1343,12 @@ try {
   check('cover: the button appears by a wall; hidden, up to shoot, back down, blind fire, round an end', hide.button.join() === 'false,true' && hide.on.join() === 'true,false,true' && hide.over.join() === 'over,true,true' && hide.back && hide.blind.join() === 'true,true,true' && hide.side.join() === 'true,side,true' && hide.free, JSON.stringify(hide));
   check('cars: the door stops bullets, the windows break', hide.door && hide.window.join() === 'true,2' && hide.panes > 0, JSON.stringify([hide.door, hide.window, hide.panes]));
   check('no two buttons on foot overlap', hide.shown >= 8 && !hide.clash.length, `${hide.shown}: ${hide.clash.join(' ')}`);
+  const { ui } = range;
+  check('fire button: a tap shoots, sliding aims as well, letting go ends both', ui.tap.join() === 'true,false' && ui.slide.join() === 'true,true,true' && ui.off.join() === 'false,false,true', JSON.stringify(ui));
+  check('reload button: there when the magazine is not full, and loads', ui.mag.join() === 'some,loading,full,30', ui.mag.join());
+  check('aim assist: draws towards the chest, and not when switched off', ui.help[0] > 0.012 && ui.help[1] < 0.003, ui.help.join());
+  check('hit marks: hit, kill and head shot differ', ui.marks.join() === 'hit,kill,head', ui.marks.join());
+  check('the sights open and close with the cone of the gun', ui.sights[0] < ui.sights[1] && ui.sights[1] < ui.sights[2] && ui.sights[3] < ui.sights[2] * 0.75, ui.sights.join());
   check('both hands stay on every gun, the others are worn, shells go in one by one', range.hold.off < 0.03 && range.hold.worn >= 3 && !range.hold.short && !range.hold.nan && range.hold.shells >= 1 && range.hold.shells < 6, JSON.stringify(range.hold));
   check('shooting range: nothing done there is kept', range.before === range.after && range.kept && !range.wanted && !range.on && range.saving && !range.view, JSON.stringify([range.before, range.after, range.kept, range.wanted, range.saving]));
   check('old saves: the M4 is now the rifle, with its ammunition', range.old === 'rifle,55,30,20', range.old);

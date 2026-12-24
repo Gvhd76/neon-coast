@@ -16,6 +16,8 @@ export const ICONS = {
   // somebody on their haunches; the same behind a wall
   crouch: s('<circle cx="13.5" cy="5.5" r="2.2"/><path d="M12.5 9.5 8 14.5h6.5l-2 5.5"/><path d="M8 14.5 6.5 20"/><path d="M12.5 9.5 18 13"/>'),
   cover: s('<path d="M4 11h9v9H4z"/><path d="M4 15.5h9M8.5 11v4.5M6.5 15.5V20"/><circle cx="17.5" cy="8.5" r="2.2"/><path d="M17 12.5l-1 3.5 3 1 .5 3"/>'),
+  reload: s('<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20.5 2.8v4.4h-4.4"/><path d="M10.2 15.6v-5.2c0-1.1.8-1.9 1.8-1.9s1.8.8 1.8 1.9v5.2z"/>'),
+  swap: s('<path d="M3 7.5h17"/><path d="M15.5 3 20 7.5 15.5 12"/><path d="M21 16.5H4"/><path d="M8.5 12 4 16.5 8.5 21"/>'),
   jump: s('<path d="M12 19V6"/><path d="M6 11l6-6 6 6"/><path d="M5 21h14"/>'),
   sprint: s('<circle cx="14" cy="4.5" r="2"/><path d="M8 21l3-6 3 2v5"/><path d="M6 12l3-4h5l3 4 3 1"/><path d="M11 15l-2-3"/>'),
   car: s('<path d="M5 16V11l2-5h10l2 5v5"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/><path d="M7 11h10"/>'),

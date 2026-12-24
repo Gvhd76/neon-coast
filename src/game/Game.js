@@ -753,7 +753,7 @@ export class Game {
       return;
     }
     if (input.pressed('camera')) this.camRig.toggleFar(!!this.player.vehicle?.bike);
-    if (input.pressed('radio')) this.audio?.nextStation?.();
+    if (input.pressed('radio') && this.player.inVehicle) this.audio?.nextStation?.(); // (on foot R loads the gun)
 
     this.statsData.playTime += dt;
     // Hit-stop: the world holds its breath for a few hundredths of a second when a blow lands.

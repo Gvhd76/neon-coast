@@ -189,3 +189,49 @@ export const RANGE = {
   back: 1.6, // چند ثانیه بعد از افتادن دوباره بلند می‌شود     seconds until a dummy is up again
   number: 1.1, // عدد دمیج چند ثانیه می‌ماند                 seconds a damage number stays
 };
+
+// ---------------------------------------------------------------------------------------------
+// کمک‌نشانه‌گیری                                 aim assist: soft, always towards the chest
+
+export const ASSIST = {
+  cone: 0.045, // تا این زاویه از نشانگر کمک می‌کند (رادیان)     how far from the sights it helps (rad)
+  body: 0.55, // ... یا تا این فاصله از سینه (متر)              ... or this near the chest, whichever is more (m)
+  bystander: 0.5, // برای کسی که با تو کاری ندارد: سهمی از این    share of both for people who mean no harm
+  sky: 0.14, // برای هلی‌کوپتر (رادیان)                        for the helicopter (rad)
+  pull: 2.4, // کشش به سمت سینه (در ثانیه)                      how strongly it draws towards the chest (1/s)
+  follow: 0.55, // سهمی از حرکت هدف که خودش دنبال می‌کند           share of the target's movement it goes along with
+  slow: 0.62, // حساسیت کشیدن انگشت وقتی نشانگر روی هدف است      how much slower one looks round over a target
+  open: 0.32, // هنگام بالا آوردن تفنگ: تا این زاویه (رادیان)       on raising the gun: helps from this far off (rad)
+  openFor: 0.4, // ... برای چند ثانیه                            ... for so many seconds
+  openPull: 8, // ... و با این شدت                               ... and this strongly (1/s)
+  hip: [0.5, 0.5], // شلیک بدون نشانه: زاویه، و چقدر بیشتر از نزدیک   shooting unaimed: angle, and how much more close by (rad)
+};
+
+// نشانگر و کشیدن دکمه‌ی شلیک                      the sights, and dragging the fire button
+export const SIGHTS = {
+  gap: [3, 90], // کمترین و بیشترین فاصله‌ی خط‌ها از وسط (پیکسل)     least and most opening (px)
+  jump: 5, // با هر تیر چند پیکسل باز می‌شود                     how much a shot opens them for a moment (px)
+  drag: 12, // انگشت چند پیکسل روی دکمه بلغزد تا نشانه بگیرد        how far the thumb slides on the button before it aims (px)
+  linger: 0.6, // بعد از برداشتن انگشت چند ثانیه نشانه می‌ماند       seconds the gun stays aimed after the thumb lifts
+  mark: 0.32, // علامت برخورد چند ثانیه می‌ماند                    seconds a hit mark is shown
+  low: 0.3, // از این سهم خشاب کمتر: دکمه‌ی خشاب چشمک می‌زند         below this share of the magazine the reload button flashes
+};
+
+// صدای تفنگ‌ها                                    what each gun sounds like
+//   carry  تا چند متر شنیده می‌شود                  how far it is heard (m)
+//   crack  ترق اول [هرتز، ثانیه، بلندی]            the crack [Hz, s, level]
+//   air    تیزی [هرتز، ثانیه، بلندی]                the hiss of it
+//   body   ضربه‌ی بم [از هرتز، تا هرتز، ثانیه، بلندی]  the thump [from Hz, to Hz, s, level]
+//   tail   پژواک [هرتز، ثانیه، بلندی]              the echo
+//   parts  گلنگدن و پمپ [کی، هرتز، بلندی]           slide, bolt or pump [when, Hz, level]
+export const SOUND = {
+  pistol: { carry: 130, crack: [1900, 0.1, 0.9], air: [4200, 0.06, 0.4], body: [170, 70, 0.1, 0.5], tail: [900, 0.3, 0.16], parts: [[0.06, 3400, 0.16]] },
+  revolver: { carry: 170, crack: [1050, 0.18, 1], air: [3000, 0.09, 0.4], body: [120, 42, 0.24, 0.85], tail: [560, 0.62, 0.28], parts: [] },
+  smg: { carry: 110, crack: [2700, 0.055, 0.7], air: [5200, 0.03, 0.3], body: [235, 110, 0.05, 0.34], tail: [1200, 0.14, 0.08], parts: [[0.035, 4200, 0.2]] },
+  rifle: { carry: 200, crack: [1450, 0.11, 0.95], air: [4800, 0.05, 0.5], body: [125, 52, 0.13, 0.62], tail: [720, 0.42, 0.2], parts: [[0.05, 2600, 0.12]] },
+  shotgun: { carry: 180, crack: [620, 0.3, 1.15], air: [2200, 0.12, 0.42], body: [92, 36, 0.32, 0.9], tail: [440, 0.7, 0.3], parts: [[0.42, 1800, 0.25], [0.55, 1350, 0.28]] },
+  sniper: { carry: 320, crack: [1250, 0.16, 1], air: [3600, 0.14, 0.6], body: [78, 30, 0.42, 0.95], tail: [380, 1.25, 0.36], parts: [[0.55, 2300, 0.2], [0.76, 1650, 0.22]] },
+  far: 42, // از این فاصله به بعد فقط غرش و پژواکش می‌رسد (متر)     from here on only the rumble and the echo arrive (m)
+  dull: 24, // با فاصله چه زود خفه می‌شود (متر)                   how soon distance dulls it (m)
+  speed: 343, // سرعت صدا (متر بر ثانیه)                        speed of sound (m/s)
+};

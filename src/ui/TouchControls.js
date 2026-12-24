@@ -1,5 +1,6 @@
 import { ICONS } from './icons.js';
 import { viewport } from './Viewport.js';
+import { SIGHTS } from '../config/weapons.js';
 
 // Pointer capture can throw for synthetic or already-released pointers; it is only a nicety.
 function capture(el, id) {
@@ -33,6 +34,7 @@ export class TouchControls {
       <div class="tbtns foot-only">
         <button class="tb tb-fire" data-a="attack" aria-label="Attack">${ICONS.fist}</button>
         <button class="tb tb-aim" data-a="aim" aria-label="Aim">${ICONS.aim}</button>
+        <button class="tb tb-reload" data-a="reload" aria-label="Reload">${ICONS.reload}</button>
         <button class="tb tb-jump" data-a="jump" aria-label="Jump">${ICONS.jump}</button>
         <button class="tb tb-sprint" data-a="sprint" aria-label="Sprint">${ICONS.sprint}</button>
         <button class="tb tb-crouch" data-a="crouch" aria-label="Crouch">${ICONS.crouch}</button>
@@ -60,11 +62,26 @@ export class TouchControls {
     this.bindLook(this.el.querySelector('.look-zone'));
     this.el.querySelectorAll('button[data-a]').forEach((b) => this.bindButton(b));
     this.applySettings();
+    viewport.onChange(() => this.fit());
+  }
+
+  /**
+   * On foot there is a column of buttons over the fire button: large ones make room for themselves
+   * by moving the gun in the corner aside, and grow only as far as they stay below it.
+   */
+  fit() {
+    const want = this.settings.get('controlsScale');
+    const room = viewport.h - (parseFloat(getComputedStyle(this.el).paddingBottom) || 0);
+    this.el.style.setProperty('--tscale', want);
+    this.el.style.setProperty('--fscale', Math.min(want, (room - 112) / 218).toFixed(3));
+    // (Small ones on a small screen: there the reload button is the one that comes under it.)
+    const free = room - (viewport.h <= 380 ? 177 : 186);
+    document.documentElement.classList.toggle('big-touch', want * (want < 0.9 ? 218 : 188) > free);
   }
 
   applySettings() {
     const s = this.settings;
-    this.el.style.setProperty('--tscale', s.get('controlsScale'));
+    this.fit();
     this.el.style.setProperty('--topacity', s.get('controlsOpacity'));
     const joy = s.get('steerMode') === 'joystick';
     this.el.dataset.steer = joy ? 'joystick' : 'arrows';
@@ -167,8 +184,27 @@ export class TouchControls {
       e.stopPropagation();
       capture(b, e.pointerId);
       this.pressBtn(b, e.pointerId);
+      if (fire && !drag) drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0, on: false };
       if (this.settings.get('vibration')) navigator.vibrate?.(8);
     });
+    // Sliding the thumb on the fire button looks round, and with a gun raises it to aim.
+    const fire = b.classList.contains('tb-fire');
+    let drag = null;
+    if (fire) {
+      b.addEventListener('pointermove', (e) => {
+        if (drag?.id !== e.pointerId) return;
+        const d = viewport.delta(e.clientX - drag.x, e.clientY - drag.y);
+        drag.far += Math.hypot(d.x, d.y);
+        if (!drag.on && (drag.far < SIGHTS.drag || this.el.dataset.weapon !== 'gun')) {
+          (drag.x = e.clientX), (drag.y = e.clientY);
+          return;
+        }
+        if (!drag.on) this.input.press('aimDrag');
+        else this.input.addLook(d.x, d.y);
+        drag.on = true;
+        (drag.x = e.clientX), (drag.y = e.clientY);
+      });
+    }
     // Sliding onto another button of the same group hands the press over to it.
     b.addEventListener('pointermove', (e) => {
       const g = b.dataset.g;
@@ -184,6 +220,10 @@ export class TouchControls {
     const up = (e) => {
       const owner = this.slideOwner(e.pointerId) || b;
       this.releaseBtn(owner, e.pointerId);
+      if (drag?.id === e.pointerId) {
+        if (drag.on) this.input.release('aimDrag');
+        drag = null;
+      }
     };
     b.addEventListener('pointerup', up);
     b.addEventListener('pointercancel', up);
@@ -243,6 +283,13 @@ export class TouchControls {
     if (this._fireIcon === icon) return;
     this._fireIcon = icon;
     this.el.querySelector('.tb-fire').innerHTML = ICONS[icon];
+  }
+
+  /** The reload button: hidden with a full magazine, flashing when it runs low ('' = no gun). */
+  setMagazine(state) {
+    if (this._mag === state) return;
+    this._mag = state;
+    this.el.dataset.mag = state;
   }
 
   /** The aim button lights up while aim mode is on. */

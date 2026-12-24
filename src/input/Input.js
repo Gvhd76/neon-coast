@@ -16,6 +16,7 @@ const KEYMAP = {
   weapon: ['KeyQ', 'Tab'],
   aim: ['KeyK'],
   radio: ['KeyR'],
+  reload: ['KeyR'],
   crouch: ['KeyZ', 'KeyB'],
   cover: ['KeyG'],
   camera: ['KeyC', 'KeyV'],

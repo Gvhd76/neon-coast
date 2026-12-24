@@ -203,6 +203,7 @@ export class Menus {
             <div class="srow"><label>${t('driveLayout')}</label><div class="segs">${seg('driveLayout', [['pedals', t('layoutPedals')], ['classic', t('layoutClassic')]])}</div></div>
             <div class="srow"><label>${t('driveAssist')}</label>${tog('driveAssist')}</div>
             <div class="srow"><label>${t('sensitivity')}</label>${range('sensitivity', 0.3, 2.5, 0.1)}</div>
+            <div class="srow"><label>${t('aimAssist')}</label>${tog('aimAssist')}</div>
             <div class="srow"><label>${t('controlsSize')}</label>${range('controlsScale', 0.75, 1.35, 0.05)}</div>
             <div class="srow"><label>${t('controlsOpacity')}</label>${range('controlsOpacity', 0.25, 1, 0.05)}</div>
             ${viewport.rotated ? `<div class="srow"><label>${t('landscapeFlip')}</label>${tog('landscapeFlip')}</div>` : ''}

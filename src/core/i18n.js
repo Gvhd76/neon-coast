@@ -31,6 +31,7 @@ const en = {
   showFps: 'Show FPS',
   dynamicRes: 'Auto quality (50 FPS)',
   vibration: 'Vibration',
+  aimAssist: 'Aim assist',
   steering: 'Steering',
   steerArrows: 'Arrows',
   steerJoystick: 'Joystick',
@@ -87,6 +88,7 @@ const en = {
   howList: [
     'Left joystick: walk and run (push all the way). Hold the runner button to sprint.',
     'Drag anywhere on the right to look around.',
+    'With a gun: slide your thumb on the fire button to aim while shooting. The small button above it loads the gun; tap the gun in the corner to change it. Aim assist can be switched off in the settings.',
     'The crouch button lowers you. Near a wall, a car or a crate the cover button appears: aim to lean out, fire without aiming to shoot blindly, pull the stick back to leave.',
     'Car button near a vehicle: get in (you can take any car, even ones with drivers).',
     'Driving: GAS, BRAKE and the tall HANDBRAKE on the left, steering arrows on the right. BRAKE when stopped reverses.',
@@ -141,6 +143,7 @@ const fa = {
   showFps: 'نمایش تعداد فریم',
   dynamicRes: 'کیفیت خودکار (۵۰ فریم)',
   vibration: 'لرزش',
+  aimAssist: 'کمک‌نشانه‌گیری',
   steering: 'فرمان',
   steerArrows: 'فلش‌ها',
   steerJoystick: 'جوی‌استیک',
@@ -197,6 +200,7 @@ const fa = {
   howList: [
     'جوی‌استیک چپ: راه رفتن و دویدن (تا انتها فشار دهید). دکمه دونده را برای دوی سرعت نگه دارید.',
     'برای چرخاندن دوربین، هر جای سمت راست صفحه را بکشید.',
+    'با تفنگ: انگشت را روی دکمهٔ شلیک بکشید تا هم‌زمان نشانه بگیرید. دکمهٔ کوچک بالای آن خشاب عوض می‌کند و با زدن تفنگِ گوشهٔ بالا، تفنگ عوض می‌شود. کمک‌نشانه‌گیری از تنظیمات خاموش می‌شود.',
     'دکمهٔ نشستن: قد کوتاه‌تر و هدف کوچک‌تر. کنار دیوار، ماشین یا جعبه دکمهٔ کاور پیدا می‌شود: با نشانه‌گیری بیرون بیا، بدون نشانه شلیک کن تا کور بزند، برای خروج جوی‌استیک را عقب بکش.',
     'دکمه خودرو کنار یک ماشین: سوار شوید (هر ماشینی، حتی با راننده).',
     'رانندگی: گاز، ترمز و ترمز دستیِ بلند سمت چپ، فلش‌های فرمان سمت راست. ترمز در حالت توقف = دنده عقب.',
