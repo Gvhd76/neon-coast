@@ -966,9 +966,12 @@ try {
     const money = g.money;
     const held = g.input.held;
     g.input.held = (n) => n === 'aimHold' || n === 'attack' || held.call(g.input, n);
-    g.camRig.yaw = Math.atan2(H.x - p.x, H.z - p.z);
     t = 0;
     for (; t < 40 && H.state !== 'wreck'; t += 1 / 60) {
+      // (It circles high up: the player keeps looking at it, roughly.)
+      const eye = g.camera.position;
+      g.camRig.yaw = g.camRig.aimYaw = Math.atan2(H.x - eye.x, H.z - eye.z) + Math.sin(t * 2.3) * 0.05;
+      g.camRig.aimPitch = Math.atan2(H.y - eye.y, Math.hypot(H.x - eye.x, H.z - eye.z)) + Math.sin(t * 1.7) * 0.05;
       only();
       g.update(1 / 60);
     }
@@ -1353,6 +1356,11 @@ try {
   check('shooting range: nothing done there is kept', range.before === range.after && range.kept && !range.wanted && !range.on && range.saving && !range.view, JSON.stringify([range.before, range.after, range.kept, range.wanted, range.saving]));
   check('old saves: the M4 is now the rifle, with its ammunition', range.old === 'rifle,55,30,20', range.old);
 
+  // Software rendering runs at ~20 FPS, so adaptive resolution should have stepped down.
+  const dyn = await game(() => ({ scale: __game.engine.dynScale, pr: __game.engine.renderer.getPixelRatio() }));
+  check('adaptive resolution reacts to a low frame rate', dyn.scale < 1, `scale ${dyn.scale}, pixel ratio ${dyn.pr.toFixed(2)}`);
+
+  // (After the check above: choosing a level starts again from full resolution.)
   // ---- effects of shooting: made of what is there, from pools of a fixed size
   const fxs = await game(() => {
     const g = __game;
@@ -1425,10 +1433,6 @@ try {
   check('marks, tracers and flashes come from pools', fxs.before.join() === fxs.after.join() && fxs.full === fxs.cap, JSON.stringify([fxs.before, fxs.after, fxs.full, fxs.cap]));
   check('bullet marks fade away after a while', fxs.kept === fxs.cap && fxs.gone === 0, `${fxs.kept} ${fxs.gone}`);
   check('three graphics levels, and one chosen by the game', fxs.levels.map((l) => l[0]).join() === `low,medium,high,${fxs.auto}` && fxs.levels[0][1] < fxs.levels[2][1], JSON.stringify(fxs.levels));
-
-  // Software rendering runs at ~20 FPS, so adaptive resolution should have stepped down.
-  const dyn = await game(() => ({ scale: __game.engine.dynScale, pr: __game.engine.renderer.getPixelRatio() }));
-  check('adaptive resolution reacts to a low frame rate', dyn.scale < 1, `scale ${dyn.scale}, pixel ratio ${dyn.pr.toFixed(2)}`);
 
   const perf = await game(() => ({ calls: __game.engine.info.calls, tris: __game.engine.info.triangles, fps: __game.hud.fps, geo: __game.engine.renderer.info.memory.geometries, tex: __game.engine.renderer.info.memory.textures }));
   console.log('render stats', JSON.stringify(perf));
