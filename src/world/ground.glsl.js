@@ -19,6 +19,14 @@ export const GROUND_COLOR = (key) => /* glsl */ `
   ncRoad = vec3(stones, wide.g, wide.b * ncIsRoad);
   diffuseColor.rgb *= 0.88 + 0.24 * ncRoad.y;
   ${key === 'ground' ? '// (Grass, stone and sand get their grain here as well: this material needs no other texture.)\n  diffuseColor.rgb *= 0.8 * mix(0.9 + 0.23 * stones, 1.0, ncIsRoad);' : ''}
+  ${key === 'ground' ? `// Lawns: blades close up, thicker, paler and drier patches further off.
+  float lawn = smoothstep(1.7, 2.6, vColor.g / max(vColor.r, 1e-3)) * (1.0 - ncIsRoad);
+  if (lawn > 0.01) {
+    float blades = texture2D(uRoadTex, vec2(gp.x * 1.9 + gp.y * 0.4, gp.y * 0.85)).r;
+    float patchy = texture2D(uRoadTex, gp.yx * 0.021 + 0.37).g * 0.6 + wide.g * 0.4;
+    vec3 turf = diffuseColor.rgb * mix(vec3(0.95, 0.85, 0.9), vec3(2.1, 1.3, 1.5), smoothstep(0.25, 0.75, patchy)) * (0.3 + 1.7 * blades);
+    diffuseColor.rgb = mix(diffuseColor.rgb, turf, lawn);
+  }` : ''}
   diffuseColor.rgb *= mix(1.0, (0.73 + 0.62 * ncRoad.x) * (1.0 - 0.55 * ncRoad.z), ncIsRoad);
 }`;
 

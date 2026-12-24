@@ -162,7 +162,7 @@ export class Forest {
     for (const c of this.cells) c.list = c.list.map((l) => new Float32Array(l.flat()));
     const count = [0, 1].map((k) => trees.filter((t) => t.kind === k).length);
     const make = (geo, k, shadow) => {
-      const mesh = new THREE.InstancedMesh(geo, this.mats.props, count[k]);
+      const mesh = new THREE.InstancedMesh(geo, this.mats.leaves, count[k]);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count[k] * 3), 3);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);

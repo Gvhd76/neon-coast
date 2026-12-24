@@ -82,6 +82,11 @@ export function steerTo(v, tx, tz, gain = 2.4) {
   return clamp(-a * gain, -1, 1);
 }
 
+/** Steering while backing up so that the nose comes round towards a point (moving yet or not). */
+export function steerBack(v, tx, tz, gain = 2.4) {
+  return clamp(wrapAngle(Math.atan2(tx - v.x, tz - v.z) - v.h) * gain, -1, 1);
+}
+
 /** Converts a speed target into throttle and brake. */
 export function speedControl(v, target, aggressive = 1) {
   const err = target - v.forward;

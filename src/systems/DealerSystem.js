@@ -209,6 +209,7 @@ export class DealerSystem {
     v.brake = 0;
     v.handbrake = false;
     v.setDetail?.(true);
+    v.setCabin?.(true);
     v._near = true;
     this.car = v;
     this.updateShowroom(0);

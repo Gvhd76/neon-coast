@@ -120,6 +120,7 @@ export class VehicleManager {
   postUpdate(dt, night, time, camX, camZ, quality) {
     const draw2 = (quality.drawDistance * 0.8) ** 2;
     const det2 = quality.carDetailDistance ** 2;
+    const cab2 = det2 * 0.2; // the furniture inside
     const nightKey = night > 0.35;
     this.blend();
     for (const v of this.list) {
@@ -133,6 +134,7 @@ export class VehicleManager {
         v._near = near;
         v.setDetail(near);
       }
+      v.setCabin?.(near && (d2 < cab2 || v.driver === 'player'));
       // Parked, settled cars only need an update when something changes.
       if (v.sleeping && v.settled > 30 && Math.abs(v.doorOpen - v.doorTarget) < 0.002 && v._nightKey === nightKey && !v.siren && !v.burning) continue;
       v._nightKey = nightKey;

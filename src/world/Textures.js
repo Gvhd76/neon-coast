@@ -416,6 +416,38 @@ export const createSignAtlas = () => toTexture(paintSigns());
 
 // ---- Ground textures ------------------------------------------------------------------------
 
+/**
+ * Leaves, one over the other: how bright each one is (red) and how high it lies (green: where a
+ * crown thins out towards its edge the low ones go first).
+ */
+export function createLeafTexture() {
+  const N = 256;
+  const c = canvas(N, N);
+  const g = c.getContext('2d');
+  const rng = new RNG(19);
+  g.fillStyle = 'rgb(70,0,0)';
+  g.fillRect(0, 0, N, N);
+  const count = 620;
+  for (let i = 0; i < count; i++) {
+    const h = (i + 1) / count;
+    const x = rng.next() * N;
+    const y = rng.next() * N;
+    const a = rng.next() * Math.PI * 2;
+    const l = 9 + rng.next() * 6;
+    const tone = Math.round(85 + 60 * h + rng.next() * 95);
+    g.fillStyle = `rgb(${Math.min(255, tone)},${Math.round(40 + 215 * h)},0)`;
+    for (const ox of [-N, 0, N]) {
+      for (const oy of [-N, 0, N]) {
+        if (x + ox < -20 || x + ox > N + 20 || y + oy < -20 || y + oy > N + 20) continue;
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, l, l * 0.46, a, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+  return toTexture(c, { repeat: true });
+}
+
 export function createDetailTexture() {
   const c = canvas(256, 256);
   const g = c.getContext('2d');

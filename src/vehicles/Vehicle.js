@@ -143,6 +143,13 @@ export class Vehicle {
       this.steerPivot.add(this.steerMesh);
       this.bodyGroup.add(this.steerPivot);
     }
+    // Seats, dashboard and the rest of the inside, for looking at from close by.
+    if (this.geo.cabin) {
+      this.cabinMesh = new THREE.Mesh(this.geo.cabin, M.paint);
+      this.cabinMesh.receiveShadow = true;
+      this.cabinMesh.visible = false;
+      this.bodyGroup.add(this.cabinMesh);
+    }
     this.driverMesh = new THREE.Mesh(this.geo.driver, M.paint);
     this.driverMesh.visible = !!npcDriver;
     this.bodyGroup.add(this.driverMesh);
@@ -573,16 +580,25 @@ export class Vehicle {
     _e.set(STEER_TILT, 0, 0, 'XYZ');
     _q.setFromEuler(_e);
     _gq.setFromAxisAngle(_gz, a);
-    const r = STEER_R + 0.005;
+    const r = STEER_R;
     for (const [out, sd] of [[outL, 1], [outR, -1]]) {
       const ang = sd > 0 ? 0.22 : Math.PI - 0.22; // a little above the horizontal
-      out.set(Math.cos(ang) * r, Math.sin(ang) * r, -0.035).applyQuaternion(_gq).applyQuaternion(_q);
+      out.set(Math.cos(ang) * r, Math.sin(ang) * r, 0).applyQuaternion(_gq).applyQuaternion(_q);
       out.x += at[0];
       out.y += at[1];
       out.z += at[2];
     }
     _e.set(0, 0, 0, 'YXZ');
     return true;
+  }
+
+  /** How the steering wheel is tilted and turned (car frame; x to the left, z ahead). */
+  wheelTurn(q) {
+    _gq.setFromAxisAngle(_gz, this.driver === 'player' ? this.steerCur * WHEEL_TURN : 0);
+    _e.set(STEER_TILT, 0, 0, 'XYZ');
+    q.setFromEuler(_e).multiply(_gq);
+    _e.set(0, 0, 0, 'YXZ');
+    return q;
   }
 
   /** World position of a local point (x right is -x local here: local +x is the car's left side). */
@@ -649,6 +665,7 @@ export class Vehicle {
     this.doorMesh.material = this.sys.mats.burnt;
     this.farMesh.material = this.sys.mats.burnt;
     if (this.steerMesh) this.steerMesh.material = this.sys.mats.burnt;
+    if (this.cabinMesh) this.cabinMesh.material = this.sys.mats.burnt;
     this.glassMesh.visible = false;
     this.setDriverVisible(false);
     this.throttle = 0;
@@ -677,6 +694,11 @@ export class Vehicle {
     // Nearby cars use the detailed wheel mesh (its own compact slot range).
     this.nearWheels(near);
     if (this.root.visible) this.syncVisual();
+  }
+
+  /** Whether the furniture inside is drawn. */
+  setCabin(on) {
+    if (this.cabinMesh && this.cabinMesh.visible !== on) this.cabinMesh.visible = on;
   }
 
   nearWheels(near) {
@@ -770,6 +792,7 @@ export class VehicleSystem {
 
   /** Lamp glass is grey by day and bright once the lights come on. */
   setNight(night) {
+    CAR_FX.uNight.value = Math.min(1, Math.max(0, (night - 0.15) * 2));
     this.mats.lights.color.setScalar(0.62 + 0.5 * Math.min(1, Math.max(0, (night - 0.15) * 3)));
   }
 

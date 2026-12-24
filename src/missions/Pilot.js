@@ -1,4 +1,4 @@
-import { steerTo, speedControl, obstacleAhead, sideFree, crossingAhead } from '../ai/Driver.js';
+import { steerTo, steerBack, speedControl, obstacleAhead, sideFree, crossingAhead } from '../ai/Driver.js';
 import { atSpeed } from './Track.js';
 import { groundHeightAt } from '../world/CityLayout.js';
 import { clamp, damp, wrapAngle } from '../core/math.js';
@@ -114,7 +114,7 @@ export class Pilot {
         v.handbrake = false;
         v.throttle = 0;
         v.brake = 1;
-        v.steer = -steerTo(v, x, z);
+        v.steer = steerBack(v, x, z);
         return;
       }
     }
@@ -262,7 +262,7 @@ export class Hunter {
       v.handbrake = false;
       v.throttle = 0;
       v.brake = 1;
-      v.steer = -steerTo(v, x, z);
+      v.steer = steerBack(v, x, z);
       return;
     }
     speedControl(v, want, 1.5);

@@ -526,14 +526,14 @@ export class CityBuilder {
     if (sides.x0) this.markings.flat(x0, z0, x0 + e, z1, CURB + 0.003, edge);
     if (sides.x1) this.markings.flat(x1 - e, z0, x1, z1, CURB + 0.003, edge);
     const lotColors = {
-      park: '#62b04f',
+      park: '#578f43',
       parking: '#4a4d53',
       gas: '#c8c2b8',
       strip: '#c2bbaf',
       plaza: null,
-      garden: '#62b04f',
-      tgarden: '#5da24c',
-      pitch: '#58a548',
+      garden: '#578f43',
+      tgarden: '#548a42',
+      pitch: '#4d8a3c',
       industry: '#a9a59b',
       tehran: '#cbc3b6',
       bazaar: '#cfc4b2',
@@ -613,7 +613,7 @@ export class CityBuilder {
     // The lot keeps a sidewalk's width from the ring.
     const L = block.lot;
     const lot = rectMinusDisk(L.x0, L.z0, L.x1, L.z1, o, R + SIDEWALK, 16);
-    const lotColors = { park: '#62b04f', parking: '#4a4d53', gas: '#c8c2b8' };
+    const lotColors = { park: '#578f43', parking: '#4a4d53', gas: '#c8c2b8' };
     if (block.type === 'plaza' || block.type === 'hotels') this.paver.poly(lot, CURB + 0.004, col(block.type === 'plaza' ? '#cfc3b3' : '#cdc4b7'), 4);
     else this.ground.poly(lot, CURB + 0.004, col(lotColors[block.type] || '#d6d0c5'), 6);
   }

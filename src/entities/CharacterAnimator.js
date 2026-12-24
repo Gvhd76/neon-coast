@@ -4,6 +4,7 @@ import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp, wrapAngle } from '../core/math.js';
 import { HERO_FIST, HERO_GRIP, HERO_BEND } from './HeroModel.js';
 import { GunHold } from './GunHold.js';
+import { WheelHold } from './WheelHold.js';
 import { seatPose, SIT_HIP_Y } from './SeatPose.js';
 import { HOLD } from '../config/weapons.js';
 import { BAT_READY, BREATH, GLANCE, GUARD, HIT, JUMP, LAND, LEAP, RISE, START, STOP, STRIKES, WEIGHT, gait, swingHeight, swingTravel } from './Motion.js';
@@ -437,6 +438,8 @@ export class CharacterAnimator {
       if (gun.away && gun.pivot.visible) gun.putAway(dt);
       else gun.solve(dt, s);
     } else if (this.weapon) this.settleWeapon(dt);
+    // Driving: the hands on the wheel.
+    if (!this.lite && (this.wheel || s.rim)) (this.wheel ||= new WheelHold(this)).solve(dt, s, s.mode === 'sit' && !!s.rim);
   }
 
   /** Has the state changed since the last frame? Returns the length of the crossfade it needs. */

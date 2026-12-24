@@ -35,6 +35,10 @@ The site is rebuilt and updated automatically on every push to `main`
 > میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
 > بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
 >
+> **تازه‌های نسخهٔ ۱.۳۰:** داخل ماشین‌ها. هر ۱۵ ماشین اتاق واقعی دارند: صندلی جلو و عقب با پشت‌سری و کمربند، داشبورد،
+> فرمان پره‌دار، دنده، ترمزدستی، پدال، ضبط و دریچهٔ هوا، هرکدام با رنگ خودش. عقربه‌ها زنده‌اند و دست راست موقع
+> تعویض دنده روی دسته‌دنده می‌رود. درخت‌ها، نخل‌ها و چمن هم برگ و بافت گرفتند.
+>
 > **تازه‌های نسخهٔ ۱.۲۹:** گرافیک. آتش سر لوله با نور لحظه‌ای، دود کم، رد تیر و پوکه؛ اثر برخورد و جای گلولهٔ
 > جدا برای فلز، بتن، شیشه، چوب و خاک که روی خود ماشین و دیوار می‌نشیند و بعد از نیم دقیقه محو می‌شود (همه از
 > مخزن ثابت). آسفالت با دانه، ترک و وصله، سایهٔ نرم، درخشش فقط روی چراغ و نئون، ساختمان‌ها در بازتاب بدنهٔ
@@ -417,6 +421,13 @@ through its scope.
   made of; `IMPACT`, `MARKS`, `FLASH` and `TRACER` in `config/weapons.js` say what that looks like.
   Marks ride along on cars and go when the car is mended. The light of shots and explosions
   (`fx/FlashLight.js`) is two extra lights worked into the shaders, so it costs no recompiling.
+- **Inside the cars (v1.30)**: `vehicles/Cabin.js` cuts the finished bodywork open under the windows and
+  behind the driver's door, builds a room into it and furnishes it (`TRIMS` holds the colours and style of
+  each model). The furniture is one extra mesh that is only drawn close up. `vehicles/CabinLive.js` moves
+  the needles and the gear stick of the player's car; `entities/WheelHold.js` closes the hands round the
+  rim and takes the right one to the stick when a gear is changed.
+- **Leaves and lawns (v1.30)**: `addLeaves` in `world/Materials.js` covers whatever is green in a tree in
+  leaves and frays the edge of its crown (medium and high quality); lawns are part of `ground.glsl.js`.
 - **Surfaces (v1.29)**: asphalt with stones, stains, tarred cracks and patches (`world/ground.glsl.js`);
   skin, hair and cloth told apart on every pedestrian; metallic paint and road dust on cars; houses in
   the HDR reflections by day, city lights by night; soft shadows that fade out at the edge of their area.
@@ -713,7 +724,7 @@ PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned
 ```
 
 The e2e smoke test loads the built game in a landscape phone viewport, then plays it with real
-touch events. It currently covers 121 checks:
+touch events. It currently covers 122 checks:
 
 - **Screen**: the game is turned on a portrait screen and not turned in landscape.
 - **On foot**: walking, camera drag, jumping.

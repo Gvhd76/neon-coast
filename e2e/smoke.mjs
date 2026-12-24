@@ -1434,6 +1434,54 @@ try {
   check('bullet marks fade away after a while', fxs.kept === fxs.cap && fxs.gone === 0, `${fxs.kept} ${fxs.gone}`);
   check('three graphics levels, and one chosen by the game', fxs.levels.map((l) => l[0]).join() === `low,medium,high,${fxs.auto}` && fxs.levels[0][1] < fxs.levels[2][1], JSON.stringify(fxs.levels));
 
+  // Inside the car: a room with a seat and a dashboard; hands on the wheel and on the gear stick.
+  const cabin = await game(() => {
+    const g = __game;
+    const p = g.player;
+    const calm = g.chaos.wait;
+    g.chaos.reset();
+    g.chaos.wait = 1e9;
+    g.traffic.reset();
+    const density = g.traffic.density;
+    g.traffic.density = 0;
+    p.forceExitVehicle?.();
+    p.spawn(-32, 66, 0);
+    for (const o of [...g.vehicles.list]) if (Math.abs(o.x + 36) < 9 && o.z < 80 && o.z > -60) g.vehicles.remove(o);
+    const out = [];
+    const held = g.input.held;
+    for (const m of ['kohan', 'parcel']) {
+      const v = g.vehicles.spawn(m, -36, 66, Math.PI, {});
+      const far = v.cabinMesh.visible;
+      p.warpInto(v);
+      const o = { m, far, hand: 0, off: 0, gears: 0, dial: 0 };
+      const gear0 = v.gear;
+      g.input.held = (n) => n === 'gas' || held.call(g.input, n);
+      v.vx = 0;
+      v.vz = -4;
+      for (let i = 0; i < 420; i++) {
+        g.update(1 / 60);
+        o.hand = Math.max(o.hand, g.cabin.hand);
+        o.gears = Math.max(o.gears, v.gear - gear0);
+        const e = p.ch.anim.wheel?.err;
+        if (i > 40 && e) o.off = Math.max(o.off, e[0], e[1]);
+      }
+      g.input.held = held;
+      o.room = v.cabinMesh.visible;
+      o.kmh = Math.round(v.speed * 3.6);
+      o.live = g.cabin.car === v;
+      p.forceExitVehicle?.();
+      p.spawn(-32, 66, 0);
+      g.update(1 / 60);
+      o.left = g.cabin.car === null;
+      out.push(o);
+      g.vehicles.remove(v);
+    }
+    g.traffic.density = density;
+    g.chaos.wait = calm;
+    return out;
+  });
+  check('inside the car: the cabin, hands on the wheel and on the gear stick', cabin.every((c) => c.room && c.live && c.left && c.off < 0.03 && (!c.gears || c.hand > 0.9)) && cabin.some((c) => c.gears > 0), JSON.stringify(cabin));
+
   const perf = await game(() => ({ calls: __game.engine.info.calls, tris: __game.engine.info.triangles, fps: __game.hud.fps, geo: __game.engine.renderer.info.memory.geometries, tex: __game.engine.renderer.info.memory.textures }));
   console.log('render stats', JSON.stringify(perf));
   check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));

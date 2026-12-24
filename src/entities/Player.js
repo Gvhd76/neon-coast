@@ -155,7 +155,7 @@ export class Player {
     this.invulnerable = Math.max(0, this.invulnerable - dt);
     this.t += dt;
     const ch = this.ch;
-    ch.animState.gripL = null;
+    ch.animState.gripL = ch.animState.rim = null;
     if (this.state !== 'foot') this.standUp();
     switch (this.state) {
       case 'foot':
@@ -728,10 +728,16 @@ export class Player {
       st.gripR = this._gripR || (this._gripR = new THREE.Vector3());
     }
     if (!v.wheelGrips(st.gripL, st.gripR)) {
-      st.gripL = null;
+      st.gripL = st.rim = null;
       return;
     }
     const [sx, sy, sz] = v.info.seat;
+    // How the wheel is turned, and the gear stick when the right hand goes over to it.
+    st.rim = v.bike ? null : v.wheelTurn((this._rim ||= new THREE.Quaternion()));
+    const live = this.game.cabin;
+    const G = (st.gear ||= { k: 0, at: new THREE.Vector3() });
+    G.k = live?.car === v ? live.hand : 0;
+    if (G.k > 0) G.at.copy(live.knob).sub(_seat.fromArray(v.info.seat));
     st.gripL.x -= sx;
     st.gripL.y -= sy;
     st.gripL.z -= sz;

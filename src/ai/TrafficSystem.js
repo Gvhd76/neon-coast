@@ -1,5 +1,5 @@
 import { VEHICLES, pickTrafficModel } from '../vehicles/VehicleCatalog.js';
-import { PathFollower, steerTo, speedControl, obstacleAhead, sideFree, crossingAhead } from './Driver.js';
+import { PathFollower, steerTo, steerBack, speedControl, obstacleAhead, sideFree, crossingAhead } from './Driver.js';
 import { AI } from '../config/tuning.js';
 import { groundHeightAt } from '../world/CityLayout.js';
 import { TrafficLights } from '../world/TrafficLights.js';
@@ -485,14 +485,17 @@ export class TrafficSystem {
       const front = (o.x - v.x) * Math.sin(v.h) + (o.z - v.z) * Math.cos(v.h) > 0;
       if (front && side < v.halfWidth + (o.halfWidth || 0.4) + 0.12 + (ref === v.h ? turned * (o.halfLength || 0) : 0)) {
         // Not out far enough yet: slowly, turning harder, and back a little if there is no room left to swing.
-        if (ahead < 5) ai.swing = 1.8;
+        if (ahead < 5) ai.swing = 2.4;
         desired = Math.min(desired, Math.max(2, Math.min(8, (o.speed || 0) + ahead * 0.6)));
         if (ahead < 0.35) {
           desired = 0;
           if (v.speed < 0.5 && ai.reverseT <= 0 && !(ai.backT > 0) && sideFree(v, 0, all, 0, 4.5, o)) {
-            ai.reverseT = 1.5;
+            // Backing up as we stand would only undo what has been won to the side: square up with
+            // the lane on the way, and far enough to get past with the next go.
+            ai.reverseT = sideFree(v, 0, all, 0, 8.5, o) ? 2.6 : 1.5;
             ai.straight = true;
-            ai.backT = 3;
+            ai.square = o.halfLength && Math.cos(o.h - v.h) > 0.3 ? o.h : null;
+            ai.backT = 4;
           }
         }
       } else desired = Math.min(desired * 1.15, (o.speed || 0) + 8);
@@ -561,8 +564,12 @@ export class TrafficSystem {
       v.throttle = 0;
       v.brake = 0.8;
       v.handbrake = false;
-      v.steer = ai.straight ? 0 : -steerTo(v, f.next ? f.next.x : v.x, f.next ? f.next.z : v.z);
-      if (ai.reverseT <= 0) ai.straight = false;
+      if (ai.straight) v.steer = ai.square != null ? steerBack(v, v.x + Math.sin(ai.square) * 9, v.z + Math.cos(ai.square) * 9) : 0;
+      else v.steer = steerBack(v, f.next ? f.next.x : v.x, f.next ? f.next.z : v.z);
+      if (ai.reverseT <= 0) {
+        ai.straight = false;
+        ai.square = null;
+      }
       return;
     }
     if ((ai.stuck > 4 && !ob) || (ai.still > 32 && ai.still % 8 < dt * 1.5)) {

@@ -87,7 +87,7 @@ export function buildRoundabout(city, o) {
 
   // Island: kerb, lawn, flower ring.
   D.cylinder(o.x, 0, o.z, o.island, o.island, ISLAND_TOP, 40, col('#cfc8ba'));
-  city.ground.ring(o.x, o.z, 0, o.island - 0.3, ISLAND_TOP + 0.003, col('#5fae4c'), 40);
+  city.ground.ring(o.x, o.z, 0, o.island - 0.3, ISLAND_TOP + 0.003, col('#549040'), 40);
   const flowers = ['#ff5d8f', '#ffd23f', '#b44dff', '#ffffff'];
   for (let i = 0; i < 40; i++) M.ring(o.x, o.z, o.island - 1.6, o.island - 0.6, ISLAND_TOP + 0.008, col(flowers[i % flowers.length]), 1, (i / 40) * TAU, ((i + 1) / 40) * TAU);
 

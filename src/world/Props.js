@@ -166,14 +166,23 @@ function palmGeo(detail = true) {
       const p0 = spine[k];
       const p1 = spine[k + 1];
       const s = (k + 0.5) / K;
-      const w = (detail ? 0.72 : 0.6) * Math.sin(Math.min(1, s * 1.15) * Math.PI) + 0.08;
+      const w = (detail ? 0.78 : 0.6) * Math.sin(Math.min(1, s * 1.15) * Math.PI) + 0.1;
       const hang = 0.22 + s * 0.25;
       const g = k === K - 1 ? leafTip : k % 2 ? leafA : leafB;
+      // Close up every stretch of the spine carries a few slender leaflets with air between them.
+      const M = detail ? 3 : 1;
       for (const sd of [1, -1]) {
-        const tip = [(p0[0] + p1[0]) / 2 + sx * sd * w + dx * 0.12, (p0[1] + p1[1]) / 2 - hang * w, (p0[2] + p1[2]) / 2 + sz * sd * w + dz * 0.12];
-        // Leaflet, both faces.
-        b.tri(p0, tip, p1, g);
-        b.tri(p0, p1, tip, g);
+        for (let q = 0; q < M; q++) {
+          const on = (t) => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t];
+          const a0 = on(q / M);
+          const a1 = on(detail ? (q + 0.62) / M : 1);
+          const mid = on(detail ? (q + 1.5) / M : 0.5);
+          const ww = w * (detail ? 0.9 + 0.2 * vhash(i, k * 3 + q, sd) : 1);
+          const tip = [mid[0] + sx * sd * ww + dx * 0.12, mid[1] - hang * ww, mid[2] + sz * sd * ww + dz * 0.12];
+          // Leaflet, both faces.
+          b.tri(a0, tip, a1, g);
+          b.tri(a0, a1, tip, g);
+        }
       }
       if (detail) {
         // Thin stem along the spine.
@@ -407,17 +416,17 @@ function rockGeo() {
 function makeTypes(mats) {
   return {
     lamp: { parts: [{ geo: lampGeo(), mat: mats.props, shadow: true }, { geo: lampBulbGeo(), mat: mats.lamps }, { geo: poolGeo(), mat: mats.lightPool, nightOnly: true }], lod: 1.0, collider: { circle: 0.16, h: 7 }, breakSpeed: 13, glow: [0, 6.75, 2.1] },
-    palm: { parts: [{ geo: palmGeo(true), mat: mats.props, shadow: true }], far: [{ geo: palmGeo(false), mat: mats.props }], lod: 0.45, farLod: 2.2, collider: { circle: 0.28, h: 8 } },
-    tree: { parts: [{ geo: treeGeo(true), mat: mats.props, shadow: true }], far: [{ geo: treeGeo(false), mat: mats.props }], lod: 0.55, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
-    chenar: { parts: [{ geo: chenarGeo(true), mat: mats.props, shadow: true }], far: [{ geo: chenarGeo(false), mat: mats.props }], lod: 0.55, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
-    cypress: { parts: [{ geo: cypressGeo(true), mat: mats.props, shadow: true }], far: [{ geo: cypressGeo(false), mat: mats.props }], lod: 0.55, farLod: 1.8, collider: { circle: 0.45, h: 7 } },
-    bush: { parts: [{ geo: bushGeo(), mat: mats.props }], lod: 0.6 },
+    palm: { parts: [{ geo: palmGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: palmGeo(false), mat: mats.leaves }], lod: 0.45, farLod: 2.2, collider: { circle: 0.28, h: 8 } },
+    tree: { parts: [{ geo: treeGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: treeGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
+    chenar: { parts: [{ geo: chenarGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: chenarGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
+    cypress: { parts: [{ geo: cypressGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: cypressGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.8, collider: { circle: 0.45, h: 7 } },
+    bush: { parts: [{ geo: bushGeo(), mat: mats.leaves }], lod: 0.6 },
     bench: { parts: [{ geo: benchGeo(), mat: mats.props }], lod: 0.55, collider: { box: [0.95, 0.35], h: 0.5 }, breakSpeed: 9 },
     bin: { parts: [{ geo: binGeo(), mat: mats.props }], lod: 0.5, collider: { circle: 0.3, h: 1.05 }, breakSpeed: 4 },
     hydrant: { parts: [{ geo: hydrantGeo(), mat: mats.props }], lod: 0.45, collider: { circle: 0.2, h: 0.7 }, breakSpeed: 4, spray: true },
     busstop: { parts: [{ geo: busStopGeo(), mat: mats.props, shadow: true }], lod: 0.8, collider: { box: [1.85, 0.8], h: 2.6 } },
     news: { parts: [{ geo: newsGeo(), mat: mats.props }], lod: 0.45, collider: { box: [0.28, 0.25], h: 1.05, stops: true }, breakSpeed: 4 },
-    planter: { parts: [{ geo: planterGeo(), mat: mats.props }], lod: 0.6, collider: { box: [0.7, 0.7], h: 0.6, stops: true } },
+    planter: { parts: [{ geo: planterGeo(), mat: mats.leaves }], lod: 0.6, collider: { box: [0.7, 0.7], h: 0.6, stops: true } },
     dumpster: { parts: [{ geo: dumpsterGeo(), mat: mats.props }], lod: 0.5, collider: { box: [0.95, 0.6], h: 1.3, stops: true } },
     umbrella: { parts: [{ geo: umbrellaPoleGeo(), mat: mats.props }, { geo: umbrellaTopGeo(), mat: mats.props, tint: true }], lod: 0.9, collider: { circle: 0.1, h: 2.4 }, breakSpeed: 3 },
     lounger: { parts: [{ geo: loungerGeo(), mat: mats.props }], lod: 0.5, collider: { box: [0.38, 0.9], h: 0.45 }, breakSpeed: 3 },

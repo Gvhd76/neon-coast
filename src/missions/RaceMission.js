@@ -1,5 +1,5 @@
 import { Mission } from './Mission.js';
-import { PathFollower, steerTo, speedControl, obstacleAhead } from '../ai/Driver.js';
+import { PathFollower, steerTo, steerBack, speedControl, obstacleAhead } from '../ai/Driver.js';
 import { clamp, lerp, wrapAngle, formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
 import { MISSIONS, REWARDS } from '../config/tuning.js';
@@ -213,7 +213,7 @@ export class RaceMission extends Mission {
       v.throttle = 0;
       v.brake = 1;
       v.handbrake = false;
-      v.steer = -steerTo(v, ax, az);
+      v.steer = steerBack(v, ax, az);
       return;
     }
     speedControl(v, desired, 1.8);

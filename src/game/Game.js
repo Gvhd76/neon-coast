@@ -9,6 +9,7 @@ import { Input } from '../input/Input.js';
 import { Engine } from './Engine.js';
 import { World } from './World.js';
 import { VehicleSystem } from '../vehicles/Vehicle.js';
+import { CabinLive } from '../vehicles/CabinLive.js';
 import { VehicleManager } from '../vehicles/VehicleManager.js';
 import { warmBikeModels, bikeInfo } from '../vehicles/BikeModels.js';
 import { warmRiders } from '../vehicles/Riders.js';
@@ -129,6 +130,7 @@ export class Game {
         }
       };
       this.vehicles = new VehicleManager(this, this.vehicleSystem);
+      this.cabin = new CabinLive();
       await heroAsset;
       if (this.world.sky.envMap) this.world.sky.onEnvChange(this.world.sky.envMap);
       this.player = new Player(this);
@@ -787,6 +789,7 @@ export class Game {
     this.vehicles.postUpdate(dt, this.world.night, this.world.time, cam.x, cam.z, this.settings.preset);
     for (const s of this.systems) s.lateUpdate?.(dt);
     if (p.vehicle && (p.state === 'drive' || (p.state === 'enter' && p.phase === 'close') || (p.state === 'exit' && p.phase === 'open'))) p.seatSync();
+    this.cabin.update(dt, p, this.world.night);
     this.camRig.update(dt, p, input);
     this.updateFrustum();
     this.talk.place(dt);

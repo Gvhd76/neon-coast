@@ -236,7 +236,7 @@ export class CameraRig {
     const hs = ch.look?.height || 1;
     const [sx, sy, sz] = v.info.seat;
     _cv.x += sx;
-    _cv.y += sy + 0.13 * hs;
+    _cv.y += sy + 0.1 * hs;
     _cv.z += sz + 0.05 * hs;
     v.bodyGroup.updateMatrixWorld();
     _cv.applyMatrix4(v.bodyGroup.matrixWorld);
@@ -251,7 +251,7 @@ export class CameraRig {
     // Look a little into the turn, as drivers do.
     this.turnLook = damp(this.turnLook || 0, -v.steerCur * 0.16 * clamp(v.speed / 8, 0, 1), 4, dt);
     v.bodyGroup.getWorldQuaternion(_cq);
-    _ce.set(-0.07 - this.pitchOffset, Math.PI + this.lookOffset + this.turnLook, 0, 'YXZ');
+    _ce.set(-0.19 - this.pitchOffset, Math.PI + this.lookOffset + this.turnLook, 0, 'YXZ');
     this.camera.quaternion.copy(_cq).multiply(new THREE.Quaternion().setFromEuler(_ce));
     this.camera.position.copy(this.pos);
     this.yaw = wrapAngle(v.h + this.lookOffset);

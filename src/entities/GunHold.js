@@ -38,7 +38,7 @@ const eq = (x, y, z, order = 'YXZ') => new Q4().setFromEuler(euler.set(x, y, z, 
 
 const _mq = new Q4();
 /** A place and a turn. */
-class Pose {
+export class Pose {
   constructor(p = null, q = null) {
     this.p = p || new V3();
     this.q = q || new Q4();
@@ -58,7 +58,7 @@ class Pose {
 }
 
 /** Turn of a hand whose fingers point along f and whose palm faces n (sd +1 left, -1 right). */
-function handTurn(f, n, sd) {
+export function handTurn(f, n, sd) {
   const F = new V3(...f).normalize();
   const N = new V3(...n);
   N.addScaledVector(F, -N.dot(F)).normalize();
@@ -68,7 +68,7 @@ function handTurn(f, n, sd) {
 }
 
 const mm = (x, y, z) => new V3(x / 1000, y / 1000, z / 1000);
-const curl = (f1, f2, tip, i1, i2, t) => ({ f: [f1, f2], tip, i: [i1, i2, 0], t });
+export const curl = (f1, f2, tip, i1, i2, t) => ({ f: [f1, f2], tip, i: [i1, i2, 0], t });
 const OPEN = curl(0.35, 0.4, 0.2, 0.25, 0.35, [0, 0.1, -0.1, 0.1]);
 const FIST = curl(0.95, 1.15, 0.7, 0.9, 1.1, [0.5, -0.3, 0.1, 0.5]);
 
@@ -158,7 +158,7 @@ const SIDES = [
   { sd: 1, key: 'L', clav: B.clavL, up: B.upperArmL, lo: B.lowerArmL, hand: B.handL, fingers: B.fingersL, fingers2: B.fingers2L, index: B.indexL, index2: B.index2L, thumb: B.thumbL, thumb2: B.thumb2L },
   { sd: -1, key: 'R', clav: B.clavR, up: B.upperArmR, lo: B.lowerArmR, hand: B.handR, fingers: B.fingersR, fingers2: B.fingers2R, index: B.indexR, index2: B.index2R, thumb: B.thumbR, thumb2: B.thumb2R },
 ];
-const [LEFT, RIGHT] = SIDES;
+export const [LEFT, RIGHT] = SIDES;
 
 const POLES = {
   aimR: new V3(-0.72, -1, -0.1),

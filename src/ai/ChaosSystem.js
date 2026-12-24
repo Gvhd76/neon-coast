@@ -1,7 +1,7 @@
 import { gangAppearance, policeAppearance, prepareLook } from '../entities/CharacterModel.js';
 import { flankPoint } from './Tactics.js';
 import { behind, leaveCover, eyeOf } from './Gunner.js';
-import { PathFollower, steerTo, speedControl, obstacleAhead } from './Driver.js';
+import { PathFollower, steerTo, steerBack, speedControl, obstacleAhead } from './Driver.js';
 import { WEAPONS, holdWeapon } from '../combat/Weapons.js';
 import { RNG, clamp, damp, lerp, wrapAngle, formatMoney } from '../core/math.js';
 import { SERVICES, waterDepthAt } from '../world/CityLayout.js';
@@ -1019,7 +1019,7 @@ export class ChaosSystem {
       v.throttle = 0;
       v.brake = 1;
       v.handbrake = false;
-      v.steer = -steerTo(v, ax, az);
+      v.steer = steerBack(v, ax, az);
       return;
     }
     speedControl(v, desired, 1.6);

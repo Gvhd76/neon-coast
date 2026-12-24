@@ -109,7 +109,7 @@ export function buildIsland(city) {
 /** Lawns between the walks: the same shapes as `squareLawn` in CityLayout. */
 function lawns(city, P) {
   const G = city.ground;
-  const c = col('#5aa648');
+  const c = col('#528c3e');
   const edge = col('#d9d2c3');
   const steps = 26;
   const lines = [[0, P.axisHalf], [DIAG, P.diagHalf], [Math.PI / 2, P.axisHalf]];

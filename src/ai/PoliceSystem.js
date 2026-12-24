@@ -1,7 +1,7 @@
 import { Character } from '../entities/Character.js';
 import { policeAppearance } from '../entities/CharacterModel.js';
 import { Helicopter } from '../entities/Helicopter.js';
-import { PathFollower, steerTo, speedControl, obstacleAhead } from './Driver.js';
+import { PathFollower, steerTo, steerBack, speedControl, obstacleAhead } from './Driver.js';
 import { RNG, clamp, damp, dampAngle, lerp, wrapAngle, formatMoney } from '../core/math.js';
 import { DIRS } from '../world/RoadNetwork.js';
 import { WORLD, roadDistance } from '../world/CityLayout.js';
@@ -912,7 +912,7 @@ export class PoliceSystem {
       v.throttle = 0;
       v.brake = 1;
       v.handbrake = false;
-      v.steer = -steerTo(v, ax, az);
+      v.steer = steerBack(v, ax, az);
       return;
     }
     speedControl(v, desired, 1.6);

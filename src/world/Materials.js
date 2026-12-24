@@ -5,6 +5,7 @@ import {
   createFacadeAtlas,
   createSignAtlas,
   createDetailTexture,
+  createLeafTexture,
   createRoadTexture,
   createPaverTexture,
   createMarbleTexture,
@@ -148,6 +149,8 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
     'markings',
   );
   const props = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const leaves = new THREE.MeshLambertMaterial({ vertexColors: true });
+  addLeaves(leaves, createLeafTexture(), !!wet);
   const neon = new THREE.MeshBasicMaterial({ vertexColors: true });
   const lamps = new THREE.MeshBasicMaterial({ vertexColors: true });
   const signs = new THREE.MeshLambertMaterial({
@@ -210,7 +213,38 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
     }
   }
 
-  return { tex, night, wet, sky, buildings, marble, ground, paver, markings, props, neon, lamps, signs, glowPoints, lightPool, setNight, setRainLook, setEnvMap };
+  return { tex, night, wet, sky, buildings, marble, ground, paver, markings, props, leaves, neon, lamps, signs, glowPoints, lightPool, setNight, setRainLook, setEnvMap };
+}
+
+/**
+ * Trees and bushes: whatever is green in the mesh is covered in leaves, and (`ragged`) crowns end
+ * in single leaves and gaps where they turn away from the eye. Trunks and pots stay as they are.
+ */
+function addLeaves(m, map, ragged) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLeafTex = { value: map };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uLeafTex;\nvarying vec3 vLeaf;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  float green = smoothstep(1.3, 1.7, vColor.g / max(vColor.r, 1e-3));
+  // (Laid on from the side that a face looks to.)
+  vec3 fn = abs(cross(dFdx(vLeaf), dFdy(vLeaf)));
+  vec2 luv = fn.x > max(fn.y, fn.z) ? vLeaf.zy : fn.y > fn.z ? vLeaf.xz : vLeaf.xy;
+  vec2 lf = texture2D(uLeafTex, luv * 0.62).rg;
+${ragged ? `  vec3 eye = normalize(vViewPosition);
+  float turned = min(abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), eye)), abs(dot(normalize(vNormal), eye)) + 0.12);
+  if (lf.g < green * 0.8 * (1.0 - smoothstep(0.12, 0.62, turned))) discard;` : ''}
+  diffuseColor.rgb *= mix(1.0, 0.3 + 1.35 * lf.r, green);
+}`,
+      );
+  };
+  m.customProgramCacheKey = () => `nc-leaves-${ragged ? 1 : 0}`;
 }
 
 const WET_COMMON = /* glsl */ `
