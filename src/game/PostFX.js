@@ -68,8 +68,33 @@ void main() {
   gl_FragColor = vec4(c / 12.0 * uScatter, 1.0);
 }`;
 
+// Rays of the sun: what is bright round it, smeared away from it, dimmer with each step.
+const SHAFTS = /* glsl */ `
+uniform sampler2D tSrc;
+uniform vec2 uSun;
+varying vec2 vUv;
+float sHash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+void main() {
+  vec2 st = (uSun - vUv) * 0.075;
+  vec2 uv = vUv + st * sHash(gl_FragCoord.xy);
+  vec3 c = vec3(0.0);
+  float k = 1.0;
+  for (int i = 0; i < 12; i++) {
+    c += min(texture2D(tSrc, uv).rgb, vec3(3.0)) * k;
+    k *= 0.9;
+    uv += st;
+  }
+  gl_FragColor = vec4(c / 7.2, 1.0);
+}`;
+
 const COMPOSITE = /* glsl */ `
 uniform sampler2D tScene;
+uniform sampler2D tShafts;
+uniform float uShafts;
 uniform sampler2D tBloom;
 uniform float uBloom;
 uniform float uExposure;
@@ -106,6 +131,7 @@ float ncHash(vec2 p) {
 }
 void main() {
   vec3 hdr = texture2D(tScene, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloom;
+  if (uShafts > 0.0) hdr += texture2D(tShafts, vUv).rgb * uShafts;
   vec3 c = ncSRGB(ncAces(hdr));
   // Open up the shadows (the film curve above is hard on them).
   c = pow(c, vec3(uGamma));
@@ -142,7 +168,11 @@ export class PostFX {
     this.prefilter = mat(PREFILTER, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 1 }, uKnee: { value: 0.3 } });
     this.down = mat(DOWN, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.up = mat(UP, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uScatter: { value: 0.85 } }, { blending: THREE.AdditiveBlending, transparent: true });
+    this.shafts = mat(SHAFTS, { tSrc: { value: null }, uSun: { value: new THREE.Vector2() } });
+    this.sun = null; // { dir, k }: the sun, for its rays (see setSun)
     this.composite = mat(COMPOSITE, {
+      tShafts: { value: null },
+      uShafts: { value: 0 },
       tScene: { value: null },
       tBloom: { value: null },
       uBloom: { value: 0.5 },
@@ -180,7 +210,14 @@ export class PostFX {
     this.prefilter.uniforms.uThreshold.value = LOOK.bloomFrom[0] + night * (LOOK.bloomFrom[1] - LOOK.bloomFrom[0]) - rain * 0.1;
   }
 
+  /** The sun's direction, and how strong its rays are (0 = none). */
+  setSun(dir, k) {
+    this.sun = { dir, k: k * LOOK.shafts };
+  }
+
   disposeTargets() {
+    this.shaftTarget?.dispose();
+    this.shaftTarget = null;
     this.target?.dispose();
     for (const m of this.mips) m.dispose();
     this.target = null;
@@ -234,6 +271,7 @@ export class PostFX {
       this.down.uniforms.uTexel.value.set(1 / src.width, 1 / src.height);
       this.pass(this.down, this.mips[i]);
     }
+    const rays = this.sunRays(camera);
     // Back up, adding each blurred level onto the one above it.
     r.autoClear = false;
     for (let i = this.mips.length - 1; i > 0; i--) {
@@ -246,9 +284,29 @@ export class PostFX {
     const U = this.composite.uniforms;
     U.tScene.value = this.target.texture;
     U.tBloom.value = this.mips[0].texture;
+    U.uShafts.value = rays;
+    U.tShafts.value = rays ? this.shaftTarget.texture : null;
     U.uExposure.value = r.toneMappingExposure;
     U.uAspect.value = this.size.x / Math.max(1, this.size.y);
     this.pass(this.composite, null);
+  }
+
+  /** Draws the rays of the sun, if it stands in the picture or near it; returns their strength. */
+  sunRays(camera) {
+    const S = this.sun;
+    if (!S || S.k < 0.01 || this.mips.length < 3) return 0;
+    const fwd = _p.set(0, 0, -1).transformDirection(camera.matrixWorld).dot(S.dir);
+    if (fwd < 0.15) return 0;
+    _p.copy(camera.position).setFromMatrixPosition(camera.matrixWorld).addScaledVector(S.dir, 100).project(camera);
+    const out = Math.max(Math.abs(_p.x), Math.abs(_p.y));
+    const k = S.k * Math.min(1, Math.max(0, (1.7 - out) / 0.7));
+    if (k <= 0.01) return 0;
+    const src = this.mips[1];
+    this.shaftTarget ??= src.clone();
+    this.shafts.uniforms.tSrc.value = src.texture;
+    this.shafts.uniforms.uSun.value.set(_p.x * 0.5 + 0.5, _p.y * 0.5 + 0.5);
+    this.pass(this.shafts, this.shaftTarget);
+    return k;
   }
 
   /** The target the scene is drawn into (null when off): shaders compile for it. */
@@ -260,3 +318,4 @@ export class PostFX {
 }
 
 const _v = new THREE.Vector2();
+const _p = new THREE.Vector3();

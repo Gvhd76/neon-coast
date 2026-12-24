@@ -324,6 +324,9 @@ export const AUDIO = {
   // بافر صدا (ثانیه). از اولی شروع می‌کند؛ اگر گوشی جا بماند خودش بعدی را برمی‌دارد و یادش می‌ماند
   latency: [0.09, 0.18, 0.32], // sound buffer in seconds: the first, and what it falls back on
   maxShots: 18, // بیشترین صدای کوتاه هم‌زمان (تیر، ضربه، قدم)
+  birds: 1.1, // بلندی پرنده‌ها و کلاغ‌ها
+  fire: 1.5, // بلندی ترق‌ترق آتش، کنارش
+  fireRange: 26, // آتش تا این‌قدر متر شنیده می‌شود
   stuck: 1.2, // اگر صدا این‌قدر ثانیه جلو نرفت دوباره راهش بینداز
 };
 
@@ -445,11 +448,16 @@ export const LOOK = {
   exposure: 1.12, // overall brightness by day   روشنایی کلی روز
   nightExposure: 0.4, // added at night   روشنایی اضافه‌ی شب
   gamma: 0.88, // below 1 lifts the shadows   هرچه کمتر، سایه‌ها روشن‌تر
-  fill: 1.3, // light from the sky into the shade (1 = as before v1.22)
+  fill: 1.08, // light from the sky into the shade (1 = as before v1.22)
+  fillPlain: 1.25, // times as much on the low preset, which has no picture finish to lift the shadows
   fillNight: 1.2,
-  asphalt: '#605f5c', // dry road
+  asphalt: '#555451', // dry road
   asphaltPatch: 0.74, // how dark its mended patches are
   glass: 0.85, // the sky mirrored in windows (0 = none)   بازتاب آسمان در شیشه‌ها
+  sunlight: 1.18, // the sun itself by day   شدت آفتاب
+  haze: 0.75, // glow of the sun in the distant haze (0 = none)   تابش خورشید در مه دوردست
+  shafts: 0.55, // rays of the low sun between houses and trees (0 = none)   پرتوهای آفتاب
+  moonShadow: 0.7, // how dark shadows are at night (1 = as by day)   تیرگی سایه در شب
   sky: 0.8, // brightness of the sky and the haze by day (lower = a deeper blue)   روشنایی آسمان روز
   clouds: 0.62, // cover on a fine day (0 = clear, 1 = overcast)   ابرهای هوای صاف
   lampPool: 0.75, // light of the street lamps on the ground
@@ -457,6 +465,27 @@ export const LOOK = {
   shadowAhead: 0.3, // how far the shadows' area lies ahead of the player, share of its size   سایه‌ها جلوتر از بازیکن
   bloomFrom: [1.75, 0.95], // brightness that starts to glow, by day and by night: lamps and neon only   از چه روشنایی‌ای بدرخشد (روز، شب)
   bloom: [0.18, 0.5], // how much it glows, by day and by night   شدت درخشش
+};
+
+/** The light of lamps, signs, shops, cars and fires at night (fx/LightField.js)   نور چراغ‌ها در شب. */
+export const LIGHTS = {
+  texel: 1, // metres per point of the light map (its size in points: `lightField` in core/Settings.js)
+  lean: 1.7, // how much brighter the side that faces a light is than the one behind (m)   تفاوت سمت روشن و تاریک
+  from: 0.3, // from this darkness on (0 day .. 1 night)
+  power: 1, // all of it   شدت کلی
+  soft: 0.42, // how much several lights in one place are held back (0 = they simply add up)
+  max: 320, // most lights at once...
+  moving: 90, // ...of which for cars, fires and the helicopter
+  // color [r, g, b], how far it reaches (m)
+  lamp: { color: [3.7, 2.35, 1.1], reach: 17 }, // street lamp   چراغ خیابان
+  shop: { color: [1.0, 0.74, 0.46], reach: 8, every: 5 }, // shop window, one every so many metres   ویترین مغازه
+  sign: { power: 0.95, reach: 9 }, // neon, in its own colour   تابلوی نئون
+  head: { color: [11, 10.2, 8.8], reach: 34 }, // headlights   چراغ جلو
+  tail: { color: [0.42, 0.035, 0.02], reach: 4.5, brake: 2.2 }, // rear lights, and times as much when braking   چراغ عقب
+  siren: { power: 5, reach: 15 }, // police   چراغ گردان پلیس
+  fire: { color: [6, 2.7, 0.9], reach: 17 }, // campfires and burning cars   آتش
+  heli: { color: [7, 6.6, 5.6], reach: 11 }, // the helicopter's searchlight   نورافکن هلی‌کوپتر
+  beam: 0.16, // haze in the light of lamps and headlights (0 = none)   مه نور چراغ‌ها
 };
 
 /** The animals of the forest, and what lies in wait there at night. (Speeds in m/s, damage in % of health.) */

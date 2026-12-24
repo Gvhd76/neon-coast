@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { viewport } from '../ui/Viewport.js';
 import { PostFX } from './PostFX.js';
 import { FlashLight } from '../fx/FlashLight.js';
+import { LightField } from '../fx/LightField.js';
 
 /**
  * Renderer, scene and camera. Applies the graphics preset (pixel ratio, render scale,
@@ -59,6 +60,7 @@ export class Engine {
     this.easyT = 0; // seconds at full quality with time to spare...
     this.hardT = 0; // ...and with the effects taken away
     this.flashes = new FlashLight(); // the light of shots and explosions
+    this.field = new LightField(renderer); // the lamps, signs and headlights of the night
     this.post = new PostFX(renderer);
     // Stats cover the whole frame (scene and post passes), reset once per frame in render().
     renderer.info.autoReset = false;
@@ -78,6 +80,7 @@ export class Engine {
     this.applyPixelRatio();
     this.camera.far = 1700;
     this.post.setQuality(p);
+    this.field.setQuality(p);
     this.resize();
   }
 
@@ -163,6 +166,8 @@ export class Engine {
     // (`view`: another scene and camera to show for now, such as one gun close up.)
     const at = this.view || this;
     this.flashes.apply(at.camera);
+    if (this.view) this.field.mute(true);
+    else this.onLights?.(this.field);
     this.post.render(at.scene, at.camera);
   }
 

@@ -28,6 +28,8 @@ export const QUALITY = {
     rainDrops: 700,
     wet: false,
     heroLod: 1, // the player's model: ~22k triangles instead of ~57k
+    lightField: 80, // light map of the night (points a side, see fx/LightField.js)
+    beams: false,
   },
   medium: {
     maxPixelRatio: 1.5,
@@ -52,6 +54,8 @@ export const QUALITY = {
     bloomLevels: 4,
     rainDrops: 1600,
     wet: true,
+    lightField: 112,
+    beams: true,
   },
   high: {
     maxPixelRatio: 1.5,
@@ -76,6 +80,8 @@ export const QUALITY = {
     bloomLevels: 5,
     rainDrops: 2800,
     wet: true,
+    lightField: 144,
+    beams: true,
   },
 };
 
@@ -98,8 +104,8 @@ const SHED = [
   () => ({}),
   () => ({ msaa: 0, heroLod: 1 }),
   () => ({ msaa: 0, heroLod: 1, shadows: false }),
-  () => ({ msaa: 0, heroLod: 1, shadows: false, post: false, bloomLevels: 0, particles: 0.6 }),
-  (q) => ({ msaa: 0, heroLod: 1, shadows: false, post: false, bloomLevels: 0, particles: 0.5, drawDistance: Math.min(q.drawDistance, 170), propDistance: Math.min(q.propDistance, 70), detailDistance: Math.min(q.detailDistance, 90), carDetailDistance: 18, traffic: Math.min(q.traffic, 8), peds: Math.min(q.peds, 10) }),
+  () => ({ msaa: 0, heroLod: 1, shadows: false, post: false, bloomLevels: 0, beams: false, particles: 0.6 }),
+  (q) => ({ msaa: 0, heroLod: 1, shadows: false, post: false, bloomLevels: 0, beams: false, particles: 0.5, drawDistance: Math.min(q.drawDistance, 170), propDistance: Math.min(q.propDistance, 70), detailDistance: Math.min(q.detailDistance, 90), carDetailDistance: 18, traffic: Math.min(q.traffic, 8), peds: Math.min(q.peds, 10) }),
 ];
 
 /**

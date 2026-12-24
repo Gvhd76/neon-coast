@@ -1,6 +1,7 @@
 import { upgradedSpec } from './Upgrades.js';
 import * as THREE from 'three';
 import { PlateSet } from './Plates.js';
+import { beamGeometry, hideNear } from '../world/Materials.js';
 import { VEHICLES } from './VehicleCatalog.js';
 import { glassWithout, PANES } from './Shell.js';
 import { getVehicleGeometry, addCarSurfaces, carGlassMaterial, CAR_FX, STEER_R, STEER_TILT } from './VehicleModels.js';
@@ -180,6 +181,10 @@ export class Vehicle {
     this.pool.position.set(0, 0.06, this.info.front + 5);
     this.pool.visible = false;
     this.root.add(this.pool);
+    this.beam = new THREE.Mesh(this.sys.beamGeo, M.beams);
+    this.beam.position.set(0, 0.68, this.info.front - 0.05);
+    this.beam.visible = false;
+    this.root.add(this.beam);
     this.wheelSet = this.sys.wheelSet(this.info.wheelKind);
     this.wheelSlots = this.wheelSet.alloc(4);
     this.sys.scene.add(this.root);
@@ -526,7 +531,9 @@ export class Vehicle {
       this.brakeMesh.visible = true;
       this.brakeMesh.material = this.sys.mats.tail;
     } else this.brakeMesh.visible = false;
-    this.pool.visible = night > 0.3 && !!this.driver && !this.wrecked;
+    const lit = night > 0.3 && !!this.driver && !this.wrecked;
+    this.pool.visible = lit;
+    if (this.beam) this.beam.visible = lit && this.near && this.sys.beams;
     if (this.barRed) {
       const on = this.siren && !this.wrecked;
       const ph = Math.floor(time * 6) % 2;
@@ -765,6 +772,11 @@ export class VehicleSystem {
         polygonOffsetUnits: -8,
       }),
     };
+    hideNear(this.mats.headPool, materials.poolFrom);
+    this.mats.beams = materials.beams;
+    this.beams = !!quality.beams;
+    const cone = (x) => ({ x, y: 0, z: 0, r0: 0.1, r1: 1.7, len: 11, color: [0.95, 0.9, 0.78] });
+    this.beamGeo = beamGeometry([cone(-0.62), cone(0.62)], false);
     const pg = new THREE.PlaneGeometry(7, 12);
     pg.rotateX(-Math.PI / 2);
     this.poolGeo = pg;

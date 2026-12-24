@@ -360,7 +360,7 @@ export class Forest {
       }
     }
     buildHaunts(b, S, this.physics);
-    this.fires = new Fires(this.group, this.mats.tex.glow);
+    this.fires = new Fires(this.group, this.mats.tex.glow, this.mats.poolFrom);
     this.signs = new THREE.Mesh(S.build(), this.mats.signs);
     this.signs.matrixAutoUpdate = false;
     this.group.add(this.signs);
@@ -771,7 +771,7 @@ vec3 landBump;`,
         // Haze lies in the valleys: the higher, the less of it, so that the peaks stand out of the fog.
         `#ifdef USE_FOG
   float veil = min(smoothstep(fogNear, fogFar, vFogDepth), mix(1.0, uHaze, smoothstep(6.0, 175.0, vLand.y)));
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, veil);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, ncFogColor(), veil);
 #endif`,
       );
   };

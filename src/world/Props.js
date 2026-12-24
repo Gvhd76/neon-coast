@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshBuilder, col } from './MeshBuilder.js';
+import { beamGeometry } from './Materials.js';
 import { makeOBB, makeCircle } from '../physics/Collision.js';
 import { RNG } from '../core/math.js';
 import { groundHeightAt, roundaboutAt, squareAt, inCanal, bridgeAt } from './CityLayout.js';
@@ -415,7 +416,7 @@ function rockGeo() {
  */
 function makeTypes(mats) {
   return {
-    lamp: { parts: [{ geo: lampGeo(), mat: mats.props, shadow: true }, { geo: lampBulbGeo(), mat: mats.lamps }, { geo: poolGeo(), mat: mats.lightPool, nightOnly: true }], lod: 1.0, collider: { circle: 0.16, h: 7 }, breakSpeed: 13, glow: [0, 6.75, 2.1] },
+    lamp: { parts: [{ geo: lampGeo(), mat: mats.props, shadow: true }, { geo: lampBulbGeo(), mat: mats.lamps }, { geo: poolGeo(), mat: mats.lightPool, nightOnly: true }, { geo: beamGeometry([{ x: 0, y: 6.8, z: 2.1, r0: 0.16, r1: 2.7, len: 6.6, color: [1, 0.74, 0.44] }], true), mat: mats.beams, nightOnly: true, beam: true }], lod: 1.0, collider: { circle: 0.16, h: 7 }, breakSpeed: 13, glow: [0, 6.75, 2.1] },
     palm: { parts: [{ geo: palmGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: palmGeo(false), mat: mats.leaves }], lod: 0.45, farLod: 2.2, collider: { circle: 0.28, h: 8 } },
     tree: { parts: [{ geo: treeGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: treeGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
     chenar: { parts: [{ geo: chenarGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: chenarGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
@@ -504,6 +505,7 @@ export class Props {
           m.castShadow = !!p.shadow && quality.shadows;
           m.receiveShadow = false;
           m.userData.nightOnly = !!p.nightOnly;
+          m.userData.beam = !!p.beam;
           if (p.tint) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
           m.userData.tint = !!p.tint;
           this.group.add(m);
@@ -587,7 +589,7 @@ export class Props {
         m.count = cn;
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
-        m.visible = cn > 0 && (!m.userData.nightOnly || night > 0.12);
+        m.visible = cn > 0 && (!m.userData.nightOnly || night > 0.12) && (!m.userData.beam || (quality.beams && night > 0.3));
       }
       for (const m of M.far) {
         send(m.instanceMatrix, cf);

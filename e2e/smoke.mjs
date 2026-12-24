@@ -1552,6 +1552,73 @@ try {
   });
   check('inside the car: the cabin, hands on the wheel and on the gear stick', cabin.every((c) => c.room && c.live && c.left && c.off < 0.03 && (!c.gears || c.hand > 0.9)) && cabin.some((c) => c.gears > 0), JSON.stringify(cabin));
 
+  // The light of the night: every lamp, sign and headlight in one light map, none by day; a lamp that is broken goes dark.
+  const lights = await game(async () => {
+    const g = __game;
+    const f = g.engine.field;
+    const p = g.player;
+    const hour = g.world.hours;
+    const r = g.engine.renderer;
+    // How much light the map holds at a place (its middle texel there).
+    const at = (x, z) => {
+      const T = f.target;
+      const c = g.engine.field.mat.uniforms.uView.value;
+      const u = Math.floor(((x - c.x) * c.z * 0.5 + 0.5) * T.width);
+      const v = Math.floor(((z - c.y) * c.z * 0.5 + 0.5) * T.height);
+      const b = new Uint16Array(4);
+      r.readRenderTargetPixels(T, u, v, 1, 1, b);
+      const h = (n) => (n >> 10 ? 2 ** ((n >> 10) - 15) * (1 + (n & 1023) / 1024) : 0);
+      return h(b[0]) + h(b[1]) + h(b[2]);
+    };
+    p.spawn(-36, 60, 0);
+    g.world.hours = 23;
+    for (let i = 0; i < 30; i++) g.update(1 / 60);
+    g.engine.render();
+    const night = f.n;
+    const range = f.range;
+    const L = f.fixed.filter((l) => l.prop && !l.prop.broken).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+    const on = at(L.x, L.z);
+    L.prop.broken = true;
+    g.engine.render();
+    const off = at(L.x, L.z);
+    L.prop.broken = false;
+    g.world.hours = 12;
+    for (let i = 0; i < 30; i++) g.update(1 / 60);
+    g.engine.render();
+    const day = g.world.mats.poolFrom.value;
+    g.world.hours = hour;
+    for (let i = 0; i < 5; i++) g.update(1 / 60);
+    return { night, range, on: +on.toFixed(2), off: +off.toFixed(2), day };
+  });
+  check('the lights of the night light up what is round them, a broken lamp does not', lights.night > 10 && lights.range > 30 && lights.on > 1 && lights.off < lights.on * 0.6 && lights.day === 0, JSON.stringify(lights));
+
+  // The recorded sounds: unpacked, cut up, and played in place of the recipes; without them the recipes stay.
+  const sounds = await game(async () => {
+    const a = __game.audio;
+    const p = __game.player;
+    for (let i = 0; i < 100 && !a.samples.takes.size; i++) await new Promise((ok) => setTimeout(ok, 100));
+    if (a.ctx.state !== 'running') await Promise.race([a.ctx.resume(), new Promise((ok) => setTimeout(ok, 2000))]);
+    const n = a.samples.played;
+    const start = a.shots.size;
+    a.play('door', p.x, p.z);
+    a.play('step-grass', p.x, p.z);
+    const shots = a.shots.size - start;
+    const flat = [...a.samples.takes].filter(([, t]) => t.some((b) => !b.getChannelData(0).some((v) => Math.abs(v) > 0.02))).map(([k]) => k);
+    const takes = a.samples.takes;
+    a.samples.takes = new Map();
+    let bare = true;
+    try {
+      a.play('door', p.x, p.z);
+      a.play('step-grass', p.x, p.z);
+      a.bird(0);
+    } catch (e) {
+      bare = String(e);
+    }
+    a.samples.takes = takes;
+    return { state: a.ctx.state, names: takes.size, played: a.samples.played - n, shots, flat, bare };
+  });
+  check('recorded sounds: steps, doors, crashes, fire and birds, with the recipes behind them', sounds.names >= 15 && sounds.played === 2 && sounds.shots === 2 && !sounds.flat.length && sounds.bare === true, JSON.stringify(sounds));
+
   const perf = await game(() => ({ calls: __game.engine.info.calls, tris: __game.engine.info.triangles, fps: __game.hud.fps, geo: __game.engine.renderer.info.memory.geometries, tex: __game.engine.renderer.info.memory.textures }));
   console.log('render stats', JSON.stringify(perf));
   check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));

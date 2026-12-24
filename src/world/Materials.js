@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LOOK } from '../config/tuning.js';
+import { LIGHTS, LOOK } from '../config/tuning.js';
 import { GROUND_COMMON, GROUND_COLOR, GROUND_ROUGH, GROUND_BUMP } from './ground.glsl.js';
 import {
   createFacadeAtlas,
@@ -102,8 +102,15 @@ vec2 cell = floor(vTile) + vec2(qSeed * 17.0, qSeed * 31.0);
 float r1 = nhash(cell);
 float r2 = nhash(cell + 7.31);
 float lit = step(0.45, r1) * uNight;
-vec3 wcol = mix(vec3(1.0, 0.74, 0.42), vec3(0.72, 0.86, 1.0), step(0.72, r2));
-totalEmissiveRadiance = wcol * wmask * lit * 1.5;
+// Every room has its own lamp: warm, white, now and then the blue of a television, bright or dim,
+// brighter towards the ceiling, some with the curtains half drawn.
+float r3 = nhash(cell + 13.7);
+vec2 pane = fract(vTile);
+vec3 wcol = r2 < 0.62 ? vec3(1.0, 0.66, 0.32) : r2 < 0.9 ? vec3(1.0, 0.88, 0.7) : vec3(0.42, 0.62, 1.0);
+float room = (0.3 + 0.95 * r3 * r3) * mix(0.55, 1.2, pane.y);
+float drawn = step(0.55, nhash(cell + 21.3));
+room *= mix(1.0, mix(0.4, 1.0, smoothstep(0.02, 0.05, abs(pane.x - 0.5) - 0.12 * r3)), drawn * 0.6);
+totalEmissiveRadiance = wcol * wmask * lit * room * 1.7;
 // The panes mirror the sky, each hung a little differently; the sun flashes in some of them.
 vec3 toEye = normalize(vViewPosition);
 vec3 mir = inverseTransformDirection(reflect(-toEye, normal), viewMatrix);
@@ -180,6 +187,10 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -8,
   });
+  // Round the player the light map of the night takes their place (fx/LightField.js).
+  const poolFrom = { value: 0 };
+  hideNear(lightPool, poolFrom);
+  const beams = beamMaterial();
 
   function setNight(f) {
     night.value = f;
@@ -188,6 +199,7 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
     signs.emissiveIntensity = 0.25 + f * 1.45;
     glowPoints.opacity = Math.max(0, f - 0.1) * 0.9;
     lightPool.opacity = Math.max(0, f - 0.15) * LOOK.lampPool * (lightPool.userData.wetBoost || 1);
+    beams.uniforms.uPower.value = Math.max(0, f - 0.3) * LIGHTS.beam * (beams.userData.mist || 1);
   }
   setNight(0);
 
@@ -195,6 +207,7 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
   function setRainLook(rain, wetK) {
     glowPoints.size = 3 * (1 + rain * 0.9);
     lightPool.userData.wetBoost = 1 + wetK * 0.8;
+    beams.userData.mist = 1 + rain * 1.6;
     // Dry stone reflects little of the sky; wet asphalt mirrors it.
     if (wet) {
       ground.envMapIntensity = 0.22 + wetK * 0.75;
@@ -213,7 +226,103 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
     }
   }
 
-  return { tex, night, wet, sky, buildings, marble, ground, paver, markings, props, leaves, neon, lamps, signs, glowPoints, lightPool, setNight, setRainLook, setEnvMap };
+  return { tex, night, wet, sky, buildings, marble, ground, paver, markings, props, leaves, neon, lamps, signs, glowPoints, lightPool, beams, poolFrom, setNight, setRainLook, setEnvMap };
+}
+
+/** A flat pool of light that is not drawn nearer than `from` metres. */
+export function hideNear(m, from) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uFrom = from;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uFrom;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n{\n  vec4 mid = vec4(0.0, 0.0, 0.0, 1.0);\n  #ifdef USE_INSTANCING\n  mid = instanceMatrix * mid;\n  #endif\n  if (distance((modelMatrix * mid).xz, cameraPosition.xz) < uFrom) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n}');
+  };
+  m.customProgramCacheKey = () => 'nc-pool';
+}
+
+/** Haze that shows in the light of lamps and headlights: cones that are densest along their middle. */
+function beamMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uPower: { value: 0 } },
+    vertexShader: /* glsl */ `
+attribute float fade;
+attribute vec3 color;
+varying float vFade;
+varying vec3 vN;
+varying vec3 vV;
+varying vec3 vC;
+void main() {
+  mat4 m = modelMatrix;
+  #ifdef USE_INSTANCING
+  m = modelMatrix * instanceMatrix;
+  #endif
+  vec4 w = m * vec4(position, 1.0);
+  float d = distance(w.xyz, cameraPosition);
+  vFade = fade * smoothstep(1.5, 7.0, d) * (1.0 - smoothstep(45.0, 75.0, d));
+  vN = mat3(m) * normal;
+  vV = cameraPosition - w.xyz;
+  vC = color;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`,
+    fragmentShader: /* glsl */ `
+uniform float uPower;
+varying float vFade;
+varying vec3 vN;
+varying vec3 vV;
+varying vec3 vC;
+void main() {
+  float mid = abs(dot(normalize(vN), normalize(vV)));
+  gl_FragColor = vec4(vC * (vFade * vFade * mid * mid * uPower), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+}
+
+/** Cones for it: each { x, y, z, r0, r1, len, color }, opening along -y (`down`) or +z. */
+export function beamGeometry(cones, down) {
+  const pos = [];
+  const nor = [];
+  const fade = [];
+  const rgb = [];
+  const idx = [];
+  const N = 14;
+  for (const c of cones) {
+    const base = pos.length / 3;
+    const slope = (c.r1 - c.r0) / c.len;
+    for (let ring = 0; ring < 2; ring++)
+      for (let i = 0; i <= N; i++) {
+        const a = (i / N) * Math.PI * 2;
+        const [s, k] = [Math.sin(a), Math.cos(a)];
+        const r = ring ? c.r1 : c.r0;
+        const l = ring ? c.len : 0;
+        if (down) {
+          pos.push(c.x + s * r, c.y - l, c.z + k * r);
+          nor.push(s, slope, k);
+        } else {
+          pos.push(c.x + s * r, c.y + k * r, c.z + l);
+          nor.push(s, k, -slope);
+        }
+        fade.push(ring ? 0 : 1);
+        rgb.push(...c.color);
+      }
+    for (let i = 0; i < N; i++) {
+      const p = base + i;
+      const q = p + N + 1;
+      idx.push(p, q, p + 1, p + 1, q, q + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('fade', new THREE.Float32BufferAttribute(fade, 1));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
+  g.setIndex(idx);
+  return g;
 }
 
 /**

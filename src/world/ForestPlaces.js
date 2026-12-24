@@ -279,7 +279,7 @@ export const FIRES = CLEARINGS.map((c) => ({ x: c.x + 2, z: c.z }));
 
 /** The flames and the light they throw on the ground. */
 export class Fires {
-  constructor(group, glowMap) {
+  constructor(group, glowMap, poolFrom) {
     const g = new THREE.ConeGeometry(0.34, 1.05, 7, 3, true);
     g.translate(0, 0.52, 0);
     this.mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, color: 0xffffff });
@@ -293,6 +293,7 @@ export class Fires {
         .replace('#include <common>', '#include <common>\nvarying vec2 vF;')
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(2.6, 1.5, 0.5), vec3(1.7, 0.3, 0.04), smoothstep(0.0, 0.85, vF.x));\ndiffuseColor.a = (1.0 - smoothstep(0.35, 1.0, vF.x)) * 0.8;');
     };
+    this.poolFrom = poolFrom;
     const pool = new THREE.PlaneGeometry(13, 13);
     pool.rotateX(-Math.PI / 2);
     this.light = new THREE.MeshBasicMaterial({ map: glowMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xff7a26, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -318,7 +319,11 @@ export class Fires {
     this.t.value = time;
     this.lit = night > 0.35;
     this.light.opacity = 0.5 + 0.06 * Math.sin(time * 9) + 0.05 * Math.sin(time * 13.7);
-    for (const f of this.all) f.flame.visible = f.spot.visible = this.lit && Math.hypot(cam.x - f.x, cam.z - f.z) < 110;
+    for (const f of this.all) {
+      const d = Math.hypot(cam.x - f.x, cam.z - f.z);
+      f.flame.visible = this.lit && d < 110;
+      f.spot.visible = f.flame.visible && d > this.poolFrom.value; // (nearer, the light map has it)
+    }
   }
 }
 

@@ -475,7 +475,7 @@ export class Player {
         this.reachDoor(v, false, ease(this.t / 0.2) * (1 - ease((this.t - 0.34) / 0.14)), 'L');
         if (this.t > 0.2 && !v.doorTarget) {
           v.doorTarget = 1;
-          this.game.audio?.play('door', v.x, v.z);
+          this.game.audio?.play('door-open', v.x, v.z);
         }
       }
       if (this.t > (bike ? (this.lifting ? 0.65 : 0.22) : side > 0 ? 0.5 : 0.25)) {
@@ -789,7 +789,7 @@ export class Player {
     this.walled = !free; // hemmed in on both sides
     if (this.side > 0 && !this.walled && !v.bike) {
       v.doorTarget = 1;
-      this.game.audio?.play('door', v.x, v.z);
+      this.game.audio?.play('door-open', v.x, v.z);
     }
   }
 

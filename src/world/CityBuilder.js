@@ -1,4 +1,4 @@
-import { LOOK } from '../config/tuning.js';
+import { LIGHTS, LOOK } from '../config/tuning.js';
 import * as THREE from 'three';
 import { MeshBuilder, col } from './MeshBuilder.js';
 import { atlasRect, TILE } from './Textures.js';
@@ -128,6 +128,7 @@ export class CityBuilder {
     this.rng = new RNG(1985);
     // Lights near street level that show up as reflections on wet asphalt: [x, y, z, size, r, g, b].
     this.lightSpots = this.realSpots = [];
+    this.shopLights = []; // where the light of the shop windows falls on the pavement
     this.out = noBuilders; // where geometry goes
     this.cells = null; // while the landmarks are built: one set of builders per chunk
     this.resident = []; // meshes of the landmarks
@@ -1219,6 +1220,13 @@ export class CityBuilder {
       // A named sign goes on the first street edge, or on the edge facing signFace when given.
       const named = signId && (!signFace || nx * signFace[0] + nz * signFace[1] > 0.7);
       const id = named ? signId : r.pick(shopSigns);
+      if (this.physics !== NO_PHYSICS) {
+        const lit = Math.max(1, Math.round(L / LIGHTS.shop.every));
+        for (let k = 0; k < lit; k++) {
+          const t = (k + 0.5) / lit;
+          this.shopLights.push([p0[0] + dx * t + nx * 0.9, y0 + 2.2, p0[1] + dz * t + nz * 0.9]);
+        }
+      }
       if (this.physics !== NO_PHYSICS) this.shopDoors.push({ x: (p0[0] + p1[0]) / 2, z: (p0[1] + p1[1]) / 2, nx, nz, id, w: L });
       dressShop(this, id, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, nx, nz, L);
       this.sign((p0[0] + p1[0]) / 2, y0 + 3.45, (p0[1] + p1[1]) / 2, nx, nz, id, 0.75, Math.min(L - 1, 9));

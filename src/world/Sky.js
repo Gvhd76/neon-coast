@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import { lerp, smoothstep } from '../core/math.js';
 import { LOOK } from '../config/tuning.js';
+import { setSunHaze } from '../fx/LightField.js';
 
 // Lighting keyframes over a 24h day. Sun rises over the hills (east) and sets over the ocean (west).
 const KEYS = [
   // Nights are moonlit and readable: a bright blue moon light and a strong ambient fill.
-  { t: 0, top: '#0a1430', hor: '#33306e', gnd: '#10142a', sun: '#a8bcf4', sunI: 0.95, hs: '#6c84bc', hg: '#4a3c3a', hI: 1.05, fog: '#2b2c62', night: 1 },
-  { t: 5.3, top: '#0e1a3c', hor: '#323866', gnd: '#141830', sun: '#b0c0f0', sunI: 0.9, hs: '#6e86ba', hg: '#4a3c3a', hI: 1.0, fog: '#2a3260', night: 1 },
+  { t: 0, top: '#0a1430', hor: '#28305f', gnd: '#10142a', sun: '#a8bcf4', sunI: 0.95, hs: '#6c84bc', hg: '#4a3c3a', hI: 1.05, fog: '#252c55', night: 1 },
+  { t: 5.3, top: '#0e1a3c', hor: '#2c3661', gnd: '#141830', sun: '#b0c0f0', sunI: 0.9, hs: '#6e86ba', hg: '#4a3c3a', hI: 1.0, fog: '#273058', night: 1 },
   { t: 6.4, top: '#3a5a9e', hor: '#f4a07c', gnd: '#5a4a4a', sun: '#ffb07a', sunI: 1.3, hs: '#a7b8e0', hg: '#6b5040', hI: 0.8, fog: '#d9a08c', night: 0.45 },
-  { t: 8, top: '#3f86de', hor: '#bfe0f2', gnd: '#7a8a8a', sun: '#fff0d8', sunI: 2.6, hs: '#b9d6f2', hg: '#7a6a55', hI: 1.05, fog: '#b6d6ea', night: 0 },
-  { t: 12, top: '#2a78e4', hor: '#a8d6f4', gnd: '#7a8a8a', sun: '#ffffff', sunI: 3.0, hs: '#bfdcf7', hg: '#7d6e58', hI: 1.15, fog: '#acd2ec', night: 0 },
+  { t: 8, top: '#3f86de', hor: '#a9d3ef', gnd: '#7a8a8a', sun: '#fff0d8', sunI: 2.6, hs: '#b9d6f2', hg: '#7a6a55', hI: 1.05, fog: '#a8cde8', night: 0 },
+  { t: 12, top: '#1f6ade', hor: '#8fc6f2', gnd: '#7a8a8a', sun: '#fff6e6', sunI: 3.0, hs: '#bfdcf7', hg: '#7d6e58', hI: 1.15, fog: '#9cc8ec', night: 0 },
   { t: 16.3, top: '#3579d2', hor: '#cfe1ea', gnd: '#7a8080', sun: '#fff1d2', sunI: 2.7, hs: '#bcd5ea', hg: '#806a52', hI: 1.05, fog: '#c4dae6', night: 0 },
   { t: 18.2, top: '#4a62ad', hor: '#ffa25e', gnd: '#6a5048', sun: '#ffa055', sunI: 2.3, hs: '#a7a4cc', hg: '#6a4a3a', hI: 1.35, fog: '#eaa077', night: 0.1 },
   { t: 19.1, top: '#2b2c6e', hor: '#ff5c6c', gnd: '#3a2840', sun: '#ff6a4a', sunI: 1.4, hs: '#8a88c8', hg: '#5a4454', hI: 1.9, fog: '#a15a78', night: 0.55 },
-  { t: 20.1, top: '#141a4a', hor: '#4a3c84', gnd: '#1a1830', sun: '#9aaaf2', sunI: 0.8, hs: '#6a6aac', hg: '#36304a', hI: 0.95, fog: '#323066', night: 0.95 },
-  { t: 21.5, top: '#0a1430', hor: '#33306e', gnd: '#10142a', sun: '#a8bcf4', sunI: 0.95, hs: '#6c84bc', hg: '#4a3c3a', hI: 1.05, fog: '#2b2c62', night: 1 },
+  { t: 20.1, top: '#141a4a', hor: '#403c7a', gnd: '#1a1830', sun: '#9aaaf2', sunI: 0.8, hs: '#6a6aac', hg: '#36304a', hI: 0.95, fog: '#2e305f', night: 0.95 },
+  { t: 21.5, top: '#0a1430', hor: '#28305f', gnd: '#10142a', sun: '#a8bcf4', sunI: 0.95, hs: '#6c84bc', hg: '#4a3c3a', hI: 1.05, fog: '#252c55', night: 1 },
 ];
 const COLOR_KEYS = ['top', 'hor', 'gnd', 'sun', 'hs', 'hg', 'fog'];
 const _grey = new THREE.Color();
@@ -254,10 +255,11 @@ export class Sky {
     this.lightDir.y = Math.max(this.lightDir.y, 0.22);
     this.lightDir.normalize();
     this.sun.color.copy(a.sun).lerp(b.sun, f);
-    this.sun.intensity = lerp(a.sunI, b.sunI, f);
+    this.sun.intensity = lerp(a.sunI, b.sunI, f) * lerp(LOOK.sunlight, 1, this.night);
+    this.sun.shadow.intensity = lerp(1, LOOK.moonShadow, this.night);
     this.hemi.color.copy(a.hs).lerp(b.hs, f);
     this.hemi.groundColor.copy(a.hg).lerp(b.hg, f);
-    this.hemi.intensity = lerp(a.hI, b.hI, f) * lerp(LOOK.fill, LOOK.fillNight, this.night);
+    this.hemi.intensity = lerp(a.hI, b.hI, f) * lerp(LOOK.fill, LOOK.fillNight, this.night) * (this.quality?.post ? 1 : LOOK.fillPlain);
     this.fogColor.copy(a.fog).lerp(b.fog, f);
     // (The eye gets the brighter streets; the sky keeps its colour.)
     const deep = lerp(LOOK.sky, 1, this.night);
@@ -294,6 +296,8 @@ export class Sky {
       this.scene.fog.near = this.fogNear * (1 - 0.5 * oc) * (1 - mist);
       this.scene.fog.far = this.fogFar * (1 - 0.3 * oc) * (1 - mist);
     }
+
+    setSunHaze(this.sunDir, U.uSunColor.value, (1 - this.night * 0.85) * (1 - oc * 0.8) * smoothstep(-0.25, -0.02, this.sunDir.y));
 
     // The shadows' area lies around the player, a little ahead of where the camera looks. It moves in
     // whole texels as the sun sees them, so the edges of the shadows do not crawl.

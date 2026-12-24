@@ -338,7 +338,11 @@ export class Helicopter {
     this.beam.scale.set(1, Math.hypot(this.lx - this.x, ly - by, this.lz - this.z), 1);
     this.beam.lookAt(this.lx, ly, this.lz);
     this.beam.rotateX(-Math.PI / 2);
-    this.beam.material.opacity = 0.09 * night;
+    // (Seen from within it would only lie over the whole picture like fog.)
+    const c = this.game.camera.position;
+    const k = clamp((this.y - c.y) / Math.max(1, this.y - ly), 0, 1);
+    const off = Math.hypot(c.x - this.x - (this.lx - this.x) * k, c.z - this.z - (this.lz - this.z) * k) / (HELI.light * Math.max(k, 0.05));
+    this.beam.material.opacity = 0.09 * night * (0.12 + 0.88 * clamp((off - 0.9) / 0.9, 0, 1));
     this.spot.material.opacity = 0.2 * night;
     this.spot.position.set(this.lx, ly + 0.05, this.lz);
   }

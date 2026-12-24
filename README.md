@@ -4,10 +4,11 @@ A mobile-first open-world 3D game for the browser. Drive, run, fight and cause t
 **Neon Coast**, a 720 × 700 m sun-bleached coastal city cut by a canal, with the district
 «تهران» and its white tower on an oval square in the east. Everything is built in code: the city, the cars, the
 characters, the textures, the sound effects and the radio music are all generated at runtime.
-There are two exceptions: the hero himself (since v1.7), a skinned glTF model (`assets/hero.glb`,
+There are a few exceptions: the hero himself (since v1.7), a skinned glTF model (`assets/hero.glb`,
 about 6 MB) built by the scripts in `tools/hero` from the CC0 MakeHuman base mesh, and the Persian
 voices (since v1.21, `assets/voices.mp3`), recorded by `tools/voice`. If they cannot load, the game
-falls back to the procedural hero and to subtitles.
+falls back to the procedural hero and to subtitles. Since v1.32 steps, doors, crashes, glass, fire and
+birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesised ones behind them.
 
 **▶ Play: https://gvhd76.github.io/neon-coast/** · offline single file:
 [neon-coast-offline.html](https://gvhd76.github.io/neon-coast/neon-coast-offline.html)
@@ -34,6 +35,11 @@ The site is rebuilt and updated automatically on every push to `main`
 > `http://localhost:8080`. نسخهٔ نهایی با `npm run build` در پوشهٔ `dist/` ساخته می‌شود (برای
 > میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
 > بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
+>
+> **تازه‌های نسخهٔ ۱.۳۲:** نور و صدا. شب‌ها چراغ خیابان، نئون، ویترین، چراغ ماشین، آژیر پلیس، آتش و نورافکن
+> هلی‌کوپتر واقعاً آدم‌ها، ماشین‌ها و دیوارهای اطراف را روشن می‌کنند و چراغ شکسته خاموش می‌شود. پنجره‌ها هرکدام نور
+> خودشان را دارند، غروب پرتو آفتاب و مه رنگی دارد و سایهٔ مهتاب نرم‌تر است. قدم، در ماشین، تصادف، شیشه، انفجار، بوق،
+> آتش و پرنده حالا صدای ضبط‌شده دارند. عددها در `LIGHTS`، `LOOK` و `AUDIO` در `src/config/tuning.js` است.
 >
 > **تازه‌های نسخهٔ ۱.۳۱:** مأموریت‌ها و جنگل. هر هفت شغل آزاد پنج مرحله دارد؛ هر مرحله سخت‌تر است و بیشتر پول می‌دهد
 > (تا ۴ برابر). داستان شاپور یک زنجیرهٔ ۹ فصلی است و با بردن هر فصل، فصل بعد روی نقشه پیدا می‌شود. در جنگل ۱۵ راه خاکی،
@@ -430,6 +436,14 @@ through its scope.
   each model). The furniture is one extra mesh that is only drawn close up. `vehicles/CabinLive.js` moves
   the needles and the gear stick of the player's car; `entities/WheelHold.js` closes the hands round the
   rim and takes the right one to the stick when a gear is changed.
+- **The light of the night (v1.32)**: `fx/LightField.js` draws every lamp, sign, shop window, headlight, siren
+  and fire near the player from above into one small picture (80 to 144 points wide, one draw call); every lit
+  material looks into it once, a step in the direction it faces. `game/NightLights.js` says what shines.
+  Further off the flat pools under the lamps take over. The same file gives the distant haze the colour of the
+  low sun; `PostFX.js` adds its rays (medium and high quality). Numbers: `LIGHTS` and `LOOK`.
+- **Recorded sounds (v1.32)**: `tools/sounds/pack.py` cuts and mixes 40 takes from a CC0 collection into one
+  file; `audio/Samples.js` unpacks it. A click in front tells where the takes start, whatever silence the
+  decoder adds. A name without a recording falls back to its recipe in `Audio.js`.
 - **Levels and chapters (v1.31)**: `JOBS` in `config/tuning.js` holds the pay and the difficulty of the five
   levels of every free job; `missions/data/levels.js` the routes of taxi, courier and pickup (`atLevel` turns
   one into ordinary mission data). The story is a chain through `after:` in its data files; a chapter is on
@@ -659,6 +673,7 @@ src/
   assets/fonts/        Russo One, Vazirmatn (woff2, OFL)
 public/                index.html, manifest, service worker template, icons, assets/hero.glb
 tools/voice/           records the Persian voices (voices.mp3 + voices.json) from the lines in the game
+tools/sounds/          cuts the recorded sound effects (sounds.mp3 + sounds.json) from their CC0 sources
 tools/hero/            Python pipeline that builds hero.glb (body, rig, textures, hair cards),
                        preview.mjs for quick renders of the hero
 docs/                  HERO_PIPELINE.md (the hero model, its limits, the Blender workflow)
@@ -735,7 +750,7 @@ PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned
 ```
 
 The e2e smoke test loads the built game in a landscape phone viewport, then plays it with real
-touch events. It currently covers 124 checks:
+touch events. It currently covers 126 checks:
 
 - **Screen**: the game is turned on a portrait screen and not turned in landscape.
 - **On foot**: walking, camera drag, jumping.
@@ -766,9 +781,12 @@ with Chromium installed (`npm i -D playwright && npx playwright install chromium
 ## Licences
 
 - Game code, 3D models, textures, sound effects and music are original work made for Neon Coast.
-  Everything is generated procedurally at runtime, except the hero model.
+  Everything is generated procedurally at runtime, except the hero model, the voices and the recorded sounds.
 - The Persian voices (`assets/voices.mp3`) were made by `tools/voice` with text-to-speech voices whose
   recordings are in the public domain (CC0): Ganji and Ganji-adabi (Piper) and Haaniye (Mimic 3).
+- The sound effects in `assets/sounds.mp3` were cut by `tools/sounds` from
+  [SFXMint CC0 Sound Effects](https://huggingface.co/datasets/flreey/sfxmint-cc0-sound-effects), **CC0 1.0**.
+  They are AI-generated (Stability AI's Stable Audio 3).
 - The hero model (`assets/hero.glb`) is derived from the [MakeHuman](http://www.makehumancommunity.org)
   base mesh, targets, skeleton and eye proxy, released under **CC0 1.0** (`licenses/MakeHuman-CC0.txt`).
 - [three.js](https://threejs.org): MIT License, © 2010–2026 three.js authors.

@@ -1,9 +1,12 @@
 import { Radio, STATIONS } from './Radio.js';
 import { Voices } from './Voices.js';
+import { Samples } from './Samples.js';
 import { VOICE, AUDIO } from '../config/tuning.js';
 import { SOUND } from '../config/weapons.js';
 import { rotor, squeal, drops, surf } from './Loops.js';
 import { clamp } from '../core/math.js';
+import { surfaceAt } from '../world/CityLayout.js';
+import { FIRES } from '../world/ForestPlaces.js';
 import { t as tr } from '../core/i18n.js';
 
 const LATENCY_KEY = 'neoncoast.sound'; // what this phone has turned out to need
@@ -18,7 +21,7 @@ const BAKED = {
   tink: [0.16, 3, 1], hulldrop: [0.12, 1, 1], magdrop: [0.17, 1, 1], swish: [0.26, 1, 1], punch: [0.22, 1, 1], bat: [0.25, 1, 1], plate: [0.4, 2, 1], hull: [0.45, 2, 1],
   howl: [3, 3, 1], growl: [1.1, 3, 1], yip: [0.4, 2, 1], bite: [0.35, 2, 1], roar: [1.9, 2, 1], squeal: [0.8, 2, 1], al: [1.7, 2, 1], whisper: [1.8, 2, 1],
   divroar: [2.6, 2, 1], divbreath: [2.4, 1, 1], stomp: [0.4, 2, 1], heart: [0.42, 1], owl: [1.5, 2, 1], twig: [0.25, 3, 1],
-  'step-hard': [0.12, 4, 1], 'step-sand': [0.16, 3, 1], 'step-wood': [0.16, 3, 1],
+  'step-hard': [0.12, 4, 1], 'step-sand': [0.16, 3, 1], 'step-grass': [0.16, 3, 1], 'door-open': [0.25, 1, 1], 'step-wood': [0.16, 3, 1],
 };
 // The guns (see SOUND): from close by, and what is left of the shot from far away.
 for (const [id, S] of Object.entries(SOUND)) {
@@ -28,6 +31,7 @@ for (const [id, S] of Object.entries(SOUND)) {
   BAKED[`${id}-far`] = [Math.max(S.tail[1] * 2 + 0.12, S.crack[1] * 4 + 0.25), 2, 1];
 }
 
+const STEPS = { grass: 'grass', dirt: 'grass', sand: 'sand', water: 'sand', wood: 'wood' }; // what one walks on
 const FAR = { howl: 170, roar: 120, divroar: 150, al: 100, owl: 90, squeal: 80, divbreath: 60 }; // how far some are heard
 const WRITTEN = new Map(); // the loops of Loops.js, once written
 
@@ -50,7 +54,8 @@ function softClip() {
 }
 
 /**
- * All game sound, synthesised with the Web Audio API (only the voices are recordings, see Voices.js):
+ * All game sound, synthesised with the Web Audio API (only the voices are
+ * recordings, see Voices.js, and what no recipe gets right, see Samples.js):
  * engine (follows rpm, throttle and gear), tyre screech, horn, police siren, footsteps,
  * surf, rain and passing cars, impacts, explosions, UI and mission jingles, plus the radio.
  *
@@ -74,6 +79,7 @@ export class AudioSystem {
     this.baked = new Map(); // short sounds, ready to play
     this.shots = new Set(); // those playing now
     this.voices = new Voices(this);
+    this.samples = new Samples(this);
     this.late = { n: 0, last: 0, t: 0, wall: 0, at: 0, all: 0 }; // sound that came too late (see measure)
     try {
       this.latency = clamp(Number(localStorage.getItem(LATENCY_KEY)) || AUDIO.latency[0], AUDIO.latency[0], AUDIO.latency[AUDIO.latency.length - 1]);
@@ -252,6 +258,7 @@ export class AudioSystem {
     this.applyVolumes();
     // (One after another while the game is starting, so that none has to be written in the middle of it.)
     [surf, drops, rotor, squeal].forEach((make, i) => setTimeout(() => write(make, ctx.sampleRate), 300 + i * 150));
+    this.samples.unpack();
     this.ready = true;
   }
 
@@ -652,6 +659,7 @@ export class AudioSystem {
     this.level(this.hush.loop, 0.022, 0.8);
     this.hear(this.waves, beach > 0 ? beach * (playing ? 0.3 : 0.15) : 0, 0.8);
     this.pass(playing, v, dt);
+    this.hearFire(playing);
     // People about: now and then somebody is heard talking.
     let voice = null;
     for (const o of g.peds?.list || []) {
@@ -669,7 +677,7 @@ export class AudioSystem {
       this.birdTimer -= dt;
       if (this.birdTimer <= 0) {
         this.birdTimer = (2 + Math.random() * 6) * (1 - wild * 0.65);
-        if (night < 0.4) this.bird();
+        if (night < 0.4) this.bird(wild);
         else this.cricket();
       }
     }
@@ -719,6 +727,38 @@ export class AudioSystem {
     if (P.pan) this.aim(P.pan.pan, this.panFor(w.x, w.z) * 0.7, 0.1);
   }
 
+  /** The nearest fire: it crackles, louder the nearer one stands. */
+  hearFire(playing) {
+    const buf = this.samples.takes.get('fire')?.[0];
+    if (!buf) return;
+    const p = this.listener;
+    let best = 0;
+    let at = null;
+    const look = (x, z, k) => {
+      const v = k * Math.max(0, 1 - Math.hypot(x - p.x, z - p.z) / AUDIO.fireRange) ** 1.6;
+      if (v > best) (best = v), (at = [x, z]);
+    };
+    if (playing) {
+      for (const v of this.game.vehicles.list) if (v.burning) look(v.x, v.z, 1.3);
+      if (this.game.world.night > 0.12) for (const f of FIRES) look(f.x, f.z, 1);
+    }
+    let F = this.fire;
+    if (F?.ctx !== this.ctx) {
+      if (!best) return;
+      const ctx = this.ctx;
+      F = this.fire = { ctx, src: ctx.createBufferSource(), g: ctx.createGain(), pan: ctx.createStereoPanner?.() || null };
+      F.src.buffer = buf;
+      F.src.loop = true;
+      F.g.gain.value = 0;
+      F.src.connect(F.g);
+      if (F.pan) F.g.connect(F.pan);
+      F.src.start();
+      F.loop = this.loop(F.g.gain, F.pan || F.g);
+    }
+    this.level(F.loop, best * AUDIO.fire, 0.3);
+    if (at && F.pan) this.aim(F.pan.pan, this.panFor(...at) * 0.6, 0.15);
+  }
+
   /** One faint sound from somewhere else in town. */
   cityLife(night) {
     const a = Math.random() * Math.PI * 2;
@@ -730,6 +770,8 @@ export class AudioSystem {
     if (k < 0.7 || night <= 0.5) {
       // Impatient drivers: a tap, two or three quick ones, or one long lean on the horn.
       const f = 330 + Math.random() * 120;
+      const rec = this.samples.pick('horn');
+      if (rec) return this.shot(rec, out, 0.8 + Math.random() * 0.5);
       const n = 1 + Math.floor(Math.random() * 3);
       const len = n === 1 && Math.random() < 0.4 ? 0.9 : 0.12 + Math.random() * 0.12;
       for (let i = 0; i < n; i++) for (const m of [1, 1.26]) this.tone(out, t + i * (len + 0.09), f * m, len, 'triangle', 0.16, 0.015);
@@ -959,6 +1001,8 @@ export class AudioSystem {
   /** Plays a short sound through `out` (from `spatial`): the version made beforehand, if there is one. */
   sound(name, out, late = 0, rate = 1) {
     if (!out) return;
+    const rec = this.samples.pick(name);
+    if (rec) return this.shot(rec, out, (0.95 + Math.random() * 0.1) * rate, late);
     const b = BAKED[name];
     if (b) {
       let had = this.baked.get(name);
@@ -978,6 +1022,7 @@ export class AudioSystem {
         this.tone(out, t, 880, 0.06, 'sine', 0.12);
         break;
       case 'door':
+      case 'door-open':
         this.noiseBurst(out, t, 0.12, 'lowpass', 700, 1, 0.5);
         this.tone(out, t, 95, 0.14, 'sine', 0.35);
         break;
@@ -1218,6 +1263,7 @@ export class AudioSystem {
         }
         break;
       case 'step-sand':
+      case 'step-grass':
         this.noiseBurst(out, t, 0.09, 'lowpass', 520, 0.8, 0.8, 0.015);
         break;
       case 'step-wood':
@@ -1253,6 +1299,8 @@ export class AudioSystem {
     const v = clamp(speed / 20, 0.15, 1);
     const out = this.spatial(x, z, v, 90);
     if (!out) return;
+    const rec = this.samples.pick(speed > 9 ? 'crash-hard' : 'crash-soft');
+    if (rec) return this.shot(rec, out, 1.12 - v * 0.2 + Math.random() * 0.08);
     this.noiseBurst(out, now, 0.25 + v * 0.3, 'lowpass', 1200 + v * 2500, 0.8, 0.9);
     this.tone(out, now, 85, 0.3, 'sine', 0.6 * v, 0.002, 45);
     // Panels folding, and glass in the hard ones.
@@ -1263,11 +1311,21 @@ export class AudioSystem {
 
   footstep(speed, x, z) {
     if (!this.ctx || this.ctx.state !== 'running' || this.game.state !== 'playing') return;
-    const surf = this.game.player.ch.y > 0.3 && x < -110 ? 'wood' : x < -116 ? 'sand' : 'hard';
+    const ground = surfaceAt(x, z);
+    const surf = this.game.player.ch.y > 0.3 && x < -110 ? 'wood' : STEPS[ground] || 'hard';
     this.play('step-' + surf, undefined, undefined, clamp(0.06 + speed * 0.025, 0.05, 0.25));
   }
 
-  bird() {
+  bird(wild) {
+    // Somewhere in the trees around; in the forest a crow now and then.
+    const a = Math.random() * Math.PI * 2;
+    const d = 12 + Math.random() * 30;
+    const rec = this.samples.pick(wild > 0.5 && Math.random() < 0.22 ? 'crow' : 'bird');
+    if (rec) {
+      const from = this.spatial(this.listener.x + Math.sin(a) * d, this.listener.z + Math.cos(a) * d, AUDIO.birds, 80, this.airBus);
+      if (from) this.shot(rec, from, 0.9 + Math.random() * 0.25);
+      return;
+    }
     const t = this.ctx.currentTime;
     const out = this.spatial(undefined, undefined, 0.035, 80, this.airBus);
     const n = 2 + Math.floor(Math.random() * 3);

@@ -43,6 +43,7 @@ import { ChaosSystem } from '../ai/ChaosSystem.js';
 import { CombatSystem } from '../combat/CombatSystem.js';
 import { Weather } from '../fx/Weather.js';
 import { MODEL_DEFS } from '../vehicles/VehicleModels.js';
+import { NightLights } from './NightLights.js';
 import { formatMoney } from '../core/i18n.js';
 import { MAP_PLACES } from '../ui/MapPlaces.js';
 import { POI, districtAt, streetNameAt } from '../world/CityLayout.js';
@@ -118,6 +119,7 @@ export class Game {
       this.weather = new Weather(this.scene, this.world.mats);
       this.weather.setQuality(q);
       this.weather.setStaticLights([...this.world.props.lampLights(), ...this.world.city.lightSpots]);
+      this.lights = new NightLights(this);
       this.weather.setNow(0);
       this.weather.setMode(this.settings.get('weather'));
       this.world.sky.onEnvChange = (tex) => {
@@ -181,6 +183,7 @@ export class Game {
   installSystems() {
     this.audio = new AudioSystem(this);
     this.audio.voices.load();
+    this.audio.samples.load();
     this.effects = new VehicleEffects(this);
     this.talk = new Talk(this);
     this.traffic = new TrafficSystem(this);
@@ -297,6 +300,7 @@ export class Game {
       this.engine.applyPixelRatio();
     }
     this.world.applyQuality();
+    if (this.vehicleSystem) this.vehicleSystem.beams = !!this.settings.preset.beams;
     // The player's model detail follows the preset (rebuilt in the same outfit).
     const ch = this.player?.ch;
     const lod = this.settings.preset.heroLod || 0;
@@ -685,6 +689,8 @@ export class Game {
     this.vehicleSystem.setNight(this.world.night);
     this.vehicleSystem.setWeather(w.rain, w.wet, performance.now() / 1000);
     this.engine.post.setLook(night, w.rain, this.world.time);
+    const sky = this.world.sky;
+    this.engine.post.setSun(sky.sunDir, sky.sunDir.y > -0.03 ? (1 - w.rain) * (1 - 0.6 * Math.max(0, sky.sunDir.y)) : 0);
     // The hero: a warm backlight at night, and wet glossy skin in the rain.
     CharacterModel.HERO_RIM.strength.value = 0.12 + night * 0.4;
     const hm = CharacterModel.heroMaterial();
