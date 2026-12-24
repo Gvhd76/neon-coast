@@ -10,13 +10,14 @@ import { TimedMission, TIMED_MEDALS } from './TimedMission.js';
 import { HeatMission } from './HeatMission.js';
 import { StoryMission, isNight, snapshotAt, validSnapshot, words } from './StoryMission.js';
 import { STORY_MISSIONS } from './data/index.js';
+import { LEVELS, atLevel } from './data/levels.js';
 import { REMARKS } from './data/remarks.js';
 import { Lines } from '../ai/Mind.js';
 import { STEPS } from './steps.js';
 import { Actor } from './Actor.js';
 import { standSpot } from './stops.js';
-import { POLICE, REWARDS, STORY, VEST, VOICE } from '../config/tuning.js';
-import { PEOPLE, PLACES, STREETS } from '../config/names.js';
+import { JOBS, POLICE, REWARDS, STORY, VEST, VOICE } from '../config/tuning.js';
+import { BEAST_NAMES, PEOPLE, PLACES, STREETS } from '../config/names.js';
 
 addStrings('en', {
   m_race: 'Neon Sprint',
@@ -24,16 +25,16 @@ addStrings('en', {
   m_race_s: 'Beat three local drivers around the city',
   m_race_r: '1st {a} · 2nd {b} · 3rd {c}',
   m_delivery: 'Coastal Courier',
-  m_delivery_d: 'Take the parcel van and deliver three packages across town before time runs out. Every bump damages the cargo and cuts your pay.',
-  m_delivery_s: 'Three parcels, one van, not much time',
+  m_delivery_d: 'Take the parcel van and deliver the packages across town before time runs out. Every bump damages the cargo and cuts your pay.',
+  m_delivery_s: 'Parcels, one van, not much time',
   m_delivery_r: 'Up to {a} + time bonus',
   m_timed: 'Sunset Rush',
   m_timed_d: 'Checkpoint sprint down the coast road and over the canal bridges. Each gate adds a few seconds — keep the clock alive.',
   m_timed_s: 'A sprint against the clock along the sea',
   m_timed_r: 'Gold {a} · Silver {b} · Bronze {c}',
   m_heat: 'Hot Pursuit',
-  m_heat_d: 'Start with three wanted stars outside the police station. Grab the car and lose the cops within three minutes.',
-  m_heat_s: 'Shake off three stars of police',
+  m_heat_d: 'Start with wanted stars outside the police station. Grab the car and lose the cops before time runs out.',
+  m_heat_s: 'Shake off the police in time',
   m_heat_r: '{a} + escape bonus',
   missionStart: 'Start mission',
   missionsTitle: 'Missions',
@@ -100,7 +101,7 @@ addStrings('en', {
   testMenu: 'Test menu',
   testStars: '6 stars, rifle and vest',
   testNote: 'Start any mission, at any stage.',
-  testStage: 'Stage {n}',
+  testStage: 'Part {n}',
   testWin: 'Win now',
   testLose: 'Lose now',
   testUnlock: 'Unlock all missions',
@@ -186,6 +187,25 @@ addStrings('en', {
   objItIsOver: 'It is over',
   objStayWithHim: 'Do not leave Shapour behind',
   lockedAfter: 'After “{m}”',
+  storyTitle: 'The story of Shapour',
+  jobsTitle: 'Jobs and races',
+  chapterOf: 'Chapter {n} of {of}',
+  chapterNew: 'New chapter: {m}',
+  chapterNewSub: 'It is on the map now',
+  storyOver: 'The story of Shapour is over',
+  moreChapters: '{n} more chapters to come',
+  levelN: 'Level {n}',
+  levelOf: 'Level {n} of {of}',
+  levelNew: 'Level {n} of “{m}” is open: up to {a}',
+  levelsDone: 'All levels finished',
+  levelLocked: 'Win level {n} first',
+  lv_race: 'Rivals {a}% faster',
+  lv_race_1: 'Rivals at an easy pace',
+  lv_delivery: '{a} parcels, less time, a more fragile load',
+  lv_delivery_1: '{a} parcels, plenty of time',
+  lv_timed: '{a}% less time',
+  lv_timed_1: 'Plenty of time',
+  lv_heat: '{a} stars, {b} to lose them',
 });
 addStrings('fa', {
   m_race: 'مسابقه نئون',
@@ -193,16 +213,16 @@ addStrings('fa', {
   m_race_s: 'از سه راننده‌ی محلی دور شهر جلو بزن',
   m_race_r: 'اول {a} · دوم {b} · سوم {c}',
   m_delivery: 'پیک ساحلی',
-  m_delivery_d: 'با ون پست سه بسته را قبل از تمام شدن وقت در شهر تحویل بده. هر ضربه به بار آسیب می‌زند و دستمزد را کم می‌کند.',
-  m_delivery_s: 'سه بسته را با ون به‌موقع و سالم برسان',
+  m_delivery_d: 'با ون پست بسته‌ها را قبل از تمام شدن وقت در شهر تحویل بده. هر ضربه به بار آسیب می‌زند و دستمزد را کم می‌کند.',
+  m_delivery_s: 'بسته‌ها را با ون به‌موقع و سالم برسان',
   m_delivery_r: 'تا {a} + جایزه زمان',
   m_timed: 'شتاب غروب',
   m_timed_d: `مسابقه با زمان در ${STREETS.ocean}، از روی پل‌های ${PLACES.canal} و دور ${PLACES.circle}. هر دروازه چند ثانیه وقت اضافه می‌دهد.`,
   m_timed_s: 'کنار ساحل از زمان جلو بزن',
   m_timed_r: 'طلا {a} · نقره {b} · برنز {c}',
   m_heat: 'تعقیب داغ',
-  m_heat_d: `با سه ستاره تحت تعقیب جلوی ${PLACES.police} شروع کن. ماشین را بردار و ظرف سه دقیقه پلیس را گم کن.`,
-  m_heat_s: 'پلیس سه‌ستاره را گم کن',
+  m_heat_d: `تحت تعقیب، جلوی ${PLACES.police} شروع کن. ماشین را بردار و پیش از تمام شدن وقت پلیس را گم کن.`,
+  m_heat_s: 'پلیس را به‌موقع گم کن',
   m_heat_r: '{a} + جایزه فرار',
   missionStart: 'شروع مأموریت',
   missionsTitle: 'مأموریت‌ها',
@@ -269,7 +289,7 @@ addStrings('fa', {
   testMenu: 'منوی تست',
   testStars: '۶ ستاره با اسلحه و جلیقه',
   testNote: 'هر مأموریت را از هر مرحله شروع کن.',
-  testStage: 'مرحله‌ی {n}',
+  testStage: 'بخش {n}',
   testWin: 'برد فوری',
   testLose: 'باخت فوری',
   testUnlock: 'باز کردن همه‌ی مأموریت‌ها',
@@ -355,6 +375,25 @@ addStrings('fa', {
   objItIsOver: 'تمام شد',
   objStayWithHim: 'شاپور را تنها نگذار',
   lockedAfter: 'بعد از «{m}»',
+  storyTitle: 'داستان شاپور',
+  jobsTitle: 'شغل‌ها و مسابقه‌ها',
+  chapterOf: 'فصل {n} از {of}',
+  chapterNew: 'فصل تازه: {m}',
+  chapterNewSub: 'روی نقشه پیدا شد',
+  storyOver: 'داستان شاپور تمام شد',
+  moreChapters: '{n} فصل دیگر در راه است',
+  levelN: 'مرحله‌ی {n}',
+  levelOf: 'مرحله‌ی {n} از {of}',
+  levelNew: 'مرحله‌ی {n} «{m}» باز شد: تا {a}',
+  levelsDone: 'همه‌ی مرحله‌ها تمام شد',
+  levelLocked: 'اول مرحله‌ی {n} را ببر',
+  lv_race: 'رقیب‌ها {a}٪ تندتر',
+  lv_race_1: 'رقیب‌ها آرام می‌رانند',
+  lv_delivery: '{a} بسته، وقت کمتر، بار شکستنی‌تر',
+  lv_delivery_1: '{a} بسته، وقت کافی',
+  lv_timed: '{a}٪ وقت کمتر',
+  lv_timed_1: 'وقت کافی',
+  lv_heat: '{a} ستاره، {b} وقت برای گم کردنشان',
 });
 
 for (const m of STORY_MISSIONS) {
@@ -362,31 +401,45 @@ for (const m of STORY_MISSIONS) {
 }
 
 /**
- * Each mission's symbol on the map has the mission's own id (Symbols.js). `needs`: how many other
- * missions must be finished before this one opens; `after`: the one it follows. Those with `data` are written as data files
- * (missions/data) and played by StoryMission.
+ * Each mission's symbol on the map has the mission's own id (Symbols.js). Two kinds:
+ * `job`: free work, open from the start, in five levels, each harder and better paid (config/tuning.js
+ * JOBS, data/levels.js); the others are the chapters of the story: each appears when the one before
+ * (`after`) has been won. Those with `data` are data files (missions/data), played by StoryMission.
  */
 export const MISSIONS = {
-  race: { cls: RaceMission, color: '#ffd23f' },
-  delivery: { cls: DeliveryMission, color: '#59c3ff' },
-  timed: { cls: TimedMission, color: '#ff9f1c' },
-  heat: { cls: HeatMission, color: '#ff3b4f' },
+  race: { cls: RaceMission, color: '#ffd23f', job: true },
+  delivery: { cls: DeliveryMission, color: '#59c3ff', job: true },
+  timed: { cls: TimedMission, color: '#ff9f1c', job: true },
+  heat: { cls: HeatMission, color: '#ff3b4f', job: true },
 };
-for (const data of STORY_MISSIONS) MISSIONS[data.id] = { cls: StoryMission, data, color: data.color, needs: data.needs, after: data.after };
+for (const data of STORY_MISSIONS) MISSIONS[data.id] = { cls: StoryMission, data, color: data.color, job: !!data.job, after: data.after };
+
+/** The chapters of the story, in order. */
+export const CHAPTERS = STORY_MISSIONS.filter((d) => !d.job).map((d) => d.id);
+const JOB_IDS = Object.keys(MISSIONS).filter((id) => MISSIONS[id].job);
 
 /** Where a mission starts: { x, z }. */
 export const startOf = (id) => MISSION_STARTS[id] || { x: MISSIONS[id].data.start[0], z: MISSIONS[id].data.start[1] };
 
-/** What has to be done before a mission opens, in words. */
-export const lockText = ({ needs, after }) => (after ? t('lockedAfter', { m: t('m_' + after) }) : t('lockedBy', { n: num(needs) }));
-
-/** What a mission pays, in words, from the amounts in config/tuning.js (or in its own file). */
-export function rewardText(id) {
+/** What a mission pays (at a level), in words, from the amounts in config/tuning.js (or in its own file). */
+export function rewardText(id, level = 1) {
   const { data } = MISSIONS[id];
-  if (data) return t('upTo', { a: formatMoney(data.pay.base + data.pay.bonus) });
+  if (data) {
+    const { pay } = atLevel(data, level);
+    return t('upTo', { a: formatMoney(pay.base + pay.bonus) });
+  }
   const R = REWARDS;
-  const pay = { race: R.race, delivery: [R.delivery.base + R.delivery.condition], timed: [R.timed.gold, R.timed.silver, R.timed.bronze], heat: [R.heat] }[id].map((x) => formatMoney(x));
+  const pay = { race: R.race, delivery: [R.delivery.base + R.delivery.condition], timed: [R.timed.gold, R.timed.silver, R.timed.bronze], heat: [R.heat] }[id].map((x) => formatMoney(Math.round(x * JOBS.pay[level - 1])));
   return t(`m_${id}_r`, { a: pay[0], b: pay[1], c: pay[2] });
+}
+
+/** What is new at a level of a job, in one line. */
+function levelText(id, n) {
+  if (LEVELS[id]) return `${words(LEVELS[id][n - 1].title)}: ${words(LEVELS[id][n - 1].note)}`;
+  const k = n - 1;
+  if (id === 'heat') return t('lv_heat', { a: num(JOBS.heat.stars[k]), b: formatTime(JOBS.heat.limit[k]) });
+  const a = { race: Math.round((JOBS.race.pace[k] - 1) * 100), delivery: JOBS.delivery.drops[k], timed: Math.round((1 - JOBS.timed.time[k]) * 100) }[id];
+  return t(`lv_${id}${k ? '' : '_1'}`, { a: num(a) });
 }
 
 /** Three stars, n of them lit. */
@@ -408,6 +461,18 @@ function briefHTML(brief) {
   return out.map(([who, texts]) => `<p><b>${PEOPLE[who]}:</b> ${texts.join(' ')}</p>`).join('');
 }
 
+/** The records of a save: a job finished before there were levels counts as its first level. */
+export function levelled(old) {
+  const out = old && typeof old === 'object' ? structuredClone(old) : {};
+  for (const id of JOB_IDS) {
+    const rec = out[id];
+    if (!rec?.done || rec.level) continue;
+    const { done, ...run } = rec;
+    out[id] = { done, level: 1, runs: { 1: run } };
+  }
+  return out;
+}
+
 export class MissionSystem {
   constructor(game) {
     this.game = game;
@@ -418,6 +483,8 @@ export class MissionSystem {
     this.saved = {}; // id: the last save point of a story mission that is not finished yet
     this.lost = null; // the mission just lost: { id, reason, detail, wait, ride }
     this.introId = null;
+    this.introLevel = 1;
+    this.news = null; // what has just opened, told when nobody talks any more
     this.unlocked = false; // (test menu)
     this.checkpoints = [new Checkpoint(game.scene, '#ffd23f'), new Checkpoint(game.scene, '#ffd23f')];
     this.drops = [];
@@ -439,24 +506,43 @@ export class MissionSystem {
   }
 
   // ------------------------------------------------------------------ states
-  /** 'locked', 'ready', 'active' or 'done'. */
+  /** 'locked' (a chapter that has not appeared yet), 'ready', 'active' or 'done' (a job: every level). */
   state(id) {
     if (this.activeId === id) return 'active';
+    const { job, after } = MISSIONS[id];
+    if (job) return this.levelsWon(id) >= JOBS.levels ? 'done' : 'ready';
     if (this.records[id]?.done) return 'done';
-    const { needs = 0, after } = MISSIONS[id];
-    return !this.unlocked && (this.finished < needs || (after && !this.records[after]?.done)) ? 'locked' : 'ready';
+    // (Whoever got this far in an older version keeps what was open: finished or begun.)
+    return !this.unlocked && after && !this.records[after]?.done && !this.saved[id] ? 'locked' : 'ready';
   }
 
-  /** How many different missions have been finished. */
-  get finished() {
-    let n = 0;
-    for (const id in MISSIONS) if (this.records[id]?.done) n++;
-    return n;
+  /** How many levels of a job have been won. */
+  levelsWon(id) {
+    return this.records[id]?.level || 0;
   }
 
-  /** The markers in the streets show the same state as the map. */
+  /** The highest level of a job that can be played. */
+  nextLevel(id) {
+    return MISSIONS[id].job ? Math.min(this.levelsWon(id) + 1, JOBS.levels) : 1;
+  }
+
+  /** The best run: of a chapter, or of one level of a job. */
+  bestRun(id, level = 1) {
+    return MISSIONS[id].job ? this.records[id]?.runs?.[level] : this.records[id];
+  }
+
+  /** The chapter the story is at. */
+  get chapter() {
+    return CHAPTERS.find((id) => this.state(id) === 'ready') || null;
+  }
+
+  /** The markers in the streets show the same state as the map; chapters to come are not there yet. */
   refreshMarkers() {
-    for (const id in this.markers) this.markers[id].setState(this.state(id));
+    for (const id in this.markers) {
+      const state = this.state(id);
+      this.markers[id].setState(state);
+      this.markers[id].setVisible(!this.active && state !== 'locked');
+    }
   }
 
   // ------------------------------------------------------------------ markers & context
@@ -466,7 +552,7 @@ export class MissionSystem {
     for (const id in MISSIONS) {
       const at = startOf(id);
       const r = v ? 7 : 3.6;
-      if (Math.hypot(p.x - at.x, p.z - at.z) < r && (!v || v.speed < 3)) return id;
+      if (this.state(id) !== 'locked' && Math.hypot(p.x - at.x, p.z - at.z) < r && (!v || v.speed < 3)) return id;
     }
     return null;
   }
@@ -477,14 +563,32 @@ export class MissionSystem {
     if (p.state !== 'foot' && p.state !== 'drive') return null;
     const id = this.nearMarker();
     if (!id) return null;
-    if (this.state(id) === 'locked') return { label: '', prompt: `${t('m_' + id)} — ${lockText(MISSIONS[id])}` };
     return { label: t('start'), prompt: `${t('m_' + id)} — ${t('missionStart')}`, run: () => this.openIntro(id) };
   }
 
   openIntro(id) {
     this.introId = id;
+    this.introLevel = this.saved[id]?.level || (this.saved[id] ? 1 : this.nextLevel(id));
     this.game.openPanel('mission');
-    this.readBrief(MISSIONS[id].data?.brief);
+    this.readBrief(this.introData?.brief);
+  }
+
+  /** The data file of the mission in the panel, at the chosen level. */
+  get introData() {
+    const { data } = MISSIONS[this.introId];
+    return data && atLevel(data, this.introLevel);
+  }
+
+  /** The levels of a job to choose from: won, open and still locked. */
+  levelsHTML(id, now) {
+    const open = this.unlocked ? JOBS.levels : this.nextLevel(id);
+    const won = this.levelsWon(id);
+    const chips = JOBS.pay.map((_, i) => {
+      const n = i + 1;
+      const state = n > open ? 'locked' : n <= won ? 'won' : 'open';
+      return `<button class="lvl ${state} ${n === now ? 'on' : ''}" data-act="mlevel" data-n="${n}" aria-pressed="${n === now}" ${n > open ? 'disabled' : ''} aria-label="${t('levelN', { n: num(n) })}"><b>${num(n)}</b><i>${n > open ? ICONS.lock : n <= won ? ICONS.check : ''}</i></button>`;
+    }).join('');
+    return `<div class="levels"><span>${t('levelOf', { n: num(now), of: num(JOBS.levels) })}</span><div>${chips}</div></div><p class="lvl-text">${levelText(id, now)}</p>`;
   }
 
   /** The people of the panel read out what they have to say; the line they are at is lit. */
@@ -506,8 +610,9 @@ export class MissionSystem {
   introHTML() {
     const id = this.introId;
     const m = MISSIONS[id];
-    if (m.data) return this.storyIntroHTML(id, m.data);
-    const rec = this.records[id];
+    if (m.data) return this.storyIntroHTML(id, this.introData);
+    const n = this.introLevel;
+    const rec = this.bestRun(id, n);
     const best = rec?.best ? `${t('bestRecord')}: ${formatTime(rec.best)}${rec.medal ? ' · ' + t(rec.medal) : ''}${rec.place ? ' · ' + t('place' + rec.place) : ''}` : t('notPlayed');
     return `
       <div class="screen screen-mission">
@@ -515,8 +620,9 @@ export class MissionSystem {
           <div class="mission-icon">${symbolSVG(id, this.state(id))}</div>
           <div class="panel-title">${t('m_' + id)}</div>
           <p class="mission-desc">${t('m_' + id + '_d')}</p>
+          ${this.levelsHTML(id, n)}
           <div class="mission-meta">
-            <div><span>${t('reward')}</span><b>${rewardText(id)}</b></div>
+            <div><span>${t('reward')}</span><b>${rewardText(id, n)}</b></div>
             <div><span>${t('bestRecord')}</span><b>${best}</b></div>
           </div>
           <div class="panel-foot">
@@ -528,20 +634,23 @@ export class MissionSystem {
   }
 
   storyIntroHTML(id, data) {
-    const rec = this.records[id];
+    const n = this.introLevel;
+    const { job } = MISSIONS[id];
+    const rec = this.bestRun(id, n);
     const best = rec?.stars ? `${starsHTML(rec.stars)} ${rec.best ? formatTime(rec.best) : ''}` : t('notPlayed');
-    const cp = this.saved[id];
+    const cp = this.saved[id] && (this.saved[id].level || 1) === n ? this.saved[id] : null;
     const wait = data.night && !isNight(this.game.world.hours);
     const need = data.stars.map((s, i) => `<span>${'★'.repeat(i + 2)} ${data.starNeed ? words(data.starNeed[i]) : num(s * 100) + '٪'}</span>`).join('');
     return `
       <div class="screen screen-mission">
         <div class="panel mission-panel story" style="--mc:${data.color}">
           <div class="mission-icon">${symbolSVG(id, this.state(id))}</div>
-          <div class="panel-title">${t('m_' + id)}</div>
+          <div class="panel-title">${t('m_' + id)}${job ? '' : `<small>${t('storyTitle')} · ${t('chapterOf', { n: num(CHAPTERS.indexOf(id) + 1), of: num(CHAPTERS.length) })}</small>`}</div>
+          ${job ? this.levelsHTML(id, n) : ''}
           <div class="brief">${briefHTML(data.brief)}</div>
-          <p class="mission-desc">${t('m_' + id + '_d')}${wait ? ` <b>${t('onlyNight')}</b>` : ''}</p>
+          <p class="mission-desc">${job && n > 1 ? '' : t('m_' + id + '_d')}${wait ? ` <b>${t('onlyNight')}</b>` : ''}</p>
           <div class="mission-meta">
-            <div><span>${t('reward')}</span><b>${rewardText(id)}</b></div>
+            <div><span>${t('reward')}</span><b>${rewardText(id, n)}</b></div>
             <div><span>${words(data.starText)}</span><b class="need">${need}</b></div>
             <div><span>${t('bestRecord')}</span><b>${best}</b></div>
           </div>
@@ -577,12 +686,14 @@ export class MissionSystem {
   testHTML() {
     const rows = Object.keys(MISSIONS)
       .map((id) => {
-        const { data, color } = MISSIONS[id];
+        const { data: first, color, job } = MISSIONS[id];
+        const data = first && atLevel(first, this.nextLevel(id));
+        const levels = job ? JOBS.pay.map((_, i) => `<button class="mbtn small primary" data-act="mtest" data-id="${id}" data-level="${i + 1}">${t('levelN', { n: num(i + 1) })}</button>`).join('') : `<button class="mbtn small primary" data-act="mtest" data-id="${id}">${t('start')}</button>`;
         const stages = data ? data.stages.map((s, i) => (i ? `<button class="mbtn small" data-act="mtest" data-id="${id}" data-stage="${i}">${t('testStage', { n: num(i + 1) })}</button>` : '')).join('') : '';
         return `<div class="mrow trow" style="--mc:${color}">
           <div class="mrow-icon">${symbolSVG(id, 'ready')}</div>
           <div class="mrow-text"><b>${t('m_' + id)}</b><div class="trun">
-            <button class="mbtn small primary" data-act="mtest" data-id="${id}">${t('start')}</button>${stages}
+            ${levels}${stages}
             <button class="mbtn small" data-act="mtest" data-id="${id}" data-end="win">${t('testWin')}</button>
             <button class="mbtn small" data-act="mtest" data-id="${id}" data-end="lose">${t('testLose')}</button></div></div>
         </div>`;
@@ -598,6 +709,8 @@ export class MissionSystem {
           <div class="panel-foot">
             <button class="mbtn small primary" data-act="rangego">${t('range')}</button>
             <button class="mbtn small" data-act="rangelook">${t('rgLook')}</button>
+            <button class="mbtn small" data-act="mbeast" data-id="">${t('forestNight')}</button>
+            ${['wolf', 'boar', 'bear', 'al', 'div'].map((k) => `<button class="mbtn small" data-act="mbeast" data-id="${k}">${BEAST_NAMES[k]}</button>`).join('')}
             <button class="mbtn small ${this.unlocked ? 'primary' : ''}" data-act="munlock">${t('testUnlock')}</button>
             <button class="mbtn small" data-act="mstars">${t('testStars')}</button>
             <button class="mbtn primary small" data-act="back">${t('back')}</button>
@@ -607,19 +720,32 @@ export class MissionSystem {
   }
 
   listHTML() {
-    const rows = Object.keys(MISSIONS)
-      .map((id) => {
-        const m = MISSIONS[id];
-        const rec = this.records[id];
-        const state = this.state(id);
-        const status = state === 'locked' ? lockText(m) : rec?.done ? `${t('completedTimes')}: ${rec.done}${rec.best ? ' · ' + t('bestRecord') + ' ' + formatTime(rec.best) : ''}` : t('notPlayed');
-        return `<div class="mrow" style="--mc:${m.color}">
+    const row = (id, title, status, state = this.state(id)) => `<div class="mrow ${state}" style="--mc:${MISSIONS[id].color}">
           <div class="mrow-icon">${symbolSVG(id, state)}</div>
-          <div class="mrow-text"><b>${t('m_' + id)}${rec?.stars ? starsHTML(rec.stars) : ''}</b><span>${status}</span></div>
-          <button class="mbtn small" data-act="mgps" data-id="${id}">${ICONS.waypoint}<span>${t('gpsTo')}</span></button>
+          <div class="mrow-text"><b>${title}</b><span>${status}</span></div>
+          ${state === 'locked' ? '' : `<button class="mbtn small" data-act="mgps" data-id="${id}">${ICONS.waypoint}<span>${t('gpsTo')}</span></button>`}
         </div>`;
-      })
-      .join('');
+    const times = (rec) => (rec?.done ? `${t('completedTimes')}: ${rec.done}` : t('notPlayed'));
+    // The chapters so far, the next one still under a lock, and how many are left after it.
+    const seen = CHAPTERS.filter((id) => this.state(id) !== 'locked');
+    const later = CHAPTERS.filter((id) => this.state(id) === 'locked');
+    const story = seen.map((id) => {
+      const rec = this.records[id];
+      const status = this.state(id) === 'ready' ? t(`m_${id}_s`) : `${times(rec)}${rec?.best ? ' · ' + t('bestRecord') + ' ' + formatTime(rec.best) : ''}`;
+      return row(id, `${num(CHAPTERS.indexOf(id) + 1)}. ${t('m_' + id)}${rec?.stars ? starsHTML(rec.stars) : ''}`, status);
+    });
+    if (later.length) {
+      const [id] = later;
+      const more = later.length > 1 ? ` · ${t('moreChapters', { n: num(later.length - 1) })}` : '';
+      story.push(row(id, `${num(CHAPTERS.indexOf(id) + 1)}. …`, `${t('lockedAfter', { m: t('m_' + MISSIONS[id].after) })}${more}`));
+    }
+    const jobs = JOB_IDS.map((id) => {
+      const won = this.levelsWon(id);
+      const pips = `<span class="pips" aria-label="${won}/${JOBS.levels}">${JOBS.pay.map((_, i) => `<i class="${i < won ? 'on' : ''}"></i>`).join('')}</span>`;
+      const n = this.nextLevel(id);
+      return row(id, t('m_' + id) + pips, won >= JOBS.levels ? t('levelsDone') : `${t('levelN', { n: num(n) })}: ${rewardText(id, n)}`);
+    });
+    const rows = `<h4>${t('storyTitle')}</h4>${story.join('')}<h4>${t('jobsTitle')}</h4>${jobs.join('')}`;
     const abort = this.active ? `<button class="mbtn danger small" data-act="mabort">${t('missionAbort')}</button>` : '';
     return `
       <div class="screen screen-missions">
@@ -635,7 +761,12 @@ export class MissionSystem {
     const g = this.game;
     if (act === 'mstart' || act === 'mcontinue') {
       g.resume();
-      this.start(this.introId, act === 'mcontinue' ? { snap: this.saved[this.introId] } : {});
+      this.start(this.introId, act === 'mcontinue' ? { snap: this.saved[this.introId] } : { level: this.introLevel });
+    } else if (act === 'mlevel') {
+      this.stopBrief();
+      this.introLevel = Number(el.dataset.n);
+      g.menus.rerender();
+      this.readBrief(this.introData?.brief);
     } else if (act === 'mnight') {
       g.world.hours = STORY.nightAt;
       g.menus.rerender();
@@ -649,13 +780,19 @@ export class MissionSystem {
       if (this.active) this.active.fail('missionAbort');
       g.resume();
     } else if (act === 'mretry' || act === 'magain') {
-      const { id } = this.lost;
+      const { id, level } = this.lost;
       g.resume();
       this.revive();
-      this.start(id, { snap: act === 'mretry' ? this.saved[id] : null, inCar: true, force: true });
+      this.start(id, { snap: act === 'mretry' ? this.saved[id] : null, level, inCar: true, force: true });
     } else if (act === 'mleave') {
       this.lost = null;
       g.resume();
+    } else if (act === 'mbeast') {
+      this.end();
+      g.range.leave();
+      g.resume();
+      g.combat.give('shotgun', 40);
+      g.beasts.test(el.dataset.id);
     } else if (act === 'mstars') {
       g.range.leave();
       g.resume();
@@ -667,25 +804,25 @@ export class MissionSystem {
       this.unlocked = !this.unlocked;
       this.refreshMarkers();
       g.menus.rerender();
-    } else if (act === 'mtest') this.test(el.dataset.id, Number(el.dataset.stage || 0), el.dataset.end);
+    } else if (act === 'mtest') this.test(el.dataset.id, Number(el.dataset.stage || 0), el.dataset.end, Number(el.dataset.level) || undefined);
   }
 
   /** From the test menu, wherever the game is: a mission from the given stage, or straight to its end. */
-  test(id, stage = 0, end = '') {
+  test(id, stage = 0, end = '', level = this.nextLevel(id)) {
     const g = this.game;
     g.range.leave();
     if (g.state === 'menu') g.startGame(g.save.hasSave());
     else g.resume();
     if (this.active) this.active.fail('missionAbort');
     this.revive();
-    const { data } = MISSIONS[id];
+    const data = MISSIONS[id].data && atLevel(MISSIONS[id].data, level);
     if (stage) {
       const snap = snapshotAt(g.world.roads, data, stage);
       this.start(id, { snap, force: true });
     } else {
       const at = startOf(id);
       g.player.spawn(at.x, at.z, g.player.ch.heading);
-      this.start(id, { inCar: !!data, force: true });
+      this.start(id, { inCar: !!data, level, force: true });
     }
     const m = this.active;
     if (m) m.test = stage > 0 || !!end;
@@ -699,8 +836,8 @@ export class MissionSystem {
   }
 
   // ------------------------------------------------------------------ lifecycle
-  /** snap: a save point to go on from; inCar: seated at once (a retry); force: even when locked. */
-  start(id, { snap = null, inCar = false, force = false } = {}) {
+  /** snap: a save point to go on from; level: of a job (a save point knows its own); inCar: seated at once (a retry); force: even when locked. */
+  start(id, { snap = null, level = 1, inCar = false, force = false } = {}) {
     const g = this.game;
     if (this.active || (!force && this.state(id) === 'locked')) return;
     g.clearWaypoint();
@@ -708,11 +845,16 @@ export class MissionSystem {
     this.dismissGivers();
     const M = MISSIONS[id];
     this.activeId = id;
-    this.active = new M.cls(this, M.data);
+    this.news = null;
+    if (snap) level = snap.level || 1;
+    const data = M.data && atLevel(M.data, level);
+    this.active = new M.cls(this, data);
     this.active.id = id;
+    this.active.level = level;
     for (const k in this.markers) this.markers[k].setVisible(false);
     if (!snap && M.data) delete this.saved[id];
-    g.hud.bigMessage(t('m_' + id), M.data ? t(`m_${id}_s`) : rewardText(id), 'mission', 2.4);
+    const about = M.job ? `${t('levelN', { n: num(level) })} · ${rewardText(id, level)}` : t(`m_${id}_s`);
+    g.hud.bigMessage(t('m_' + id), about, 'mission', 2.4);
     g.audio?.play('mission-start');
     this.active.start(snap, inCar);
     g.bus.emit('mission-start', { id });
@@ -741,10 +883,16 @@ export class MissionSystem {
   onPass(m, reward, record, sub) {
     const g = this.game;
     const id = m.id;
-    const rec = (this.records[id] = this.records[id] || { done: 0 });
-    rec.done++;
+    const all = (this.records[id] = this.records[id] || { done: 0 });
+    const before = CHAPTERS.filter((k) => this.state(k) !== 'locked');
+    const { job } = MISSIONS[id];
+    all.done++;
+    // (A job keeps the best run of each level.)
+    const rec = job ? ((all.runs ||= {})[m.level] ||= {}) : all;
+    const up = job && m.level > this.levelsWon(id);
+    if (up) all.level = m.level;
     let newRecord = false;
-    const { data } = MISSIONS[id];
+    const { data } = m;
     if (data) {
       // Stars first, then time: the best run is kept as a whole. What came from the test menu counts
       // as finished, but gives way to the first real run.
@@ -769,11 +917,42 @@ export class MissionSystem {
     g.audio?.play('mission-pass');
     g.fx?.burst('cash', g.player.x, (g.player.driving?.y || g.player.ch.y) + 1.5, g.player.z, 30);
     this.end();
-    if (data) {
-      this.speak(...data.end);
-    }
+    if (data) this.speak(...data.end);
+    this.news = this.opened(id, up && m.level, before);
     g.bus.emit('mission-pass', { id, reward });
     g.save.saveNow('reward');
+  }
+
+  /** What a victory has opened: the next chapter, or the next level of the job. */
+  opened(id, level, before) {
+    const chapter = CHAPTERS.find((k) => this.state(k) !== 'locked' && !before.includes(k));
+    if (chapter) return { chapter };
+    if (id === CHAPTERS.at(-1) && this.records[id].done === 1) return { over: true };
+    return level ? { id, level } : null;
+  }
+
+  /** Told once the big message and the talking are over. */
+  tellNews() {
+    const { chapter, over, id, level } = this.news;
+    const g = this.game;
+    this.news = null;
+    if (chapter) {
+      g.hud.bigMessage(t('chapterNew', { m: t('m_' + chapter) }), t('chapterNewSub'), 'mission', 3.6);
+      g.audio?.play('mission-start');
+    } else if (over) g.hud.bigMessage(t('storyOver'), '', 'passed', 4);
+    else if (level < JOBS.levels) g.hud.toast(t('levelNew', { n: num(level + 1), m: t('m_' + id), a: formatMoney(this.topPay(id, level + 1)) }), 'good', 5200);
+    else g.hud.toast(`${t('m_' + id)}: ${t('levelsDone')}`, 'good', 4200);
+  }
+
+  /** The most a level of a job can pay. */
+  topPay(id, level) {
+    const { data } = MISSIONS[id];
+    if (data) {
+      const { pay } = atLevel(data, level);
+      return pay.base + pay.bonus;
+    }
+    const R = REWARDS;
+    return Math.round({ race: R.race[0], delivery: R.delivery.base + R.delivery.condition, timed: R.timed.gold, heat: R.heat }[id] * JOBS.pay[level - 1]);
   }
 
   onFail(m, reasonKey) {
@@ -788,7 +967,7 @@ export class MissionSystem {
     const detail = m.detail || '';
     this.end();
     this.silence();
-    if (again) this.lost = { id, reason: reasonKey, detail, ride, wait: fallen ? STORY.fallWait : STORY.lostWait };
+    if (again) this.lost = { id, level: m.level, reason: reasonKey, detail, ride, wait: fallen ? STORY.fallWait : STORY.lostWait };
     g.bus.emit('mission-fail', { id, reason: reasonKey });
     g.save.saveNow('mission');
   }
@@ -804,7 +983,6 @@ export class MissionSystem {
     g.hud.setMissionTimer('');
     g.hud.setMissionExtra('');
     g.hud.setGauges([]);
-    for (const k in this.markers) this.markers[k].setVisible(true);
     this.refreshMarkers();
   }
 
@@ -877,7 +1055,7 @@ export class MissionSystem {
     const p = this.game.player;
     for (const id in MISSIONS) {
       const { data } = MISSIONS[id];
-      if (!data) continue;
+      if (!data || (!this.givers[id] && this.state(id) === 'locked')) continue;
       const [x, z] = data.start;
       const d = Math.hypot(p.x - x, p.z - z);
       const a = this.givers[id];
@@ -915,6 +1093,7 @@ export class MissionSystem {
     for (const c of this.drops) c.update(time);
     this.updateTalk(dt);
     this.updateGivers(dt);
+    if (this.news && !this.active && !this.lost && !this.talking && g.hud.bigTimer <= 0) this.tellNews();
     if (this.active && !this.active.over) this.active.update(dt);
     else if (this.lost && !this.lost.shown) {
       this.lost.wait -= dt;
@@ -949,7 +1128,12 @@ export class MissionSystem {
       this.active.blips(list);
       return;
     }
-    for (const k in MISSIONS) list.push({ ...startOf(k), symbol: k, state: this.state(k), mission: k, cat: 'mission', edge: false });
+    // (The chapter the story is at stays in sight at the edge of the minimap.)
+    const { chapter } = this;
+    for (const k in MISSIONS) {
+      const state = this.state(k);
+      if (state !== 'locked') list.push({ ...startOf(k), symbol: k, state, mission: k, cat: 'mission', edge: k === chapter });
+    }
   }
 
   onRespawn() {
@@ -962,6 +1146,7 @@ export class MissionSystem {
     this.records = {};
     this.saved = {};
     this.lost = null;
+    this.news = null;
     this.silence();
     for (const id in this.givers) this.givers[id].remove();
     this.givers = {};
@@ -973,10 +1158,14 @@ export class MissionSystem {
   }
 
   load(data) {
-    this.records = data?.missions && typeof data.missions === 'object' ? data.missions : {};
+    this.records = levelled(data?.missions);
+    this.news = null;
     // (Older saves have no save points; ones from another version of a mission are dropped.)
     this.saved = {};
-    for (const m of STORY_MISSIONS) if (validSnapshot(m, data?.missionPoints?.[m.id])) this.saved[m.id] = data.missionPoints[m.id];
+    for (const m of STORY_MISSIONS) {
+      const s = data?.missionPoints?.[m.id];
+      if (s && validSnapshot(m.job ? atLevel(m, s.level || 1) : m, s)) this.saved[m.id] = s;
+    }
     this.refreshMarkers();
   }
 }

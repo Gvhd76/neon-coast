@@ -7,7 +7,7 @@ export default {
   id: 'courier',
   rev: 1,
   color: '#ff6a3d',
-  needs: 0,
+  job: true, // شغل آزاد با چند مرحله (levels.js)
   name: { fa: 'پیک موتوری', en: 'Hot Food Courier' },
   line: { fa: 'چهار سفارش را پیش از سرد شدن برسان', en: 'Four orders, before the food goes cold' },
   about: {

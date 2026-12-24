@@ -9,6 +9,7 @@ export class Mission {
   constructor(sys) {
     this.sys = sys;
     this.game = sys.game;
+    this.level = 1; // of the free jobs (see MissionSystem)
     this.t = 0;
     this.over = false;
     this.ownCars = [];

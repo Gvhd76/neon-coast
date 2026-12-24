@@ -1,7 +1,7 @@
 import { STORY } from '../config/tuning.js';
 import { t, num } from '../core/i18n.js';
 import { Actor } from './Actor.js';
-import { standSpot } from './stops.js';
+import { routeLength, standSpot } from './stops.js';
 import { ACTION_STEPS } from './action.js';
 import { STEALTH_STEPS } from './stealth.js';
 import { FIGHT_STEPS } from './fights.js';
@@ -37,6 +37,33 @@ function waiting(m, st, who, stop, gesture) {
   st.actor = m.actor(who, at.x, at.z, stop.h - Math.PI / 2);
   st.actor.gesture = gesture;
   st.actor.look = m.ride;
+}
+
+/**
+ * Which of the orders to take next: the first of the round that keeps the food warmest (and none
+ * of it cold), at an ordinary speed. From where the player is; the ways between are measured once.
+ */
+export function nextOrder(m, s) {
+  const left = m.mem.heat.map((h, i) => (h >= 0 ? i : -1)).filter((i) => i >= 0);
+  const len = (m.st.len ||= {});
+  const way = (a, b) => (len[`${a} ${b}`] ??= routeLength(m.game.world.roads, ...s.stops[a].at, ...s.stops[b].at));
+  const first = left.map((i) => m.away(m.st.stops[i].stop));
+  let best = -Infinity;
+  let pick = left[0];
+  const go = (rest, at, t, cold, sum, head) => {
+    if (!rest.length) {
+      const score = sum - cold * 100;
+      if (score > best) [best, pick] = [score, head];
+      return;
+    }
+    for (const i of rest) {
+      const t2 = t + (at < 0 ? first[left.indexOf(i)] : way(at, i)) / 11 + 4;
+      const warm = m.mem.heat[i] / 100 - t2 / s.stops[i].keep;
+      go(rest.filter((k) => k !== i), i, t2, cold + (warm < 0.05 ? 1 : 0), sum + warm, head ?? i);
+    }
+  };
+  go(left, -1, 0, 0, 0, null);
+  return pick;
 }
 
 export const STEPS = {
@@ -141,7 +168,7 @@ export const STEPS = {
       m.st.stops = s.stops.map((o) => ({ o, stop: m.stop(o.at), actor: null }));
       m.st.held = 0;
       const left = STEPS.visit.left(m);
-      if (!left.includes(mem.pick)) mem.pick = left[0];
+      if (!m.mem.marks.length || !left.includes(mem.pick)) mem.pick = nextOrder(m, s);
       m.aimAll();
     },
     left: (m) => m.mem.heat.map((h, i) => (h >= 0 ? i : -1)).filter((i) => i >= 0),
@@ -184,8 +211,7 @@ export const STEPS = {
       }
       const left = STEPS.visit.left(m);
       if (!left.length) return true;
-      // The nearest of the rest is the next suggestion.
-      mem.pick = left.reduce((a, b) => (m.away(st.stops[b].stop) < m.away(st.stops[a].stop) ? b : a));
+      mem.pick = nextOrder(m, s);
       m.aimAll();
       m.save();
       return false;

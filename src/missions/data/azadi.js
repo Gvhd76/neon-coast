@@ -7,7 +7,7 @@ export default {
   id: 'azadi',
   rev: 1,
   color: '#e0b04a',
-  needs: 6,
+  after: 'defend',
   night: true,
   selfDefence: true,
   traffic: 0.4,

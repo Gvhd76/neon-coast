@@ -1,6 +1,6 @@
 import { drawSymbol, spread } from './Symbols.js';
 import { surfaceAt, WORLD, WORLD_CENTER, V_ROADS, H_ROADS, BLOCKS, ROUNDABOUTS, BRIDGES, CANAL, PROMENADE, districtIdAt, inWorld, isStreet, FOREST } from '../world/CityLayout.js';
-import { GRID, landHeight, forestHeight, forestRoadDistance, trackDistance, forestTrees, FOREST_ROAD, FOREST_TRACKS, LOOKOUT } from '../world/Wilds.js';
+import { GRID, landHeight, forestHeight, forestRoadDistance, trackDistance, forestTrees, FOREST_ROAD, FOREST_TRACKS, LOOKOUT, HAUNTS, CLEARINGS } from '../world/Wilds.js';
 import { PLACES } from '../config/names.js';
 import { SQUARE, sqPoint } from '../world/SquareLayout.js';
 import { obbCorners } from '../physics/Collision.js';
@@ -167,6 +167,8 @@ export class MapRenderer {
     for (const o of ROUNDABOUTS) this.labels.push({ x: o.x, z: o.z - o.r - 6, text: o.name });
     this.labels.push({ x: 60, z: CANAL.z, text: PLACES.canal });
     this.labels.push({ x: 640, z: 60, text: PLACES.forest }, { x: LOOKOUT.x, z: LOOKOUT.z + 22, text: PLACES.lookout }, { x: 1000, z: -40, text: PLACES.mountains });
+    for (const h of HAUNTS) this.labels.push({ x: h.x, z: h.z + 14, text: PLACES[h.id], minor: true });
+    CLEARINGS.forEach((c, i) => this.labels.push({ x: c.x, z: c.z + 16, text: PLACES[['spring', 'plane'][i]], minor: true }));
     // Where names would cover each other the first in this list wins.
     const first = ['square', 'circle', 'downtown', 'apartments', 'hotels', 'police', 'parking'].map((id) => PLACES[id]);
     const rank = (l) => (first.includes(l.text) ? first.indexOf(l.text) : first.length);

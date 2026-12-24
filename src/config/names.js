@@ -46,6 +46,12 @@ export const PLACES = {
   // شرق شهر
   forest: 'جنگل سپیدار',
   lookout: 'بام جنگل',
+  spring: 'آلاچیق چشمه',
+  plane: 'آلاچیق چنار',
+  hut: 'کلبهٔ متروک',
+  graves: 'گورستان کهنه',
+  cave: 'غار دیو',
+  camp: 'کورهٔ زغال',
   mountains: 'رشته‌کوه البرز',
 };
 
@@ -88,6 +94,17 @@ export const GUN_NAMES = {
   shotgun: 'شات‌گان گرز',
   rifle: 'رایفل کویر',
   sniper: 'تک‌تیرانداز افق',
+};
+
+/** جانوران و موجودات جنگل.   What lives in the forest. */
+export const BEAST_NAMES = {
+  wolf: 'گله گرگ',
+  boar: 'گراز',
+  bear: 'خرس',
+  al: 'آل',
+  div: 'دیو جنگل',
+  deer: 'گوزن',
+  fox: 'روباه',
 };
 
 export const SHOPS = {

@@ -6,6 +6,7 @@ import { kerbStop, routeLength } from './stops.js';
 import { STORY } from '../config/tuning.js';
 import { PLACES, SHOPS, STREETS } from '../config/names.js';
 import { groundHeightAt } from '../world/CityLayout.js';
+import { inForest } from '../world/Wilds.js';
 import { formatTime } from '../core/math.js';
 import { t, num, getLanguage } from '../core/i18n.js';
 
@@ -137,6 +138,7 @@ export class StoryMission extends Mission {
     const at = this.step.spot?.(this.data, this.stage, this.mem) || (this.step.loose ? kerbStop(this.game.world.roads, ...stopBefore(this.data, this.index)) : v);
     this.sys.keep(this.id, {
       rev: this.data.rev,
+      level: this.data.level,
       stage: this.index,
       t: Math.round(this.t),
       mem: clone(this.mem),
@@ -179,7 +181,7 @@ export class StoryMission extends Mission {
 
   setClock(stop) {
     const p = this.data.pace;
-    this.clock = Math.round(this.away(stop) / p.speed + p.base);
+    this.clock = Math.round((this.away(stop) / p.speed + p.base) * (this.stage.haste || 1));
   }
 
   actor(who, x, z, h) {
@@ -258,6 +260,7 @@ export class StoryMission extends Mission {
   /** The tip goes down; the passenger says why. */
   drain(n, why) {
     const m = this.mem;
+    n *= this.stage.tender || 1;
     m.gauge = Math.max(0, m.gauge - n);
     this.sour = (this.sour || 0) + n;
     if (this.sour > 5) {
@@ -279,7 +282,7 @@ export class StoryMission extends Mission {
     this.acc = (this.acc || 0) + (a - (this.acc || 0)) * Math.min(1, dt * 7);
     if (!this.passenger || this.passenger.act !== 'sit') return;
     if (this.acc > STORY.roughAccel || ((v.drift || 0) > 0.35 && v.speed > 6)) this.drain(G.rough * dt, 'rough');
-    if (v.speed > 4 && groundHeightAt(v.x, v.z) > 0.05) this.drain(G.kerb * dt, 'kerb');
+    if (v.speed > 4 && groundHeightAt(v.x, v.z) > 0.05 && !inForest(v.x)) this.drain(G.kerb * dt, 'kerb');
     if (this.game.wanted > 0) this.drain(G.wanted * dt, 'police');
   }
 
@@ -449,7 +452,7 @@ export function snapshotAt(roads, data, n) {
   const last = data.stages[n];
   for (let i = 0; i < n; i++) STEPS[data.stages[i].do].skip(m, data.stages[i]);
   const k = STEPS[last.do].spot?.(data, last, m.mem) || kerbStop(roads, ...stopBefore(data, n));
-  return { rev: data.rev, stage: n, t: 0, mem: m.mem, ride: { x: k.x, z: k.z, h: k.h, health: 1000 } };
+  return { rev: data.rev, level: data.level, stage: n, t: 0, mem: m.mem, ride: { x: k.x, z: k.z, h: k.h, health: 1000 } };
 }
 
 /** Is a stored save point still one of this mission (and whole)? */

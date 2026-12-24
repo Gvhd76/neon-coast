@@ -35,6 +35,10 @@ The site is rebuilt and updated automatically on every push to `main`
 > میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
 > بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
 >
+> **تازه‌های نسخهٔ ۱.۳۱:** مأموریت‌ها و جنگل. هر هفت شغل آزاد پنج مرحله دارد؛ هر مرحله سخت‌تر است و بیشتر پول می‌دهد
+> (تا ۴ برابر). داستان شاپور یک زنجیرهٔ ۹ فصلی است و با بردن هر فصل، فصل بعد روی نقشه پیدا می‌شود. در جنگل ۱۵ راه خاکی،
+> کلبهٔ متروک، گورستان، غار و کورهٔ زغال هست و شب‌ها گرگ، گراز، خرس، آل و دیو در کمین‌اند.
+>
 > **تازه‌های نسخهٔ ۱.۳۰:** داخل ماشین‌ها. هر ۱۵ ماشین اتاق واقعی دارند: صندلی جلو و عقب با پشت‌سری و کمربند، داشبورد،
 > فرمان پره‌دار، دنده، ترمزدستی، پدال، ضبط و دریچهٔ هوا، هرکدام با رنگ خودش. عقربه‌ها زنده‌اند و دست راست موقع
 > تعویض دنده روی دسته‌دنده می‌رود. درخت‌ها، نخل‌ها و چمن هم برگ و بافت گرفتند.
@@ -426,6 +430,13 @@ through its scope.
   each model). The furniture is one extra mesh that is only drawn close up. `vehicles/CabinLive.js` moves
   the needles and the gear stick of the player's car; `entities/WheelHold.js` closes the hands round the
   rim and takes the right one to the stick when a gear is changed.
+- **Levels and chapters (v1.31)**: `JOBS` in `config/tuning.js` holds the pay and the difficulty of the five
+  levels of every free job; `missions/data/levels.js` the routes of taxi, courier and pickup (`atLevel` turns
+  one into ordinary mission data). The story is a chain through `after:` in its data files; a chapter is on
+  the map only once the one before is won. Old saves: a job once done counts as level 1.
+- **The wild forest (v1.31)**: `world/Wilds.js` lays 15 dirt tracks and joins them and the road to one net for
+  the GPS; `world/ForestPlaces.js` builds the lonely places, signposts and night fires; `entities/BeastModel.js`
+  the seven animals, `ai/Beasts.js` what they do (numbers: `BEASTS` in `config/tuning.js`).
 - **Leaves and lawns (v1.30)**: `addLeaves` in `world/Materials.js` covers whatever is green in a tree in
   leaves and frays the edge of its crown (medium and high quality); lawns are part of `ground.glsl.js`.
 - **Surfaces (v1.29)**: asphalt with stones, stains, tarred cracks and patches (`world/ground.glsl.js`);
@@ -487,14 +498,14 @@ through its scope.
 **Economy and missions**
 - Money from missions, 12 hidden cash stashes, drift combos (score × multiplier) and escape bonuses.
 - Spend it on fuel, repair and respray, snacks and healing.
-- 4 missions with briefings, timers, a GPS route, checkpoints and saved records:
+- 4 missions with briefings, timers, a GPS route, checkpoints, five levels each and saved records:
   1. **Neon Sprint**: a city race against 3 AI drivers. The prize depends on your finishing place.
   2. **Coastal Courier**: deliver parcels to 3 drop-offs against the clock. Crashing damages
      the cargo and lowers the pay.
   3. **Sunset Rush**: a timed drive along the coast for a gold, silver or bronze medal.
   4. **Hot Pursuit**: start with 3 stars and shake the police off.
-- Story missions (v1.18). People of the town offer them beside their marker, and a short story links
-  them: someone called Shapour is squeezing the shopkeepers. Each has save points, starts again at
+- Story missions (v1.18). People of the town offer them beside their marker. The first three are jobs with
+  five levels, the others the chapters of one story, each opening the next: someone called Shapour is squeezing the shopkeepers. Each has save points, starts again at
   once after losing (from the last save point or from the start) and gives 1 to 3 stars:
   1. **مسافرکشی** (taxi): three passengers. Hits, hard braking, pavements, police and lateness eat
      the tip.
@@ -724,7 +735,7 @@ PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned
 ```
 
 The e2e smoke test loads the built game in a landscape phone viewport, then plays it with real
-touch events. It currently covers 122 checks:
+touch events. It currently covers 124 checks:
 
 - **Screen**: the game is turned on a portrait screen and not turned in landscape.
 - **On foot**: walking, camera drag, jumping.

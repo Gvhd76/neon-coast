@@ -8,7 +8,6 @@ export default {
   id: 'wedding',
   rev: 1,
   color: '#ff5fa8',
-  needs: 1,
   name: { fa: 'ماشین عروس', en: 'Wedding Convoy' },
   line: { fa: 'کاروان عروسی را یکپارچه تا تالار ببر', en: 'Bring the wedding convoy to the hall in one piece' },
   about: {

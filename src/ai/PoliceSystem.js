@@ -5,7 +5,7 @@ import { PathFollower, steerTo, steerBack, speedControl, obstacleAhead } from '.
 import { RNG, clamp, damp, dampAngle, lerp, wrapAngle, formatMoney } from '../core/math.js';
 import { DIRS } from '../world/RoadNetwork.js';
 import { WORLD, roadDistance } from '../world/CityLayout.js';
-import { inForest, forestLane } from '../world/Wilds.js';
+import { ROAD_HALF, forestLane, forestRoadDistance, inForest } from '../world/Wilds.js';
 import { t } from '../core/i18n.js';
 import { WEAPONS, holdWeapon, wearGuns, showGun, showWorn } from '../combat/Weapons.js';
 import { POLICE, AI, HELI, REWARDS } from '../config/tuning.js';
@@ -899,6 +899,8 @@ export class PoliceSystem {
       desired = Math.min(desired, Math.max(7, ob.gap * 1.4));
     }
     // Stuck: back up and try again.
+    // On the narrow tracks of the forest nobody can get out of the way.
+    if (inForest(v.x) && forestRoadDistance(v.x, v.z) > ROAD_HALF + 1) desired = Math.min(desired, Math.max(11, pSpeed + 2));
     if (desired > 3 && v.speed < 1) u.stuck += dt;
     else u.stuck = Math.max(0, u.stuck - dt);
     if (u.stuck > 1.4) {

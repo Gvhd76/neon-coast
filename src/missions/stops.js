@@ -1,10 +1,18 @@
 import { groundHeightAt } from '../world/CityLayout.js';
+import { FOREST, forestStop } from '../world/Wilds.js';
 
 /**
  * The place to stop at the kerb nearest to a point: { x, z, h } for a parked car, `side` for someone
  * standing on the pavement beside it (sx, sz) and the lane itself (lx, lz).
  */
 export function kerbStop(roads, x, z) {
+  if (x > FOREST.x0 + 8) {
+    // In the forest: on the road or a track, whoever waits stands among the trees beside it.
+    const s = forestStop(x, z);
+    const [fx, fz] = [Math.sin(s.h), Math.cos(s.h)];
+    const d = s.half + 1.4;
+    return { x: s.x, z: s.z, h: s.h, sx: s.x - fz * d, sz: s.z + fx * d, lx: s.x, lz: s.z, rx: -fz, rz: fx, fx, fz };
+  }
   const l = roads.nearestLane(x, z);
   const h = Math.atan2(l.dx, l.dz);
   // To the right of the lane is the pavement.

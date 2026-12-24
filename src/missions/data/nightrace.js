@@ -7,7 +7,7 @@ export default {
   id: 'nightrace',
   rev: 1,
   color: '#e8ecf2',
-  needs: 2,
+  after: 'stolen',
   night: true, // فقط شب‌ها؛ در پنجره‌ی شروع می‌شود تا شب صبر کرد
   traffic: 0.6, // ترافیک هنگام مسابقه
   name: { fa: 'کورس شبانه', en: 'Night Race' },

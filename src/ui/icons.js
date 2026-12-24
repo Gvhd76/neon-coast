@@ -55,6 +55,7 @@ export const ICONS = {
   tyre: s('<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><path d="M12 6.5v11M7.200 9.200l9.600 5.600M16.800 9.200l-9.600 5.600"/>'),
   close: s('<path d="M6 6l12 12M18 6L6 18"/>'),
   check: s('<path d="M5 12l5 5L20 7"/>'),
+  lock: s('<path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3"/>'),
   waypoint: s('<path d="M12 21s7-6.5 7-12a7 7 0 10-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>'),
   music: s('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
 };

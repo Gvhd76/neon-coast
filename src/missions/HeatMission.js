@@ -1,15 +1,16 @@
 import { Mission } from './Mission.js';
 import { formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
-import { MISSIONS, REWARDS } from '../config/tuning.js';
+import { JOBS, REWARDS } from '../config/tuning.js';
 
 const CAR_AT = { x: 89, z: -136, h: 0 };
-const { limit: LIMIT, stars: STARS } = MISSIONS.heat;
 
-/** Hot Pursuit: start with three stars right outside Police HQ and shake them off. */
+/** Hot Pursuit: start with three stars or more right outside Police HQ and shake them off. */
 export class HeatMission extends Mission {
   start() {
     const g = this.game;
+    this.limit = JOBS.heat.limit[this.level - 1];
+    const STARS = JOBS.heat.stars[this.level - 1];
     this.car = this.spawnCar('brawler', CAR_AT.x, CAR_AT.z, CAR_AT.h, { color: '#e63946' });
     const police = g.police;
     police.heat = Math.max(police.heat, STARS + 0.05);
@@ -32,8 +33,8 @@ export class HeatMission extends Mission {
   update(dt) {
     const g = this.game;
     this.t += dt;
-    const left = LIMIT - this.t;
-    if (this.escaped) return this.pass(REWARDS.heat, { best: this.t }, formatTime(this.t));
+    const left = this.limit - this.t;
+    if (this.escaped) return this.pass(Math.round(REWARDS.heat * JOBS.pay[this.level - 1]), { best: this.t }, formatTime(this.t));
     if (left <= 0) return this.fail('failTime');
     g.hud.setMissionTimer(formatTime(left), left < 15);
     g.hud.setMissionExtra(g.police.searching ? t('heatSearching') : t('heatChased'));

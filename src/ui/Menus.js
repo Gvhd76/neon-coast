@@ -1,6 +1,6 @@
 import { drawSymbol, spread, symbolSVG } from './Symbols.js';
 import { MAP_PLACES, placeAbout, placeCost } from './MapPlaces.js';
-import { MISSIONS, rewardText, lockText } from '../missions/MissionSystem.js';
+import { MISSIONS, rewardText } from '../missions/MissionSystem.js';
 import { ICONS } from './icons.js';
 import { t, getLanguage, digits, num, localizeDigits } from '../core/i18n.js';
 import { GAME } from '../config/names.js';
@@ -516,16 +516,15 @@ export class Menus {
     let len = 0;
     for (let i = 1; i < route.length; i++) len += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z);
     const row = (k, v) => (v ? `<div><span>${k}</span><b>${v}</b></div>` : '');
-    const locked = b.state === 'locked';
     const about = b.mission ? t(`m_${id}_s`) : placeAbout(id);
     el.innerHTML = `
       <div class="mc-head">${symbolSVG(b.symbol, b.state === 'active' ? 'ready' : b.state)}<b>${b.mission ? t('m_' + id) : b.place.name}</b>
         <button class="mc-x" data-act="mapcardx" aria-label="${t('close')}">${ICONS.close}</button></div>
-      <p>${locked ? lockText(MISSIONS[id]) : about}</p>
+      <p>${about}</p>
       <div class="mission-meta">
-        ${b.mission ? row(t('state'), t(`st_${b.state}`)) : ''}
+        ${b.mission ? row(t('state'), t(`st_${b.state}`)) : ''}${b.mission && MISSIONS[id].job ? row(t('level'), num(g.missions.nextLevel(id))) : ''}
         ${row(t('distance'), distanceText(len))}
-        ${b.mission ? row(t('reward'), rewardText(id)) : row(t('cost'), placeCost(id))}
+        ${b.mission ? row(t('reward'), rewardText(id, g.missions.nextLevel(id))) : row(t('cost'), placeCost(id))}
       </div>
       ${b.state === 'active' ? '' : `<button class="mbtn primary small" data-act="mapgo">${ICONS.waypoint}<span>${t('navigate')}</span></button>`}`;
     localizeDigits(el);
@@ -538,12 +537,12 @@ export class Menus {
     const item = (sym, text) => `<span>${sym}${text}</span>`;
     const shape = (d) => `<svg class="sym" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
     const places = (cat) => MAP_PLACES.filter((p) => p.cat === cat).map((p) => item(symbolSVG(p.symbol), p.name)).join('');
-    const missions = Object.keys(MISSIONS);
+    const missions = Object.keys(MISSIONS).filter((id) => this.game.missions.state(id) !== 'locked');
     el.innerHTML = `
       <div class="ml-head"><b>${t('legend')}</b><button class="mc-x" data-act="maplegend" aria-label="${t('close')}">${ICONS.close}</button></div>
       <div class="ml-body">
         <section><h4>${t('catMission')}</h4>${missions.map((id) => item(symbolSVG(id), t('m_' + id))).join('')}</section>
-        <section><h4>${t('state')}</h4>${['ready', 'active', 'done', 'locked'].map((st) => item(`<em class="${st === 'active' ? 'blink' : ''}">${symbolSVG(missions[0], st)}</em>`, t('st_' + st))).join('')}
+        <section><h4>${t('state')}</h4>${['ready', 'active', 'done'].map((st) => item(`<em class="${st === 'active' ? 'blink' : ''}">${symbolSVG(missions[0], st)}</em>`, t('st_' + st))).join('')}
           <h4>${t('catShop')}</h4>${places('shop')}</section>
         <section><h4>${t('catService')}</h4>${places('service')}</section>
         <section><h4>${t('catOther')}</h4>

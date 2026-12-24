@@ -1,6 +1,6 @@
 {
   "name": "neon-coast",
-  "version": "1.30.0",
+  "version": "1.31.0",
   "description": "Neon Coast - a mobile-first open-world 3D web game (Three.js)",
   "private": true,
   "type": "module",

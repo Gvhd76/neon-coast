@@ -7,7 +7,7 @@ export default {
   id: 'thief',
   rev: 1,
   color: '#b07bff',
-  needs: 1,
+  after: 'wedding',
   name: { fa: 'کیف‌قاپ', en: 'Bag Snatcher' },
   line: { fa: 'دزد موتورسوار را بگیر و کیف را پس بده', en: 'Catch the thief on the motorcycle and bring the bag back' },
   about: {

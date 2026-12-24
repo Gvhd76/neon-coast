@@ -442,6 +442,7 @@ export class CombatSystem {
       }
     }
     g.range?.actors(out);
+    g.beasts?.actors(out);
     const pl = g.player;
     if (pl.state === 'foot' || pl.state === 'knocked' || pl.state === 'busted') {
       const a = this.playerActor || (this.playerActor = { kind: 'player', ref: pl, ch: pl.ch, hostile: false });
@@ -512,6 +513,16 @@ export class CombatSystem {
     for (const a of this.actors()) {
       const ch = a.ch;
       if (ch === ignoreCh || !ch.group.visible) continue;
+      if (a.kind === 'beast') {
+        const b = segmentVsCircle(ox, oz, sx, sz, ch.x, ch.z, 2.4) < best ? g.beasts.ray(ch, ox, oy, oz, dx, dy, dz, best * range) : null;
+        if (!b) continue;
+        best = b.t / range;
+        zone = b.zone;
+        side = 0;
+        hitActor = a;
+        hitVehicle = null;
+        continue;
+      }
       // (Only the hit boxes count; whoever is nowhere near the line is left alone.)
       const near = a.down || ch.animState.mode === 'dead' ? 2.3 : 1.25;
       if (segmentVsCircle(ox, oz, sx, sz, ch.x, ch.z, near) >= best) continue;
@@ -562,6 +573,7 @@ export class CombatSystem {
 
   /** The middle of a part of somebody's body (their chest, if nothing else is asked for). */
   bodyPoint(ch, zone = 'chest', side = 0, out = {}) {
+    if (ch.actor?.kind === 'beast') return ch.spot(zone, out);
     return zoneCentre(ch, zone, side, out, this.tick);
   }
 
@@ -570,6 +582,7 @@ export class CombatSystem {
    * The player's bullet to anybody else's head kills.
    */
   wound(a, zone, dmg, byPlayer) {
+    if (a.kind === 'beast') return this.game.beasts.wound(zone, dmg);
     if (zone !== 'head') return dmg * ZONES[zone];
     if (a.kind === 'player') return Math.min(HEAD.mostToPlayer, dmg * HEAD.toPlayer);
     return byPlayer ? Math.max(a.ref.health, dmg) : dmg * HEAD.others;
@@ -585,6 +598,10 @@ export class CombatSystem {
     const y = at ? at.y : ch.y + (a.down ? 0.3 : 1.25);
     const x = (at ? at.x : ch.x) + dx * 0.1;
     const z = (at ? at.z : ch.z) + dz * 0.1;
+    if (a.kind === 'beast') {
+      g.fx?.burst('hit', x, at ? at.y : ch.y + ch.height * 0.6, z, at ? 5 : 3, { vx: dx * 1.5, vz: dz * 1.5 });
+      return g.beasts.hurt(a.ref, amount, dx, dz, byPlayer);
+    }
     // A bullet that hits the vest leaves no wound.
     if (a.kind === 'dummy') g.fx?.burst('dust', x, y, z, 2, { spread: 0.15 });
     else if (p?.armor > 0 && (zone === 'chest' || zone === 'belly')) g.fx?.burst('sparks', x, y, z, 3);
@@ -994,7 +1011,7 @@ export class CombatSystem {
     cands.sort((p, q) => q.score - p.score);
     for (let i = 0; i < Math.min(4, cands.length); i++) {
       const a = cands[i].a;
-      if (melee || this.clearShot(eye.x, pch.y + 1.4, eye.z, a.ch.x, a.ch.y + 1.2, a.ch.z)) return a;
+      if (melee || this.clearShot(eye.x, pch.y + 1.4, eye.z, a.ch.x, a.ch.y + Math.min(1.2, a.ch.height || 1.2), a.ch.z)) return a;
     }
     return null;
   }
@@ -1351,7 +1368,7 @@ export class CombatSystem {
     H.lock = null;
     if (L) {
       const hs = L.ch?.look?.height || 1;
-      const hp = L.kind === 'heli' ? L.healthPct : (L.ref.health ?? 100) / 100;
+      const hp = L.kind === 'heli' ? L.healthPct : (L.ref.health ?? 100) / (L.ref.full || 100);
       if (L.kind === 'heli') H.lock = { x: L.x, y: L.y + 0.2, z: L.z, h: 4.2, hp };
       else H.lock = { x: L.ch.x, y: L.ch.y + 1.15 * hs, z: L.ch.z, h: 1.9 * hs, hp: clamp(hp, 0, 1) };
     }

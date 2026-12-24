@@ -263,7 +263,7 @@ try {
     a.forEach((p, i) => a.slice(i + 1).forEach((q) => (gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y) / M.mapDpr))));
     return { n: a.length, kinds: new Set(a.map((m) => m.b.symbol)).size, gap };
   });
-  check('every place and mission has its own symbol and none overlap', marks.n === 25 && marks.kinds === 25 && marks.gap > 21, JSON.stringify(marks));
+  check('every place and mission has its own symbol and none overlap', marks.n === 17 && marks.kinds === 17 && marks.gap > 21, JSON.stringify(marks));
   await symbolAt('hospital');
   const c1 = await cardText();
   await symbolAt('race');
@@ -283,12 +283,12 @@ try {
   const lg = await game(() => document.querySelectorAll('.map-legend .sym').length);
   await page.screenshot({ path: join(shots, '08c-legend.png') });
   await page.locator('.map-legend [data-act="maplegend"]').click();
-  check('filter and legend work', f1 === '0/21' && f2 === 4 && lg >= 20 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
+  check('filter and legend work', f1 === '0/13' && f2 === 4 && lg >= 12 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
   const states = await game(() => {
     const M = __game.missions;
     const keep = M.records;
     const out = [M.state('race')];
-    M.records = { race: { done: 1 } };
+    M.records = { race: { done: 5, level: 5, runs: {} } };
     out.push(M.state('race'));
     M.activeId = 'race';
     out.push(M.state('race'));
@@ -442,7 +442,7 @@ try {
   await game(() => { for (let i = 0; i < 5; i++) document.querySelector('.screen-pause [data-secret]').click(); });
   await page.waitForSelector('.screen-test', { timeout: 5000 });
   const testRows = await game(() => ({ missions: document.querySelectorAll('.screen-test .mrow').length, buttons: document.querySelectorAll('.screen-test [data-act="mtest"]').length }));
-  check('five taps on the pause title open the test menu', testRows.missions === 16 && testRows.buttons > 55, JSON.stringify(testRows));
+  check('five taps on the pause title open the test menu', testRows.missions === 16 && testRows.buttons > 85, JSON.stringify(testRows));
   await page.screenshot({ path: join(shots, '16-test-menu.png') });
   await page.locator('.screen-test [data-act="back"]').click();
   await page.locator('[data-act="resume"]').click();
@@ -450,16 +450,53 @@ try {
     const M = __game.missions;
     const was = [M.unlocked, M.records];
     M.unlocked = false;
-    const all = ['petition', 'arrest'].map((id) => {
-      M.records = { azadi: { done: 1 } };
-      return M.state(id);
-    });
+    const chain = ['wedding', 'thief', 'stolen', 'nightrace', 'tail', 'defend', 'azadi', 'petition', 'arrest'];
+    const list = () => {
+      M.refreshMarkers();
+      const map = __game.collectBlips().filter((b) => chain.includes(b.mission)).map((b) => b.mission);
+      const seen = chain.filter((id) => M.markers[id].shown);
+      return map.join() === seen.join() ? map.length : -1;
+    };
     M.records = {};
-    all.push(M.state('petition'));
+    const out = [list()];
+    for (const id of chain) {
+      M.records[id] = { done: 1 };
+      out.push(list());
+    }
     [M.unlocked, M.records] = was;
-    return all.join();
+    M.refreshMarkers();
+    return out.join();
   });
-  check('the case against Shapour opens step by step', order === 'ready,locked,locked', order);
+  check('each chapter of the story appears on the map when the one before is won', order === '1,2,3,4,5,6,7,8,9,9', order);
+  // The free jobs: a level won opens the next one, which pays more and is harder.
+  const levels = await game(() => {
+    const g = __game;
+    const M = g.missions;
+    const was = M.records;
+    M.records = {};
+    const out = {};
+    for (const id of ['race', 'delivery', 'timed', 'heat', 'taxi', 'courier', 'vanet']) {
+      M.openIntro(id);
+      const open = document.querySelectorAll('.lvl:not(:disabled)').length;
+      const pay = document.querySelector('.mission-meta b').textContent;
+      g.resume();
+      M.test(id, 0, 'win', 1);
+      M.openIntro(id);
+      const chips = [...document.querySelectorAll('.lvl')];
+      out[id] = [open, chips.filter((c) => !c.disabled).length, chips.findIndex((c) => c.classList.contains('on')), pay !== document.querySelector('.mission-meta b').textContent].join();
+      g.resume();
+    }
+    M.test('taxi', 0, '', 5);
+    const m = M.active;
+    out.last = [m.level, m.data.stages.length, g.world.hours > 20, m.data.wild].join();
+    M.active.fail('missionAbort');
+    M.records = was;
+    M.lost = null;
+    M.silence();
+    g.world.hours = 12;
+    return out;
+  });
+  check('free jobs have levels: winning one opens the next, which pays more', Object.entries(levels).every(([k, v]) => v === (k === 'last' ? '5,11,true,true' : '1,2,1,true')), JSON.stringify(levels));
   for (const id of ['taxi', 'courier', 'vanet', 'wedding', 'thief', 'stolen', 'nightrace', 'tail', 'defend', 'azadi', 'petition', 'arrest']) {
     await game((id) => {
       const g = __game;
@@ -490,7 +527,7 @@ try {
     check(`${id}: losing offers the save point and goes on at once`, again);
     const money = await game(() => __game.money);
     await game((id) => __game.missions.test(id, 0, 'win'), id);
-    const end = await game((id) => ({ active: __game.missions.activeId, money: __game.money, rec: __game.missions.records[id], stars: document.querySelectorAll('.bm-stars.show svg.on').length, saved: !!__game.missions.saved[id], riding: __game.peds.riding }), id);
+    const end = await game((id) => ({ active: __game.missions.activeId, money: __game.money, rec: __game.missions.bestRun(id), stars: document.querySelectorAll('.bm-stars.show svg.on').length, saved: !!__game.missions.saved[id], riding: __game.peds.riding }), id);
     check(`${id}: winning pays, gives stars and clears the save point`, !end.active && end.money > money && end.rec.stars === 3 && end.stars === 3 && !end.saved && end.riding === 0, JSON.stringify(end));
   }
   await gameSleep(1);
@@ -530,6 +567,39 @@ try {
     return out;
   });
   check('Shapour is caught on foot, handcuffed and put into the police car', caught.runs === 'run' && caught.gave === 'give' && caught.cuffs === 'cuffed' && caught.inCar && caught.wanted === 0, JSON.stringify(caught));
+
+  // The forest at night: every beast turns up, one can be shot, a fire and the morning keep them off.
+  const wild = await game(() => {
+    const g = __game;
+    const out = {};
+    const was = [g.player.x, g.player.z, g.money];
+    const god = g.godMode;
+    g.godMode = true;
+    for (const [kind, x, z, h] of [['wolf', 650, 60, 0], ['boar', 650, 60, 0], ['bear', 650, 60, 0], ['al', 650, 60, 0], ['div', 820, -281, Math.PI]]) {
+      g.beasts.clear();
+      g.world.hours = 23.2;
+      g.player.spawn(x, z, h);
+      g.camRig.yaw = h;
+      for (let i = 0; i < 30; i++) g.update(1 / 60);
+      g.beasts.encounter(kind, true);
+      for (let i = 0; i < 90; i++) g.update(1 / 60);
+      out[kind] = g.beasts.list.filter((b) => b.kind === kind).length;
+      if (kind === 'boar') {
+        const b = g.beasts.list.find((o) => o.kind === 'boar');
+        for (let i = 0; i < 12; i++) g.beasts.hurt(b, 60, 1, 0, true);
+        out.dead = b.state;
+      }
+    }
+    g.world.hours = 12;
+    for (let i = 0; i < 60 * 25 && g.beasts.list.some((b) => out[b.kind]); i++) g.update(1 / 60);
+    out.morning = g.beasts.list.filter((b) => out[b.kind]).length;
+    g.beasts.clear();
+    g.godMode = god;
+    g.player.spawn(was[0], was[1], 0);
+    for (let i = 0; i < 30; i++) g.update(1 / 60);
+    return out;
+  });
+  check('beasts of the forest: all five turn up at night, can be killed, and are gone in the morning', wild.wolf >= 3 && wild.boar && wild.bear && wild.al && wild.div && wild.dead === 'dead' && wild.morning === 0, JSON.stringify(wild));
 
   // The shop defence and the last night: people to fight, and somebody who gives up in the end.
   const fight = await game(() => {

@@ -1,7 +1,7 @@
 import { Mission } from './Mission.js';
 import { formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
-import { MISSIONS, REWARDS } from '../config/tuning.js';
+import { JOBS, MISSIONS, REWARDS } from '../config/tuning.js';
 
 /** Down Ocean Drive over the canal, back over the Palm St bridge and round the Neon Circle. */
 const ROUTE = [
@@ -36,7 +36,8 @@ export class TimedMission extends Mission {
     this.car = this.playerCar('vortex', START.x, START.z, START.h, { color: '#ff9f1c' });
     g.camRig.snapBehind?.(START.h);
     this.index = 0;
-    this.timeLeft = MISSIONS.timed.start;
+    this.haste = JOBS.timed.time[this.level - 1];
+    this.timeLeft = MISSIONS.timed.start * this.haste;
     this.outT = 0;
     this.showTarget();
     g.hud.setObjective(t('objTimed'));
@@ -71,7 +72,7 @@ export class TimedMission extends Mission {
         if (this.index >= ROUTE.length) return this.finish();
         // Bonus time for the next leg.
         const [nx, nz] = ROUTE[this.index];
-        const bonus = Math.round(Math.hypot(nx - cx, nz - cz) / MISSIONS.timed.legSpeed + MISSIONS.timed.legBase);
+        const bonus = Math.round((Math.hypot(nx - cx, nz - cz) / MISSIONS.timed.legSpeed + MISSIONS.timed.legBase) * this.haste * 10) / 10;
         this.timeLeft += bonus;
         g.audio?.play('checkpoint');
         g.hud.toast(`+${bonus}s`, 'good', 900);
@@ -87,7 +88,7 @@ export class TimedMission extends Mission {
 
   finish() {
     const m = MEDALS.find((k) => this.t <= k.time);
-    this.pass(m.prize, { best: this.t, medal: m.key }, `${t(m.key)} · ${formatTime(this.t)}`);
+    this.pass(Math.round(m.prize * JOBS.pay[this.level - 1]), { best: this.t, medal: m.key }, `${t(m.key)} · ${formatTime(this.t)}`);
   }
 }
 

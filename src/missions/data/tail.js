@@ -7,7 +7,7 @@ export default {
   id: 'tail',
   rev: 1,
   color: '#8f7bff',
-  needs: 3,
+  after: 'nightrace',
   name: { fa: 'سایه‌به‌سایه', en: 'The Shadow' },
   line: { fa: 'سیروس را مخفیانه دنبال کن', en: 'Follow the bookkeeper without being noticed' },
   about: {

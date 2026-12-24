@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STORY_MISSIONS } from '../src/missions/data/index.js';
+import { LEVELS, allLevels, atLevel } from '../src/missions/data/levels.js';
+import { JOBS } from '../src/config/tuning.js';
+import { inForest } from '../src/world/Wilds.js';
 import { REMARKS } from '../src/missions/data/remarks.js';
 import { CAST } from '../src/missions/data/people.js';
 import { STEPS } from '../src/missions/steps.js';
@@ -22,9 +25,10 @@ const text = (s) => {
 
 test('every mission file is complete and refers to things that exist', () => {
   const ids = new Set();
-  for (const d of STORY_MISSIONS) {
-    assert.ok(!ids.has(d.id), d.id);
-    ids.add(d.id);
+  for (const d of [...STORY_MISSIONS, ...allLevels().filter((k) => k.level)]) {
+    const key = d.id + (d.level || '');
+    assert.ok(!ids.has(key), key);
+    ids.add(key);
     for (const k of ['name', 'line', 'about', 'starText']) {
       text(d[k].fa);
       assert.ok(d[k].en, `${d.id}.${k}.en`);
@@ -59,11 +63,13 @@ test('every mission file is complete and refers to things that exist', () => {
 });
 
 test('missions start on the pavement and every stop is at a kerb', () => {
-  for (const d of STORY_MISSIONS) {
+  for (const d of [...STORY_MISSIONS, ...allLevels()]) {
     assert.ok(groundHeightAt(...d.start) > 0.05, `${d.id} starts on the road`);
     const stops = d.stages.flatMap((s) => (s.stops ? s.stops.map((o) => o.at) : s.at ? [s.at] : []));
     for (const at of [d.ride.at, ...stops]) {
       const k = kerbStop(roads, ...at);
+      assert.ok(Math.hypot(k.x - at[0], k.z - at[1]) < 14, `${d.id} ${d.level} ${at}: the kerb is far away (${Math.round(k.x)}, ${Math.round(k.z)})`);
+      if (inForest(at[0])) continue; // (beside a track there is no kerb)
       assert.ok(groundHeightAt(k.x, k.z) < 0.05, `${d.id} ${at}: the car is not on the road`);
       assert.ok(groundHeightAt(k.sx, k.sz) > 0.05, `${d.id} ${at}: no pavement`);
     }
@@ -96,7 +102,7 @@ test('stars follow the average result', () => {
 });
 
 test('a save point can be made for every stage and only good ones are taken back', () => {
-  for (const d of STORY_MISSIONS) {
+  for (const d of [...STORY_MISSIONS, ...allLevels()]) {
     for (let n = 1; n < d.stages.length; n++) {
       const s = JSON.parse(JSON.stringify(snapshotAt(roads, d, n)));
       assert.ok(validSnapshot(d, s), `${d.id} ${n}`);
@@ -155,7 +161,6 @@ test('the fights: never too many at once, close to the shop or on the square', (
     }
   }
   const a = STORY_MISSIONS.find((k) => k.id === 'azadi');
-  assert.equal(a.needs, 6);
   for (const s of a.stages.filter((k) => k.do === 'arena')) {
     const men = [...s.men, ...(s.help?.men || [])];
     assert.ok(men.length <= 5);
@@ -217,4 +222,53 @@ test('the car park: two decks that a car can climb to, with a place for every ca
   const { cars } = STORY_MISSIONS.find((d) => d.id === 'stolen').stages.find((s) => s.do === 'search');
   assert.ok(cars.length <= DECK_STALLS.upper.length);
   assert.equal(cars.filter((c) => c.right).length, 1);
+});
+
+test('the story is one chain: every chapter follows the one before it', () => {
+  const story = STORY_MISSIONS.filter((d) => !d.job);
+  assert.deepEqual(story.map((d) => d.id), ['wedding', 'thief', 'stolen', 'nightrace', 'tail', 'defend', 'azadi', 'petition', 'arrest']);
+  assert.equal(story[0].after, undefined);
+  for (let i = 1; i < story.length; i++) assert.equal(story[i].after, story[i - 1].id);
+});
+
+test('free jobs: five levels, each longer or faster, harder and better paid', () => {
+  assert.equal(JOBS.pay.length, JOBS.levels);
+  for (let i = 1; i < JOBS.levels; i++) assert.ok(JOBS.pay[i] > JOBS.pay[i - 1]);
+  const steps = (list, up) => list.every((x, i) => !i || (up ? x >= list[i - 1] : x <= list[i - 1])) && list.at(-1) !== list[0] && list.length === JOBS.levels;
+  assert.ok(steps(JOBS.race.pace, true) && steps(JOBS.race.limit, false) && steps(JOBS.delivery.drops, true) && steps(JOBS.delivery.time, false) && steps(JOBS.delivery.damage, true) && steps(JOBS.timed.time, false) && steps(JOBS.heat.stars, true));
+  const jobs = STORY_MISSIONS.filter((d) => d.job);
+  assert.deepEqual(jobs.map((d) => d.id), Object.keys(LEVELS));
+  for (const d of jobs) {
+    assert.equal(LEVELS[d.id].length, JOBS.levels);
+    assert.equal(atLevel(d, 1), d);
+    let pay = d.pay.base + d.pay.bonus;
+    for (let n = 2; n <= JOBS.levels; n++) {
+      const k = atLevel(d, n);
+      assert.equal(k, atLevel(d, n)); // (made once)
+      assert.ok(k.pay.base + k.pay.bonus > pay, `${d.id} ${n}`);
+      pay = k.pay.base + k.pay.bonus;
+      assert.ok(k.rev !== d.rev && k.level === n);
+      if (d.crates) assert.equal(k.stages.reduce((a, s) => a + (s.do === 'load' ? s.count : 0), 0), d.crates);
+      // A save point of one level is not taken for one of another.
+      assert.ok(!validSnapshot(d, snapshotAt(roads, k, 1)));
+      // Into the forest at night: that is where the beasts are.
+      const wild = k.stages.some((s) => (s.stops || [s]).some((o) => o.at && inForest(o.at[0])));
+      assert.ok(!k.wild || (wild && k.night), `${d.id} ${n}`);
+      if (n === JOBS.levels) assert.ok(k.wild && k.night);
+    }
+  }
+});
+
+test('the orders of the courier can be delivered hot, but not by dawdling', () => {
+  for (const d of allLevels().filter((k) => k.id === 'courier')) {
+    let at = d.ride.at;
+    let len = 0;
+    for (const s of d.stages[1].stops) {
+      // (In the order they are listed: the ones that cool first, first.)
+      len += routeLength(roads, ...at, ...s.at);
+      at = s.at;
+      const warm = 1 - (len / 13 + 4) / s.keep;
+      if (d.level) assert.ok(warm > 0.25 && warm < 0.86, `${d.level} ${s.dish}: ${Math.round(len)} m, ${warm.toFixed(2)} left`);
+    }
+  }
 });

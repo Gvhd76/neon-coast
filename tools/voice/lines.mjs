@@ -3,6 +3,7 @@
 import { LINES } from '../../src/config/dialogue.js';
 import { REMARKS } from '../../src/missions/data/remarks.js';
 import { STORY_MISSIONS } from '../../src/missions/data/index.js';
+import { allLevels } from '../../src/missions/data/levels.js';
 import { PEOPLE } from '../../src/config/names.js';
 
 export function spokenLines() {
@@ -20,6 +21,7 @@ export function spokenLines() {
     for (const k in o) walk(o[k]);
   };
   walk(STORY_MISSIONS);
+  walk(allLevels());
   return out;
 }
 

@@ -120,6 +120,9 @@ export const GUIDES = {
   forestSouth: [['up', 'forest'], ['up', 'mountains']],
 };
 
+/** Places the signposts in the forest point to. */
+export const WAYS = ['camp', 'hut', 'graves', 'cave', 'spring', 'plane'];
+
 const FONT = 'Vazirmatn, Tahoma, sans-serif';
 const HEAVY = '"Vazirmatn Heavy", Vazirmatn, Tahoma, sans-serif';
 const WIDTH = 2048;
@@ -199,6 +202,20 @@ function items(measure) {
     g.fillStyle = '#f3e6c8';
     g.fillText(PLACES.forest, 210, 38, 380);
   });
+  // On the signposts at the tracks: cream on planks.
+  for (const id of WAYS) {
+    const font = `700 34px ${FONT}`;
+    const w = measure(PLACES[id], font) + 36;
+    add(`way_${id}`, w, 56, (g) => {
+      g.fillStyle = '#6b4a30';
+      g.fillRect(0, 0, w, 56);
+      g.fillStyle = 'rgba(40, 24, 12, 0.35)';
+      for (let k = 0; k < 4; k++) g.fillRect(0, 9 + k * 13, w, 1.5);
+      g.font = font;
+      g.fillStyle = '#f3e6c8';
+      g.fillText(PLACES[id], w / 2, 30, w - 14);
+    });
+  }
   // Direction signs: white on green.
   for (const id in GUIDES) {
     const rows = GUIDES[id];
@@ -275,4 +292,4 @@ export function signUV(id) {
 }
 
 /** Every text on the signs (for the tests). */
-export const signTexts = () => [['gate_forest', PLACES.forest], ...Object.keys(STYLES).map((id) => [id, SHOPS[id]]), ...Object.entries(STREETS), ...Object.values(GUIDES).flatMap((rows) => rows.map(([, p]) => [p, PLACES[p]]))];
+export const signTexts = () => [['gate_forest', PLACES.forest], ...WAYS.map((id) => [`way_${id}`, PLACES[id]]), ...Object.keys(STYLES).map((id) => [id, SHOPS[id]]), ...Object.entries(STREETS), ...Object.values(GUIDES).flatMap((rows) => rows.map(([, p]) => [p, PLACES[p]]))];

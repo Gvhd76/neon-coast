@@ -12,7 +12,7 @@ export const GATES = [{ z: -32 }, { z: 208 }];
 export const GATE_HALF = 6;
 /** Half the width of the paved road, of a dirt track. */
 export const ROAD_HALF = 4.2;
-export const TRACK_HALF = 1.7;
+export const TRACK_HALF = 1.9;
 
 const CURB = 0.15;
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -87,13 +87,46 @@ export function landHeight(x, z) {
 
 /** Points the forest road passes through: from Azadi Street up to the lookout, round, and back. */
 const ROAD = [[500, -32], [522, -32], [550, -34], [592, -52], [634, -102], [690, -142], [752, -152], [798, -116], [796, -58], [748, -18], [700, 26], [724, 84], [786, 112], [804, 170], [762, 220], [702, 226], [648, 184], [596, 186], [550, 206], [522, 208], [500, 208]];
+/**
+ * The dirt tracks. Each begins and ends on the road, on an earlier track or in a clearing, so that
+ * together they make loops: in the north, through the middle, along the foot of the mountains and in
+ * the south.
+ */
 const TRACKS = [
   [[671, -131], [664, -168], [690, -206], [668, -250], [628, -276]],
   [[748, 222], [742, 256], [704, 276], [668, 300]],
+  // West of the northern clearing, past the charcoal burners' camp.
+  [[592, -52], [574, -98], [562, -148], [570, -204], [592, -250], [614, -274]],
+  // Up to the cave in the north-east, and the way to it from the lookout side.
+  [[690, -206], [738, -220], [782, -252], [812, -290]],
+  [[752, -152], [774, -186], [784, -222], [782, -252]],
+  // The northern edge.
+  [[628, -290], [664, -316], [722, -326], [774, -314], [812, -296]],
+  // Through the middle, from one arm of the road to the other.
+  [[634, -102], [654, -52], [642, 6], [654, 62], [638, 122], [648, 184]],
+  [[642, 6], [600, 14], [568, 56], [560, 118], [574, 164], [596, 186]],
+  // Past the abandoned hut.
+  [[654, 62], [622, 74], [598, 68], [568, 56]],
+  [[700, 26], [698, 62], [676, 92], [646, 94]],
+  // Under the mountains.
+  [[748, -18], [798, 6], [828, 48], [824, 92], [786, 112]],
+  [[804, 170], [834, 214], [826, 266], [784, 300], [732, 312], [672, 306]],
+  // The south-west, past the old graves.
+  [[648, 184], [632, 236], [596, 262], [574, 296]],
+  [[574, 306], [608, 328], [648, 308]],
+  [[550, 206], [554, 240], [596, 262]],
 ];
 export const LOOKOUT = { x: 811, z: -106, r: 13 };
 /** Clearings at the ends of the tracks, each with a shelter. */
 export const CLEARINGS = [{ x: 620, z: -282, r: 13 }, { x: 660, z: 304, r: 12 }];
+/** Lonely places on the tracks; what is there is built in Forest.js. */
+export const HAUNTS = [
+  { id: 'hut', x: 610, z: 82, r: 13 },
+  { id: 'graves', x: 568, z: 302, r: 11 },
+  { id: 'cave', x: 822, z: -298, r: 11 },
+  { id: 'camp', x: 552, z: -152, r: 13 },
+];
+const OPEN = [...CLEARINGS, ...HAUNTS];
 
 /** A smooth curve through the points, one sample per metre: [[x, z], ...]. */
 function curve(pts) {
@@ -123,9 +156,9 @@ function curve(pts) {
 export const FOREST_ROAD = curve(ROAD);
 export const FOREST_TRACKS = TRACKS.map(curve);
 
-/** Height along a path: the land under it, evened out, `ends` pinned where given. */
-function profile(path, half, ends) {
-  let y = path.map(([x, z]) => landHeight(Math.max(x, FOREST.x0), z));
+/** Height along a path: the land under it, evened out, `ends` pinned (over `ease` metres) where given. */
+function profile(path, half, ends, ease = [22, 70], under = landHeight) {
+  let y = path.map(([x, z]) => under(Math.max(x, FOREST.x0), z));
   for (let pass = 0; pass < 3; pass++) {
     const sum = [0];
     for (const v of y) sum.push(sum[sum.length - 1] + v);
@@ -137,10 +170,25 @@ function profile(path, half, ends) {
   }
   const n = y.length - 1;
   return y.map((v, i) => {
-    if (ends[0] !== null) v = ends[0] + (v - ends[0]) * smooth(22, 70, i);
-    if (ends[1] !== null) v = ends[1] + (v - ends[1]) * smooth(22, 70, n - i);
+    if (ends[0] !== null) v = ends[0] + (v - ends[0]) * smooth(...ease, i);
+    if (ends[1] !== null) v = ends[1] + (v - ends[1]) * smooth(...ease, n - i);
     return v;
   });
+}
+
+/** Nowhere steeper than `g`, from either end (steeper only if the ends lie too far apart for that). */
+function gentle(y, g) {
+  const n = y.length - 1;
+  const k = Math.max(g, (Math.abs(y[n] - y[0]) / n) * 1.15);
+  const [a, b] = [y[0], y[n]];
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  // What can be reached from both ends, then no step greater than k either way.
+  y = y.map((v, i) => clamp(clamp(v, a - k * i, a + k * i), b - k * (n - i), b + k * (n - i)));
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 1; i < n; i++) y[i] = clamp(y[i], y[i - 1] - k, y[i - 1] + k);
+    for (let i = n - 1; i > 0; i--) y[i] = clamp(y[i], y[i + 1] - k, y[i + 1] + k);
+  }
+  return y;
 }
 
 // ---- The height map --------------------------------------------------------------------------------
@@ -180,9 +228,11 @@ export function wilds() {
   };
   const roadY = profile(FOREST_ROAD, 40, [0, 0]);
   const heightAt = (px, pz) => sample(H, px, pz);
-  const trackYs = FOREST_TRACKS.map((t) => profile(t, 14, [null, null]));
-  FOREST_TRACKS.forEach((t, k) => flatten(t, trackYs[k], 4, 14));
-  for (const c of CLEARINGS) flatten([[c.x, c.z]], [heightAt(c.x, c.z)], c.r + 1, c.r + 16);
+  // The road first (and once more at the end, over everything), then one track after the other, each
+  // from the height of what it branches off.
+  flatten(FOREST_ROAD, roadY, 10.5, 27);
+  for (const c of OPEN) flatten([[c.x, c.z]], [heightAt(c.x, c.z)], c.r + 1, c.r + 16);
+  for (const t of FOREST_TRACKS) flatten(t, gentle(profile(t, 16, [heightAt(...t[0]), heightAt(...t[t.length - 1])], [6, 40], heightAt), 0.2), 4, 14);
   // The lookout is level with the road beside it.
   let best = 0;
   FOREST_ROAD.forEach(([x, z], k) => {
@@ -229,7 +279,17 @@ export function wilds() {
   // Every track starts at the road and ends in its clearing.
   const all = FOREST_TRACKS.flat();
   const putT = stamp(all, 1);
-  for (const c of CLEARINGS) putT(c.x, c.z, c.r - 5, null);
+  for (const c of OPEN) {
+    putT(c.x, c.z, c.r - 5, null);
+    // No ruts there (the fourth channel fades them out).
+    for (let j = -22; j <= 22; j++) {
+      for (let i = -22; i <= 22; i++) {
+        const n = Math.floor(c.x + i - x0) + Math.floor(c.z + j - z0) * w;
+        const d = Math.hypot(i, j) - c.r;
+        if (mask[n * 4 + 3] !== undefined && d < 5) mask[n * 4 + 3] = Math.min(mask[n * 4 + 3], Math.max(0, d * 51));
+      }
+    }
+  }
   land = { H, mask, roadY };
   return land;
 }
@@ -294,9 +354,9 @@ export function forestTrees() {
       const wood = noise(px / 47 + 20, pz / 47) * 0.75 + noise(px / 17, pz / 17 + 31) * 0.25;
       const edge = smooth(520, 560, px);
       if (hash(i + 31, j + 57) > 0.12 + (0.35 + 0.65 * smooth(0.25, 0.55, wood)) * (0.45 + 0.55 * edge)) continue;
-      if (forestRoadDistance(px, pz) < 8.5 || trackDistance(px, pz) < 3.6) continue;
+      if (forestRoadDistance(px, pz) < 8.5 || trackDistance(px, pz) < 4.2) continue;
       if (Math.hypot(px - LOOKOUT.x, pz - LOOKOUT.z) < LOOKOUT.r + 4) continue;
-      if (CLEARINGS.some((c) => Math.hypot(px - c.x, pz - c.z) < c.r + 1)) continue;
+      if (OPEN.some((c) => Math.hypot(px - c.x, pz - c.z) < c.r + 1)) continue;
       const high = smooth(14, 46, landHeight(px, pz));
       const kind = hash(i + 7, j + 3) < 0.22 + 0.62 * high ? 1 : 0;
       out.push({ x: px, z: pz, kind, s: (kind ? 0.8 : 0.85) + hash(i, j) * 0.65, r: hash(i + 5, j + 11) * 6.283, solid: px < LIMITS.x1 + 3 && pz > LIMITS.z0 - 3 && pz < LIMITS.z1 + 3 });
@@ -322,32 +382,134 @@ export function forestLane(rnd, near) {
 
 // ---- Finding the way -----------------------------------------------------------------------------------
 
-/** Nearest sample of the forest road. */
-function nearestOnRoad(x, z) {
+/**
+ * The road and the tracks as one net: a node every few metres, joined where a track meets the road,
+ * another track or a clearing. nodes: [{ x, z, to: [[node, cost], ...] }].
+ */
+let net = null;
+export function forestNet() {
+  if (net) return net;
+  const nodes = [];
+  const join = (a, b, k) => {
+    const d = Math.hypot(nodes[a].x - nodes[b].x, nodes[a].z - nodes[b].z) * k;
+    nodes[a].to.push([b, d]);
+    nodes[b].to.push([a, d]);
+  };
+  const ends = [];
+  const lay = (path, k) => {
+    const first = nodes.length;
+    for (let i = 0; ; i = Math.min(path.length - 1, i + 6)) {
+      nodes.push({ x: path[i][0], z: path[i][1], dirt: k > 1, to: [] });
+      const n = nodes.length - 1;
+      if (n > first) join(n - 1, n, k);
+      if (i === path.length - 1) break;
+    }
+    return [first, nodes.length - 1];
+  };
+  const [gate0, gate1] = lay(FOREST_ROAD, 1);
+  // (A track takes longer than the road.)
+  for (const t of FOREST_TRACKS) {
+    const span = lay(t, 1.7);
+    ends.push([span[0], span], [span[1], span]);
+  }
+  for (const c of OPEN) {
+    nodes.push({ x: c.x, z: c.z, dirt: true, to: [] });
+    const n = nodes.length - 1;
+    ends.push([n, [n, n], c.r + 6]);
+  }
+  for (const [n, [a, b], reach = 9] of ends) {
+    let best = -1;
+    let bd = reach;
+    nodes.forEach((o, k) => {
+      if (k >= a && k <= b) return;
+      const d = Math.hypot(o.x - nodes[n].x, o.z - nodes[n].z);
+      if (d < bd) (bd = d), (best = k);
+    });
+    if (best >= 0) join(n, best, 1.7);
+  }
+  net = { nodes, gates: [gate0, gate1] };
+  return net;
+}
+
+/** The node of the net nearest to a point. */
+export function nearestNode(x, z) {
+  const { nodes } = forestNet();
   let k = 0;
   let bd = 1e9;
-  FOREST_ROAD.forEach(([a, b], i) => {
-    const d = (a - x) ** 2 + (b - z) ** 2;
+  for (let i = 0; i < nodes.length; i++) {
+    const d = (nodes[i].x - x) ** 2 + (nodes[i].z - z) ** 2;
     if (d < bd) (bd = d), (k = i);
-  });
+  }
   return k;
 }
+
+/** Cheapest ways from node `a` to every other one: { cost, back }. The last few are kept. */
+const known = new Map();
+function waysFrom(a) {
+  const had = known.get(a);
+  if (had) return had;
+  const { nodes } = forestNet();
+  const cost = new Float64Array(nodes.length).fill(Infinity);
+  const back = new Int32Array(nodes.length).fill(-1);
+  cost[a] = 0;
+  // (Few roads branch off: a sorted list of what is still open is short.)
+  const open = [a];
+  while (open.length) {
+    const n = open.pop();
+    for (const [m, d] of nodes[n].to) {
+      const c = cost[n] + d;
+      if (c >= cost[m]) continue;
+      if (cost[m] < Infinity) {
+        const i = open.indexOf(m);
+        if (i >= 0) open.splice(i, 1);
+      }
+      cost[m] = c;
+      back[m] = n;
+      let i = open.length;
+      while (i > 0 && cost[open[i - 1]] < c) i--;
+      open.splice(i, 0, m);
+    }
+  }
+  const w = { cost, back };
+  if (known.size > 24) known.delete(known.keys().next().value);
+  known.set(a, w);
+  return w;
+}
 const between = (a, b) => {
+  const { nodes } = forestNet();
+  const { back } = waysFrom(a);
   const out = [];
-  const s = a < b ? 6 : -6;
-  for (let k = a; s > 0 ? k < b : k > b; k += s) out.push(FOREST_ROAD[k].slice());
-  out.push(FOREST_ROAD[b].slice());
-  return out;
+  for (let n = b; n >= 0; n = n === a ? -1 : back[n]) out.push([nodes[n].x, nodes[n].z]);
+  return out.reverse();
 };
-/** Way along the forest road between two points in the forest. */
-export const forestWay = (x0, z0, x1, z1) => [...between(nearestOnRoad(x0, z0), nearestOnRoad(x1, z1)), [x1, z1]];
+/** Way along the road and the tracks between two points in the forest. */
+export const forestWay = (x0, z0, x1, z1) => [...between(nearestNode(x0, z0), nearestNode(x1, z1)), [x1, z1]];
 /**
  * Way from a point in the forest to the city, by the gate that is the shorter way to (tx, tz):
  * the points up to the end of the road in Alborz Street.
  */
 export function wayOut(x, z, tx, tz) {
-  const k = nearestOnRoad(x, z);
-  const n = FOREST_ROAD.length - 1;
-  const cost = (end) => Math.abs(end - k) + Math.abs(FOREST_ROAD[end][0] - tx) + Math.abs(FOREST_ROAD[end][1] - tz);
-  return between(k, cost(0) <= cost(n) ? 0 : n);
+  const { nodes, gates } = forestNet();
+  const k = nearestNode(x, z);
+  const { cost } = waysFrom(k);
+  const all = gates.map((n) => cost[n] + Math.abs(nodes[n].x - tx) + Math.abs(nodes[n].z - tz));
+  return between(k, all[0] <= all[1] ? gates[0] : gates[1]);
+}
+
+/** A place to stop on the road or a track near a point, with the heading of the way there. */
+export function forestStop(x, z) {
+  const { nodes } = forestNet();
+  const n = nodes[nearestNode(x, z)];
+  const o = nodes[n.to[0][0]];
+  let h = Math.atan2(o.x - n.x, o.z - n.z);
+  let { x: px, z: pz } = n;
+  const open = OPEN.find((c) => c.x === n.x && c.z === n.z);
+  if (open) {
+    // Where the track comes into the open, not among what stands in the middle of it.
+    const d = Math.min(Math.hypot(o.x - n.x, o.z - n.z), open.r - 2.5);
+    px += Math.sin(h) * d;
+    pz += Math.cos(h) * d;
+  }
+  if (Math.sin(h) < 0) h += Math.PI;
+  return { x: px, z: pz, h, half: n.dirt ? TRACK_HALF : ROAD_HALF };
 }

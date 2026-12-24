@@ -7,7 +7,7 @@ export default {
   id: 'defend',
   rev: 1,
   color: '#2fc79a',
-  needs: 4,
+  after: 'tail',
   selfDefence: true, // پلیس برای این درگیری دنبال تو نمی‌آید
   traffic: 0.35,
   armour: 0.6, // چه سهمی از ضربه‌ها به تو می‌رسد

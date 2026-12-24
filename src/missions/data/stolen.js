@@ -7,7 +7,7 @@ export default {
   id: 'stolen',
   rev: 1,
   color: '#4fb8ff',
-  needs: 2,
+  after: 'thief',
   name: { fa: 'ماشین دزدی', en: 'The Stolen Car' },
   line: { fa: 'ماشین نسرین را پیدا کن و سالم برگردان', en: 'Find the stolen car and bring it back unharmed' },
   about: {

@@ -286,10 +286,21 @@ export const VEST = {
 
 // ------------------------------------------------------------------ مأموریت‌ها / missions
 export const MISSIONS = {
-  race: { limit: 240, aiPace: 0.54 }, // aiPace: rivals' share of their top speed
+  race: { aiPace: 0.54 }, // aiPace: rivals' share of their top speed
   delivery: { legBase: 20, legSpeed: 8.6, startBonus: 12, softHit: 2.5, damage: 4.5 },
   timed: { start: 15, legSpeed: 15, legBase: 1.8, gold: 68, silver: 82 },
-  heat: { stars: 3, limit: 180 },
+};
+
+// ------------------------------------------------------------------ مرحله‌های شغل‌های آزاد / levels of the free jobs
+//  هر شغل پنج مرحله دارد. مسیرها و مسافرهای تاکسی، پیک و وانت در src/missions/data/levels.js است.
+//  Each free job has five levels; one number for each. (Routes of taxi, courier and pickup: levels.js.)
+export const JOBS = {
+  levels: 5,
+  pay: [1, 1.5, 2.1, 2.9, 4], // دستمزد نسبت به مرحله‌ی اول
+  race: { pace: [1, 1.05, 1.1, 1.15, 1.2], limit: [240, 230, 220, 210, 200] }, // سرعت رقیب‌ها، وقت مسابقه
+  delivery: { drops: [3, 3, 4, 5, 6], time: [1, 0.93, 0.88, 0.83, 0.78], damage: [1, 1.2, 1.4, 1.6, 1.8] },
+  timed: { time: [1, 0.955, 0.91, 0.87, 0.835] },
+  heat: { stars: [3, 3, 4, 4, 5], limit: [180, 150, 190, 160, 190] },
 };
 
 // ------------------------------------------------------------------ ماموریت‌های داستانی / story missions
@@ -446,4 +457,29 @@ export const LOOK = {
   shadowAhead: 0.3, // how far the shadows' area lies ahead of the player, share of its size   سایه‌ها جلوتر از بازیکن
   bloomFrom: [1.75, 0.95], // brightness that starts to glow, by day and by night: lamps and neon only   از چه روشنایی‌ای بدرخشد (روز، شب)
   bloom: [0.18, 0.5], // how much it glows, by day and by night   شدت درخشش
+};
+
+/** The animals of the forest, and what lies in wait there at night. (Speeds in m/s, damage in % of health.) */
+export const BEASTS = {
+  max: 9, // at once, all kinds together
+  night: 0.62, // from this darkness on it is their time (0 day .. 1 night)
+  first: [9, 16], // seconds from entering the forest at night to the first encounter: at least, and up to so much more
+  pause: [24, 34], // and between two encounters
+  gone: 95, // further away than this they are taken off
+  fire: 13, // nothing comes nearer to a burning fire than this
+  mist: 0.42, // how much nearer the fog comes in the forest at night
+  // health, speeds [walk, run], bite [damage, reach, seconds between], headshot = times the damage
+  wolf: { health: 48, speed: [1.5, 8.1], bite: [8, 1.25, 1.5], car: 14 },
+  boar: { health: 85, speed: [1.1, 8.6], bite: [15, 1.2, 2.4], car: 40, knock: 0.7 },
+  bear: { health: 290, speed: [1.2, 7.0], bite: [24, 1.75, 1.9], car: 60, knock: 0.45 },
+  al: { health: 70, speed: [1.3, 7.6], bite: [13, 1.2, 9], car: 0 },
+  div: { health: 680, speed: [1.6, 6.3], bite: [31, 2.0, 2.3], car: 130, knock: 0.6 },
+  deer: { health: 40, speed: [1.1, 10.5] },
+  fox: { health: 18, speed: [1.2, 9.5] },
+  headshot: 3, // times the damage for a bullet to the head
+  // How likely each is (div only from `divAt` on, hours).
+  odds: { wolf: 5, boar: 2.6, bear: 2, al: 2.6, div: 1.7 },
+  divAt: [22.5, 4],
+  divReward: 2500,
+  pack: [3, 4],
 };

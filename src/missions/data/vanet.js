@@ -7,7 +7,7 @@ export default {
   id: 'vanet',
   rev: 1,
   color: '#4b8bff',
-  needs: 0,
+  job: true, // شغل آزاد با چند مرحله (levels.js)
   name: { fa: 'بار وانت آبی', en: 'The Blue Pickup' },
   line: { fa: 'بار شکستنی را از بازار به ستارخان ببر', en: 'A fragile load from the bazaar to Sattarkhan' },
   about: {

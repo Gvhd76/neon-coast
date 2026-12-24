@@ -2,7 +2,7 @@ import { Mission } from './Mission.js';
 import { PathFollower, steerTo, steerBack, speedControl, obstacleAhead } from '../ai/Driver.js';
 import { clamp, lerp, wrapAngle, formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
-import { MISSIONS, REWARDS } from '../config/tuning.js';
+import { JOBS, MISSIONS, REWARDS } from '../config/tuning.js';
 
 const TMP = { x: 0, z: 0 };
 const TMP2 = { x: 0, z: 0 };
@@ -137,7 +137,7 @@ export class RaceMission extends Mission {
       if (this.outT > 12) return this.fail('failLeftCar');
     }
     if (this.car.wrecked) return this.fail('failWrecked');
-    if (this.t > MISSIONS.race.limit) return this.fail('failTime');
+    if (this.t > JOBS.race.limit[this.level - 1]) return this.fail('failTime');
     // AI racers.
     const pp = this.progressOf(this.cpIndex, this.car.x, this.car.z);
     for (const r of this.racers) this.driveRacer(r, dt, pp);
@@ -175,7 +175,7 @@ export class RaceMission extends Mission {
     let az = la.z + Math.sin(v.h) * r.off;
     const far = r.f.lookahead(v, 16 + v.speed * 1.45, TMP2);
     const turn = Math.abs(wrapAngle(Math.atan2(far.x - v.x, far.z - v.z) - v.h));
-    const top = v.spec.maxSpeed * MISSIONS.race.aiPace * r.skill;
+    const top = v.spec.maxSpeed * MISSIONS.race.aiPace * JOBS.race.pace[this.level - 1] * r.skill;
     let desired = lerp(top, 10, clamp(turn / 0.95, 0, 1));
     // Rubber band: ease off when far ahead of the player, push when far behind.
     const gap = this.progressOf(r.cp, v.x, v.z) - playerProgress;
@@ -224,7 +224,7 @@ export class RaceMission extends Mission {
     const place = this.finished + 1;
     this.clearTarget();
     if (place > 3) return this.fail('failRaceLost');
-    const prize = PRIZES[place - 1];
+    const prize = Math.round(PRIZES[place - 1] * JOBS.pay[this.level - 1]);
     this.pass(prize, { best: this.t, place }, `${t('place' + place)} · ${formatTime(this.t)}`);
   }
 

@@ -62,7 +62,7 @@ export class World {
     this.ocean.update(dt, this.time, this.sky, this.engine.camera.position.x);
     this.city.update(dt, this.time, camPos.x, camPos.z, q);
     this.props.update(dt, camPos.x, camPos.z, q);
-    this.forest.update(this.engine.camera, q, this.sky);
+    this.forest.update(this.engine.camera, q, this.sky, this.time);
     this.engine.renderer.toneMappingExposure = this.sky.exposure();
   }
 }

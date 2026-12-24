@@ -4,6 +4,7 @@ import { foliage, crownLumps } from './Props.js';
 import { signUV } from './Signs.js';
 import { makeCircle, makeOBB } from '../physics/Collision.js';
 import { FOREST, GRID, MASK, GATES, GATE_HALF, ROAD_HALF, TRACK_HALF, LOOKOUT, CLEARINGS, FOREST_ROAD, wilds, landHeight, forestHeight, forestRoadDistance, trackDistance, forestTrees } from './Wilds.js';
+import { buildHaunts, Fires } from './ForestPlaces.js';
 import { FOREST_LOOK as F, LOOK } from '../config/tuning.js';
 
 const TAR = new THREE.Color(LOOK.asphalt).toArray(); // the road up is of the same asphalt as the city's
@@ -358,6 +359,8 @@ export class Forest {
         S.quad([x, 5.7, g.z + w], [x, 5.7, g.z - w], [x, 6.7, g.z - w], [x, 6.7, g.z + w], white, [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]]);
       }
     }
+    buildHaunts(b, S, this.physics);
+    this.fires = new Fires(this.group, this.mats.tex.glow);
     this.signs = new THREE.Mesh(S.build(), this.mats.signs);
     this.signs.matrixAutoUpdate = false;
     this.group.add(this.signs);
@@ -378,6 +381,7 @@ export class Forest {
       const lx = x + nx * (ROAD_HALF + 2);
       const lz = z + nz * (ROAD_HALF + 2);
       if (Math.hypot(lx - LOOKOUT.x, lz - LOOKOUT.z) < LOOKOUT.r - 1) continue;
+      if (trackDistance(lx, lz) < TRACK_HALF + 1.5) continue; // (not in the mouth of a track)
       this.props.add('lamp', lx, lz, Math.atan2(-nx, -nz));
     }
     for (const [dx, dz, r] of [[-3, 9, 2.6], [4, 9.5, 3.4]]) this.props.add('bench', LOOKOUT.x + dx, LOOKOUT.z + dz, r);
@@ -398,7 +402,7 @@ export class Forest {
     this.places.castShadow = on;
   }
 
-  update(camera, quality, sky) {
+  update(camera, quality, sky, time) {
     this.camera = camera;
     this.haze.value = Math.min(0.97, F.haze + sky.night * 0.12 + (sky.overcast || 0) * 0.42);
     const p = camera.position;
@@ -406,6 +410,7 @@ export class Forest {
     const here = p.x > FOREST.x0 - quality.drawDistance;
     for (const t of this.tiles) t.visible = here;
     this.places.visible = p.x > FOREST.x0 - 150;
+    this.fires.update(time, sky.night, p);
     if (!here) {
       for (const m of [...this.near, ...this.far, ...this.plants]) m.visible = false;
       this.at = null;
@@ -740,6 +745,9 @@ vec3 landBump;`,
     float side = (way.b * 255.0 - 128.0) / 42.0;
     float aa = max(fwidth(vLand.x) + fwidth(vLand.z), 0.03) * 0.6;
     vec3 dirt = mix(vec3(0.155, 0.108, 0.064), vec3(0.270, 0.205, 0.130), fine.r * 0.6 + fine.g * 0.4);
+    // Two ruts, darker and damper, and what is left of the grass between them.
+    dirt *= 1.0 - 0.30 * (1.0 - smoothstep(0.16, 0.42, abs(t - 0.95 + (mid.b - 0.5) * 0.5))) * (0.6 + 0.8 * fine.r) * way.a;
+    dirt = mix(dirt, moss * 1.15, smoothstep(0.03, 0.16, t) * (1.0 - smoothstep(0.30, 0.62, t + (fine.g - 0.5) * 0.7)) * 0.75 * way.a);
     c = mix(c, dirt, 1.0 - smoothstep(${(TRACK_HALF - 0.4).toFixed(2)}, ${(TRACK_HALF + 0.6).toFixed(2)}, t + (fine.g - 0.5) * 1.3));
     c = mix(c, dirt * 1.05, 1.0 - smoothstep(${(ROAD_HALF + 0.9).toFixed(2)}, ${(ROAD_HALF + 2.0).toFixed(2)}, d + (fine.r - 0.5) * 1.6));
     float road = 1.0 - smoothstep(${ROAD_HALF.toFixed(2)} - aa, ${ROAD_HALF.toFixed(2)} + aa, d);

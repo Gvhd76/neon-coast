@@ -8,7 +8,7 @@ export default {
   id: 'taxi', // نماد نقشه هم همین اسم را دارد (src/ui/Symbols.js)
   rev: 1, // با تغییر مراحل یکی زیادش کن تا ایست‌های ذخیره‌شده‌ی قدیمی کنار گذاشته شوند
   color: '#ffc21a',
-  needs: 0,
+  job: true, // شغل آزاد با چند مرحله (levels.js)
   name: { fa: 'مسافرکشی', en: 'City Taxi' },
   line: { fa: 'سه مسافر را نرم و به‌موقع برسان', en: 'Take three passengers, smoothly and on time' },
   about: {

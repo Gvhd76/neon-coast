@@ -16,6 +16,8 @@ const BAKED = {
   hit: [0.25, 2, 1], 'mark-hit': [0.06, 1], 'mark-kill': [0.2, 1], 'mark-head': [0.32, 1], ricochet: [0.3, 3, 1],
   reload: [0.25, 1, 1], empty: [0.1, 1], magout: [0.25, 1, 1], magin: [0.2, 1, 1], rack: [0.3, 1, 1], bolt: [0.45, 1, 1], shell: [0.18, 1, 1], pump: [0.3, 1, 1],
   tink: [0.16, 3, 1], hulldrop: [0.12, 1, 1], magdrop: [0.17, 1, 1], swish: [0.26, 1, 1], punch: [0.22, 1, 1], bat: [0.25, 1, 1], plate: [0.4, 2, 1], hull: [0.45, 2, 1],
+  howl: [3, 3, 1], growl: [1.1, 3, 1], yip: [0.4, 2, 1], bite: [0.35, 2, 1], roar: [1.9, 2, 1], squeal: [0.8, 2, 1], al: [1.7, 2, 1], whisper: [1.8, 2, 1],
+  divroar: [2.6, 2, 1], divbreath: [2.4, 1, 1], stomp: [0.4, 2, 1], heart: [0.42, 1], owl: [1.5, 2, 1], twig: [0.25, 3, 1],
   'step-hard': [0.12, 4, 1], 'step-sand': [0.16, 3, 1], 'step-wood': [0.16, 3, 1],
 };
 // The guns (see SOUND): from close by, and what is left of the shot from far away.
@@ -26,6 +28,7 @@ for (const [id, S] of Object.entries(SOUND)) {
   BAKED[`${id}-far`] = [Math.max(S.tail[1] * 2 + 0.12, S.crack[1] * 4 + 0.25), 2, 1];
 }
 
+const FAR = { howl: 170, roar: 120, divroar: 150, al: 100, owl: 90, squeal: 80, divbreath: 60 }; // how far some are heard
 const WRITTEN = new Map(); // the loops of Loops.js, once written
 
 function write(make, rate) {
@@ -818,6 +821,62 @@ export class AudioSystem {
     vib.stop(t + len + 0.05);
   }
 
+  /**
+   * The throat of an animal: a rough tone whose pitch follows `curve` ([seconds, Hz], ...) through a
+   * few resonances `form` ([Hz, sharpness, level], ...), hoarse by `rasp` (0..1), `shake` Hz of flutter.
+   */
+  throat(out, t, { curve, form, vol = 0.5, rasp = 0.3, shake = 0, type = 'sawtooth', attack = 0.05 }) {
+    const ctx = this.ctx;
+    const end = curve[curve.length - 1][0];
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.setValueAtTime(vol, t + end * 0.62);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + end);
+    g.connect(out);
+    const src = ctx.createGain();
+    for (const k of [1, 1.012]) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      curve.forEach(([at, f], i) => (i ? o.frequency.exponentialRampToValueAtTime(f * k, t + at) : o.frequency.setValueAtTime(f * k, t)));
+      o.connect(src);
+      o.start(t);
+      o.stop(t + end + 0.05);
+    }
+    if (shake) {
+      // The flutter of a growl: loud and soft many times a second.
+      const lfo = ctx.createOscillator();
+      const d = ctx.createGain();
+      lfo.type = 'triangle';
+      lfo.frequency.setValueAtTime(shake * 1.15, t);
+      lfo.frequency.linearRampToValueAtTime(shake * 0.85, t + end);
+      src.gain.value = 0.6;
+      d.gain.value = 0.5;
+      lfo.connect(d).connect(src.gain);
+      lfo.start(t);
+      lfo.stop(t + end + 0.05);
+    }
+    if (rasp) {
+      const n = ctx.createBufferSource();
+      n.buffer = this.noise;
+      n.loop = true;
+      const ng = ctx.createGain();
+      ng.gain.value = rasp * 1.6;
+      n.connect(ng).connect(src);
+      n.start(t, Math.random());
+      n.stop(t + end + 0.05);
+    }
+    for (const [f, q, v] of form) {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = f * (0.95 + Math.random() * 0.1);
+      bp.Q.value = q;
+      const bg = ctx.createGain();
+      bg.gain.value = v;
+      src.connect(bp).connect(bg).connect(g);
+    }
+  }
+
   tone(out, t, freq, dur, type = 'sine', vol = 0.3, attack = 0.005, freqEnd = null) {
     const ctx = this.ctx;
     const o = ctx.createOscillator();
@@ -859,7 +918,7 @@ export class AudioSystem {
   play(name, x, z, vol = 1) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     if (SOUND[name]?.crack) return this.gunshot(name, x, z, vol);
-    const far = name === 'explosion' ? 220 : name === 'horn' || name === 'alarm' ? 90 : name === 'hull' ? 130 : name === 'tink' || name === 'hulldrop' || name === 'magdrop' ? 22 : 60;
+    const far = name === 'explosion' ? 220 : name === 'horn' || name === 'alarm' ? 90 : name === 'hull' ? 130 : FAR[name] || name === 'tink' || name === 'hulldrop' || name === 'magdrop' ? 22 : 60;
     this.sound(name, this.spatial(x, z, vol, far));
   }
 
@@ -1084,6 +1143,79 @@ export class AudioSystem {
         // Rounds through the thin skin of a helicopter.
         this.noiseBurst(out, t, 0.06, 'bandpass', 2600, 1.2, 0.8, 0.001);
         for (const [f, v] of [[640, 0.22], [1480, 0.12], [2350, 0.07]]) this.tone(out, t, f * (0.95 + Math.random() * 0.1), 0.28, 'triangle', v, 0.001);
+        break;
+      case 'howl': {
+        const f = 300 + Math.random() * 70;
+        this.throat(out, t, { curve: [[0, f * 0.72], [0.45, f * 1.45], [1.1, f * 1.55], [1.9, f * 1.4], [2.7, f * 0.8]], form: [[480, 2.4, 1.1], [980, 4, 0.55], [1900, 5, 0.12]], vol: 0.42, rasp: 0.02, type: 'triangle', attack: 0.22 });
+        const e = f * 1.26;
+        this.throat(out, t + 0.5, { curve: [[0, e * 0.8], [0.5, e * 1.3], [1.4, e * 1.22], [2.2, e * 0.75]], form: [[620, 3, 0.8], [1250, 5, 0.3]], vol: 0.16, rasp: 0.02, type: 'triangle', attack: 0.3 });
+        break;
+      }
+      case 'growl': {
+        const f = 62 + Math.random() * 22;
+        this.throat(out, t, { curve: [[0, f], [0.4, f * 1.25], [1.0, f * 0.85]], form: [[260, 1.6, 1.2], [620, 2.4, 1], [1450, 3, 0.45], [2600, 3, 0.16]], vol: 0.75, rasp: 0.4, shake: 27, attack: 0.09 });
+        break;
+      }
+      case 'yip': {
+        const f = 620 + Math.random() * 200;
+        this.throat(out, t, { curve: [[0, f], [0.07, f * 1.7], [0.3, f * 0.75]], form: [[1100, 2, 1], [2300, 3, 0.5]], vol: 0.5, rasp: 0.1, attack: 0.012 });
+        break;
+      }
+      case 'bite':
+        this.throat(out, t, { curve: [[0, 130], [0.12, 210], [0.3, 90]], form: [[420, 1.6, 1.2], [1200, 2.2, 0.9], [2700, 3, 0.3]], vol: 0.8, rasp: 0.6, shake: 34, attack: 0.012 });
+        this.noiseBurst(out, t + 0.06, 0.04, 'bandpass', 2400, 1.6, 0.6, 0.001);
+        this.noiseBurst(out, t + 0.07, 0.12, 'lowpass', 700, 1, 0.5, 0.004);
+        break;
+      case 'roar':
+        this.throat(out, t, { curve: [[0, 74], [0.35, 128], [1.0, 112], [1.8, 58]], form: [[330, 1.3, 1.3], [720, 1.8, 1.1], [1500, 2.6, 0.5], [2800, 3, 0.2]], vol: 0.85, rasp: 0.7, shake: 22, attack: 0.12 });
+        break;
+      case 'squeal': {
+        const f = 420 + Math.random() * 120;
+        this.throat(out, t, { curve: [[0, f * 0.5], [0.1, f * 1.9], [0.45, f * 1.6], [0.7, f * 0.5]], form: [[900, 1.6, 1], [1900, 2.4, 0.8], [3200, 3, 0.3]], vol: 0.55, rasp: 0.55, shake: 41, attack: 0.02 });
+        this.throat(out, t, { curve: [[0, 90], [0.6, 60]], form: [[380, 1.6, 1]], vol: 0.5, rasp: 0.5, shake: 24 });
+        break;
+      }
+      case 'al':
+        // A scream that is nearly a voice, and a second one a hair beside it.
+        for (const k of [1, 1.06, 0.53]) this.throat(out, t + (k - 1) * 0.2 + 0.1, { curve: [[0, 420 * k], [0.18, 980 * k], [0.8, 1120 * k], [1.45, 520 * k]], form: [[950, 3, 1], [1700, 4, 0.7], [3100, 5, 0.35]], vol: k === 1 ? 0.4 : 0.2, rasp: 0.3, shake: 9, attack: 0.06 });
+        break;
+      case 'whisper':
+        // Breath through teeth: no word in it.
+        for (let i = 0; i < 6; i++) {
+          const f = this.noiseBurst(out, t + i * 0.24 + Math.random() * 0.06, 0.2 + Math.random() * 0.14, 'bandpass', 1500 + Math.random() * 2600, 4, 0.5, 0.05);
+          f.frequency.exponentialRampToValueAtTime(900 + Math.random() * 2600, t + i * 0.24 + 0.3);
+        }
+        this.tone(out, t, 196, 1.6, 'sine', 0.06, 0.6, 185);
+        break;
+      case 'divroar':
+        this.throat(out, t, { curve: [[0, 46], [0.5, 92], [1.4, 78], [2.4, 34]], form: [[210, 1.2, 1.4], [480, 1.6, 1.3], [1050, 2.2, 0.7], [2300, 3, 0.25]], vol: 0.9, rasp: 0.8, shake: 17, attack: 0.18 });
+        this.throat(out, t + 0.05, { curve: [[0, 138], [0.5, 236], [1.4, 205], [2.2, 98]], form: [[700, 2, 0.9], [1600, 3, 0.5]], vol: 0.25, rasp: 0.3, shake: 13, attack: 0.2 });
+        break;
+      case 'divbreath':
+        for (const [at, f] of [[0, 420], [1.15, 300]]) this.noiseBurst(out, t + at, 1.05, 'bandpass', f, 1.4, 0.7, 0.4).frequency.exponentialRampToValueAtTime(f * 0.6, t + at + 1);
+        this.throat(out, t, { curve: [[0, 40], [2.3, 34]], form: [[220, 1.6, 1]], vol: 0.35, rasp: 0.5, shake: 15, attack: 0.5 });
+        break;
+      case 'stomp':
+        this.tone(out, t, 74, 0.3, 'sine', 0.8, 0.003, 36);
+        this.noiseBurst(out, t, 0.16, 'lowpass', 420, 1, 0.8, 0.004);
+        this.noiseBurst(out, t + 0.03, 0.12, 'bandpass', 1500, 0.8, 0.12, 0.01);
+        break;
+      case 'heart':
+        for (const [at, v] of [[0, 0.8], [0.17, 0.5]]) {
+          this.tone(out, t + at, 92, 0.13, 'sine', v, 0.008, 48);
+          this.noiseBurst(out, t + at, 0.07, 'lowpass', 340, 1, v * 0.5, 0.008);
+        }
+        break;
+      case 'owl': {
+        const f = 390 + Math.random() * 60;
+        for (const [at, len] of [[0, 0.24], [0.42, 0.14], [0.62, 0.5]]) this.tone(out, t + at, f, len + 0.12, 'sine', 0.42, 0.05, f * 0.93);
+        break;
+      }
+      case 'twig':
+        for (const at of [0, 0.03 + Math.random() * 0.05]) {
+          this.noiseBurst(out, t + at, 0.05, 'bandpass', 1700 + Math.random() * 1300, 2.5, 1, 0.001);
+          this.tone(out, t + at, 420, 0.04, 'triangle', 0.3, 0.001, 200);
+        }
         break;
       case 'step-sand':
         this.noiseBurst(out, t, 0.09, 'lowpass', 520, 0.8, 0.8, 0.015);

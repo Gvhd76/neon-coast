@@ -289,8 +289,10 @@ export class Sky {
       this.hemi.color.lerp(_grey.setRGB(0.78, 0.84, 1), fl);
     }
     if (this.fogFar) {
-      this.scene.fog.near = this.fogNear * (1 - 0.5 * oc);
-      this.scene.fog.far = this.fogFar * (1 - 0.3 * oc);
+      // (`wild`: mist between the trees of the forest at night.)
+      const mist = (this.wild || 0) * this.night;
+      this.scene.fog.near = this.fogNear * (1 - 0.5 * oc) * (1 - mist);
+      this.scene.fog.far = this.fogFar * (1 - 0.3 * oc) * (1 - mist);
     }
 
     // The shadows' area lies around the player, a little ahead of where the camera looks. It moves in

@@ -37,6 +37,7 @@ import { STORY_MISSIONS } from '../missions/data/index.js';
 import { Talk } from '../ai/Talk.js';
 import { TrafficSystem } from '../ai/TrafficSystem.js';
 import { PedSystem } from '../ai/PedSystem.js';
+import { Beasts } from '../ai/Beasts.js';
 import { PoliceSystem } from '../ai/PoliceSystem.js';
 import { ChaosSystem } from '../ai/ChaosSystem.js';
 import { CombatSystem } from '../combat/CombatSystem.js';
@@ -156,11 +157,14 @@ export class Game {
       this.chaos.prepare();
       if (this.player.ch.mesh.userData.hero) prepareHero(this.player.ch.look);
       this.menus.setProgress(1);
+      this.beasts.prepare();
       // Warm up shaders with one render before showing the menu.
       this.world.update(0.016, this.focus.set(POI.plaza.x, 0, POI.plaza.z), this.focus, false);
       this.camRig.updateMenu(0, POI.plaza);
       this.engine.compile();
       this.engine.render();
+      this.beasts.clear();
+      this.beasts.lateUpdate();
       this.state = 'menu';
       this.menus.show('start');
       this.last = performance.now();
@@ -190,7 +194,8 @@ export class Game {
     this.dealer = new DealerSystem(this);
     this.missions = new MissionSystem(this);
     this.range = new ShootingRange(this);
-    this.systems.push(this.talk, this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer, this.range);
+    this.beasts = new Beasts(this);
+    this.systems.push(this.talk, this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer, this.range, this.beasts);
   }
 
   async loadFonts() {
