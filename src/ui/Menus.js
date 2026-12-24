@@ -191,7 +191,7 @@ export class Menus {
         <div class="panel wide">
           <div class="panel-title">${t('settings')}</div>
           <div class="settings">
-            <div class="srow"><label>${t('graphics')}</label><div class="segs">${seg('quality', [['low', t('low')], ['medium', t('medium')], ['high', t('high')]])}</div></div>
+            <div class="srow"><label>${t('graphics')}</label><div class="segs">${seg('quality', [['auto', `${t('auto')}${s.get('quality') === 'auto' ? ` (${t(s.level)})` : ''}`], ['low', t('low')], ['medium', t('medium')], ['high', t('high')]])}</div></div>
             <div class="srow note"><span>${t('aaNote')}</span></div>
             <div class="srow"><label>${t('weather')}</label><div class="segs">${seg('weather', [['auto', t('weatherAuto')], ['clear', t('weatherClear')], ['rain', t('weatherRain')]])}</div></div>
             <div class="srow"><label>${t('chaos')}</label><div class="segs">${seg('chaos', [['low', t('chaosLow')], ['medium', t('chaosMedium')], ['high', t('chaosHigh')]])}</div></div>

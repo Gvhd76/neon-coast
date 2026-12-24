@@ -1836,9 +1836,26 @@ function surfClass(r, g, b) {
   return 0;
 }
 
+/** Corners that ended up without a normal (they would come out as glaring white specks) get that of their face. */
+function healNormals(P, N) {
+  for (let i = 0; i < N.length; i += 9) {
+    for (let v = i; v < i + 9; v += 3) {
+      if (Math.hypot(N[v], N[v + 1], N[v + 2]) > 0.5) continue;
+      _ha.set(P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]);
+      _hb.set(P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]);
+      _ha.cross(_hb);
+      if (_ha.lengthSq() < 1e-14) _ha.set(0, 1, 0);
+      _ha.normalize().toArray(N, v);
+    }
+  }
+}
+const _ha = new THREE.Vector3();
+const _hb = new THREE.Vector3();
+
 function finalize(g) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
+  healNormals(g.pos, g.nrm);
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.nrm, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(g.col, 3));
   const n = g.col.length / 3;
@@ -1942,7 +1959,15 @@ float sMetal = 1.0 - step(0.5, abs(vSurf - 3.0));
 float sRubber = 1.0 - step(0.5, abs(vSurf - 4.0));
 metalnessFactor = sPaint * 0.38 + sGlass * 0.45 + sMetal * 0.95;
 roughnessFactor = 0.5 - sPaint * 0.22 - sGlass * 0.47 - sMetal * 0.36 + sRubber * 0.42;
-${beads ? `float ncWet = uWet * (1.0 - sRubber * 0.6);
+${beads ? `// Metallic paint: brighter where one looks straight at it, deeper towards the edges.
+float ncFace = abs(dot(normalize(vViewPosition), normalize(vNormal)));
+diffuseColor.rgb *= mix(1.0, 0.72 + 0.5 * ncFace, sPaint);
+// Road dust on the sills and behind the wheels, gone in the rain.
+float ncDust = smoothstep(0.62, 0.2, vObj.y) * (0.55 + 0.45 * sin(vObj.z * 5.3 + sin(vObj.z * 13.7 + vObj.y * 9.0))) * (1.0 - sGlass) * (1.0 - 0.8 * uWet);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.15, 0.125), ncDust * 0.4);
+roughnessFactor = mix(roughnessFactor, 0.85, ncDust * 0.5);
+metalnessFactor *= 1.0 - ncDust * 0.5;
+float ncWet = uWet * (1.0 - sRubber * 0.6);
 diffuseColor.rgb *= 1.0 - ncWet * 0.2 * (1.0 - sGlass);
 roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.3, ncWet);` : ''}`,
       )
@@ -1950,7 +1975,7 @@ roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.3, ncWet);` : ''}`,
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
-material.clearcoat *= sPaint;
+material.clearcoat *= sPaint${beads ? ' * (1.0 - ncDust * 0.6)' : ''};
 #endif`,
       );
     if (beads) {

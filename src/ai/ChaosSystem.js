@@ -228,7 +228,7 @@ export class ChaosSystem {
     v.vx = Math.sin(h) * speed;
     v.vz = Math.cos(h) * speed;
     const crew = [this.agent(ev, 'cop')];
-    if (!moto && this.game.settings.get('quality') !== 'low') crew.push(this.agent(ev, 'cop'));
+    if (!moto && this.game.settings.level !== 'low') crew.push(this.agent(ev, 'cop'));
     return this.unit(ev, 'cop', v, crew);
   }
 

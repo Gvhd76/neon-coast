@@ -102,18 +102,46 @@ const SHED = [
   (q) => ({ msaa: 0, heroLod: 1, shadows: false, post: false, bloomLevels: 0, particles: 0.5, drawDistance: Math.min(q.drawDistance, 170), propDistance: Math.min(q.propDistance, 70), detailDistance: Math.min(q.detailDistance, 90), carDetailDistance: 18, traffic: Math.min(q.traffic, 8), peds: Math.min(q.peds, 10) }),
 ];
 
-function detectQuality() {
-  const nav = typeof navigator !== 'undefined' ? navigator : {};
-  const mobile = isMobile();
-  const cores = nav.hardwareConcurrency || 4;
-  const mem = nav.deviceMemory || 4;
+/**
+ * The level a device starts with. gpu: what the graphics driver calls itself (may be ''); mem: GB,
+ * cores: processor cores. Phones that are neither clearly weak nor clearly strong get 'medium'.
+ */
+export function pickLevel({ mobile, cores = 4, mem = 4, gpu = '' }) {
   if (!mobile) return 'high';
-  if (cores <= 4 || mem <= 3) return 'low';
-  return 'medium';
+  const adreno = +(/Adreno[^0-9]*(\d{3})/i.exec(gpu)?.[1] || 0);
+  if ((adreno && adreno < 614) || /Mali-(4\d\d|T\d|G31|G51\b|G52\b)|PowerVR (Rogue|SGX|GE)|Vivante|VideoCore/i.test(gpu)) return 'low';
+  if (mem <= 3) return 'low';
+  if (adreno >= 730 || /Mali-G(71\d|72\d|9\d\d)|Immortalis|Xclipse 9/i.test(gpu)) return 'high';
+  return cores <= 4 ? 'low' : 'medium';
+}
+
+/** Asks the browser what the graphics chip is called (a throw-away context, once per device). */
+function gpuName() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return name.slice(0, 120);
+  } catch (_) {
+    return '';
+  }
+}
+
+/** What versions before v1.29 went by. */
+function oldGuess() {
+  const nav = typeof navigator !== 'undefined' ? navigator : {};
+  if (!isMobile()) return 'high';
+  return (nav.hardwareConcurrency || 4) <= 4 || (nav.deviceMemory || 4) <= 3 ? 'low' : 'medium';
+}
+
+function detectQuality(gpu) {
+  const nav = typeof navigator !== 'undefined' ? navigator : {};
+  return pickLevel({ mobile: isMobile(), cores: nav.hardwareConcurrency || 4, mem: nav.deviceMemory || 4, gpu });
 }
 
 export const DEFAULTS = {
-  quality: 'medium',
+  quality: 'auto', // 'low', 'medium', 'high', or 'auto': the game chooses (see Settings.level)
   musicVolume: 0.55,
   sfxVolume: 0.85,
   voiceVolume: 1,
@@ -141,11 +169,22 @@ export class Settings {
   constructor(bus) {
     this.bus = bus;
     const saved = readJSON(KEY, null);
-    this.values = { ...DEFAULTS, quality: detectQuality(), ...(saved || {}) };
+    this.values = { ...DEFAULTS, ...(saved || {}) };
+    if (this.values.gpu === undefined) this.values.gpu = typeof document === 'undefined' ? '' : gpuName();
+    const guess = detectQuality(this.values.gpu);
+    // Before v1.29 the game wrote down its own guess as if it had been chosen: that was 'auto' all
+    // along, and starts from the level it had. Any other level was a choice, and stays.
+    if (saved && !saved.autoKnown && saved.quality === oldGuess()) {
+      this.values.quality = 'auto';
+      this.values.autoLevel = saved.quality;
+    }
+    this.values.autoKnown = true;
+    // What 'auto' stands for until the game is started again.
+    this.autoLevel = QUALITY[this.values.autoLevel] ? this.values.autoLevel : guess;
     // The game starts in Persian for everyone. (Before v1.15 the language came from the phone.)
     if (saved && !saved.persian) this.values.language = 'fa';
     this.values.persian = true;
-    if (!QUALITY[this.values.quality]) this.values.quality = 'medium';
+    if (this.values.quality !== 'auto' && !QUALITY[this.values.quality]) this.values.quality = 'auto';
     this.shed = 0; // automatic quality steps in force (see SHED); cleared when quality is chosen
     this._shedCache = new Map();
   }
@@ -158,10 +197,31 @@ export class Settings {
     writeJSON(KEY, this.values);
     this.bus?.emit('settings', { key, value });
   }
+  /** The graphics level in force: 'low', 'medium' or 'high'. */
+  get level() {
+    const q = this.values.quality;
+    return q === 'auto' ? this.autoLevel : q;
+  }
+
+  /**
+   * How the level in force has done, for 'auto': step 1 (time to spare all along) or -1 (it only ran
+   * with its effects taken away). The next start is a level higher or lower; one that was too much
+   * once is not tried again. Nothing changes while playing: that is what `shed` is for.
+   */
+  learn(step) {
+    if (this.values.quality !== 'auto') return;
+    const all = Object.keys(QUALITY);
+    const at = all.indexOf(this.autoLevel);
+    const to = all[Math.max(0, Math.min(all.length - 1, at + step))];
+    if (step > 0 && this.values.autoCap && all.indexOf(to) > all.indexOf(this.values.autoCap)) return;
+    if (step < 0) this.set('autoCap', to);
+    this.set('autoLevel', to);
+  }
   get preset() {
-    const base = QUALITY[this.values.quality];
+    const level = this.level;
+    const base = QUALITY[level];
     if (!this.shed) return base;
-    const key = `${this.values.quality}|${this.shed}`;
+    const key = `${level}|${this.shed}`;
     let p = this._shedCache.get(key);
     if (!p) this._shedCache.set(key, (p = { ...base, ...SHED[this.shed](base) }));
     return p;
@@ -169,6 +229,6 @@ export class Settings {
 
   /** The automatic quality steps left to take. */
   get canShed() {
-    return this.values.quality !== 'low' && this.shed < SHED.length - 1;
+    return this.level !== 'low' && this.shed < SHED.length - 1;
   }
 }

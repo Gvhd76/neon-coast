@@ -33,6 +33,7 @@ import {
 } from './CityLayout.js';
 import { CROSSWALK_GAP, CROSSWALK_W, STOP_LINE } from './RoadNetwork.js';
 import { buildRoundabout, buildCanal } from './Landmarks.js';
+import { Facades } from './Facades.js';
 import { ChunkStream, CHUNK, newBuilders, noBuilders, makeMeshes } from './ChunkStream.js';
 import { SQUARE, rectMinusSquare, clipOutsideSquare, sqPoint } from './SquareLayout.js';
 import { buildQuarterBlock, buildVerges } from './Quarters.js';
@@ -122,6 +123,7 @@ export class CityBuilder {
   constructor(materials, physics, props) {
     this.mats = materials;
     this.physics = this.realPhysics = physics;
+    this.facades = new Facades(); // where the walls are (for bullets)
     this.props = this.realProps = props;
     this.rng = new RNG(1985);
     // Lights near street level that show up as reflections on wet asphalt: [x, y, z, size, r, g, b].
@@ -221,6 +223,7 @@ export class CityBuilder {
     if (w < 0.05 || y1 - y0 < 0.05) return;
     const bays = Math.max(1, Math.round(w / bayW));
     const floors = Math.max(1, Math.round((y1 - y0) / floorH));
+    if (this.physics !== NO_PHYSICS) this.facades.add(p0, p1, y0, y1, tile, bays, floors);
     B.quad(
       [p0[0], y0, p0[1]],
       [p1[0], y0, p1[1]],
@@ -440,13 +443,14 @@ export class CityBuilder {
         const mine = good.filter(([x, z]) => x >= cx && x < cx + CHUNK && z >= cz && z < cz + CHUNK);
         this.geoJob([x0, z0, x1, z1], () => {
           const c = col(LOOK.asphalt);
+          const mended = c.clone().multiplyScalar(LOOK.asphaltPatch);
           const flat = (a, b, d, e) => a < d && b < e && this.ground.flat(a, b, d, e, 0, c, 9);
           const xc = Math.max(x0, Math.min(x1, CANAL.x1)); // the canal ends here
           flat(x0, z0, xc, Math.min(z1, Math.max(z0, cn)));
           flat(x0, Math.max(z0, Math.min(z1, cs)), xc, z1);
           flat(xc, z0, x1, z1);
           for (const [x, z, sx, sz] of mine) {
-            if (sx) this.markings.box(x, 0.004, z, sx, 0.006, sz, col('#44474d'), { sides: false });
+            if (sx) this.markings.box(x, 0.004, z, sx, 0.006, sz, mended, { sides: false });
             else this.markings.cylinder(x, 0.005, z, 0.45, 0.45, 0.01, 8, col('#35383d'));
           }
         });

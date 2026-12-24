@@ -475,6 +475,7 @@ export class Props {
       }
       c.noRay = C.h < 2;
       c.stops = !!C.stops; // (bullets, and people can hide behind it)
+      c.prop = rec;
       rec.collider = this.physics.addStatic(c);
     }
     this.items[type].push(rec);

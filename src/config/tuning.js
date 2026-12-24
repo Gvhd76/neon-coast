@@ -436,9 +436,14 @@ export const LOOK = {
   gamma: 0.88, // below 1 lifts the shadows   هرچه کمتر، سایه‌ها روشن‌تر
   fill: 1.3, // light from the sky into the shade (1 = as before v1.22)
   fillNight: 1.2,
-  asphalt: '#50535a', // dry road
+  asphalt: '#605f5c', // dry road
+  asphaltPatch: 0.74, // how dark its mended patches are
   glass: 0.85, // the sky mirrored in windows (0 = none)   بازتاب آسمان در شیشه‌ها
   sky: 0.8, // brightness of the sky and the haze by day (lower = a deeper blue)   روشنایی آسمان روز
   clouds: 0.62, // cover on a fine day (0 = clear, 1 = overcast)   ابرهای هوای صاف
   lampPool: 0.75, // light of the street lamps on the ground
+  shadowSoft: 0.13, // blur of the edge of a shadow (m)   نرمی لبه‌ی سایه (متر)
+  shadowAhead: 0.3, // how far the shadows' area lies ahead of the player, share of its size   سایه‌ها جلوتر از بازیکن
+  bloomFrom: [1.75, 0.95], // brightness that starts to glow, by day and by night: lamps and neon only   از چه روشنایی‌ای بدرخشد (روز، شب)
+  bloom: [0.18, 0.5], // how much it glows, by day and by night   شدت درخشش
 };

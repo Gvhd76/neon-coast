@@ -1,22 +1,26 @@
 import * as THREE from 'three';
 
 // Particle presets. Sizes in metres, life in seconds.
-const TYPES = {
+export const TYPES = {
   smoke: { life: [1.6, 2.6], size: [1.0, 4.2], alpha: 0.5, color: [0.32, 0.32, 0.34], up: [0.8, 1.8], spread: 0.6, gravity: -0.3, drag: 0.6, add: false },
   grill: { life: [1.1, 1.9], size: [0.3, 1.5], alpha: 0.2, color: [0.78, 0.78, 0.78], up: [0.7, 1.2], spread: 0.15, gravity: -0.2, drag: 0.5, add: false },
   tire: { life: [0.7, 1.3], size: [0.6, 3.0], alpha: 0.26, color: [0.92, 0.92, 0.94], up: [0.2, 0.7], spread: 0.6, gravity: -0.2, drag: 1.4, add: false },
   dust: { life: [0.6, 1.0], size: [0.5, 2.2], alpha: 0.4, color: [0.78, 0.68, 0.52], up: [0.3, 0.9], spread: 1.2, gravity: 0, drag: 2, add: false },
-  debris: { life: [0.8, 1.4], size: [0.22, 0.18], alpha: 1, color: [0.22, 0.22, 0.24], up: [2, 5], spread: 3, gravity: 16, drag: 0.3, add: false },
+  debris: { life: [0.8, 1.4], size: [0.13, 0.1], alpha: 1, color: [0.22, 0.22, 0.24], up: [2, 5], spread: 3, gravity: 16, drag: 0.3, add: false, hard: true },
   water: { life: [0.7, 1.1], size: [0.25, 0.7], alpha: 0.75, color: [0.82, 0.9, 1.0], up: [4, 7], spread: 0.8, gravity: 12, drag: 0.2, add: false },
   spray: { life: [0.5, 0.9], size: [0.5, 2.2], alpha: 0.32, color: [0.8, 0.84, 0.88], up: [0.3, 0.8], spread: 0.5, gravity: 1.5, drag: 2.2, add: false },
   splash: { life: [0.5, 0.8], size: [0.4, 1.2], alpha: 0.7, color: [0.9, 0.95, 1.0], up: [1.5, 3.5], spread: 2, gravity: 9, drag: 0.6, add: false },
-  sparks: { life: [0.25, 0.5], size: [0.14, 0.05], alpha: 1, color: [1.0, 0.75, 0.3], up: [1, 4], spread: 6, gravity: 14, drag: 0.5, add: true },
+  sparks: { life: [0.2, 0.5], size: [0.04, 0.015], alpha: 1, color: [2.4, 0.85, 0.16], up: [1, 4], spread: 6, gravity: 14, drag: 0.5, add: true, hard: true },
   fire: { life: [0.4, 0.8], size: [1.3, 0.3], alpha: 0.9, color: [1.0, 0.45, 0.12], up: [1.5, 3], spread: 0.5, gravity: -1, drag: 0.8, add: true },
-  glass: { life: [0.5, 0.9], size: [0.12, 0.08], alpha: 1, color: [0.75, 0.92, 1.0], up: [1.5, 3.5], spread: 3, gravity: 14, drag: 0.3, add: true },
+  glass: { life: [0.5, 0.9], size: [0.055, 0.035], alpha: 1, color: [0.75, 0.92, 1.0], up: [1.5, 3.5], spread: 3, gravity: 14, drag: 0.3, add: true, hard: true },
   cash: { life: [0.7, 1.0], size: [0.3, 0.1], alpha: 1, color: [0.45, 1.0, 0.5], up: [2.5, 4.5], spread: 1.5, gravity: 9, drag: 0.4, add: true },
-  flash: { life: [0.04, 0.07], size: [0.6, 0.25], alpha: 1, color: [1.0, 0.82, 0.42], up: [0, 0.2], spread: 0.25, gravity: 0, drag: 4, add: true },
+  // What bullets throw up (IMPACT in config/weapons.js names them and gives the colour).
+  chips: { life: [0.35, 0.65], size: [0.032, 0.022], alpha: 1, color: [0.6, 0.6, 0.6], up: [0.4, 2.2], spread: 2.2, gravity: 13, drag: 0.4, add: false, hard: true },
+  puff: { life: [0.45, 0.85], size: [0.16, 0.8], alpha: 0.4, color: [0.7, 0.7, 0.7], up: [0.1, 0.5], spread: 0.6, gravity: 0.2, drag: 3.2, add: false },
+  splinters: { life: [0.4, 0.7], size: [0.034, 0.02], alpha: 1, color: [0.62, 0.44, 0.27], up: [0.6, 2.4], spread: 2, gravity: 11, drag: 0.7, add: false, hard: true },
+  dirt: { life: [0.4, 0.75], size: [0.05, 0.035], alpha: 0.95, color: [0.36, 0.27, 0.18], up: [1.4, 3.4], spread: 1.3, gravity: 12, drag: 0.6, add: false, hard: true },
+  gunsmoke: { life: [0.5, 0.95], size: [0.09, 0.62], alpha: 0.17, color: [0.82, 0.82, 0.84], up: [0.15, 0.45], spread: 0.25, gravity: -0.35, drag: 3, add: false },
   hit: { life: [0.25, 0.45], size: [0.16, 0.4], alpha: 0.85, color: [0.62, 0.06, 0.1], up: [0.4, 1.4], spread: 1.3, gravity: 6, drag: 1.5, add: false },
-  shell: { life: [0.45, 0.7], size: [0.05, 0.04], alpha: 1, color: [0.95, 0.75, 0.3], up: [1.5, 2.6], spread: 1.4, gravity: 14, drag: 0.3, add: true },
   explosion: { life: [0.5, 0.9], size: [2.5, 6], alpha: 0.95, color: [1.0, 0.6, 0.2], up: [1, 4], spread: 5, gravity: -1, drag: 2.5, add: true },
 };
 
@@ -28,6 +32,7 @@ uniform float uScale;
 varying float vAlpha;
 varying vec3 vTint;
 varying float vFog;
+varying vec2 vTurn;
 uniform float uFogNear;
 uniform float uFogFar;
 void main() {
@@ -35,6 +40,9 @@ void main() {
   gl_Position = projectionMatrix * mv;
   gl_PointSize = clamp(size * uScale / -mv.z, 1.0, 256.0);
   vAlpha = alpha;
+  // (No two alike: each is turned by an angle of its own, taken from its slightly random colour.)
+  float a = fract(tint.g * 917.3) * 6.2832;
+  vTurn = vec2(cos(a), sin(a));
   vTint = tint;
   vFog = smoothstep(uFogNear, uFogFar, -mv.z);
 }`;
@@ -47,10 +55,16 @@ uniform float uAdditive;
 varying float vAlpha;
 varying vec3 vTint;
 varying float vFog;
+varying vec2 vTurn;
 void main() {
-  float a = texture2D(uMap, gl_PointCoord).a * vAlpha;
+  vec2 p = gl_PointCoord - 0.5;
+  p = vec2(p.x * vTurn.x - p.y * vTurn.y, p.x * vTurn.y + p.y * vTurn.x);
+  // Soft like smoke, or (alpha above 2) a hard little bit with corners.
+  float hard = step(1.5, vAlpha);
+  float a = mix(texture2D(uMap, p + 0.5).a, 1.0 - smoothstep(0.3, 0.42, max(abs(p.x) * 1.35, abs(p.y) + abs(p.x) * 0.5)), hard) * (vAlpha - 2.0 * hard);
   if (a < 0.01) discard;
-  vec3 col = vTint * mix(uLight, 1.0, uAdditive);
+  // (Solid bits are as bright as what they broke off from.)
+  vec3 col = vTint * mix(uLight * (1.0 - 0.6 * hard), 1.0, uAdditive);
   col = mix(col, uFogColor, vFog * (1.0 - uAdditive));
   gl_FragColor = vec4(col, a * (1.0 - vFog * uAdditive));
 }`;
@@ -103,7 +117,7 @@ class Pool {
     scene.add(this.points);
   }
 
-  spawn(T, x, y, z, vx, vy, vz) {
+  spawn(T, x, y, z, vx, vy, vz, color = T.color) {
     let i = this.n;
     if (i >= this.cap) i = Math.floor(Math.random() * this.cap); // recycle a random one
     else this.n++;
@@ -120,11 +134,11 @@ class Pool {
     this.s1[i] = T.size[1] * (0.8 + Math.random() * 0.4);
     this.a0[i] = T.alpha;
     const v = 0.9 + Math.random() * 0.2;
-    this.tint[i * 3] = T.color[0] * v;
-    this.tint[i * 3 + 1] = T.color[1] * v;
-    this.tint[i * 3 + 2] = T.color[2] * v;
+    this.tint[i * 3] = color[0] * v;
+    this.tint[i * 3 + 1] = color[1] * v;
+    this.tint[i * 3 + 2] = color[2] * v;
     this.size[i] = this.s0[i];
-    this.alpha[i] = this.a0[i];
+    this.alpha[i] = T.hard ? 2 + this.a0[i] : this.a0[i];
   }
 
   copy(from, to) {
@@ -167,7 +181,7 @@ class Pool {
         this.vel[j + 1] *= -0.3;
       }
       this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * k;
-      this.alpha[i] = this.a0[i] * (k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9);
+      this.alpha[i] = T.hard ? 2 + this.a0[i] * Math.min(1, (1 - k) * 3) : this.a0[i] * (k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9);
       i++;
     }
     const g = this.points.geometry;
@@ -190,21 +204,27 @@ export class Particles {
     this.scale = q.particles || 1;
   }
 
-  emit(type, x, y, z, vx = 0, vy = 0, vz = 0) {
+  emit(type, x, y, z, vx = 0, vy = 0, vz = 0, color = undefined) {
     const T = TYPES[type];
-    (T.add ? this.additive : this.normal).spawn(T, x, y, z, vx, vy, vz);
+    (T.add ? this.additive : this.normal).spawn(T, x, y, z, vx, vy, vz, color);
   }
 
-  /** n particles of a type with random spread; opts.vx/vz add inherited velocity. */
+  /**
+   * n particles of a type with random spread. opts: vx, vy, vz a velocity they all share; spread;
+   * jitter how far apart they start (m); color instead of their own; least how many there are at
+   * least on low quality; far how far away it is (m): fewer and bigger ones beyond 25 m.
+   */
   burst(type, x, y, z, n = 8, opts = {}) {
     const T = TYPES[type];
     if (!T) return;
-    const count = Math.max(1, Math.round(n * this.scale));
+    const thin = opts.far > 25 ? Math.max(0.4, 25 / opts.far) : 1;
+    const count = Math.max(opts.least || 1, Math.round(n * this.scale * thin));
+    const jit = opts.jitter ?? 0.3;
     const sp = (opts.spread ?? 1) * T.spread;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.random() * sp;
-      this.emit(type, x + (Math.random() - 0.5) * 0.3, y, z + (Math.random() - 0.5) * 0.3, Math.cos(a) * r + (opts.vx || 0), T.up[0] + Math.random() * (T.up[1] - T.up[0]), Math.sin(a) * r + (opts.vz || 0));
+      this.emit(type, x + (Math.random() - 0.5) * jit, y, z + (Math.random() - 0.5) * jit, Math.cos(a) * r + (opts.vx || 0), T.up[0] + Math.random() * (T.up[1] - T.up[0]) + (opts.vy || 0), Math.sin(a) * r + (opts.vz || 0), opts.color);
     }
   }
 

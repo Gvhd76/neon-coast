@@ -1353,6 +1353,79 @@ try {
   check('shooting range: nothing done there is kept', range.before === range.after && range.kept && !range.wanted && !range.on && range.saving && !range.view, JSON.stringify([range.before, range.after, range.kept, range.wanted, range.saving]));
   check('old saves: the M4 is now the rifle, with its ammunition', range.old === 'rifle,55,30,20', range.old);
 
+  // ---- effects of shooting: made of what is there, from pools of a fixed size
+  const fxs = await game(() => {
+    const g = __game;
+    const C = g.combat;
+    const p = g.player.ch;
+    const I = C.impacts;
+    const mats = {};
+    const shoot = (ox, oy, oz, tx, ty, tz) => {
+      const l = Math.hypot(tx - ox, ty - oy, tz - oz);
+      const d = [(tx - ox) / l, (ty - oy) / l, (tz - oz) / l];
+      return I.land(C.trace(ox, oy, oz, ...d, 60, p), ox, oy, oz, ...d, true, 5);
+    };
+    I.clear();
+    // The street, a car, and the walls round about.
+    const down = shoot(p.x, p.y + 1.4, p.z, p.x + 1.5, p.y - 0.2, p.z + 1.5);
+    mats.ground = down?.mat;
+    const v = g.vehicles.list.find((o) => o.active && !o.bike && o.bodyMesh.visible);
+    if (v) {
+      const sx = Math.cos(v.h);
+      const sz = -Math.sin(v.h);
+      const cam = g.camera.position.clone();
+      g.camera.position.set(v.x + sx * 5, 1.5, v.z + sz * 5);
+      const h = shoot(v.x + sx * 5, v.y + 0.7, v.z + sz * 5, v.x, v.y + 0.55, v.z);
+      mats.car = [h?.mat, !!h?.on];
+      g.camera.position.copy(cam);
+    }
+    const walls = new Set();
+    for (const w of g.world.city.facades.grid.all.slice(0, 900)) {
+      const ex = w.x1 - w.x0;
+      const ez = w.z1 - w.z0;
+      const l = Math.hypot(ex, ez);
+      for (const u of [0.05, 0.3, 0.55]) {
+        const y = w.y0 + (w.y1 - w.y0) * 0.4;
+        const h = g.world.city.facades.hit(w.x0 + ex * u - (ez / l) * 2, y, w.z0 + ez * u + (ex / l) * 2, ez / l, 0, -ex / l, 2);
+        if (h) walls.add(h.mat);
+      }
+    }
+    mats.walls = [...walls].sort().join();
+    // A storm of bullets: nothing new is made in the scene.
+    const count = () => {
+      let n = 0;
+      g.scene.traverse(() => n++);
+      return n;
+    };
+    const items = I.marks.items;
+    const before = [count(), items.length, C.tracers.items.length, C.muzzle.items.length, g.engine.renderer.info.memory.geometries];
+    for (let i = 0; i < 300; i++) {
+      I.marks.add('metal', p.x, 0.1, p.z, { x: 0, y: 1, z: 0 }, 0.1);
+      C.tracers.add(p.x, 1, p.z, p.x + 20, 1, p.z);
+      C.muzzle.add('rifle', p.x, 1, p.z, 1, 0, 0);
+    }
+    const after = [count(), items.length, C.tracers.items.length, C.muzzle.items.length, g.engine.renderer.info.memory.geometries];
+    const full = I.marks.live;
+    I.marks.update(20);
+    const kept = I.marks.live;
+    I.marks.update(30);
+    const gone = I.marks.live;
+    C.tracers.clear();
+    C.muzzle.clear();
+    const S = g.settings;
+    const was = S.get('quality');
+    const levels = ['low', 'medium', 'high', 'auto'].map((q) => {
+      S.set('quality', q);
+      return [S.level, S.preset.traffic];
+    });
+    S.set('quality', was);
+    return { mats, before, after, full, kept, gone, cap: I.marks.cap, levels, auto: S.autoLevel };
+  });
+  check('impacts know what they meet: ground, car and walls', ['asphalt', 'concrete', 'soil', 'sand', 'wood'].includes(fxs.mats.ground) && (!fxs.mats.car || fxs.mats.car.join() === 'metal,true') && fxs.mats.walls === 'concrete,glass,metal', JSON.stringify(fxs.mats));
+  check('marks, tracers and flashes come from pools', fxs.before.join() === fxs.after.join() && fxs.full === fxs.cap, JSON.stringify([fxs.before, fxs.after, fxs.full, fxs.cap]));
+  check('bullet marks fade away after a while', fxs.kept === fxs.cap && fxs.gone === 0, `${fxs.kept} ${fxs.gone}`);
+  check('three graphics levels, and one chosen by the game', fxs.levels.map((l) => l[0]).join() === `low,medium,high,${fxs.auto}` && fxs.levels[0][1] < fxs.levels[2][1], JSON.stringify(fxs.levels));
+
   // Software rendering runs at ~20 FPS, so adaptive resolution should have stepped down.
   const dyn = await game(() => ({ scale: __game.engine.dynScale, pr: __game.engine.renderer.getPixelRatio() }));
   check('adaptive resolution reacts to a low frame rate', dyn.scale < 1, `scale ${dyn.scale}, pixel ratio ${dyn.pr.toFixed(2)}`);

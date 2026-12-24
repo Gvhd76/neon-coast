@@ -114,11 +114,15 @@ export class PhysicsWorld {
     const dz = z1 - z0;
     const list = this.grid.query(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), LIST);
     let best = 1;
+    this.struck = null; // what stopped it
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       if (c.yMax < minTop || (c.noRay && !c.stops)) continue;
       const t = segmentVsSolid(x0, y0, z0, dx, dy, dz, c);
-      if (t < best) best = t;
+      if (t < best) {
+        best = t;
+        this.struck = c;
+      }
     }
     return best;
   }
@@ -129,10 +133,23 @@ export class PhysicsWorld {
     const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 3);
     for (let i = 1; i < n; i++) {
       const t = i / n;
-      const x = x0 + (x1 - x0) * t;
-      if (x > FOREST.x0 && y0 + (y1 - y0) * t < groundHeightAt(x, z0 + (z1 - z0) * t) - 0.05) return t;
+      if (!this.underHill(x0, y0, z0, x1, y1, z1, t)) continue;
+      // Now where exactly, between here and the last look.
+      let a = (i - 1) / n;
+      let b = t;
+      for (let k = 0; k < 7; k++) {
+        const m = (a + b) / 2;
+        if (this.underHill(x0, y0, z0, x1, y1, z1, m)) b = m;
+        else a = m;
+      }
+      return b;
     }
     return 1;
+  }
+
+  underHill(x0, y0, z0, x1, y1, z1, t) {
+    const x = x0 + (x1 - x0) * t;
+    return x > FOREST.x0 && y0 + (y1 - y0) * t < groundHeightAt(x, z0 + (z1 - z0) * t) - 0.05;
   }
 
   lineOfSight(x0, y0, z0, x1, y1, z1) {

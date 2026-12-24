@@ -19,6 +19,9 @@ const KEYS = [
 const COLOR_KEYS = ['top', 'hor', 'gnd', 'sun', 'hs', 'hg', 'fog'];
 const _grey = new THREE.Color();
 const _grey2 = new THREE.Color();
+const _at = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _up = new THREE.Vector3();
 for (const k of KEYS) for (const c of COLOR_KEYS) k[c] = new THREE.Color(k[c]);
 
 function sampleKeys(hours) {
@@ -173,6 +176,18 @@ export class Sky {
     ground.position.y = -8;
     this.envGround = ground;
     this.envScene.add(ground);
+    // By day the houses stand dark against the sky all around: without them paint and glass would
+    // mirror an empty desert.
+    const houses = skylineTexture();
+    if (houses) {
+      this.envHouses = new THREE.Mesh(
+        new THREE.CylinderGeometry(310, 310, 120, 32, 1, true),
+        new THREE.MeshBasicMaterial({ map: houses, side: THREE.BackSide, transparent: true, depthWrite: false }),
+      );
+      this.envHouses.position.y = 44;
+      this.envHouses.renderOrder = 21; // (after the sky)
+      this.envScene.add(this.envHouses);
+    }
     // At night the city's lights ring the horizon, so paint, glass and wet streets reflect them.
     const cityTex = cityGlowTexture();
     if (cityTex) {
@@ -181,6 +196,7 @@ export class Sky {
         new THREE.MeshBasicMaterial({ map: cityTex, side: THREE.BackSide, color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
       );
       city.position.y = 30;
+      city.renderOrder = 22;
       this.envCity = city;
       this.envScene.add(city);
     }
@@ -205,6 +221,7 @@ export class Sky {
       cam.near = 1;
       cam.far = 400;
       cam.updateProjectionMatrix();
+      this.sun.shadow.radius = Math.min(3, Math.max(1, LOOK.shadowSoft / ((r * 2) / q.shadowMapSize)));
     }
     this.fogNear = q.drawDistance * 0.35;
     this.fogFar = q.drawDistance;
@@ -213,7 +230,8 @@ export class Sky {
     this.envHours = -99;
   }
 
-  update(dt, hours, focus, time) {
+  /** view: the camera, if the shadows should lie ahead of it. */
+  update(dt, hours, focus, time, view = null) {
     this.hours = hours;
     const { a, b, f } = sampleKeys(hours);
     const U = this.uniforms;
@@ -275,14 +293,21 @@ export class Sky {
       this.scene.fog.far = this.fogFar * (1 - 0.3 * oc);
     }
 
-    // Shadow camera follows the focus point, snapped to texels to avoid shimmering.
+    // The shadows' area lies around the player, a little ahead of where the camera looks. It moves in
+    // whole texels as the sun sees them, so the edges of the shadows do not crawl.
     const q = this.quality;
     const range = q ? q.shadowRange : 40;
     const texel = (range * 2) / (q ? q.shadowMapSize : 1024);
-    const fx = Math.round(focus.x / texel) * texel;
-    const fz = Math.round(focus.z / texel) * texel;
-    this.sun.target.position.set(fx, 0, fz);
-    this.sun.position.set(fx + this.lightDir.x * 150, this.lightDir.y * 150, fz + this.lightDir.z * 150);
+    const L = this.lightDir;
+    _at.set(focus.x, 0, focus.z);
+    if (view) _at.addScaledVector(view.getWorldDirection(_right).setY(0).normalize(), range * LOOK.shadowAhead);
+    _right.set(L.z, 0, -L.x).normalize();
+    _up.crossVectors(L, _right);
+    const a0 = _at.dot(_right);
+    const b0 = _at.dot(_up);
+    _at.addScaledVector(_right, Math.round(a0 / texel) * texel - a0).addScaledVector(_up, Math.round(b0 / texel) * texel - b0);
+    this.sun.target.position.copy(_at);
+    this.sun.position.copy(_at).addScaledVector(L, 150);
     this.sun.target.updateMatrixWorld();
 
     this.dome.position.copy(focus);
@@ -297,6 +322,13 @@ export class Sky {
     this.envTimer = 1.5;
     this.envHours = this.hours;
     this.envGround.material.color.copy(this.uniforms.uGround.value).multiplyScalar(0.6);
+    if (this.envHouses) {
+      // Walls lit by the sky and, in part, by the sun.
+      const U = this.uniforms;
+      const c = this.envHouses.material.color.copy(U.uHorizon.value).multiplyScalar(0.42);
+      _grey.copy(U.uSunColor.value).multiplyScalar(0.2 * (1 - this.night) * (1 - this.overcast * 0.7));
+      c.add(_grey);
+    }
     if (this.envCity) {
       this.envCity.material.color.setScalar(this.night * 1.35 * (1 + this.overcast * 0.35));
       this.envCity.visible = this.night > 0.04;
@@ -352,6 +384,36 @@ function cloudTexture() {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.needsUpdate = true;
+  return t;
+}
+
+/** Horizon band of houses for the reflections by day: grey shapes with rows of windows. */
+function skylineTexture() {
+  if (typeof document === 'undefined') return null;
+  const W = 1024;
+  const H = 128;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const g = cv.getContext('2d');
+  let seed = 31;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (const [least, most, tone, a] of [[0.3, 0.95, 205, 0.55], [0.18, 0.55, 150, 1]]) {
+    let x = -10;
+    while (x < W) {
+      const bw = 16 + rnd() * 44;
+      const bh = H * (least + rnd() ** 2 * (most - least));
+      const v = Math.round(tone * (0.72 + rnd() * 0.5));
+      g.fillStyle = `rgba(${v},${v},${Math.min(255, v + 8)},${a})`;
+      g.fillRect(x, H - bh, bw, bh);
+      g.fillStyle = `rgba(20,26,34,${a * 0.5})`;
+      for (let y = H - bh + 6; y < H - 5; y += 8) g.fillRect(x + 3, y, bw - 6, 3);
+      x += bw + (rnd() < 0.3 ? rnd() * 26 : 0);
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
   return t;
 }
 

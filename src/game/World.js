@@ -57,7 +57,7 @@ export class World {
     this.time += dt;
     if (advanceClock) this.hours = (this.hours + dt * this.daySpeed) % 24;
     const q = this.settings.preset;
-    this.sky.update(dt, this.hours, focus, this.time);
+    this.sky.update(dt, this.hours, focus, this.time, this.engine.camera);
     this.mats.setNight(this.sky.night);
     this.ocean.update(dt, this.time, this.sky, this.engine.camera.position.x);
     this.city.update(dt, this.time, camPos.x, camPos.z, q);

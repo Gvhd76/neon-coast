@@ -362,6 +362,29 @@ const TILE_DRAW = {
   },
 };
 
+/** The panes painted on each tile, in its own pixels: [x, y, width, height]. */
+const PANES = {
+  [TILE.GLASS]: [[6, 12, 118, 220], [132, 12, 118, 220]],
+  [TILE.GLASS2]: [[4, 4, 248, 232]],
+  [TILE.DECO]: [[55, 87, 146, 112]],
+  [TILE.APART]: [[44, 54, 168, 104]],
+  [TILE.OFFICE]: [[0, 74, 256, 112]],
+  [TILE.STORE]: [[20, 68, 216, 182]],
+  [TILE.LOBBY]: [[34, 64, 188, 190]],
+  [TILE.WAREHOUSE]: [[42, 32, 172, 36]],
+  [TILE.SIDE]: [[98, 92, 60, 66]],
+  [TILE.HOSPITAL]: [[30, 62, 86, 116], [140, 62, 86, 116]],
+  [TILE.BRICK]: [[68, 70, 120, 120]],
+  [TILE.SHUTTER]: [[22, 132, 212, 122]],
+};
+
+/** Is there glass at (u, v) of a facade tile (0..1, v from the bottom up)? */
+export function windowAt(tile, u, v) {
+  const x = u * S;
+  const y = (1 - v) * S;
+  return !!PANES[tile]?.some((p) => x >= p[0] && x <= p[0] + p[2] && y >= p[1] && y <= p[1] + p[3]);
+}
+
 export function createFacadeAtlas() {
   const color = canvas(ATLAS, ATLAS);
   const mask = canvas(ATLAS, ATLAS);
@@ -435,6 +458,84 @@ export function createDetailTexture() {
   return toTexture(c, { repeat: true, srgb: true });
 }
 
+/**
+ * Road surface, tiling. Red: the stones in the asphalt (one tile = 1.7 m); green: patches and stains,
+ * blue: cracks sealed with tar (these two are looked up a dozen times as large).
+ */
+export function createRoadTexture() {
+  const N = 512;
+  const data = new Uint8Array(N * N * 4);
+  const rng = new RNG(77);
+  // Stones: the distance to the nearest of many scattered points, each with its own brightness.
+  const M = 100;
+  const cell = N / M;
+  const px = new Float32Array(M * M);
+  const py = new Float32Array(M * M);
+  const tone = new Float32Array(M * M);
+  for (let i = 0; i < M * M; i++) {
+    px[i] = ((i % M) + rng.next()) * cell;
+    py[i] = (Math.floor(i / M) + rng.next()) * cell;
+    tone[i] = rng.next() ** 1.6;
+  }
+  const wrap = (d) => (d > N / 2 ? d - N : d < -N / 2 ? d + N : d);
+  // Smooth noise that tiles.
+  const layer = (n) => ({ n, v: Float32Array.from({ length: n * n }, () => rng.next()) });
+  const at = ({ n, v }, x, y) => {
+    const X = (x / N) * n;
+    const Y = (y / N) * n;
+    const i = Math.floor(X);
+    const j = Math.floor(Y);
+    const f = X - i;
+    const g = Y - j;
+    const u = f * f * (3 - 2 * f);
+    const w = g * g * (3 - 2 * g);
+    const p = (a, b) => v[(a % n) + (b % n) * n];
+    return (p(i, j) * (1 - u) + p(i + 1, j) * u) * (1 - w) + (p(i, j + 1) * (1 - u) + p(i + 1, j + 1) * u) * w;
+  };
+  const L = [4, 9, 21, 48].map(layer);
+  const K = [5, 11, 34].map(layer);
+  const where = layer(3);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const ci = Math.floor(x / cell);
+      const cj = Math.floor(y / cell);
+      let d1 = 1e9;
+      let t = 0;
+      for (let b = -1; b <= 1; b++) {
+        for (let a = -1; a <= 1; a++) {
+          const k = ((ci + a + M) % M) + ((cj + b + M) % M) * M;
+          const dx = wrap(px[k] - x);
+          const dy = wrap(py[k] - y);
+          const d = dx * dx + dy * dy;
+          if (d < d1) {
+            d1 = d;
+            t = tone[k];
+          }
+        }
+      }
+      const r = Math.sqrt(d1) / cell;
+      const stone = r < 0.55 ? 0.34 + 0.6 * t * (1 - r * 0.7) : 0.22;
+      const patch = at(L[0], x, y) * 0.42 + at(L[1], x, y) * 0.28 + at(L[2], x, y) * 0.18 + at(L[3], x, y) * 0.12;
+      // A crack runs where a noise crosses its middle; only in some places.
+      const c = Math.abs(at(K[0], x, y) * 0.62 + at(K[1], x, y) * 0.28 + at(K[2], x, y) * 0.1 - 0.5);
+      const some = Math.min(1, Math.max(0, (at(where, x, y) - 0.5) * 6));
+      const i = (x + y * N) * 4;
+      data[i] = 255 * stone;
+      data[i + 1] = 255 * Math.min(1, Math.max(0, (patch - 0.5) * 1.9 + 0.5));
+      data[i + 2] = 255 * Math.max(0, 1 - c / 0.0065) * some;
+      data[i + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, N, N);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 1;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createPaverTexture() {
   const c = canvas(256, 256);
   const g = c.getContext('2d');
@@ -494,14 +595,33 @@ export function createGlowTexture() {
   return toTexture(c, { srgb: false });
 }
 
+/** One puff of smoke: a heap of soft lumps with ragged edges. */
 export function createSmokeTexture() {
-  const c = canvas(64, 64);
+  const N = 128;
+  const c = canvas(N, N);
   const g = c.getContext('2d');
-  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(255,255,255,0.9)');
-  gr.addColorStop(0.5, 'rgba(255,255,255,0.4)');
-  gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 64, 64);
+  const rng = new RNG(23);
+  const lump = (x, y, r, a) => {
+    const q = g.createRadialGradient(x, y, 0, x, y, r);
+    q.addColorStop(0, `rgba(255,255,255,${a})`);
+    q.addColorStop(0.55, `rgba(255,255,255,${a * 0.45})`);
+    q.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = q;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  lump(N / 2, N / 2, N * 0.44, 0.42);
+  for (let i = 0; i < 26; i++) {
+    const a = rng.next() * Math.PI * 2;
+    const d = Math.sqrt(rng.next()) * N * 0.27;
+    const r = N * (0.08 + rng.next() * 0.13);
+    lump(N / 2 + Math.cos(a) * d, N / 2 + Math.sin(a) * d, r, 0.16 + rng.next() * 0.2);
+  }
+  // A few holes, so that it is not one even disc.
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 9; i++) {
+    const a = rng.next() * Math.PI * 2;
+    const d = (0.1 + rng.next() * 0.28) * N;
+    lump(N / 2 + Math.cos(a) * d, N / 2 + Math.sin(a) * d, N * (0.06 + rng.next() * 0.09), 0.4);
+  }
   return toTexture(c, { srgb: false });
 }

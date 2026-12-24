@@ -841,6 +841,7 @@ function buildHead(b, L) {
   // Hair, brows and beard are matte on the hero's material.
   b.matte = L.hero ? 1 : 0;
   if (hi) buildFace(b, L);
+  b.matte = 1;
   buildHair(b, L);
   b.matte = 0;
   buildHat(b, L);
@@ -2388,6 +2389,34 @@ function skinWeights(pos, bone, si, sw) {
   }
 }
 
+/**
+ * What each vertex is made of, for the light on it: 255 skin, 128 hair, 0 cloth. Skin is told by its
+ * colour (the look's skin tone, lighter or darker) and by the painted face.
+ */
+export function stuffOf(b, skin) {
+  const out = new Uint8Array(b.mt.length);
+  _c.set(skin);
+  const l0 = Math.hypot(_c.r, _c.g, _c.b) || 1;
+  const s = [_c.r / l0, _c.g / l0, _c.b / l0];
+  for (let i = 0; i < out.length; i++) {
+    if (b.mt[i] > 0) {
+      out[i] = 128;
+      continue;
+    }
+    if (b.uv[i * 2 + 1] > FACE_V0) {
+      out[i] = 255;
+      continue;
+    }
+    const r = b.col[i * 3];
+    const g = b.col[i * 3 + 1];
+    const u = b.col[i * 3 + 2];
+    const l = Math.hypot(r, g, u);
+    const same = l > 1e-4 ? (r * s[0] + g * s[1] + u * s[2]) / l : 0;
+    if (same > 0.9985 && l > l0 * 0.55 && l < l0 * 1.4) out[i] = 255;
+  }
+  return out;
+}
+
 const GEO_CACHE = new Map();
 
 /** Geometry for a look at a level of detail (0 = near, 1 = far). Cached. */
@@ -2415,6 +2444,7 @@ export function buildCharacterGeometry(look, lod = 0) {
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   if (look.hero) g.setAttribute('matte', new THREE.Float32BufferAttribute(b.mt, 1));
+  else g.setAttribute('stuff', new THREE.BufferAttribute(stuffOf(b, look.skin), 1, true));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.6);
   g.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -0.2, -1), new THREE.Vector3(1, 2.2, 1));
   // Bounded cache: pedestrians come and go with new looks.
@@ -2427,6 +2457,34 @@ export function buildCharacterGeometry(look, lod = 0) {
   return g;
 }
 
+/**
+ * Light on people: skin shines softly and lets a little red through where the light grazes it; cloth
+ * has a weave (close up) and a soft fuzz along its edges; hair has a dull gleam.
+ */
+const STUFF_LIGHT = /* glsl */ `
+#if NUM_DIR_LIGHTS > 0
+{
+  float skin = smoothstep(0.7, 0.95, vStuff.w);
+  float hair = smoothstep(0.2, 0.45, vStuff.w) * (1.0 - skin);
+  float cloth = 1.0 - skin - hair;
+  vec3 V = normalize(vViewPosition);
+  vec3 L = directionalLights[0].direction;
+  float nl = dot(normal, L);
+  float edge = 1.0 - saturate(dot(normal, V));
+  // How much of the direct light arrives here (shadows included).
+  vec3 lit = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.02));
+  float ndh = saturate(dot(normal, normalize(L + V)));
+  reflectedLight.directDiffuse += lit * (pow(ndh, 26.0) * 0.2 * skin + pow(ndh, 9.0) * 0.05 * hair);
+  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.075, 0.014, 0.006) * skin * smoothstep(-0.4, 0.0, nl) * smoothstep(0.4, 0.0, nl);
+  float grain = fwidth(vStuff.y) + fwidth(vStuff.x);
+  float weave = sin(vStuff.y * 900.0 + vStuff.x * 420.0) * sin(vStuff.x * 900.0 - vStuff.z * 700.0) * smoothstep(0.0032, 0.001, grain);
+  float k = 1.0 + cloth * (0.1 * weave + 0.45 * edge * edge * edge);
+  reflectedLight.directDiffuse *= k;
+  reflectedLight.indirectDiffuse *= k;
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.05, 0.03, 0.02) * skin * edge;
+}
+#endif`;
+
 let SHARED_MAT = null;
 export function characterMaterial() {
   if (!SHARED_MAT) {
@@ -2434,6 +2492,11 @@ export function characterMaterial() {
     // A soft fill light of the character's own colours, so faces in shade (and dark skin) still read.
     SHARED_MAT.onBeforeCompile = (sh) => {
       // Faces (atlas cells above the white row) get a little more, so they read in shade too.
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float stuff;\nvarying vec4 vStuff;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvStuff = vec4(position, stuff);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vStuff;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${STUFF_LIGHT}`);
       sh.fragmentShader = sh.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * ${SHARED_MAT.map ? `(vMapUv.y > ${FACE_V0.toFixed(4)} ? 0.26 : 0.13)` : '0.13'};`,

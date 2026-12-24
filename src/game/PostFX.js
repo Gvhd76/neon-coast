@@ -24,6 +24,7 @@ varying vec2 vUv;
 vec3 pick(vec2 uv) {
   vec3 c = min(texture2D(tSrc, uv).rgb, vec3(24.0));
   float br = max(c.r, max(c.g, c.b));
+  if (!(br >= 0.0)) return vec3(0.0); // (a pixel gone wrong must not light up all around it)
   float soft = clamp(br - uThreshold + uKnee, 0.0, 2.0 * uKnee);
   soft = soft * soft / (4.0 * uKnee + 1e-4);
   float k = max(soft, br - uThreshold) / max(br, 1e-4);
@@ -138,7 +139,7 @@ export class PostFX {
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
     const mat = (frag, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, ...extra });
-    this.prefilter = mat(PREFILTER, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 1 }, uKnee: { value: 0.5 } });
+    this.prefilter = mat(PREFILTER, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 1 }, uKnee: { value: 0.3 } });
     this.down = mat(DOWN, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.up = mat(UP, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uScatter: { value: 0.85 } }, { blending: THREE.AdditiveBlending, transparent: true });
     this.composite = mat(COMPOSITE, {
@@ -171,12 +172,12 @@ export class PostFX {
   /** Night (0..1) and rain (0..1): more bloom and glow at night and in the rain. */
   setLook(night, rain, time) {
     const U = this.composite.uniforms;
-    U.uBloom.value = 0.22 + night * 0.5 + rain * 0.18;
+    U.uBloom.value = LOOK.bloom[0] + night * (LOOK.bloom[1] - LOOK.bloom[0]) + rain * 0.18;
     U.uTime.value = time;
     U.uSat.value = 1.02 - rain * 0.1 + night * 0.06;
     U.uContrast.value = 0.1 + night * 0.06;
     U.uVignette.value = 0.26 + night * 0.12;
-    this.prefilter.uniforms.uThreshold.value = 1.25 - night * 0.4 - rain * 0.1;
+    this.prefilter.uniforms.uThreshold.value = LOOK.bloomFrom[0] + night * (LOOK.bloomFrom[1] - LOOK.bloomFrom[0]) - rain * 0.1;
   }
 
   disposeTargets() {

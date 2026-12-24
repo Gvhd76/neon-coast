@@ -77,7 +77,7 @@ export class PedSystem {
     const kinds = Object.keys(ARCHETYPES);
     this.cast = [];
     this.gangCast = [];
-    const total = this.game.settings.get('quality') === 'low' ? 18 : 28;
+    const total = this.game.settings.level === 'low' ? 18 : 28;
     for (let i = 0; i < total; i++) this.cast.push({ look: randomAppearance(rng, {}, i < kinds.length * 2 ? kinds[i % kinds.length] : null), users: 0 });
     for (let i = 0; i < 6; i++) this.gangCast.push({ look: gangAppearance(rng), users: 0 });
     let t = performance.now();

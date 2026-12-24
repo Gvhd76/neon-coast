@@ -221,7 +221,9 @@ export class ShootingRange {
       m.position.set(x, y + h / 2 - 0.075, z);
       m.castShadow = m.receiveShadow = true;
       root.add(m);
-      this.colliders.push(g.physics.addStatic(makeOBB(x, z, w / 2, d / 2, 0, y - 0.2, y + h, 'cover')));
+      const c = g.physics.addStatic(makeOBB(x, z, w / 2, d / 2, 0, y - 0.2, y + h, 'cover'));
+      c.mat = { stone: 'concrete', wood: 'wood', steel: 'metal' }[mat];
+      this.colliders.push(c);
     };
     for (const c of COVERS) box(...c);
     // The butts: a wall behind the last dummy.

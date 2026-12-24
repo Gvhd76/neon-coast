@@ -235,3 +235,55 @@ export const SOUND = {
   dull: 24, // با فاصله چه زود خفه می‌شود (متر)                   how soon distance dulls it (m)
   speed: 343, // سرعت صدا (متر بر ثانیه)                        speed of sound (m/s)
 };
+
+// ---------------------------------------------------------------------------------------------
+// آتش سر لوله، دود، رد تیر و جای گلوله             muzzle flash, smoke, tracers and bullet marks
+
+//   long / wide  طول و پهنای شعله (متر)             length and width of the flame (m)
+//   light        روشنایی لحظه‌ای                     strength of the light of the shot
+//   smoke        چند پف دود                         puffs of smoke
+export const FLASH = {
+  pistol: { long: 0.24, wide: 0.17, light: 2.6, smoke: 1 },
+  revolver: { long: 0.36, wide: 0.27, light: 4, smoke: 2 },
+  smg: { long: 0.22, wide: 0.16, light: 2.4, smoke: 1 },
+  rifle: { long: 0.4, wide: 0.25, light: 3.6, smoke: 1 },
+  shotgun: { long: 0.55, wide: 0.4, light: 5.5, smoke: 3 },
+  sniper: { long: 0.6, wide: 0.38, light: 5.5, smoke: 3 },
+  time: 0.05, // شعله و نورش چند ثانیه می‌ماند             seconds the flame and its light last
+  reach: 8, // نور شلیک تا چند متر می‌رسد                  how far the light of a shot reaches (m)
+  color: [1, 0.72, 0.36],
+  day: 0.4, // سهمی از این نور که روز دیده می‌شود           share of that light by day
+};
+
+// رد تیر                                         the streak a bullet draws through the air
+export const TRACER = {
+  speed: 420, // متر بر ثانیه                             m/s
+  length: 9, // طول رد (متر)                              length of the streak (m)
+  least: 0.045, // کمترین زمانی که دیده می‌شود (ثانیه)          shown at least this long (s)
+  width: 0.02, // (متر)                                    (m)
+  max: 48, // حداکثر هم‌زمان                               most at once
+};
+
+// جای گلوله                                      bullet marks: a fixed number, the oldest is used again
+export const MARKS = {
+  count: { low: 40, medium: 96, high: 160 },
+  life: 30, // بعد از چند ثانیه شروع به محو شدن می‌کند          seconds before a mark starts to fade
+  fade: 6, // ... و در چند ثانیه محو می‌شود                    ... and how long that takes (s)
+  near: 60, // دورتر از این جایی نمی‌ماند (متر)                 none further away than this (m)
+};
+
+// اثر برخورد روی هر جنس                            what a bullet does to each material
+//   mark   کدام جای گلوله، و اندازه‌اش (متر)            which mark it leaves, and its size (m)
+//   bits   ذره‌ها: [نوع، تعداد]                       particles: [kind, how many]
+//   color  رنگ گرد و تکه‌ها                         colour of the dust and the bits
+//   sound  صدا                                     sound
+export const IMPACT = {
+  concrete: { mark: 'concrete', size: 0.17, bits: [['chips', 5], ['puff', 2]], color: [0.56, 0.54, 0.5] },
+  asphalt: { mark: 'concrete', size: 0.14, bits: [['chips', 4], ['puff', 1]], color: [0.36, 0.36, 0.38] },
+  metal: { mark: 'metal', size: 0.085, bits: [['sparks', 5], ['chips', 1]], color: [0.3, 0.3, 0.32], sound: 'ricochet' },
+  glass: { mark: 'glass', size: 0.42, bits: [['glass', 7], ['puff', 1]], color: [0.85, 0.92, 0.96], sound: 'glass' },
+  wood: { mark: 'wood', size: 0.11, bits: [['splinters', 6], ['puff', 1]], color: [0.62, 0.44, 0.27] },
+  soil: { mark: 'soil', size: 0.2, bits: [['dirt', 7], ['puff', 2]], color: [0.36, 0.27, 0.18] },
+  sand: { mark: 'soil', size: 0.2, bits: [['dirt', 6], ['puff', 3]], color: [0.8, 0.68, 0.5] },
+  water: { mark: null, bits: [['splash', 5]], color: [0.9, 0.95, 1] },
+};

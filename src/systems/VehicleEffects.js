@@ -51,6 +51,7 @@ export class VehicleEffects {
     this.fx.burst('smoke', x, y + 1.5, z, Math.round(14 * size), { spread: 1.5 * size });
     this.fx.burst('debris', x, y + 1, z, Math.round(16 * size), { spread: 1.6 * size });
     g.audio?.play('explosion', x, z);
+    g.engine.flashes.flash(x, y + 2, z, 26, 45 * size, [1, 0.6, 0.28], 0.4);
     const p = g.player;
     const d = Math.hypot(p.x - x, p.z - z);
     g.camRig.shake(Math.max(0, 1.2 - d * 0.03));

@@ -106,6 +106,7 @@ export class Vehicle {
     this.wheelSpinR = 0; // rear wheels: they lock under the handbrake and spin up under power
     this.lastImpact = 0;
     this.panes = 0; // the windows shot out so far, one bit each (Shell.js)
+    this.fixed = 0; // how often it was made good again
     this.persistent = !!opts.persistent;
     this.sleeping = false;
     this.wake = 0;
@@ -629,6 +630,7 @@ export class Vehicle {
   /** New windows. */
   fixGlass() {
     this.panes = 0;
+    this.fixed++; // (and no more bullet holes)
     this.showGlass();
   }
 

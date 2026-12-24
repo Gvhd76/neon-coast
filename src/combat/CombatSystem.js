@@ -9,8 +9,11 @@ import { t, num, addStrings } from '../core/i18n.js';
 import { ICONS } from '../ui/icons.js';
 import { MeshBuilder } from '../world/MeshBuilder.js';
 import { Ejecta } from '../fx/Ejecta.js';
+import { Tracers } from '../fx/Tracers.js';
+import { MuzzleFlash } from '../fx/MuzzleFlash.js';
+import { Impacts } from './Impacts.js';
 import { MELEE, VEST, PRICES } from '../config/tuning.js';
-import { HOLD, ZONES, HEAD, SPREAD, WOUND, NPC_FIRE, BLAST, COVER, CROUCH, NPC_COVER, ASSIST, SIGHTS, falloff, speedSpread } from '../config/weapons.js';
+import { HOLD, ZONES, HEAD, SPREAD, WOUND, NPC_FIRE, BLAST, COVER, CROUCH, NPC_COVER, ASSIST, SIGHTS, FLASH, falloff, speedSpread } from '../config/weapons.js';
 import { GUN_NAMES, SHOPS } from '../config/names.js';
 import { SERVICES, WEAPON_SPOTS, VEST_SPOTS, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
 
@@ -74,8 +77,6 @@ addStrings('fa', {
   rangeL: 'برد',
 });
 
-const MAX_TRACERS = 48;
-const TRACER_LIFE = 0.07;
 const SPOT_RESPAWN = 120;
 const DROP_LIFE = 45;
 const _dir = new THREE.Vector3();
@@ -152,7 +153,9 @@ export class CombatSystem {
     this.clock = 0;
     this.glass = []; // the windows on the way of the last bullet: { t, v, pane }
     this.resetArsenal();
-    this.buildTracers(game.scene);
+    this.tracers = new Tracers(game.scene);
+    this.muzzle = new MuzzleFlash(game.scene);
+    this.impacts = new Impacts(game);
     this.buildMarker(game.scene);
     this.buildPickupAssets();
     this.spots = WEAPON_SPOTS.map((s, i) => {
@@ -276,87 +279,6 @@ export class CombatSystem {
   }
 
   // ------------------------------------------------------------------ visuals
-  buildTracers(scene) {
-    const n = MAX_TRACERS;
-    const geo = new THREE.BufferGeometry();
-    this.trPos = new Float32Array(n * 4 * 3);
-    this.trCol = new Float32Array(n * 4 * 3);
-    const idx = [];
-    for (let i = 0; i < n; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
-    geo.setIndex(idx);
-    geo.setAttribute('position', new THREE.BufferAttribute(this.trPos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('color', new THREE.BufferAttribute(this.trCol, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    this.trMesh = new THREE.Mesh(geo, mat);
-    this.trMesh.frustumCulled = false;
-    this.trMesh.renderOrder = 5;
-    scene.add(this.trMesh);
-    this.tracers = [];
-  }
-
-  addTracer(x0, y0, z0, x1, y1, z1, hostile = false) {
-    if (this.tracers.length >= MAX_TRACERS) this.tracers.shift();
-    this.tracers.push({ x0, y0, z0, x1, y1, z1, t: TRACER_LIFE, hostile });
-  }
-
-  updateTracers(dt) {
-    const cam = this.game.camera.position;
-    const P = this.trPos;
-    const C = this.trCol;
-    let n = 0;
-    for (let i = this.tracers.length - 1; i >= 0; i--) {
-      const tr = this.tracers[i];
-      tr.t -= dt;
-      if (tr.t <= 0) {
-        this.tracers.splice(i, 1);
-        continue;
-      }
-    }
-    for (const tr of this.tracers) {
-      const k = tr.t / TRACER_LIFE;
-      // Side vector perpendicular to the segment and the view direction.
-      const dx = tr.x1 - tr.x0;
-      const dy = tr.y1 - tr.y0;
-      const dz = tr.z1 - tr.z0;
-      const mx = (tr.x0 + tr.x1) / 2 - cam.x;
-      const my = (tr.y0 + tr.y1) / 2 - cam.y;
-      const mz = (tr.z0 + tr.z1) / 2 - cam.z;
-      let sx = dy * mz - dz * my;
-      let sy = dz * mx - dx * mz;
-      let sz = dx * my - dy * mx;
-      const sl = Math.hypot(sx, sy, sz) || 1;
-      const w = 0.028;
-      sx = (sx / sl) * w;
-      sy = (sy / sl) * w;
-      sz = (sz / sl) * w;
-      const o = n * 12;
-      P[o] = tr.x0 - sx;
-      P[o + 1] = tr.y0 - sy;
-      P[o + 2] = tr.z0 - sz;
-      P[o + 3] = tr.x0 + sx;
-      P[o + 4] = tr.y0 + sy;
-      P[o + 5] = tr.z0 + sz;
-      P[o + 6] = tr.x1 + sx;
-      P[o + 7] = tr.y1 + sy;
-      P[o + 8] = tr.z1 + sz;
-      P[o + 9] = tr.x1 - sx;
-      P[o + 10] = tr.y1 - sy;
-      P[o + 11] = tr.z1 - sz;
-      const [r, g, b] = tr.hostile ? [1, 0.45, 0.3] : [1, 0.85, 0.5];
-      const a0 = 0.25 * k;
-      const a1 = 1.0 * k;
-      C.set([r * a0, g * a0, b * a0, r * a0, g * a0, b * a0, r * a1, g * a1, b * a1, r * a1, g * a1, b * a1], o);
-      n++;
-    }
-    this.trMesh.geometry.setDrawRange(0, n * 6);
-    this.trMesh.visible = n > 0;
-    if (n) {
-      this.trMesh.geometry.attributes.position.needsUpdate = true;
-      this.trMesh.geometry.attributes.color.needsUpdate = true;
-    }
-  }
-
   buildMarker(scene) {
     const geo = new THREE.ConeGeometry(0.13, 0.26, 4).rotateX(Math.PI);
     const mat = new THREE.MeshBasicMaterial({ color: '#ff3d8b', transparent: true, opacity: 0.9, depthTest: false, fog: false });
@@ -556,17 +478,26 @@ export class CombatSystem {
     const ey = oy + sy;
     const ez = oz + sz;
     let best = g.physics.bulletCast(ox, oy, oz, ex, ey, ez);
+    let solid = best < 1 ? g.physics.struck : null;
     let hitActor = null;
     let hitVehicle = null;
     let zone = null;
     let side = 0;
     // Ground.
     if (dy < -1e-3) {
-      const gy = groundHeightAt(ox, oz);
-      const tg = (gy - oy) / sy;
-      if (tg > 0 && tg < best) best = tg;
+      let tg = (groundHeightAt(ox, oz) - oy) / sy;
+      // (It may lie higher or lower over there: a kerb, the beach.)
+      for (let i = 0; i < 2 && tg > 0 && tg < best; i++) tg = (groundHeightAt(ox + sx * tg, oz + sz * tg) - oy) / sy;
+      if (tg > 0 && tg < best) {
+        best = tg;
+        solid = null;
+      }
     }
-    best = Math.min(best, g.physics.hillBetween(ox, oy, oz, ex, ey, ez));
+    const hill = g.physics.hillBetween(ox, oy, oz, ex, ey, ez);
+    if (hill < best) {
+      best = hill;
+      solid = null;
+    }
     for (const v of g.vehicles.list) {
       if (!v.active || v === ignoreVehicle) continue;
       // Quick reject by distance from the segment's bounding box.
@@ -611,7 +542,7 @@ export class CombatSystem {
         zone = null;
       }
     }
-    return { t: best * range, actor: hitActor, vehicle: hitVehicle, zone, side, x: ox + dx * best * range, y: oy + dy * best * range, z: oz + dz * best * range, clear: best >= 1 };
+    return { t: best * range, actor: hitActor, vehicle: hitVehicle, solid: hitActor || hitVehicle ? null : solid, zone, side, x: ox + dx * best * range, y: oy + dy * best * range, z: oz + dz * best * range, clear: best >= 1 };
   }
 
   /** Is there a clear line of fire between two points (walls, covers and cars block)? */
@@ -760,8 +691,7 @@ export class CombatSystem {
       } else if (hit.vehicle) {
         const v = hit.vehicle;
         v.damage(dmg * 1.2);
-        g.fx?.burst('sparks', hit.x, hit.y, hit.z, 3);
-        if (k === 0) g.audio?.play('ricochet', hit.x, hit.z);
+        this.land(hit, stuck, fromX, fromZ, mx, my, mz, dx, dy, dz, byPlayer, k);
         if (byPlayer && v.ai?.kind === 'traffic') v.ai.angry = 8;
         if (v.driver === 'player' && !byPlayer && this.rng.chance(0.22)) {
           g.player.hurt(w.dmg * 0.45, 'gun');
@@ -769,17 +699,37 @@ export class CombatSystem {
         }
         if (byPlayer && v.police && v.driver && v.ai?.kind !== 'traffic') g.bus.emit('crime', { type: 'assault-cop', x: v.x, z: v.z });
       } else if (!hit.clear) {
-        g.fx?.burst('dust', hit.x, hit.y, hit.z, 2, { spread: 0.3 });
-        g.fx?.burst('sparks', hit.x, hit.y, hit.z, 2, { spread: 0.5 });
+        this.land(hit, stuck, fromX, fromZ, mx, my, mz, dx, dy, dz, byPlayer, k);
       }
-      if (k < 3 && !stuck) this.addTracer(mx, my, mz, hit.x, hit.y, hit.z, !byPlayer);
+      if (k < 3 && !stuck) this.tracers.add(mx, my, mz, hit.x, hit.y, hit.z, !byPlayer);
     }
-    g.fx?.burst('flash', mx + fx * 0.08, my, mz + fz * 0.08, 2);
+    this.blaze(w.id, mx, my, mz, bx, by, bz);
     this.eject(w, shooterCh, mx, my, mz, fx, fz);
     g.audio?.play(w.id, mx, mz);
     if (byPlayer) this.reportGunfire(mx, mz);
     else g.peds?.panic(mx, mz, 30, 7);
     return hitLiving;
+  }
+
+  /** A bullet meets a wall, a car, a thing or the ground: dust, sparks and a mark. */
+  land(hit, stuck, fromX, fromZ, mx, my, mz, dx, dy, dz, byPlayer, k) {
+    if (!stuck) this.impacts.land(hit, mx, my, mz, dx, dy, dz, byPlayer, k);
+    else if (k === 0) {
+      // (It never got out of the reach of the arms: along the line from the body.)
+      const l = Math.hypot(mx - fromX, mz - fromZ) || 1;
+      this.impacts.land(hit, fromX, my, fromZ, (mx - fromX) / l, 0, (mz - fromZ) / l, byPlayer, 0);
+    }
+  }
+
+  /** Fire, light and smoke at the muzzle. */
+  blaze(id, x, y, z, dx, dy, dz) {
+    const g = this.game;
+    const F = FLASH[id];
+    if (!F) return;
+    this.muzzle.add(id, x, y, z, dx, dy, dz);
+    // (By day the sun outshines it; the light starts a little in front of the gun.)
+    g.engine.flashes.flash(x + dx * 0.3, y + dy * 0.3 + 0.05, z + dz * 0.3, FLASH.reach, F.light * (FLASH.day + (1 - FLASH.day) * g.world.night), FLASH.color, FLASH.time * 1.4);
+    g.fx?.burst('gunsmoke', x + dx * 0.15, y, z + dz * 0.15, F.smoke, { vx: dx * 1.6, vy: dy * 1.6, vz: dz * 1.6, jitter: 0.05, least: 1 });
   }
 
   /** Shows (and sounds) what a bullet of the player did; the worst counts when several land at once. */
@@ -867,10 +817,11 @@ export class CombatSystem {
     if (hit.actor) this.strike(hit, this.wound(hit.actor, hit.zone, gun.dmg, false), dx, dz, false);
     else if (hit.vehicle) {
       hit.vehicle.damage(gun.dmg * 1.6);
-      g.fx?.burst('sparks', hit.x, hit.y, hit.z, 3);
+      this.impacts.land(hit, from.x, oy, from.z, dx, dy, dz, false);
       if (hit.vehicle === v && this.rng.chance(0.2)) p.hurt(gun.dmg * 0.5, 'gun');
-    } else g.fx?.burst('dust', hit.x, hit.y, hit.z, 2, { spread: 0.3 });
-    this.addTracer(from.x, oy, from.z, hit.x, hit.y, hit.z, true);
+    } else if (!hit.clear) this.impacts.land(hit, from.x, oy, from.z, dx, dy, dz, false);
+    this.blaze('rifle', from.x, oy, from.z, dx, dy, dz);
+    this.tracers.add(from.x, oy, from.z, hit.x, hit.y, hit.z, true);
     g.audio?.play('rifle', from.x, from.z, 0.8);
   }
 
@@ -1566,7 +1517,11 @@ export class CombatSystem {
   }
 
   lateUpdate(dt) {
-    this.updateTracers(dt);
+    const g = this.game;
+    this.impacts.update(dt); // (after the cars have moved)
+    this.tracers.update(dt, g.camera.position);
+    this.muzzle.update(dt);
+    g.engine.flashes.update(dt);
   }
 
   blips(list) {
@@ -1601,7 +1556,10 @@ export class CombatSystem {
       s.pickup = null;
       s.respawnT = 0;
     }
-    this.tracers.length = 0;
+    this.tracers.clear();
+    this.muzzle.clear();
+    this.impacts.clear();
+    this.game.engine.flashes.clear();
     this.aimToggle = false;
     this.setAiming(false);
     this.resetArsenal();

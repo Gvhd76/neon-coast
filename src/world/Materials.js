@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { LOOK } from '../config/tuning.js';
+import { GROUND_COMMON, GROUND_COLOR, GROUND_ROUGH, GROUND_BUMP } from './ground.glsl.js';
 import {
   createFacadeAtlas,
   createSignAtlas,
   createDetailTexture,
+  createRoadTexture,
   createPaverTexture,
   createMarbleTexture,
   createGlowTexture,
@@ -17,7 +19,7 @@ import {
 export function createMaterials(displayFont = 'sans-serif', quality = null) {
   const night = { value: 0 };
   // Wet ground (rain): shared uniforms, driven by the weather.
-  const wet = quality?.wet ? { uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 } } : null;
+  const wet = quality?.wet ? { uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uRoadTex: { value: createRoadTexture() }, uRoad: { value: new THREE.Color(LOOK.asphalt) } } : null;
   // The sky, for its mirror image in the windows (World hands over the sky's own colours).
   const sky = { uTop: { value: null }, uHorizon: { value: null }, uSunColor: { value: null }, uSunDir: { value: null } };
   const atlas = createFacadeAtlas();
@@ -134,7 +136,7 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
     addWetness(m, wet, key);
     return m;
   };
-  const ground = groundMat({ vertexColors: true, map: tex.detail }, 'ground');
+  const ground = groundMat(wet ? { vertexColors: true } : { vertexColors: true, map: tex.detail }, 'ground');
   const paver = groundMat({ vertexColors: true, map: tex.paver }, 'paver');
   const markings = groundMat(
     {
@@ -258,19 +260,24 @@ vWetPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vWetNY = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;`,
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${WET_COMMON}`)
+      .replace('#include <common>', `#include <common>\n${WET_COMMON}\n${GROUND_COMMON}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-float wetUp = smoothstep(0.6, 0.9, vWetNY);
-float wetK = uWet * wetUp;
-float pn = wetNoise(vWetPos.xz * 0.13) * 0.62 + wetNoise(vWetPos.xz * 0.41 + 17.0) * 0.38;
-float puddle = smoothstep(0.56, 0.66, pn) * wetK;
+${GROUND_COLOR(key)}
+float wetK = 0.0;
+float puddle = 0.0;
+if (uWet > 0.002) {
+  wetK = uWet * smoothstep(0.6, 0.9, vWetNY);
+  float pn = wetNoise(vWetPos.xz * 0.13) * 0.62 + wetNoise(vWetPos.xz * 0.41 + 17.0) * 0.38;
+  puddle = smoothstep(0.56, 0.66, pn) * wetK;
+}
 diffuseColor.rgb *= (1.0 - 0.5 * wetK) * (1.0 - 0.5 * puddle);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
+${GROUND_ROUGH}
 roughnessFactor = mix(roughnessFactor, 0.3, wetK);
 roughnessFactor = mix(roughnessFactor, 0.035, puddle);`,
       )
@@ -284,6 +291,7 @@ iblIrradiance *= 0.3;`,
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
+${GROUND_BUMP}
 if (puddle * uRain > 0.01) {
   vec2 rip = wetRipple(vWetPos.xz * 2.3, uTime) + wetRipple(vWetPos.xz * 3.1 + 5.0, uTime * 1.13 + 0.4);
   normal = normalize(normal + mat3(viewMatrix) * vec3(rip.x, 0.0, rip.y) * 0.22 * puddle * uRain);

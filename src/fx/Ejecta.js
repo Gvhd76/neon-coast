@@ -53,13 +53,16 @@ const _s = new THREE.Vector3();
 export class Ejecta {
   constructor(scene, preset, getAudio) {
     this.getAudio = getAudio;
-    this.items = [];
     this.meshes = {};
     this.mats = [];
-    this.free = {};
+    // Made once, used again and again: nothing is thrown away while shooting.
+    this.items = [];
+    this.pool = {};
     this.lastTink = 0;
     this.time = 0;
-    this.queue = []; // delayed ejections (pump / bolt)
+    this.counts = Object.fromEntries(Object.keys(KINDS).map((k) => [k, 0]));
+    // Delayed ones (when the pump or the bolt is worked).
+    this.queue = Array.from({ length: 6 }, () => ({ t: -1, args: new Array(10) }));
     const lambert = preset && preset.post === false;
     for (const [kind, K] of Object.entries(KINDS)) {
       const geo = K.geo();
@@ -75,6 +78,9 @@ export class Ejecta {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       scene.add(mesh);
       this.meshes[kind] = mesh;
+      const list = Array.from({ length: K.max }, () => ({ kind, live: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0, wx: 0, wy: 0, wz: 0, age: 0, life: 0, rest: false, hits: 0, roll: 0, size: null }));
+      this.pool[kind] = { list, next: 0 };
+      this.items.push(...list);
     }
   }
 
@@ -98,57 +104,57 @@ export class Ejecta {
    */
   spawn(kind, x, y, z, vx, vy, vz, size, heading = 0, delay = 0) {
     if (delay > 0) {
-      this.queue.push({ t: this.time + delay, args: [kind, x, y, z, vx, vy, vz, size, heading, 0] });
+      const q = this.queue.find((e) => e.t < 0) || this.queue[0];
+      q.t = this.time + delay;
+      [kind, x, y, z, vx, vy, vz, size, heading, 0].forEach((v, i) => (q.args[i] = v));
       return;
     }
-    const K = KINDS[kind];
-    let list = this.items.filter((it) => it.kind === kind);
-    if (list.length >= K.max) {
-      // Recycle the oldest one of this kind.
-      const old = list.reduce((a, b) => (a.age > b.age ? a : b));
-      this.items.splice(this.items.indexOf(old), 1);
-    }
+    // The oldest one of its kind makes room.
+    const P = this.pool[kind];
+    const it = P.list[P.next];
+    P.next = (P.next + 1) % P.list.length;
     const r = Math.random;
-    this.items.push({
-      kind,
-      x,
-      y,
-      z,
-      vx,
-      vy,
-      vz,
-      // Orientation: Euler angles with spin rates; cases start across the line of fire.
-      ax: Math.PI / 2,
-      ay: heading + Math.PI / 2,
-      az: 0,
-      wx: (r() - 0.5) * 34,
-      wy: (r() - 0.5) * 10,
-      wz: (r() - 0.5) * 34,
-      size,
-      age: 0,
-      life: K.life + r() * 3,
-      rest: false,
-      hits: 0,
-    });
+    it.live = true;
+    it.x = x;
+    it.y = y;
+    it.z = z;
+    it.vx = vx;
+    it.vy = vy;
+    it.vz = vz;
+    // Euler angles with spin rates; cases start across the line of fire.
+    it.ax = Math.PI / 2;
+    it.ay = heading + Math.PI / 2;
+    it.az = 0;
+    it.wx = (r() - 0.5) * 34;
+    it.wy = (r() - 0.5) * 10;
+    it.wz = (r() - 0.5) * 34;
+    it.size = size;
+    it.age = 0;
+    it.life = KINDS[kind].life + r() * 3;
+    it.rest = false;
+    it.hits = 0;
+    it.roll = 0;
+  }
+
+  /** How many lie or fly about. */
+  get live() {
+    return this.items.reduce((n, it) => n + it.live, 0);
   }
 
   update(dt, camX, camZ) {
     this.time += dt;
-    if (this.queue.length) {
-      for (let i = this.queue.length - 1; i >= 0; i--) {
-        const q = this.queue[i];
-        if (q.t <= this.time) {
-          this.queue.splice(i, 1);
-          this.spawn(...q.args);
-        }
-      }
+    for (const q of this.queue) {
+      if (q.t < 0 || q.t > this.time) continue;
+      q.t = -1;
+      this.spawn(...q.args);
     }
-    const counts = { case: 0, hull: 0, mag: 0 };
-    for (let i = this.items.length - 1; i >= 0; i--) {
-      const it = this.items[i];
+    const counts = this.counts;
+    for (const kind in counts) counts[kind] = 0;
+    for (const it of this.items) {
+      if (!it.live) continue;
       it.age += dt;
       if (it.age > it.life) {
-        this.items.splice(i, 1);
+        it.live = false;
         continue;
       }
       const K = KINDS[it.kind];
@@ -224,7 +230,7 @@ export class Ejecta {
   }
 
   clear() {
-    this.items.length = 0;
-    this.queue.length = 0;
+    for (const it of this.items) it.live = false;
+    for (const q of this.queue) q.t = -1;
   }
 }

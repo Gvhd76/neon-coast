@@ -4,7 +4,9 @@ import { foliage, crownLumps } from './Props.js';
 import { signUV } from './Signs.js';
 import { makeCircle, makeOBB } from '../physics/Collision.js';
 import { FOREST, GRID, MASK, GATES, GATE_HALF, ROAD_HALF, TRACK_HALF, LOOKOUT, CLEARINGS, FOREST_ROAD, wilds, landHeight, forestHeight, forestRoadDistance, trackDistance, forestTrees } from './Wilds.js';
-import { FOREST_LOOK as F } from '../config/tuning.js';
+import { FOREST_LOOK as F, LOOK } from '../config/tuning.js';
+
+const TAR = new THREE.Color(LOOK.asphalt).toArray(); // the road up is of the same asphalt as the city's
 
 /**
  * Draws the country east of the city: the ground of the forest in tiles, the mountains as one mesh,
@@ -154,7 +156,7 @@ export class Forest {
       else if (v > 0.93) tint.setRGB(1.75, 1.05, 0.5);
       else tint.setRGB(0.8 + v * 0.45, 0.86 + v * 0.26, 0.72 + v * 0.3);
       c.list[t.kind].push([...m.elements, tint.r, tint.g, tint.b, t.x, t.z]);
-      if (t.solid) this.physics.addStatic(makeCircle(t.x, t.z, (t.kind ? 0.26 : 0.3) * t.s, y, y + 7 * t.s, 'prop'));
+      if (t.solid) this.physics.addStatic(makeCircle(t.x, t.z, (t.kind ? 0.26 : 0.3) * t.s, y, y + 7 * t.s, 'prop')).mat = 'wood';
     }
     this.cells = [...cells.values()];
     for (const c of this.cells) c.list = c.list.map((l) => new Float32Array(l.flat()));
@@ -288,14 +290,14 @@ export class Forest {
 
   buildPlaces() {
     const b = new MeshBuilder();
-    const solid = (...a) => this.physics.addStatic(makeOBB(...a, 'prop'));
+    const solid = (...a) => Object.assign(this.physics.addStatic(makeOBB(...a, 'prop')), { mat: 'wood' });
     for (const [x, z, h] of [[LOOKOUT.x + 7, LOOKOUT.z - 6, 0.7], [CLEARINGS[0].x - 4, CLEARINGS[0].z - 5, 0.3], [CLEARINGS[1].x - 3, CLEARINGS[1].z + 5, -0.4]]) {
       const y = forestHeight(x, z);
       shelter(b, x, y, z, h);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         const c = Math.cos(h);
         const s = Math.sin(h);
-        this.physics.addStatic(makeCircle(x + sx * 1.7 * c + sz * 1.7 * s, z - sx * 1.7 * s + sz * 1.7 * c, 0.14, y, y + 2.6, 'prop'));
+        this.physics.addStatic(makeCircle(x + sx * 1.7 * c + sz * 1.7 * s, z - sx * 1.7 * s + sz * 1.7 * c, 0.14, y, y + 2.6, 'prop')).mat = 'wood';
       }
       solid(x, z, 1.55, 1.55, h, y, y + 0.46);
     }
@@ -741,7 +743,7 @@ vec3 landBump;`,
     c = mix(c, dirt, 1.0 - smoothstep(${(TRACK_HALF - 0.4).toFixed(2)}, ${(TRACK_HALF + 0.6).toFixed(2)}, t + (fine.g - 0.5) * 1.3));
     c = mix(c, dirt * 1.05, 1.0 - smoothstep(${(ROAD_HALF + 0.9).toFixed(2)}, ${(ROAD_HALF + 2.0).toFixed(2)}, d + (fine.r - 0.5) * 1.6));
     float road = 1.0 - smoothstep(${ROAD_HALF.toFixed(2)} - aa, ${ROAD_HALF.toFixed(2)} + aa, d);
-    vec3 tar = vec3(0.080, 0.085, 0.094) * (0.82 + 0.36 * fine.g) * (0.9 + 0.2 * mid.r);
+    vec3 tar = vec3(${TAR.map((v) => (v * 0.95).toFixed(3)).join(', ')}) * (0.82 + 0.36 * fine.g) * (0.9 + 0.2 * mid.r);
     float open = smoothstep(0.02, 0.3, d); // the lookout's floor has no lines
     float edge = (1.0 - smoothstep(0.07 - 0.0, 0.07 + aa, abs(d - ${(ROAD_HALF - 0.34).toFixed(2)}))) * min(1.0, 0.16 / aa);
     float twin = abs(abs(side) - 0.14);

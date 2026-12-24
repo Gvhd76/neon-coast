@@ -35,6 +35,12 @@ The site is rebuilt and updated automatically on every push to `main`
 > میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
 > بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
 >
+> **تازه‌های نسخهٔ ۱.۲۹:** گرافیک. آتش سر لوله با نور لحظه‌ای، دود کم، رد تیر و پوکه؛ اثر برخورد و جای گلولهٔ
+> جدا برای فلز، بتن، شیشه، چوب و خاک که روی خود ماشین و دیوار می‌نشیند و بعد از نیم دقیقه محو می‌شود (همه از
+> مخزن ثابت). آسفالت با دانه، ترک و وصله، سایهٔ نرم، درخشش فقط روی چراغ و نئون، ساختمان‌ها در بازتاب بدنهٔ
+> ماشین، پوست و پارچهٔ بهتر، و کیفیت «خودکار» در تنظیمات. عددها در `src/config/weapons.js` و `LOOK` در
+> `src/config/tuning.js` است.
+>
 > **تازه‌های نسخهٔ ۱.۲۱:** آدم‌ها با صدای فارسی حرف می‌زنند: همهٔ جمله‌های داستان و خیابان ضبط شده است،
 > هر شخصیت داستان صدای خودش را دارد و مردم خیابان سه صدا (یک زن، دو مرد) با زیر و بم متفاوت. وقتی یکی
 > از داستان حرف می‌زند رادیو و شلوغی کم می‌شود؛ بلندی صدا در تنظیمات ← «صدای آدم‌ها» است. صورت قهرمان از نو
@@ -406,6 +412,14 @@ through its scope.
   each other and of the top bar (`TouchControls.fit`). Numbers: `ASSIST`, `SIGHTS` in `config/weapons.js`.
 - **Gun sounds (v1.28)**: `SOUND` in `config/weapons.js` holds a recipe for each gun. With distance the shot
   comes later (speed of sound) and fades from its sharp near version into a dull far one with more echo.
+- **What bullets do (v1.29)**: `combat/Impacts.js` finds the exact spot on what was hit (car bodies and street
+  props triangle by triangle, walls from `world/Facades.js`, the ground by its height) and what it is
+  made of; `IMPACT`, `MARKS`, `FLASH` and `TRACER` in `config/weapons.js` say what that looks like.
+  Marks ride along on cars and go when the car is mended. The light of shots and explosions
+  (`fx/FlashLight.js`) is two extra lights worked into the shaders, so it costs no recompiling.
+- **Surfaces (v1.29)**: asphalt with stones, stains, tarred cracks and patches (`world/ground.glsl.js`);
+  skin, hair and cloth told apart on every pedestrian; metallic paint and road dust on cars; houses in
+  the HDR reflections by day, city lights by night; soft shadows that fade out at the edge of their area.
 - **Worn guns (v1.25)**: the guns you own hang on the belt and across the back (two of each, those used last
   first), one draw call each, and are drawn from there and put back. Officers wear their pistol on the hip.
 - **Brass and reload sounds (v1.5.1)**: every shot throws a brass case out to the right of the
@@ -560,12 +574,15 @@ through its scope.
 | Traffic / pedestrians / police units | 8 / 10 / 3 | 14 / 18 / 5 | 20 / 26 / 6 |
 | Car headlight spots, reflections, clouds | off | on | on |
 | Post-processing (HDR, bloom, grade), MSAA | off | on, 2× | on, 4× |
+| Bullet marks (at most) | 40 | 96 | 160 |
 | Rain drops / wet streets and reflections | 700 / off | 1600 / on | 2800 / on |
 | Car glass | tinted, no drops | clear, reflective, raindrops | clear, reflective, raindrops |
 
-- The first time the game runs, it picks a preset from the device: High on desktop, and Medium or
-  Low on phones depending on CPU cores and memory. You can change it in Settings.
-- **Auto quality (50 FPS)** is on by default. While the frame rate stays under 50 FPS it lowers the
+- **Auto** (the default) picks a preset from the device: High on desktop; on phones from the graphics
+  chip, memory and CPU cores (`pickLevel` in `core/Settings.js`). If the phone keeps 57 FPS or more
+  with everything on for four minutes, the next start is one level higher; if it only runs with its
+  effects taken away, one lower. A level chosen by hand is left alone.
+- **Hold 50 FPS** is on by default. While the frame rate stays under 50 FPS it lowers the
   render resolution to 80%, then takes quality steps one at a time (multisampling and hero detail,
   shadows, post effects, view distance and traffic), and only then goes down to 60% resolution.
   With time to spare (57 FPS or more) it goes back up the same way. Choosing a preset in Settings starts again from the
@@ -577,7 +594,8 @@ Optimizations:
   with near and far LOD versions.
 - Distance-based level of detail (LOD) for cars, characters and props.
 - Throttled animation and AI updates for distant pedestrians.
-- Pooled particles and pedestrians; traffic cars are recycled when they get far away.
+- Particles, casings, tracers, muzzle flashes and bullet marks come from pools of a fixed size.
+- Pooled pedestrians; traffic cars are recycled when they get far away.
 - Cars that are not moving sleep in the physics.
 - A spatial-hash grid for collisions, and fixed-step physics.
 - Pedestrians come from a fixed cast modelled while the game loads, so none is built during play.
@@ -695,7 +713,7 @@ PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned
 ```
 
 The e2e smoke test loads the built game in a landscape phone viewport, then plays it with real
-touch events. It currently covers 66 checks:
+touch events. It currently covers 121 checks:
 
 - **Screen**: the game is turned on a portrait screen and not turned in landscape.
 - **On foot**: walking, camera drag, jumping.
@@ -717,6 +735,7 @@ touch events. It currently covers 66 checks:
   - riding a motorcycle, a wheelie and a fall;
   - a robbery, a street fight and a police chase;
   - four tempers reacting to one crash, drivers going round a broken-down car;
+  - what bullets hit (ground, cars, walls) and that all effects come from pools;
   - automatic quality.
 
 The test fails on any console error and saves screenshots to `e2e/shots/`. It needs Playwright

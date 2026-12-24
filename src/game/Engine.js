@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { viewport } from '../ui/Viewport.js';
 import { PostFX } from './PostFX.js';
+import { FlashLight } from '../fx/FlashLight.js';
 
 /**
  * Renderer, scene and camera. Applies the graphics preset (pixel ratio, render scale,
@@ -9,11 +10,13 @@ import { PostFX } from './PostFX.js';
 const DYN_MIN = 0.6;
 const SHED_AT = 0.8; // below this resolution, giving up an effect looks better than more blur
 const TARGET_FPS = 50;
+const EASY = 240; // seconds of play before 'auto' dares a level more
+const HARD = 30; // ...and before it settles for one less
 
 export class Engine {
   constructor(container, settings) {
     this.settings = settings;
-    const q = settings.get('quality');
+    const q = settings.level;
     let renderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -53,6 +56,9 @@ export class Engine {
     this.dynTimer = 0;
     this.upWait = 6; // seconds of spare time before a step back up
     this.sinceUp = 1e9;
+    this.easyT = 0; // seconds at full quality with time to spare...
+    this.hardT = 0; // ...and with the effects taken away
+    this.flashes = new FlashLight(); // the light of shots and explosions
     this.post = new PostFX(renderer);
     // Stats cover the whole frame (scene and post passes), reset once per frame in render().
     renderer.info.autoReset = false;
@@ -100,6 +106,17 @@ export class Engine {
     this.dynTimer += dt;
     this.sinceUp += dt;
     const S = this.settings;
+    // What the automatic choice of the level goes by at the next start.
+    if (S.shed >= 3) this.hardT += dt;
+    else if (S.shed === 0 && this.dynScale === 1 && this.frameAvg < 1 / 57) this.easyT += dt;
+    if (this.hardT > HARD) {
+      this.hardT = -1e9;
+      this.easyT = -1e9;
+      S.learn(-1);
+    } else if (this.easyT > EASY) {
+      this.easyT = -1e9;
+      S.learn(1);
+    }
     if (this.frameAvg > 1 / TARGET_FPS) {
       if (this.dynTimer < 1.5) return;
       if (this.sinceUp < 8) this.upWait = Math.min(240, this.upWait * 2.5);
@@ -145,6 +162,7 @@ export class Engine {
     this.renderer.info.reset();
     // (`view`: another scene and camera to show for now, such as one gun close up.)
     const at = this.view || this;
+    this.flashes.apply(at.camera);
     this.post.render(at.scene, at.camera);
   }
 
