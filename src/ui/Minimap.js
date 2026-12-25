@@ -1,5 +1,5 @@
 import { drawSymbol, spread } from './Symbols.js';
-import { WORLD, WORLD_CENTER, STREET_PIECES, BLOCKS, PLOTS, EDGE, SHORE, LAKE_BOX, QUARTERS, plotPoint, FOREST } from '../world/CityLayout.js';
+import { WORLD, WORLD_CENTER, STREET_PIECES, BLOCKS, PLOTS, EDGE, SHORE, LAKE_BOX, QUARTERS, plotPoint, inCity, FOREST } from '../world/CityLayout.js';
 import { outskirts } from '../world/Outskirts.js';
 import { GRID, forestHeight, forestRoadDistance, trackDistance, forestTrees, FOREST_ROAD, FOREST_TRACKS, LOOKOUT, HAUNTS, CLEARINGS } from '../world/Wilds.js';
 import { PLACES } from '../config/names.js';
@@ -173,51 +173,51 @@ export class MapRenderer {
   }
 }
 
-/** Forest and mountains: hills shaded by a light from the north-west, snow, trees, the road. */
-function paintWilds(g) {
-  const x0 = FOREST.x0;
-  const w = Math.ceil(EAST - x0);
-  const h = WORLD.z1 - WORLD.z0 + PAD * 2;
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * Math.min(1, Math.max(0, t)));
+
+/** The land from x0 to x1, one pixel per `S` metres: shaded by a light from the north-west, snow on top. */
+function paintLand(g, x0, x1, S) {
+  const w = Math.ceil((x1 - x0) / S);
+  const h = Math.ceil((WORLD.z1 - WORLD.z0 + PAD * 2) / S);
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const k = c.getContext('2d');
   const img = k.createImageData(w, h);
-  const S = 4;
   // Heights in the corners of the cells.
-  const n1 = Math.ceil(w / S) + 2;
   const E = [];
-  for (let j = 0; j < h / S + 1; j++) {
-    for (let i = 0; i < n1; i++) {
+  for (let j = 0; j <= h; j++) {
+    for (let i = 0; i <= w; i++) {
       const [x, z] = [x0 + i * S, Z0 + j * S];
-      E.push(x < GRID.x0 + GRID.nx * GRID.cell - 8 && Math.abs(z) < 384 ? forestHeight(x, z) : outskirts(x, z));
+      if (x > GRID.x0 && x < GRID.x0 + GRID.nx * GRID.cell - 8 && Math.abs(z) < 384) E.push(forestHeight(x, z));
+      else E.push(inCity(x, z) ? 0 : outskirts(x, z));
     }
   }
-  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * Math.min(1, Math.max(0, t)));
-  for (let j = 0; j < h; j += S) {
-    for (let i = 0; i < w; i += S) {
-      const o = i / S + (j / S) * n1;
+  const slope = 0.208 / S;
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const o = i + j * (w + 1);
       const e = E[o];
-      const light = Math.min(1.25, Math.max(0.55, 0.98 + (E[o + 1] - e) * 0.052 + ((E[o + n1] ?? e) - e) * 0.052));
-      const z = Z0 + j;
-      const dry = Math.min(1, Math.max(0, (Math.abs(z) - 350) / 60));
-      let q = mix(mix([126, 168, 98], [98, 140, 82], e / 60), [179, 169, 140], dry);
+      const light = Math.min(1.25, Math.max(0.55, 0.98 + (E[o + 1] - e + E[o + w + 1] - e) * slope));
+      // Green in the east, dry steppe round the rest of the city.
+      const dry = Math.max((Math.abs(Z0 + j * S) - 350) / 60, (620 - x0 - i * S) / 100, 0);
+      let q = mix(mix([126, 168, 98], [98, 140, 82], e / 60), [179, 169, 140], x0 + i * S > GRID.x0 && Math.abs(Z0 + j * S) < 350 ? 0 : dry);
       q = mix(q, [156, 146, 126], (e - 85) / 60);
-      q = mix(q, [246, 249, 252], (e - 200) / 45);
-      for (let b = 0; b < S && j + b < h; b++) {
-        for (let a = 0; a < S && i + a < w; a++) {
-          const n = (i + a + (j + b) * w) * 4;
-          img.data[n] = q[0] * light;
-          img.data[n + 1] = q[1] * light;
-          img.data[n + 2] = q[2] * light;
-          img.data[n + 3] = 255;
-        }
-      }
+      q = mix(q, [238, 242, 246], (e - 200) / 60);
+      const n = (i + j * w) * 4;
+      for (let b = 0; b < 3; b++) img.data[n + b] = q[b] * light;
+      img.data[n + 3] = 255;
     }
   }
   k.putImageData(img, 0, 0);
   g.imageSmoothingEnabled = true;
-  g.drawImage(c, pxX(x0), pxZ(Z0), w * PPM, h * PPM);
+  g.drawImage(c, pxX(x0), pxZ(Z0), w * S * PPM, h * S * PPM);
+}
+
+/** Land, forest and mountains round the city, trees, the road. */
+function paintWilds(g) {
+  paintLand(g, X0, FOREST.x0 + 8, 8);
+  paintLand(g, FOREST.x0, EAST, 4);
   // Crowns, two tones, thinned out so that they read as trees and not as a texture.
   forestTrees().forEach((t, i) => {
     if (i % 2 || forestRoadDistance(t.x, t.z) < 10 || trackDistance(t.x, t.z) < 6) return;

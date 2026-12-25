@@ -49,8 +49,9 @@ import { MODEL_DEFS } from '../vehicles/VehicleModels.js';
 import { NightLights } from './NightLights.js';
 import { formatMoney } from '../core/i18n.js';
 import { MAP_PLACES } from '../ui/MapPlaces.js';
+import * as Layout from '../world/CityLayout.js';
 import { MAP_ID, POI, districtAt, streetNameAt, inReach, waterDepthAt } from '../world/CityLayout.js';
-import { PRICES, RIDING } from '../config/tuning.js';
+import { MISSIONS_OPEN, PRICES, RIDING } from '../config/tuning.js';
 
 const START_MONEY = PRICES.startMoney;
 
@@ -945,7 +946,7 @@ export class Game {
 
   /** Building blocks exposed for tests and tools (window.__game.lib). */
   get lib() {
-    return { Character, CharacterModel, WEAPONS, holdWeapon, wearGuns, showGun, showWorn, createWeaponMesh, THREE };
+    return { Character, CharacterModel, WEAPONS, holdWeapon, wearGuns, showGun, showWorn, createWeaponMesh, THREE, Layout, MISSIONS_OPEN };
   }
 
   debugTeleport(x, z) {

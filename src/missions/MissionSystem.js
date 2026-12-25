@@ -188,6 +188,7 @@ addStrings('en', {
   objItIsOver: 'It is over',
   objStayWithHim: 'Do not leave Shapour behind',
   lockedAfter: 'After “{m}”',
+  moving: 'The missions are moving to the new streets of Tehran and open again soon. Until then the jobs on the phone are there for you.',
   storyTitle: 'The story of Shapour',
   jobsTitle: 'Jobs and races',
   chapterOf: 'Chapter {n} of {of}',
@@ -376,6 +377,7 @@ addStrings('fa', {
   objItIsOver: 'تمام شد',
   objStayWithHim: 'شاپور را تنها نگذار',
   lockedAfter: 'بعد از «{m}»',
+  moving: 'مأموریت‌ها دارند به خیابان‌های جدید تهران می‌آیند و به‌زودی باز می‌شوند. تا آن موقع کارهای داخل موبایل (تاکسی، وانت‌بار و پیک) باز است.',
   storyTitle: 'داستان شاپور',
   jobsTitle: 'شغل‌ها و مسابقه‌ها',
   chapterOf: 'فصل {n} از {of}',
@@ -736,7 +738,7 @@ export class MissionSystem {
       const status = this.state(id) === 'ready' ? t(`m_${id}_s`) : `${times(rec)}${rec?.best ? ' · ' + t('bestRecord') + ' ' + formatTime(rec.best) : ''}`;
       return row(id, `${num(CHAPTERS.indexOf(id) + 1)}. ${t('m_' + id)}${rec?.stars ? starsHTML(rec.stars) : ''}`, status);
     });
-    if (later.length) {
+    if (later.length && MISSIONS_OPEN) {
       const [id] = later;
       const more = later.length > 1 ? ` · ${t('moreChapters', { n: num(later.length - 1) })}` : '';
       story.push(row(id, `${num(CHAPTERS.indexOf(id) + 1)}. …`, `${t('lockedAfter', { m: t('m_' + MISSIONS[id].after) })}${more}`));
@@ -747,7 +749,7 @@ export class MissionSystem {
       const n = this.nextLevel(id);
       return row(id, t('m_' + id) + pips, won >= JOBS.levels ? t('levelsDone') : `${t('levelN', { n: num(n) })}: ${rewardText(id, n)}`);
     });
-    const rows = `<h4>${t('storyTitle')}</h4>${story.join('')}<h4>${t('jobsTitle')}</h4>${jobs.join('')}`;
+    const rows = !MISSIONS_OPEN ? `<p class="mnote">${t('moving')}</p>` : `<h4>${t('storyTitle')}</h4>${story.join('')}<h4>${t('jobsTitle')}</h4>${jobs.join('')}`;
     const abort = this.active ? `<button class="mbtn danger small" data-act="mabort">${t('missionAbort')}</button>` : '';
     return `
       <div class="screen screen-missions">
@@ -812,6 +814,7 @@ export class MissionSystem {
   /** From the test menu, wherever the game is: a mission from the given stage, or straight to its end. */
   test(id, stage = 0, end = '', level = this.nextLevel(id)) {
     const g = this.game;
+    if (!MISSIONS_OPEN) return;
     g.range.leave();
     if (g.state === 'menu') g.startGame(g.save.hasSave());
     else g.resume();

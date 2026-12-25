@@ -89,9 +89,11 @@ async function tapEl(sel, id = 9) {
   await sleep(120);
   await touch('touchEnd', id);
 }
+// (How much longer to wait on a machine that draws slowly: measured once the game runs.)
+let slow = 1;
 async function waitFor(fn, ms, label, arg) {
   const t0 = Date.now();
-  while (Date.now() - t0 < ms) {
+  while (Date.now() - t0 < ms * slow) {
     if (await game(fn, arg)) return true;
     await sleep(150);
   }
@@ -113,9 +115,44 @@ try {
   const playing = await waitFor(() => window.__game.state === 'playing', 5000, 'playing');
   check('Play starts the game', playing);
   // (The city's own events would get in the way of the checks; they have their own one below.)
-  await game(() => { __game.chaos.wait = 1e9; });
+  await game(() => {
+    const g = __game;
+    g.chaos.wait = 1e9;
+    // Places for the checks: a long straight street near the start. at(a, o): `a` metres along it,
+    // `o` metres out from its kerb (less than 0: on the road); h: the way its right side drives.
+    const L = g.lib.Layout;
+    let best = null;
+    for (const e of g.world.roads.edges) {
+      if (e.ring || e.lanes.length < 2) continue;
+      const [p, q] = [g.world.roads.laneAt(e.lanes[0], 0), g.world.roads.laneAt(e.lanes[0], 1)];
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      const far = Math.hypot(p.x - L.POI.spawn.x, p.z - L.POI.spawn.z);
+      if (e.lanes[0].len > d * 1.0005 || far > 700) continue;
+      const v = d - far * 0.08;
+      if (!best || v > best.v) best = { v, d, e, p, q };
+    }
+    const { p, q, d, e } = best;
+    const [dx, dz] = [(q.x - p.x) / d, (q.z - p.z) / d];
+    const s = L.streetAt((p.x + q.x) / 2, (p.z + q.z) / 2);
+    window.S = {
+      len: d,
+      h: Math.atan2(dx, dz),
+      dx,
+      dz,
+      at: (a, o) => [s.x + dx * a - dz * (e.road.half + o), s.z + dz * a + dx * (e.road.half + o)],
+      plot: (id, x, z) => L.plotPoint(L.plotOf(id), x, z),
+      quarter: (id) => { const k = L.QUARTERS.find((n) => n.id === id); return [k.x, k.z]; },
+    };
+  });
+  const OPEN = await game(() => __game.lib.MISSIONS_OPEN);
+  console.log('street', JSON.stringify(await game(() => [S.len, ...S.at(0, 0)])));
   await sleep(1500);
   await page.screenshot({ path: join(shots, '02-foot.png') });
+  const clock = await game(() => __game.world.time);
+  await sleep(3000);
+  const rate = ((await game(() => __game.world.time)) - clock) / 3;
+  slow = Math.min(4, Math.max(1, 0.4 / rate));
+  console.log(`game runs at ${rate.toFixed(2)} of real time, waiting ${slow.toFixed(1)} times as long`);
 
   // ---- walk with the virtual joystick
   const p0 = await game(() => ({ x: __game.player.ch.x, z: __game.player.ch.z }));
@@ -174,13 +211,11 @@ try {
   const mode = await game(() => document.querySelector('.touch').dataset.mode);
   check('touch controls switch to driving layout', mode === 'drive');
 
-  // ---- drive: gas + steer. Move the car to the start of Marina Street (long straight road;
-  // Sunset Boulevard now runs into the Neon Circle roundabout).
+  // ---- drive: gas + steer. Move the car to the start of the long straight street.
   await game(() => {
     const v = __game.player.vehicle;
-    v.x = -80;
-    v.z = 35;
-    v.h = Math.PI / 2;
+    [v.x, v.z] = S.at(8 - S.len / 2, -8);
+    v.h = S.h;
     v.vx = v.vz = v.w = 0;
     v.syncBox();
   });
@@ -238,7 +273,7 @@ try {
   check('resume returns to play', (await game(() => __game.state)) === 'playing');
   await page.locator('.hb-map').click();
   await sleep(300);
-  const mp = toScreen(W * 0.62, H * 0.55);
+  const mp = toScreen(W * 0.5, H * 0.72);
   await page.mouse.click(mp.x, mp.y);
   const wp = await game(() => __game.waypoint);
   check('tapping the map sets a waypoint', !!wp, wp ? `${wp.x.toFixed(0)}, ${wp.z.toFixed(0)}` : '');
@@ -263,13 +298,13 @@ try {
     a.forEach((p, i) => a.slice(i + 1).forEach((q) => (gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y) / M.mapDpr))));
     return { n: a.length, kinds: new Set(a.map((m) => m.b.symbol)).size, gap };
   });
-  check('every place and mission has its own symbol and none overlap', marks.n === 17 && marks.kinds === 17 && marks.gap > 21, JSON.stringify(marks));
+  check('every place and mission has its own symbol and none overlap', marks.n === (OPEN ? 17 : 9) && marks.kinds === marks.n && marks.gap > 21, JSON.stringify(marks));
   await symbolAt('hospital');
   const c1 = await cardText();
-  await symbolAt('race');
+  await symbolAt(OPEN ? 'race' : 'dealer');
   const c2 = await cardText();
   await page.screenshot({ path: join(shots, '08b-card.png') });
-  check('tapping a symbol opens its card', /بیمارستان/.test(c1) && /فاصله/.test(c1) && /مسیریابی/.test(c1) && /جایزه/.test(c2) && /آماده/.test(c2) && !/[A-Za-z]/.test(c1 + c2), c2);
+  check('tapping a symbol opens its card', /بیمارستان/.test(c1) && /فاصله/.test(c1) && /مسیریابی/.test(c1) && (!OPEN || (/جایزه/.test(c2) && /آماده/.test(c2))) && !/[A-Za-z]/.test(c1 + c2), c2);
   await symbolAt('home');
   await game(() => (__game.waypoint = null));
   await page.locator('[data-act="mapgo"]').click();
@@ -283,8 +318,8 @@ try {
   const lg = await game(() => document.querySelectorAll('.map-legend .sym').length);
   await page.screenshot({ path: join(shots, '08c-legend.png') });
   await page.locator('.map-legend [data-act="maplegend"]').click();
-  check('filter and legend work', f1 === '0/13' && f2 === 4 && lg >= 12 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
-  const states = await game(() => {
+  check('filter and legend work', f1 === (OPEN ? '0/13' : '0/5') && f2 === 4 && lg >= 12 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
+  const states = OPEN && await game(() => {
     const M = __game.missions;
     const keep = M.records;
     const out = [M.state('race')];
@@ -297,7 +332,7 @@ try {
     M.refreshMarkers();
     return out.join();
   });
-  check('a mission is ready, done or active on the map', states === 'ready,done,active', states);
+  if (OPEN) check('a mission is ready, done or active on the map', states === 'ready,done,active', states);
   await page.locator('[data-act="back"]').click();
   await sleep(1500);
   const route = await game(() => (__game.route ? __game.route.length : 0));
@@ -357,8 +392,7 @@ try {
   check('crime raises the wanted level on the HUD', stars1 >= 1, `${stars1} star(s)`);
   await game(() => {
     const v = __game.player.vehicle;
-    v.x = -184;
-    v.z = -60;
+    [v.x, v.z] = S.quarter('vardavard');
     v.h = -Math.PI / 2;
     v.vx = v.vz = v.w = 0;
     v.syncBox();
@@ -379,8 +413,9 @@ try {
   await waitFor(() => __game.player.state === 'foot', 6000, 'foot');
   await game(() => {
     const g = __game;
-    g.debugTeleport(60, -32);
-    g.police.onCrime({ type: 'assault-cop', x: 60, z: -32 });
+    const [x, z] = S.at(0, -8);
+    g.debugTeleport(x, z);
+    g.police.onCrime({ type: 'assault-cop', x, z });
   });
   await waitFor(() => __game.police.units.length >= 2, 30000, 'units');
   const units = await game(() => __game.police.units.length);
@@ -392,6 +427,8 @@ try {
   await waitFor(() => __game.respawnTimer <= 0 && __game.police.stars === 0, 30000, 'respawn');
   check('player respawns at the police station with no stars', await game(() => __game.police.stars === 0 && __game.player.state === 'foot'));
 
+  // (The missions come back when they have been moved to the new streets.)
+  if (OPEN) {
   // ---- mission: walk into the race marker, open the briefing, start and win the race
   await game(() => {
     __game.debugTeleport(__game.missions.markers.race.x, __game.missions.markers.race.z);
@@ -568,6 +605,7 @@ try {
   });
   check('Shapour is caught on foot, handcuffed and put into the police car', caught.runs === 'run' && caught.gave === 'give' && caught.cuffs === 'cuffed' && caught.inCar && caught.wanted === 0, JSON.stringify(caught));
 
+  }
   // The forest at night: every beast turns up, one can be shot, a fire and the morning keep them off.
   const wild = await game(() => {
     const g = __game;
@@ -601,6 +639,7 @@ try {
   });
   check('beasts of the forest: all five turn up at night, can be killed, and are gone in the morning', wild.wolf >= 3 && wild.boar && wild.bear && wild.al && wild.div && wild.dead === 'dead' && wild.morning === 0, JSON.stringify(wild));
 
+  if (OPEN) {
   // The shop defence and the last night: people to fight, and somebody who gives up in the end.
   const fight = await game(() => {
     const g = __game;
@@ -637,11 +676,12 @@ try {
   });
   check('waves come and go, the boss gives up instead of dying, and nobody is left behind', fight.wave === 3 && fight.next === 4 && fight.alive && fight.over === 4 && fight.stars === 0 && fight.left === 0, JSON.stringify(fight));
 
+  }
   // ---- combat: punch a pedestrian, shoot with a pistol, buy a gun at the shop
   await game(() => __game.player.exitVehicle());
   await waitFor(() => __game.player.state === 'foot', 6000, 'foot');
   await game(() => {
-    __game.debugTeleport(60, -40);
+    __game.debugTeleport(...S.at(0, -2));
     __game.police.reset();
   });
   await gameSleep(0.5);
@@ -765,7 +805,7 @@ try {
     const g = __game;
     const p = g.player;
     if (p.vehicle) p.forceExitVehicle();
-    const v = g.vehicles.spawn('sahra', -60, 203, Math.PI / 2, { parked: true });
+    const v = g.vehicles.spawn('sahra', ...S.at(-20, -8), S.h, { parked: true });
     p.warpInto(v);
     const u = v.update;
     let c = { throttle: 1, handbrake: false };
@@ -783,12 +823,12 @@ try {
     step(40);
     c = { throttle: 1, handbrake: true };
     step(50);
-    v.vx = 13;
-    v.vz = 0;
+    v.vx = 13 * S.dx;
+    v.vz = 13 * S.dz;
     const seat = p.ch.animState.mode;
-    v.vx0 = 13;
-    v.vz0 = 0;
-    g.physics.onVehicleImpact(v, null, 13, v.x + 1, v.z, 'static');
+    v.vx0 = v.vx;
+    v.vz0 = v.vz;
+    g.physics.onVehicleImpact(v, null, 13, v.x + S.dx, v.z + S.dz, 'static');
     v.update = u;
     return { wheelie: top, seat, state: p.state, fallen: v.fallen };
   });
@@ -799,14 +839,14 @@ try {
     const g = __game;
     const p = g.player;
     if (p.vehicle) p.forceExitVehicle();
-    p.spawn(300, 200, 0);
+    p.spawn(...S.quarter('tajrish'), 0);
     let far = 0;
     for (let i = 0; i < 20; i++) {
       g.update(1 / 60);
       const c = g.engine.camera.position;
       far = Math.max(far, Math.hypot(c.x - p.ch.x, c.z - p.ch.z));
     }
-    p.spawn(-60, 200, 0);
+    p.spawn(...S.at(0, 1), 0);
     g.update(1 / 60);
     return far;
   });
@@ -868,7 +908,7 @@ try {
     const S = g.peds.scenes;
     if (g.player.vehicle) g.player.forceExitVehicle();
     g.world.hours = 11;
-    const b = S.scenes.filter((s) => s.kind === 'bakery').sort((a, c) => Math.hypot(a.x, a.z) - Math.hypot(c.x, c.z))[0];
+    const b = S.scenes.filter((s) => s.kind === 'bakery').sort((a, c) => Math.hypot(a.x - g.player.x, a.z - g.player.z) - Math.hypot(c.x - g.player.x, c.z - g.player.z))[0];
     g.player.spawn(b.x + b.nx * 9, b.z + b.nz * 9, 0);
     b.quietT = 20; // (a scare from before must not outlive a restart)
     g.peds.reset();
@@ -912,8 +952,8 @@ try {
       g.chaos.wait = 1e9;
       g.police.reset();
       g.world.hours = 11;
-      g.player.spawn(60, -30, Math.PI);
-      g.camRig.snapBehind(Math.PI);
+      g.player.spawn(...S.at(0, -10), S.h - Math.PI / 2);
+      g.camRig.snapBehind(S.h - Math.PI / 2);
       g.peds.reset();
       g.peds.populate();
       for (let i = 0; i < 5; i++) g.update(1 / 60);
@@ -922,13 +962,13 @@ try {
         if (p.state === 'sit') g.peds.standUp(p);
         if (p.act) M.done(p);
         p.trait = ['timid', 'curious', 'hot', 'brave'][i % 4];
-        p.ch.teleport(60 + (i - 3.5) * 1.6, -43, 0);
+        p.ch.teleport(...S.at((i - 3.5) * 1.6, 1.2), 0);
         g.peds.resume(p);
       });
       const said = g.talk.said;
       M.recent.length = 0;
       g.talk.quiet = 0; // (somebody may just have said something)
-      M.noise('crash', 60, -39);
+      M.noise('crash', ...S.at(0, -2.5));
       for (let i = 0; i < 50; i++) g.update(1 / 60);
       for (const p of L) (does[p.trait] = does[p.trait] || []).push(p.act?.kind || p.state);
       text.push(...[...document.querySelectorAll('.bubble.on')].map((b) => b.textContent));
@@ -937,7 +977,7 @@ try {
       M.recent.length = 0;
       const calm = L.filter((p) => p.active);
       for (const p of calm) p.mem.clear();
-      M.noise('horn', 160, 60);
+      M.noise('horn', ...S.at(110, 70));
       far += calm.filter((p) => p.mem.list.length).length;
     }
     return { does, said: saidAll, text, far };
@@ -949,7 +989,7 @@ try {
     const g = __game;
     const R = g.world.roads;
     const T = g.traffic;
-    const e = R.edges.find((k) => !k.ring && k.road.type === 'main' && k.lanes[0].len > 34 && Math.abs(k.lanes[0].sx) < 250 && Math.abs(k.lanes[0].sz) < 200 && [k.from, k.to].every((n) => !R.nodes[n].round && !R.nodes[n].pass && !R.nodes[n].ring));
+    const e = R.edges.find((k) => !k.ring && k.road.type === 'main' && k.lanes[0].len > 60 && Math.hypot(k.lanes[0].sx - S.at(0, 0)[0], k.lanes[0].sz - S.at(0, 0)[1]) < 500 && [k.from, k.to].every((n) => !R.nodes[n].round && !R.nodes[n].pass && !R.nodes[n].ring));
     const l = e.lanes[e.lanes.length - 1];
     const p = R.laneAt(l, 0.55);
     const h = Math.atan2(p.dx, p.dz);
@@ -1009,7 +1049,7 @@ try {
     const chase = () => {
       P.reset();
       g.world.hours = 12;
-      p.spawn(40, -36, 0);
+      p.spawn(...S.at(0, -4), 0);
       P.heat = 6.05;
       Object.assign(P.lastKnown, { x: p.x, z: p.z });
       let t = 0;
@@ -1021,7 +1061,7 @@ try {
     };
     const out = { came: chase(), stars: P.stars };
     out.hud = document.querySelectorAll('.star.on').length;
-    p.ch.teleport(-66.75, -61, 0); // under the roof of the petrol station
+    p.ch.teleport(...S.plot('gas', -66.75, -61), 0); // under the roof of the petrol station
     out.found = 0;
     let t = 0;
     for (; t < 70 && P.stars > 0; t += 1 / 60) {
@@ -1175,14 +1215,14 @@ try {
     // Behind a low wall: the legs are safe, the chest is not. Behind a tall one: nothing gets through.
     const cover = [];
     const [px, pz] = [g.player.ch.x, g.player.ch.z];
-    for (const [x, z, zone, side] of [[-117.4, 288, 'leg', 1], [-117.4, 288, 'chest', 0], [-123, 300.5, 'chest', 0]]) {
+    for (const [x, z, zone, side] of [[-1017.6, 188, 'leg', 1], [-1017.6, 188, 'chest', 0], [-1023.2, 200.5, 'chest', 0]]) {
       D1.x = x;
       D1.z = z - 1.2;
       g.player.ch.teleport(x, z + 5, Math.PI);
       run(40);
       cover.push(at(zone, side));
     }
-    [D1.x, D1.z] = [-118.4, 297];
+    [D1.x, D1.z] = [-1018.6, 197];
     g.player.ch.teleport(px, pz, Math.PI);
     g.range.raise(D1, true);
     // The hands stay on every gun while it is drawn, aimed, run with, fired and loaded; the guns not in use are worn.
@@ -1242,7 +1282,7 @@ try {
     const hide = {};
     C.select('rifle');
     C.clip.rifle = 30;
-    P.teleport(-120, 313, Math.PI);
+    P.teleport(-1020.2, 213, Math.PI);
     g.camRig.yaw = Math.PI;
     run(30);
     hide.button = [show('cover')];
@@ -1253,7 +1293,7 @@ try {
     tap('crouch');
     run(40);
     hide.up = P.height;
-    P.teleport(-122.7, 312.2, Math.PI);
+    P.teleport(-1022.9, 212.2, Math.PI);
     run(20);
     hide.button.push(show('cover'));
     tap('cover');
@@ -1271,23 +1311,23 @@ try {
     run(40);
     g.input.release('attack');
     hide.blind = [n - C.clip.rifle > 1, head() < 1.1, Math.max(...P.anim.gun.err) < 0.03];
-    P.teleport(-117.6, 312.2, Math.PI);
+    P.teleport(-1017.8, 212.2, Math.PI);
     H.leave();
     run(20);
     tap('cover');
     run(60);
     C.aimToggle = true;
     run(60);
-    hide.side = [H.on?.tall, H.on?.mode, Math.abs(P.x + 117.4) > 0.6];
+    hide.side = [H.on?.tall, H.on?.mode, Math.abs(P.x + 1017.6) > 0.6];
     C.aimToggle = false;
     run(50);
     tap('jump');
     run(20);
     hide.free = !H.on;
     // A car: its door stops a bullet, its windows break.
-    const car = g.vehicles.spawn('sable', -119, 292, Math.PI / 2);
+    const car = g.vehicles.spawn('sable', -1019.2, 192, Math.PI / 2);
     run(5);
-    const ray = (y) => C.trace(car.x, car.y + y, 300, 0, 0, -1, 40, P);
+    const ray = (y) => C.trace(car.x, car.y + y, 200, 0, 0, -1, 40, P);
     hide.door = ray(0.6).vehicle === car;
     hide.window = [ray(1.1).vehicle === null, C.glass.length];
     C.shatter(99, 0, -1);
@@ -1308,7 +1348,7 @@ try {
     const pt = (sel, type, x, y, id) => document.querySelector(sel).dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true }));
     const lang = [g.settings.get('aimAssist'), g.settings.get('vibration')];
     g.settings.set('vibration', false);
-    P.teleport(-120, 313, Math.PI);
+    P.teleport(-1020.2, 213, Math.PI);
     g.camRig.yaw = Math.PI;
     C.select('rifle');
     C.reloadT = 0;
@@ -1515,19 +1555,19 @@ try {
     const density = g.traffic.density;
     g.traffic.density = 0;
     p.forceExitVehicle?.();
-    p.spawn(-32, 66, 0);
-    for (const o of [...g.vehicles.list]) if (Math.abs(o.x + 36) < 9 && o.z < 80 && o.z > -60) g.vehicles.remove(o);
+    p.spawn(...S.at(12 - S.len / 2, 1), 0);
+    for (const o of [...g.vehicles.list]) if (Math.hypot(o.x - S.at(0, 0)[0], o.z - S.at(0, 0)[1]) < S.len / 2 + 20) g.vehicles.remove(o);
     const out = [];
     const held = g.input.held;
     for (const m of ['kohan', 'parcel']) {
-      const v = g.vehicles.spawn(m, -36, 66, Math.PI, {});
+      const v = g.vehicles.spawn(m, ...S.at(12 - S.len / 2, -8), S.h, {});
       const far = v.cabinMesh.visible;
       p.warpInto(v);
       const o = { m, far, hand: 0, off: 0, gears: 0, dial: 0 };
       const gear0 = v.gear;
       g.input.held = (n) => n === 'gas' || held.call(g.input, n);
-      v.vx = 0;
-      v.vz = -4;
+      v.vx = 4 * S.dx;
+      v.vz = 4 * S.dz;
       for (let i = 0; i < 420; i++) {
         g.update(1 / 60);
         o.hand = Math.max(o.hand, g.cabin.hand);
@@ -1540,7 +1580,7 @@ try {
       o.kmh = Math.round(v.speed * 3.6);
       o.live = g.cabin.car === v;
       p.forceExitVehicle?.();
-      p.spawn(-32, 66, 0);
+      p.spawn(...S.at(12 - S.len / 2, 1), 0);
       g.update(1 / 60);
       o.left = g.cabin.car === null;
       out.push(o);
@@ -1570,7 +1610,7 @@ try {
       const h = (n) => (n >> 10 ? 2 ** ((n >> 10) - 15) * (1 + (n & 1023) / 1024) : 0);
       return h(b[0]) + h(b[1]) + h(b[2]);
     };
-    p.spawn(-36, 60, 0);
+    p.spawn(...S.at(0, -6), 0);
     g.world.hours = 23;
     for (let i = 0; i < 30; i++) g.update(1 / 60);
     g.engine.render();
@@ -1668,7 +1708,7 @@ try {
     const g = __game;
     if (g.missions.active) g.missions.active.fail('missionAbort');
     if (g.player.inVehicle) g.player.forceExitVehicle();
-    g.player.spawn(-20, -20, 0);
+    g.player.spawn(...S.at(0, 1), 0);
     g.player.health = 40;
     g.pack.reset();
   });

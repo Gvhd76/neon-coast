@@ -329,8 +329,8 @@ export class Menus {
           this.drawMap();
           break;
         case 'mapzoom':
-          this.mapZoom = this.mapZoom > 1 ? 1 : 2.4;
-          a.textContent = this.mapZoom > 1 ? '−' : '+';
+          this.mapZoom = this.mapZoom < 2 ? 2.4 : this.mapZoom < 4 ? 5 : 1;
+          a.textContent = this.mapZoom > 4 ? '−' : '+';
           this.drawMap();
           break;
         case 'missions':
@@ -549,8 +549,8 @@ export class Menus {
     el.innerHTML = `
       <div class="ml-head"><b>${t('legend')}</b><button class="mc-x" data-act="maplegend" aria-label="${t('close')}">${ICONS.close}</button></div>
       <div class="ml-body">
-        <section><h4>${t('catMission')}</h4>${missions.map((id) => item(symbolSVG(id), t('m_' + id))).join('')}</section>
-        <section><h4>${t('state')}</h4>${['ready', 'active', 'done'].map((st) => item(`<em class="${st === 'active' ? 'blink' : ''}">${symbolSVG(missions[0], st)}</em>`, t('st_' + st))).join('')}
+        ${missions.length ? `<section><h4>${t('catMission')}</h4>${missions.map((id) => item(symbolSVG(id), t('m_' + id))).join('')}</section>` : ''}
+        <section>${!missions.length ? '' : `<h4>${t('state')}</h4>` + ['ready', 'active', 'done'].map((st) => item(`<em class="${st === 'active' ? 'blink' : ''}">${symbolSVG(missions[0], st)}</em>`, t('st_' + st))).join('')}
           <h4>${t('catShop')}</h4>${places('shop')}</section>
         <section><h4>${t('catService')}</h4>${places('service')}</section>
         <section><h4>${t('catOther')}</h4>
