@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
+    "map": "node scripts/bake-map.mjs",
     "icons": "node scripts/icons.mjs",
     "test": "node --test tests/*.test.js",
     "e2e": "node e2e/smoke.mjs"
@@ -15,8 +16,9 @@
     "three": "0.187.0"
   },
   "devDependencies": {
-    "esbuild": "0.28.2",
     "@fontsource/russo-one": "5.3.1",
-    "@fontsource/vazirmatn": "5.3.1"
+    "@fontsource/vazirmatn": "5.3.1",
+    "clipper-lib": "^6.4.2",
+    "esbuild": "0.28.2"
   }
 }

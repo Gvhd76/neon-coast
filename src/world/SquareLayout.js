@@ -9,8 +9,8 @@ import { PLACES } from '../config/names.js';
 export const SQUARE = {
   id: 'azadi',
   name: PLACES.square,
-  x: 352,
-  z: -32,
+  x: -689,
+  z: 106,
   a: 112, // outer kerb, half-width east-west
   b: 84, // outer kerb, half-width north-south
   w: 15.5, // width of the ring road
