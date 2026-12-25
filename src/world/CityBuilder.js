@@ -12,13 +12,17 @@ import { ChunkStream, newBuilders, noBuilders, makeMeshes } from './ChunkStream.
 import { sqPoint } from './SquareLayout.js';
 import { theRoads } from './RoadNetwork.js';
 import { zebrasOf, streetFurniture, parkGreen } from './TownPlan.js';
-import { buildAsphalt, buildBlockGround, buildPlotGround, buildMarkings, buildBorder, buildLakeBed } from './Streets.js';
+import { buildAsphalt, buildBlockGround, buildPlotGround, buildMarkings, buildJooys, buildBorder, buildLakeBed } from './Streets.js';
 import { buildHouses } from './Houses.js';
 import { buildParkingDeck } from './ParkingDeck.js';
 import { DECK, DECK_STALLS } from './ParkingLayout.js';
 import { buildSquareRoad, buildIsland, buildTower } from './Azadi.js';
+import { buildLandmarks } from './Landmarks.js';
+import { buildSky } from './SkyMarks.js';
+import { buildFlight } from './Airport.js';
 
-const PASTELS = ['#ffc9d6', '#b8f2e6', '#ffe1b8', '#d9c9ff', '#fff1bd', '#c3e3ff', '#ffd6a5', '#cdeac0', '#fcd5ce'];
+// Stone, brick and plaster of Tehran.
+const PASTELS = ['#f3ead8', '#e6c79a', '#ffe1b8', '#efdcbc', '#fff1d6', '#e2dccf', '#f0cfa0', '#ead8c2', '#f7e6d6'];
 // One family of colours for every neon in town: pink, aqua and violet, with a little blue.
 export const NEONS = ['#ff3c8e', '#25f4ee', '#b44dff', '#ff3c8e', '#25f4ee', '#4d7dff'];
 
@@ -427,12 +431,12 @@ export class CityBuilder {
     const tz0 = z0 + inset;
     const tx1 = x1 - inset;
     const tz1 = z1 - inset;
-    const tile = style === 0 ? TILE.GLASS : style === 1 ? TILE.GLASS2 : TILE.OFFICE;
-    const h1 = CURB + podH + (height - podH) * (style === 2 ? 1 : 0.72);
+    const tile = [TILE.GLASS, TILE.GLASS2, TILE.OFFICE, TILE.RIB][style];
+    const h1 = CURB + podH + (height - podH) * (style > 1 ? 1 : 0.72);
     const body = rectPoly(tx0, tz0, tx1, tz1);
-    this.facade(body, CURB + podH, h1, { tint: style === 2 ? tint : '#ffffff', upperTile: tile, floorH: 3.6, bayW: 4.2 });
+    this.facade(body, CURB + podH, h1, { tint: style > 1 ? tint : '#ffffff', upperTile: tile, floorH: 3.6, bayW: 4.2 });
     let top = h1;
-    if (style !== 2) {
+    if (style < 2) {
       const s = Math.min(tx1 - tx0, tz1 - tz0) * 0.18;
       const crown = rectPoly(tx0 + s, tz0 + s, tx1 - s, tz1 - s);
       top = CURB + height;
@@ -926,6 +930,7 @@ export class CityBuilder {
     onProgress(0.08);
     await tick();
     buildMarkings(this, roads, this.zebras);
+    buildJooys(this, roads, this.zebras);
     PLOTS.forEach((p, i) => this.job([p.x - p.r, p.z - p.r, p.x + p.r, p.z + p.r], () => this.buildPlot(p), 7001 + i * 97));
     onProgress(0.12);
     await tick();
@@ -936,6 +941,9 @@ export class CityBuilder {
     buildSquareRoad(this);
     buildIsland(this);
     buildTower(this);
+    buildLandmarks(this);
+    buildSky(this);
+    buildFlight(this);
     buildBorder(this);
     streetPlates(this, roads);
     guideSigns(this);
@@ -957,7 +965,7 @@ export class CityBuilder {
   /** Streams chunks in and out round the camera; small details and signs only show nearby. */
   update(dt, t, camX, camZ, quality) {
     this.stream.update(camX, camZ, quality.drawDistance * 1.1, quality.detailDistance, quality.drawDistance);
-    for (const a of this.animated) a.update(dt, t);
+    for (const a of this.animated) a.update(dt, t, camX, camZ);
   }
 
   setShadows(quality) {

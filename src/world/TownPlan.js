@@ -3,6 +3,8 @@
 
 import { BLOCKS, PLOTS, SHORE, blockAt, inPoly, onRoad, polyDistance, streetAt, squareAt } from './CityLayout.js';
 import { CROSSWALK_GAP, CROSSWALK_W } from './RoadNetwork.js';
+import { SITES, siteAt, ropeDistance } from './Sites.js';
+import { styleOf } from './Quarters.js';
 import { RNG } from '../core/math.js';
 
 // ---- Outlines ------------------------------------------------------------------------------------
@@ -170,27 +172,28 @@ function fits(lot, r, cut) {
   });
 }
 
-/** How the houses of each kind of block are laid out: width, depths to try, gaps, floors. */
-const STYLE = {
-  city: { w: [11, 17], d: [14, 12, 9.5, 7.5], lane: [4, 7], floors: [3, 6] },
-  tall: { w: [15, 22], d: [18, 15, 12, 9], lane: [3, 5], floors: [5, 14] },
-  bazaar: { w: [8, 12], d: [11, 9, 7.5], lane: [5, 8], floors: [1, 3] },
-  industry: { w: [20, 32], d: [24, 18, 13], lane: [1, 2], floors: [2, 2] },
-  airport: { w: [34, 46], d: [26, 20], lane: [1, 1], floors: [2, 2] },
-};
+/** Kinds of block without houses of their own. */
+const BARE = new Set(['park', 'lake', 'airport']);
+const FLOORS_MAX = 0.62; // chance that a house is no higher than the middle of its range
+
+/** Storeys: mostly in the lower half of the range, now and then one that stands out. */
+const storeys = (r, [a, b]) => (r.chance(FLOORS_MAX) ? r.int(a, Math.floor((a + b) / 2)) : r.int(a, b));
 
 /**
  * The houses of a block: { x, z, w, d, h (its front looks along (sin h, cos h)), floors, kind, ends
- * [left, right side open to a street], shops, road }. They stand along the pavement; what is left in
- * the middle of a big block gets a few more, with footways between.
+ * [left, right side open to a street], shops, road, alley (-1, 1: the side where one begins), gap (its
+ * width) }. They stand along the pavement; what is left in the middle of a big block gets a few more,
+ * with footways between. How big and how close they are is a matter of the neighbourhood (Quarters.js).
  */
 function housesOf(b) {
-  const S = STYLE[b.zone];
-  if (!S) return [];
+  if (BARE.has(b.zone)) return [];
+  const S = styleOf(b.quarter, b.zone);
+  const gap = S.gap || 4.5;
   const r = new RNG(9001 + b.id * 131);
   const out = [];
-  const plots = PLOTS.filter((p) => p.block === b.id).map((p) => ({ x: p.x, z: p.z, w: p.x1 - p.x0, d: p.z1 - p.z0, h: p.h }));
-  const free = (h, gap) => !plots.some((p) => clash(h, p, 0.6)) && !out.some((p) => clash(h, p, gap));
+  const plots = [...PLOTS.filter((p) => p.block === b.id), ...SITES.filter((p) => p.blocks.includes(b.id))].map((p) => ({ x: p.x, z: p.z, w: p.x1 - p.x0, d: p.z1 - p.z0, h: p.h }));
+  // (Nor under the rope of the cable car.)
+  const free = (h, gap) => ropeDistance(h.x, h.z) > h.w / 2 + 3 && !plots.some((p) => clash(h, p, 0.6)) && !out.some((p) => clash(h, p, gap));
   for (const lot of b.lots) {
     const L = new Outline(lot);
     if (L.len < 40) continue;
@@ -199,10 +202,9 @@ function housesOf(b) {
       let s = s0 + 0.2;
       let run = r.int(...S.lane);
       while (s1 - s > 8) {
-        if (b.zone === 'airport' && out.length > mine + 3) break;
         const rest = s1 - s - 0.2;
         let w = r.range(...S.w);
-        if (rest - w < 8) w = Math.min(rest, S.w[1] * 1.2);
+        if (rest - w < S.w[0] * 0.8) w = Math.min(rest, S.w[1] * 1.2);
         const [a, e] = [L.point(s), L.point(s + w)];
         const l = Math.hypot(e[0] - a[0], e[1] - a[1]);
         let house = null;
@@ -225,25 +227,26 @@ function housesOf(b) {
         const type = street?.piece.road.type || 'minor';
         // (Its ends: what is within 9 m of where the side of the block stops looks at another street.)
         const near = [s - s0 < 3, s1 - s - w < 3];
-        out.push({ ...house, block: b.id, zone: b.zone, kind: 'street', road: type, ends: L.turn > 0 ? [near[1], near[0]] : near, floors: r.int(...S.floors), shops: !!street && type !== 'highway' && (b.zone === 'bazaar' || r.chance(type === 'main' ? 0.85 : 0.5)) });
+        out.push({ ...house, block: b.id, zone: b.zone, kind: 'street', road: type, ends: L.turn > 0 ? [near[1], near[0]] : near, floors: storeys(r, S.floors), shops: !!street && type !== 'highway' && r.chance(S.shops[type === 'main' ? 0 : 1]), alley: 0, gap });
         s += w;
         if (--run <= 0) {
-          s += 4.5;
+          if (s1 - s > gap + 8) out.at(-1).alley = L.turn > 0 ? -1 : 1;
+          s += gap;
           run = r.int(...S.lane);
         }
       }
     }
-    if (b.zone === 'airport' || b.zone === 'bazaar') continue;
+    if (!S.inner) continue;
     // The middle.
     const xs = lot.map((p) => p[0]);
     const zs = lot.map((p) => p[1]);
     const turn = out.length > mine ? out[mine].h : 0;
-    const [w, d] = b.zone === 'industry' ? [24, 14] : b.zone === 'tall' ? [16, 16] : [14, 11];
+    const [w, d, room] = S.inner;
     for (let x = Math.min(...xs) + 12; x < Math.max(...xs) - 10; x += 7) {
       for (let z = Math.min(...zs) + 12; z < Math.max(...zs) - 10; z += 7) {
         const h = { x, z, w, d, h: turn };
-        if (!fits(lot, h, -4) || !free(h, 6.5)) continue;
-        out.push({ ...h, block: b.id, zone: b.zone, kind: 'inner', road: null, ends: [false, false], floors: r.int(...S.floors), shops: false });
+        if (!fits(lot, h, -4) || !free(h, room)) continue;
+        out.push({ ...h, block: b.id, zone: b.zone, kind: 'inner', road: null, ends: [false, false], floors: storeys(r, S.floors), shops: false, alley: 0, gap });
       }
     }
   }
@@ -260,17 +263,13 @@ export function townHouses() {
 // ---- Along the pavements -----------------------------------------------------------------------------------
 
 /** Streets with plane trees: the avenues everybody knows them from. */
-const PLANES = new Set(['valiasr', 'shariati', 'enghelab', 'kargar', 'keshavarz', 'niavaran', 'velenjak', 'saadat', 'azadi', 'karimkhan', 'mirdamad']);
+export const PLANES = new Set(['valiasr', 'shariati', 'enghelab', 'kargar', 'keshavarz', 'niavaran', 'velenjak', 'saadat', 'azadi', 'karimkhan', 'mirdamad']);
 /** Places cars drive in and out of. */
 const DRIVE_IN = new Set(['gas', 'garage', 'parking', 'police', 'hospital']);
 const FURNITURE = ['bench', 'bin', 'news', 'planter', 'bin', 'hydrant'];
 
-/**
- * Lamps, trees, benches, bus stops: { type, x, z, rot, scale, block }. `clear` = [x, z, r] circles to
- * keep free (signal poles, the ends of the zebras).
- */
-export function streetFurniture(roads, zebras) {
-  const out = [];
+/** (x, z) -> is the pavement free there: no pole of a traffic light, no end of a zebra crossing? */
+function pavementFree(roads, zebras) {
   const keep = [];
   for (const k of zebras) for (const e of k.ends) keep.push([e.x, e.z, 3.4]);
   for (const n of roads.nodes) {
@@ -288,11 +287,22 @@ export function streetFurniture(roads, zebras) {
     if (!grid.has(c)) grid.set(c, []);
     grid.get(c).push(k);
   }
-  const free = (x, z) => {
+  return (x, z) => {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const k of grid.get(cell(x + i * 12, z + j * 12)) || []) if (Math.hypot(k[0] - x, k[1] - z) < k[2]) return false;
     return true;
   };
-  const drives = PLOTS.filter((p) => DRIVE_IN.has(p.type)).map((p) => ({ x: p.x, z: p.z, w: p.x1 - p.x0, d: p.z1 - p.z0, h: p.h }));
+}
+
+const driveIns = () => PLOTS.filter((p) => DRIVE_IN.has(p.type)).map((p) => ({ x: p.x, z: p.z, w: p.x1 - p.x0, d: p.z1 - p.z0, h: p.h }));
+
+/**
+ * Lamps, trees, benches, bus stops: { type, x, z, rot, scale, block }. `clear` = [x, z, r] circles to
+ * keep free (signal poles, the ends of the zebras).
+ */
+export function streetFurniture(roads, zebras) {
+  const out = [];
+  const free = pavementFree(roads, zebras);
+  const drives = driveIns();
   for (const b of BLOCKS) {
     const K = KERBS[b.id];
     if (K.len < 30) continue;
@@ -303,14 +313,14 @@ export function streetFurniture(roads, zebras) {
         const [x, z, nx, nz] = K.at(s0 + s, inset);
         if (!free(x, z)) return false;
         if (soft && drives.some((p) => clash({ x, z, w: 2, d: 2, h: 0 }, p, 0.5))) return false;
-        if (squareAt(x, z, 0.4)) return false;
+        if (squareAt(x, z, 0.4) || siteAt(x, z, type === 'lamp' ? 0.6 : 1.6)) return false;
         out.push({ type, x, z, rot: Math.atan2(nx, nz) + turn, scale, block: b.id });
         return true;
       };
       const mid = K.at(s0 + L / 2, -2);
       const road = streetAt(mid[0], mid[1], 60, true)?.piece.road;
       if (!onRoad(K.at(s0 + L / 2, -3)[0], K.at(s0 + L / 2, -3)[1])) continue; // (the border of the city)
-      const tree = road && PLANES.has(road.id) ? 'chenar' : b.zone === 'industry' || b.zone === 'airport' ? null : r.pick(['tree', 'tree', 'chenar', 'cypress']);
+      const tree = road && PLANES.has(road.id) ? 'chenar' : b.zone === 'airport' ? null : r.pick(b.zone === 'park' || b.zone === 'lake' ? ['tree', 'tree', 'chenar', 'cypress'] : styleOf(b.quarter, b.zone).trees);
       for (let d = 10; d < L - 6; d += 32) put('lamp', d, 0.7);
       if (tree) for (let d = 18; d < L - 8; d += tree === 'chenar' ? 10.7 : 16) put(tree, d + r.range(-0.8, 0.8), 1.6, r.range(0, 6), r.range(0.82, 1.08), true);
       if (road?.type === 'highway' || L < 40) continue;
@@ -340,7 +350,7 @@ export function parkGreen() {
         const x = r.range(Math.min(...xs), Math.max(...xs));
         const z = r.range(Math.min(...zs), Math.max(...zs));
         if (!inPoly(lot, x, z) || polyDistance(lot, x, z) < 1.5) continue;
-        if (plots.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 2)) continue;
+        if (plots.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 2) || siteAt(x, z, 2.5)) continue;
         if (b.zone === 'lake' && (inPoly(SHORE, x, z) || polyDistance(SHORE, x, z) < 7)) continue;
         out.push({ type: r.pick(b.zone === 'lake' ? ['tree', 'tree', 'bush', 'cypress'] : ['tree', 'tree', 'tree', 'cypress', 'bush']), x, z, rot: r.range(0, 6), scale: r.range(0.8, 1.25), block: b.id });
       }
@@ -351,9 +361,37 @@ export function parkGreen() {
   for (let s = 0, k = 0; s < S.len; s += 13, k++) {
     const [x, z, nx, nz] = S.at(s, k % 2 ? -3.6 : -5.2);
     const b = blockAt(x, z);
-    if (!b) continue;
+    if (!b || siteAt(x, z, 0.5)) continue;
     out.push({ type: k % 2 ? 'bench' : 'lamp', x, z, rot: Math.atan2(-nx, -nz), scale: 1, block: b.id });
   }
   return out;
 }
 
+
+/** Streets with a jooy, the open channel in which the water from the mountains runs along the kerb. */
+const JOOYS = new Set(['valiasr', 'shariati', 'enghelab', 'kargar', 'niavaran', 'velenjak', 'saadat', 'keshavarz']);
+export const JOOY = { inset: 1.12, half: 0.24, piece: 9, bridge: 1.7 };
+
+/** Their pieces, a slab to step over between every two: lists of [x, z, nx, nz] along the middle. */
+export function jooys(roads, zebras) {
+  const free = pavementFree(roads, zebras);
+  const drives = driveIns();
+  const out = [];
+  for (const b of BLOCKS) {
+    const K = KERBS[b.id];
+    if (K.len < 30) continue;
+    for (const [s0, s1] of K.sides()) {
+      const mid = K.at((s0 + s1) / 2, -2);
+      if (!JOOYS.has(streetAt(mid[0], mid[1], 60, true)?.piece.road.id)) continue;
+      const n = Math.floor((s1 - s0 - 16) / (JOOY.piece + JOOY.bridge));
+      for (let i = 0; i < n; i++) {
+        const from = s0 + 8 + i * (JOOY.piece + JOOY.bridge);
+        const line = [];
+        for (let k = 0; k <= 4; k++) line.push(K.at(from + (JOOY.piece * k) / 4, JOOY.inset));
+        if (line.some(([x, z]) => !free(x, z) || squareAt(x, z, 1) || drives.some((p) => clash({ x, z, w: 2, d: 2, h: 0 }, p, 1.5)))) continue;
+        out.push(line);
+      }
+    }
+  }
+  return out;
+}

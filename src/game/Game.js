@@ -50,6 +50,8 @@ import { NightLights } from './NightLights.js';
 import { formatMoney } from '../core/i18n.js';
 import { MAP_PLACES } from '../ui/MapPlaces.js';
 import * as Layout from '../world/CityLayout.js';
+import { SHOPS } from '../config/names.js';
+import { landmarkAt } from '../world/Sites.js';
 import { MAP_ID, POI, districtAt, streetNameAt, inReach, waterDepthAt } from '../world/CityLayout.js';
 import { MISSIONS_OPEN, PRICES, RIDING } from '../config/tuning.js';
 
@@ -917,7 +919,7 @@ export class Game {
     this.areaTimer = 0.6;
     const p = this.player;
     this.area = districtAt(p.x, p.z);
-    this.street = streetNameAt(p.x, p.z) || '';
+    this.street = SHOPS[landmarkAt(p.x, p.z)] || streetNameAt(p.x, p.z) || '';
     if (this.street === this.area) this.street = ''; // on the Azadi square
   }
 

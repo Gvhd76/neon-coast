@@ -613,6 +613,7 @@ export class Menus {
         const box = [p.x - half, p.y + dy - size, p.x + half, p.y + dy + 4 * dpr];
         if (taken.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
         taken.push(box);
+        ctx.fillStyle = l.landmark ? '#8a3d00' : 'rgba(20, 24, 40, 0.9)';
         ctx.strokeText(text, p.x, p.y + dy);
         ctx.fillText(text, p.x, p.y + dy);
         break;

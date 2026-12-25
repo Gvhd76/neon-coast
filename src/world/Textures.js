@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { paintSigns } from './Signs.js';
 import { RNG } from '../core/math.js';
+import { TEHRAN_TILES, TEHRAN_PANES } from './TehranTiles.js';
 
 // All textures are drawn procedurally on canvases: no external image assets, tiny download.
 
@@ -21,16 +22,36 @@ export const TILE = {
   SHUTTER: 13,
   GLASS2: 14,
   BAY: 15,
+  // The faces of Tehran's neighbourhoods (TehranTiles.js).
+  STONE: 16,
+  ROMAN: 17,
+  CEMENT: 18,
+  OLDBRICK: 19,
+  WOOD: 20,
+  SLAB: 21,
+  RES: 22,
+  PILOT: 23,
+  BAZAAR: 24,
+  KASHI: 25,
+  COLUMNS: 26,
+  CURTAIN: 27,
+  SOUTH: 28,
+  PLASTER: 29,
+  SHOP2: 30,
+  RIB: 31,
 };
 
-const ATLAS = 1024;
+const COLS = 4;
+const ROWS = 8;
 const S = 256;
+const MASK = 0.5; // the picture of what is glass is this much smaller
 
 export function atlasRect(tile) {
-  const cx = tile % 4;
-  const cy = Math.floor(tile / 4);
-  const m = 3 / ATLAS;
-  return [cx / 4 + m, 1 - (cy + 1) / 4 + m, 1 / 4 - 2 * m, 1 / 4 - 2 * m];
+  const cx = tile % COLS;
+  const cy = Math.floor(tile / COLS);
+  const u = 3 / (COLS * S);
+  const v = 3 / (ROWS * S);
+  return [cx / COLS + u, 1 - (cy + 1) / ROWS + v, 1 / COLS - 2 * u, 1 / ROWS - 2 * v];
 }
 
 function canvas(w, h) {
@@ -360,6 +381,7 @@ const TILE_DRAW = {
     m.fillStyle = '#304060';
     m.fillRect(8, 8, S - 16, 40);
   },
+  ...TEHRAN_TILES(TILE, { S, glassGradient, noiseFill }),
 };
 
 /** The panes painted on each tile, in its own pixels: [x, y, width, height]. */
@@ -376,6 +398,7 @@ const PANES = {
   [TILE.HOSPITAL]: [[30, 62, 86, 116], [140, 62, 86, 116]],
   [TILE.BRICK]: [[68, 70, 120, 120]],
   [TILE.SHUTTER]: [[22, 132, 212, 122]],
+  ...TEHRAN_PANES(TILE),
 };
 
 /** Is there glass at (u, v) of a facade tile (0..1, v from the bottom up)? */
@@ -386,14 +409,15 @@ export function windowAt(tile, u, v) {
 }
 
 export function createFacadeAtlas() {
-  const color = canvas(ATLAS, ATLAS);
-  const mask = canvas(ATLAS, ATLAS);
+  const color = canvas(COLS * S, ROWS * S);
+  const mask = canvas(COLS * S * MASK, ROWS * S * MASK);
   const g = color.getContext('2d');
   const m = mask.getContext('2d');
   const rng = new RNG(42);
-  for (let t = 0; t < 16; t++) {
-    const x = (t % 4) * S;
-    const y = Math.floor(t / 4) * S;
+  m.scale(MASK, MASK);
+  for (let t = 0; t < COLS * ROWS; t++) {
+    const x = (t % COLS) * S;
+    const y = Math.floor(t / COLS) * S;
     g.save();
     m.save();
     g.translate(x, y);

@@ -135,6 +135,13 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * vec3(1.0, 0.86, 0.66) * vGlow * uNight * 0.95;');
   };
   marble.customProgramCacheKey = () => 'nc-marble';
+  // The same for what is so tall that one sees it from all over town: in the haze, but never gone.
+  const tall = new THREE.MeshLambertMaterial({ vertexColors: true });
+  tall.onBeforeCompile = (shader) => {
+    marble.onBeforeCompile(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, min(0.86, 1.0 - exp(-vFogDepth * 0.0014)));');
+  };
+  tall.customProgramCacheKey = () => 'nc-tall';
 
   // Streets and pavements: physically based when they can get wet (glossy asphalt, puddles with
   // rain ripples reflecting the sky), plain diffuse on the low preset.
@@ -226,7 +233,7 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
     }
   }
 
-  return { tex, night, wet, sky, buildings, marble, ground, paver, markings, props, leaves, neon, lamps, signs, glowPoints, lightPool, beams, poolFrom, setNight, setRainLook, setEnvMap };
+  return { tex, night, wet, sky, buildings, marble, tall, ground, paver, markings, props, leaves, neon, lamps, signs, glowPoints, lightPool, beams, poolFrom, setNight, setRainLook, setEnvMap };
 }
 
 /** A flat pool of light that is not drawn nearer than `from` metres. */

@@ -2,7 +2,8 @@ import { drawSymbol, spread } from './Symbols.js';
 import { WORLD, WORLD_CENTER, STREET_PIECES, BLOCKS, PLOTS, EDGE, SHORE, LAKE_BOX, QUARTERS, plotPoint, inCity, FOREST } from '../world/CityLayout.js';
 import { outskirts } from '../world/Outskirts.js';
 import { GRID, forestHeight, forestRoadDistance, trackDistance, forestTrees, FOREST_ROAD, FOREST_TRACKS, LOOKOUT, HAUNTS, CLEARINGS } from '../world/Wilds.js';
-import { PLACES } from '../config/names.js';
+import { PLACES, SHOPS } from '../config/names.js';
+import { LANDMARKS } from '../world/Sites.js';
 import { SQUARE, sqPoint } from '../world/SquareLayout.js';
 import { Outline } from '../world/TownPlan.js';
 import { obbCorners } from '../physics/Collision.js';
@@ -135,11 +136,21 @@ export class MapRenderer {
       g.fill();
       g.stroke();
     }
+    // A gold point where a well-known building stands.
+    for (const l of LANDMARKS) {
+      g.fillStyle = '#e0a21b';
+      g.strokeStyle = '#ffffff';
+      g.beginPath();
+      g.arc(pxX(l.x), pxZ(l.z), 4 * PPM, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
     // The names of the neighbourhoods. `from` = how far one has to zoom in to see one.
     this.labels = QUARTERS.map((q) => ({ x: q.x, z: q.id === 'square' ? SQUARE.z - SQUARE.b - 10 : q.z, text: q.name, rank: q.rank, from: [0, 0, 1, 2][q.rank] }));
     const add = (x, z, id, rank, from) => this.labels.push({ x, z, text: PLACES[id], rank, from });
     add((LAKE_BOX.x0 + LAKE_BOX.x1) / 2, (LAKE_BOX.z0 + LAKE_BOX.z1) / 2, 'lake', 2, 1);
     add(640, 60, 'forest', 1, 0);
+    for (const l of LANDMARKS) this.labels.push({ x: l.x, z: l.z + 14, text: SHOPS[l.name], rank: l.rank + 1, from: l.rank, landmark: true });
     add(-1080, -545, 'mountains', 1, 0);
     add(LOOKOUT.x, LOOKOUT.z + 22, 'lookout', 2, 1);
     for (const h of HAUNTS) add(h.x, h.z + 14, h.id, 3, 2);

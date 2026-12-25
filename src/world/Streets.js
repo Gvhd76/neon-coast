@@ -1,3 +1,5 @@
+import { SITES } from './Sites.js';
+import { styleOf } from './Quarters.js';
 import * as THREE from 'three';
 import { LOOK } from '../config/tuning.js';
 import { col } from './MeshBuilder.js';
@@ -7,7 +9,7 @@ import { BLOCKS, PLOTS, EDGE, SHORE, LAKE_BOX, WATER_LEVEL, CURB, WORLD, GATES, 
 import { GATE_HALF } from './Wilds.js';
 import { CHUNK } from './ChunkStream.js';
 import { STOP_LINE, CROSSWALK_GAP, CROSSWALK_W } from './RoadNetwork.js';
-import { KERBS, Outline } from './TownPlan.js';
+import { JOOY, KERBS, Outline, jooys } from './TownPlan.js';
 import { outskirts } from './Outskirts.js';
 
 // The ground of the city: asphalt, kerbs, pavements, lawns, the lines on the road, the bed of the
@@ -101,16 +103,18 @@ export function buildAsphalt(city) {
   }
 }
 
-const LOT = { park: '#578f43', lake: '#6b9a4c', industry: '#a9a59b', airport: '#8f959b', bazaar: '#cfc4b2', tall: '#cfccc4', city: '#cbc3b6' };
+/** Ground of the blocks without houses; elsewhere it is a matter of the neighbourhood. */
+const LOT = { park: '#578f43', lake: '#6b9a4c', airport: '#8a9a6a' };
 
 export function buildBlockGround(city) {
   for (const b of BLOCKS) {
-    const plots = PLOTS.filter((p) => p.block === b.id);
+    const plots = [...PLOTS.filter((p) => p.block === b.id), ...SITES.filter((s) => s.paved && s.block === b.id)];
+    const lot = col(['park', 'lake', 'airport'].includes(b.zone) ? LOT[b.zone] : styleOf(b.quarter, b.zone).lot);
     const O = KERBS[b.id];
     city.geoJob([b.x0, b.z0, b.x1, b.z1], () => {
       const lake = b.zone === 'lake' && b.lots.some((l) => SHORE.every(([x, z]) => inPoly(l, x, z)));
       for (const p of pieces(b.pts, b.lots, plots)) city.paver.poly(p, CURB, col('#c6bfb4'), 4);
-      for (const l of b.lots) for (const p of pieces(l, lake ? [SHORE] : [], plots)) city.ground.poly(p, CURB, col(LOT[b.zone]), 6);
+      for (const l of b.lots) for (const p of pieces(l, lake ? [SHORE] : [], plots)) city.ground.poly(p, CURB, lot, 6);
       kerb(city, O);
     });
   }
@@ -332,5 +336,41 @@ export function buildBorder(city) {
     if (GATES.some((g) => Math.hypot(x - 520, z - g.z) < 16)) continue;
     if (x > 520 && Math.abs(z) < 345) continue; // (the forest begins here)
     city.props.add(k % 4 ? 'cypress' : 'tree', x, z, s, { scale: 0.9 + (k % 5) * 0.08, y: Math.max(groundHeightAt(x, z), outskirts(x, z)) - 0.1, noCollider: true });
+  }
+}
+
+/** The water channels along the old streets: dark water between two rows of stones. */
+export function buildJooys(city, roads, zebras) {
+  const stone = col('#8f8b82');
+  const dark = col('#3c4f52');
+  const glint = col('#6f9aa2');
+  const groups = new Map();
+  for (const line of jooys(roads, zebras)) {
+    const key = `${Math.floor(line[2][0] / 60)}|${Math.floor(line[2][1] / 60)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(line);
+  }
+  for (const list of groups.values()) {
+    const xs = list.flat().map((p) => p[0]);
+    const zs = list.flat().map((p) => p[1]);
+    city.geoJob([Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], () => {
+      const M = city.markings;
+      const strip = (line, a, b, y, c) => {
+        for (let i = 0; i + 1 < line.length; i++) {
+          const [p, q] = [line[i], line[i + 1]];
+          const P = (k, v) => [k[0] - k[2] * v, y, k[1] - k[3] * v];
+          const v = [P(p, a), P(q, a), P(q, b), P(p, b)];
+          // (Whichever way round the block is written, the strip looks up.)
+          const up = (v[1][2] - v[0][2]) * (v[3][0] - v[0][0]) - (v[1][0] - v[0][0]) * (v[3][2] - v[0][2]) > 0;
+          M.quad(...(up ? v : v.reverse()), c);
+        }
+      };
+      for (const line of list) {
+        const h = JOOY.half;
+        strip(line, -h - 0.13, h + 0.13, CURB + 0.005, stone);
+        strip(line, -h, h, CURB + 0.009, dark);
+        strip(line, -h + 0.1, h - 0.24, CURB + 0.012, glint);
+      }
+    });
   }
 }
