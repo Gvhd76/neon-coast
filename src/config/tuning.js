@@ -281,6 +281,8 @@ export const POLICE = {
   roadblockStars: 3,
   // Getting away: seconds out of sight before they start searching, then until they give up.
   loseSight: 4, // + 1 per star                                    فرار: گم شدن از دید
+  lookRound: 40, // m; they look here before they give up          تا کسی به محل نرسد دست نمی‌کشند
+  lookWait: 45, // s, at most                                      حداکثر انتظار
   search: 10,
   searchPerStar: 4,
 };

@@ -53,6 +53,7 @@ export class PoliceSystem {
     this.officerPool = [];
     this.lastKnown = { x: 0, z: 0 };
     this.unseenT = 0;
+    this.waitT = 0; // waiting for somebody to get there
     this.escape = 0; // 0..1: how far they are from giving up
     this.searching = false;
     this.spawnT = 0;
@@ -121,7 +122,7 @@ export class PoliceSystem {
     this.heat = clamp(Math.max(this.heat + c[1], c[0] + 0.02), 0, POLICE.maxStars + 0.99);
     this.lastKnown.x = g.player.x;
     this.lastKnown.z = g.player.z;
-    this.unseenT = 0;
+    this.unseenT = this.waitT = 0;
     this.searching = false;
     if (this.stars > before) {
       g.audio?.play('star');
@@ -158,6 +159,7 @@ export class PoliceSystem {
     this.lastKnown.x = x;
     this.lastKnown.z = z;
     this.unseenT = POLICE.loseSight;
+    this.waitT = 0;
     this.trailV = 0;
     this.chases++;
     this.spawnT = 1;
@@ -653,6 +655,11 @@ export class PoliceSystem {
     o.state = 'knocked';
   }
 
+  /** Is a car or an officer on the hunt within r metres of k? */
+  near(k, r) {
+    return this.units.some((u) => u.state !== 'leave' && Math.hypot(u.v.x - k.x, u.v.z - k.z) < r) || this.officers.some((o) => o.state === 'chase' && Math.hypot(o.ch.x - k.x, o.ch.z - k.z) < r);
+  }
+
   // ------------------------------------------------------------------ per frame
   update(dt) {
     const g = this.game;
@@ -706,11 +713,15 @@ export class PoliceSystem {
         this.trailV = sp;
         if (sp > 1) (this.trail.x = b.vx / sp), (this.trail.z = b.vz / sp);
         this.unseenT = 0;
+        this.waitT = 0;
         this.escape = 0;
         this.searching = false;
       } else {
-        this.unseenT += dt;
         const lose = POLICE.loseSight + stars;
+        // Nobody gives up before somebody has been to look, while the player has not left the place.
+        const K = this.lastKnown;
+        if (this.unseenT < lose - 0.2 || this.searching || this.waitT > POLICE.lookWait || Math.hypot(p.x - K.x, p.z - K.z) > POLICE.lookRound || this.near(K, POLICE.lookRound)) this.unseenT += dt;
+        else this.waitT += dt;
         const total = lose + POLICE.search + stars * POLICE.searchPerStar;
         if (this.unseenT > lose && !this.searching) {
           this.searching = true;

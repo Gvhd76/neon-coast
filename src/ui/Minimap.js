@@ -16,7 +16,10 @@ const EAST = 1130;
 const W = Math.ceil((EAST - X0) * PPM);
 const H = Math.ceil((WORLD.z1 - WORLD.z0 + PAD * 2) * PPM);
 /** Width and height (metres) of what the full-screen map has to show, and its middle. */
-export const MAP_VIEW = { w: EAST - WORLD.x0 + 8, h: WORLD.z1 - WORLD.z0 + 16, cx: (EAST + WORLD.x0) / 2, cz: WORLD_CENTER.z };
+const VIEW_EAST = 1010; // (behind it there are only peaks)
+export const MAP_VIEW = { w: VIEW_EAST - WORLD.x0 + 8, h: WORLD.z1 - WORLD.z0 + 16, cx: (VIEW_EAST + WORLD.x0) / 2, cz: WORLD_CENTER.z };
+/** Land west of the picture that wide screens show as well, kept small: one pixel per 8 m. */
+const WEST = X0 - 640;
 
 const SURF_COLORS = {
   water: '#2f84ad',
@@ -49,6 +52,7 @@ export class MapRenderer {
     g.fillStyle = OUTSIDE;
     g.fillRect(0, 0, W, H);
     paintWilds(g);
+    this.west = landPicture(WEST, X0, 8);
     const shape = (pts, color) => {
       g.fillStyle = color;
       g.beginPath();
@@ -136,7 +140,7 @@ export class MapRenderer {
     const add = (x, z, id, rank, from) => this.labels.push({ x, z, text: PLACES[id], rank, from });
     add((LAKE_BOX.x0 + LAKE_BOX.x1) / 2, (LAKE_BOX.z0 + LAKE_BOX.z1) / 2, 'lake', 2, 1);
     add(640, 60, 'forest', 1, 0);
-    add(1000, -40, 'mountains', 1, 0);
+    add(-1080, -545, 'mountains', 1, 0);
     add(LOOKOUT.x, LOOKOUT.z + 22, 'lookout', 2, 1);
     for (const h of HAUNTS) add(h.x, h.z + 14, h.id, 3, 2);
     CLEARINGS.forEach((c, i) => add(c.x, c.z + 16, ['spring', 'plane'][i], 3, 2));
@@ -161,6 +165,7 @@ export class MapRenderer {
     ctx.fillStyle = '#dfe3e6'; // snow
     ctx.fillRect(W - 2, pxZ(FOREST.z0), 1800, (FOREST.z1 - FOREST.z0) * PPM);
     ctx.imageSmoothingEnabled = true;
+    if (cx - w / scale < X0) ctx.drawImage(this.west, pxX(WEST), 0, this.west.width * 8 * PPM + 2, this.west.height * 8 * PPM);
     ctx.drawImage(this.base, 0, 0);
     ctx.restore();
     const cos = Math.cos(rot);
@@ -176,7 +181,7 @@ export class MapRenderer {
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * Math.min(1, Math.max(0, t)));
 
 /** The land from x0 to x1, one pixel per `S` metres: shaded by a light from the north-west, snow on top. */
-function paintLand(g, x0, x1, S) {
+function landPicture(x0, x1, S) {
   const w = Math.ceil((x1 - x0) / S);
   const h = Math.ceil((WORLD.z1 - WORLD.z0 + PAD * 2) / S);
   const c = document.createElement('canvas');
@@ -210,8 +215,13 @@ function paintLand(g, x0, x1, S) {
     }
   }
   k.putImageData(img, 0, 0);
+  return c;
+}
+
+function paintLand(g, x0, x1, S) {
+  const c = landPicture(x0, x1, S);
   g.imageSmoothingEnabled = true;
-  g.drawImage(c, pxX(x0), pxZ(Z0), w * S * PPM, h * S * PPM);
+  g.drawImage(c, pxX(x0), pxZ(Z0), c.width * S * PPM, c.height * S * PPM);
 }
 
 /** Land, forest and mountains round the city, trees, the road. */
