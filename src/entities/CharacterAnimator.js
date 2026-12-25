@@ -739,7 +739,8 @@ export class CharacterAnimator {
     // slow run hangs in the air with both knees bent).
     const walkS = (0.8 + 0.55 * v - 0.012 * v * v) * 0.88 * (1 - 0.2 * low);
     const cadence = lerp(v / walkS, runCadence(v), run);
-    const S = Math.max(0.2, v / cadence);
+    // (Stopped dead there is no cadence to divide by: the length of a slow step.)
+    const S = cadence > 1e-6 ? Math.max(0.2, v / cadence) : walkS;
     // (A little faster or slower when the planted foot trails or leads its place in the cycle.)
     if (v > 0.02) this.phase01 = (this.phase01 + cadence * (1 + this.phErr) * dt) % 1;
     this.phase = this.phase01 * TAU;
@@ -1953,6 +1954,14 @@ export class CharacterAnimator {
         this.set(B.upperArmL, -0.1 - b2 * 0.12, -0.5, -0.04);
         this.set(B.lowerArmL, -0.8 - b2 * 0.4);
         this.tgt[B.head * 3] += Math.sin(tm * 3.1) * 0.06;
+        break;
+      }
+      case 'eat': {
+        // Up to the mouth for a bite, down a little to chew.
+        const k = 0.5 + 0.5 * Math.cos(tm * 4.6);
+        this.set(B.upperArmR, -0.74 - k * 0.38, 0.66, 0.02);
+        this.set(B.lowerArmR, -1.6 - k * 0.8, 0, 0);
+        this.tgt[B.head * 3] += 0.1 + k * 0.06 + Math.sin(tm * 17) * 0.012;
         break;
       }
       case 'wave':

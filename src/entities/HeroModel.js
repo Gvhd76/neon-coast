@@ -4,6 +4,7 @@ import { BONES, PARENT, B } from './HeroRig.js';
 import { MAT, makeChunk, prepareBody, firmSkin } from './HeroMesh.js';
 import { faceTable, faceUniforms, FACE_PARS, HERO_FACE } from './HeroFace.js';
 import { buildOutfit, buildVest, vestSize } from './HeroClothes.js';
+import { buildPack } from './HeroPack.js';
 
 // The playable hero as a realistic skinned model (assets/hero.glb, made by tools/hero from the
 // CC0 MakeHuman base): one continuous body mesh with hands, fingers and toes, a painted PBR skin
@@ -976,6 +977,36 @@ export function showVest(mesh, look, on) {
   if (m) m.visible = on;
 }
 
+/** The backpack, made once for each thickness of what is under it and level of detail. */
+const PACKS = new Map();
+const PACK_EASE = [0.002, 0.016, 0.034]; // over bare skin, a shirt, a jacket (m)
+function packGeometry(look, lod, vest) {
+  const l = Math.max(1, lod);
+  const key = `${vestSize(look)}|${vest}|${l}`;
+  if (!PACKS.has(key)) PACKS.set(key, merge(buildPack(bodyFor(1), PACK_EASE[vestSize(look)] + (vest ? 0.03 : 0), l - 1)));
+  return PACKS.get(key);
+}
+
+/** Puts the backpack on, over whatever he wears, or takes it off. */
+export function showPack(mesh, look, on, vest = false) {
+  if (!mesh.userData.hero) return;
+  let m = mesh.userData.pack;
+  if (on) {
+    const g = packGeometry(look, mesh.userData.shown, vest);
+    if (!m) {
+      m = mesh.userData.pack = new THREE.SkinnedMesh(g, ASSET.materials);
+      m.name = 'pack';
+      m.bind(mesh.skeleton, mesh.bindMatrix);
+      m.frustumCulled = false;
+      m.receiveShadow = mesh.receiveShadow;
+      m.castShadow = true;
+      mesh.add(m);
+    }
+    m.geometry = g;
+  }
+  if (m) m.visible = on;
+}
+
 /** Builds the levels of detail of a look that play switches between. */
 export function prepareHero(look) {
   heroGeometry(look, 1);
@@ -990,6 +1021,7 @@ export function setHeroDetail(mesh, look, lod) {
   mesh.geometry = heroGeometry(look, lod);
   wearGarments(mesh, mesh.geometry);
   if (mesh.userData.vest?.visible) showVest(mesh, look, true);
+  if (mesh.userData.pack?.visible) showPack(mesh, look, true, !!mesh.userData.vest?.visible);
 }
 
 export { B as HERO_BONES };

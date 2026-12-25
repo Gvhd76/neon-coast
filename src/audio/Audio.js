@@ -20,7 +20,7 @@ const BAKED = {
   reload: [0.25, 1, 1], empty: [0.1, 1], magout: [0.25, 1, 1], magin: [0.2, 1, 1], rack: [0.3, 1, 1], bolt: [0.45, 1, 1], shell: [0.18, 1, 1], pump: [0.3, 1, 1],
   tink: [0.16, 3, 1], hulldrop: [0.12, 1, 1], magdrop: [0.17, 1, 1], swish: [0.26, 1, 1], punch: [0.22, 1, 1], bat: [0.25, 1, 1], plate: [0.4, 2, 1], hull: [0.45, 2, 1],
   howl: [3, 3, 1], growl: [1.1, 3, 1], yip: [0.4, 2, 1], bite: [0.35, 2, 1], roar: [1.9, 2, 1], squeal: [0.8, 2, 1], al: [1.7, 2, 1], whisper: [1.8, 2, 1],
-  divroar: [2.6, 2, 1], divbreath: [2.4, 1, 1], stomp: [0.4, 2, 1], heart: [0.42, 1], owl: [1.5, 2, 1], twig: [0.25, 3, 1],
+  divroar: [2.6, 2, 1], divbreath: [2.4, 1, 1], stomp: [0.4, 2, 1], heart: [0.42, 1], owl: [1.5, 2, 1], twig: [0.25, 3, 1], eat: [0.75, 3, 1],
   'step-hard': [0.12, 4, 1], 'step-sand': [0.16, 3, 1], 'step-grass': [0.16, 3, 1], 'door-open': [0.25, 1, 1], 'step-wood': [0.16, 3, 1],
 };
 // The guns (see SOUND): from close by, and what is left of the shot from far away.
@@ -1260,6 +1260,12 @@ export class AudioSystem {
         for (const at of [0, 0.03 + Math.random() * 0.05]) {
           this.noiseBurst(out, t + at, 0.05, 'bandpass', 1700 + Math.random() * 1300, 2.5, 1, 0.001);
           this.tone(out, t + at, 420, 0.04, 'triangle', 0.3, 0.001, 200);
+        }
+        break;
+      case 'eat': // a bite and two chews
+        for (const [at, f, v] of [[0, 2100, 0.8], [0.03, 3200, 0.4], [0.3, 900, 0.45], [0.55, 760, 0.35]]) {
+          this.noiseBurst(out, t + at + Math.random() * 0.02, at ? 0.09 : 0.05, 'bandpass', f, 1.4, v, 0.006);
+          this.noiseBurst(out, t + at, 0.08, 'lowpass', 420, 0.8, v * 0.7, 0.01);
         }
         break;
       case 'step-sand':

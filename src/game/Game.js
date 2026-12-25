@@ -41,6 +41,9 @@ import { Beasts } from '../ai/Beasts.js';
 import { PoliceSystem } from '../ai/PoliceSystem.js';
 import { ChaosSystem } from '../ai/ChaosSystem.js';
 import { CombatSystem } from '../combat/CombatSystem.js';
+import { Backpack } from '../pack/Backpack.js';
+import { Phone } from '../ui/Phone.js';
+import { Gigs } from '../missions/Gigs.js';
 import { Weather } from '../fx/Weather.js';
 import { MODEL_DEFS } from '../vehicles/VehicleModels.js';
 import { NightLights } from './NightLights.js';
@@ -198,7 +201,10 @@ export class Game {
     this.missions = new MissionSystem(this);
     this.range = new ShootingRange(this);
     this.beasts = new Beasts(this);
-    this.systems.push(this.talk, this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer, this.range, this.beasts);
+    this.pack = new Backpack(this);
+    this.gigs = new Gigs(this);
+    this.phone = new Phone(this);
+    this.systems.push(this.talk, this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer, this.range, this.beasts, this.pack, this.gigs);
   }
 
   async loadFonts() {
@@ -438,6 +444,12 @@ export class Game {
     this.menus.show(name);
   }
 
+  /** The phone and the backpack: at hand everywhere but in a cell or a hospital bed. */
+  openHandy(name) {
+    if (this.state !== 'playing' || !this.player.alive || this.player.state === 'busted' || this.respawnTimer > 0 || this.range.on) return;
+    this[name].open();
+  }
+
   openMap() {
     if (this.state !== 'playing') return;
     this.pause();
@@ -450,7 +462,7 @@ export class Game {
   menuBack(current) {
     if (this.state === 'paused') {
       if (current === 'lost') this.missions.lost = null;
-      if (current === 'mission' || current === 'lost' || current === 'arms' || current === 'clothes' || current === 'dealer') this.resume();
+      if (current === 'mission' || current === 'lost' || current === 'arms' || current === 'clothes' || current === 'dealer' || current === 'pack' || current === 'food' || current === 'phone') this.resume();
       else if (current === 'map' && this.mapFromHud) {
         this.mapFromHud = false;
         this.resume();
@@ -762,6 +774,11 @@ export class Game {
     }
     if (input.pressed('map')) {
       this.openMap();
+      input.endFrame();
+      return;
+    }
+    if (input.pressed('phone') || input.pressed('pack')) {
+      this.openHandy(input.pressed('phone') ? 'phone' : 'pack');
       input.endFrame();
       return;
     }

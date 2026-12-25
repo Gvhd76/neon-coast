@@ -8,6 +8,7 @@ import { RaceMission } from './RaceMission.js';
 import { DeliveryMission } from './DeliveryMission.js';
 import { TimedMission, TIMED_MEDALS } from './TimedMission.js';
 import { HeatMission } from './HeatMission.js';
+import { GigMission } from './GigMission.js';
 import { StoryMission, isNight, snapshotAt, validSnapshot, words } from './StoryMission.js';
 import { STORY_MISSIONS } from './data/index.js';
 import { LEVELS, atLevel } from './data/levels.js';
@@ -860,6 +861,25 @@ export class MissionSystem {
     g.bus.emit('mission-start', { id });
   }
 
+  /** Work from the phone (Gigs.js keeps the books). */
+  startGig(kind, order) {
+    if (this.active) return;
+    this.game.clearWaypoint();
+    this.lost = null;
+    this.news = null;
+    this.dismissGivers();
+    this.active = new GigMission(this, kind, order);
+    this.active.id = this.activeId = kind;
+    for (const k in this.markers) this.markers[k].setVisible(false);
+    this.game.audio?.play('mission-start');
+    this.active.start();
+  }
+
+  /** In the middle of a mission? (The endless work of the phone is everyday life, and does not count.) */
+  get busy() {
+    return !!this.active && !this.active.gig;
+  }
+
   /** Before trying again: on their feet, healthy, and nobody after them. */
   revive() {
     const g = this.game;
@@ -1123,6 +1143,7 @@ export class MissionSystem {
       // The next goal carries the mission's own symbol, blinking; the one after it is a dot.
       const [now, then] = this.checkpoints;
       if (then.group.visible) list.push({ x: then.x, z: then.z, type: 'dot', color: '#ffd23f', size: 7, edge: false });
+      if (this.active.gig && !now.group.visible) return this.active.blips(list);
       const at = now.group.visible ? now : startOf(id);
       list.push({ x: at.x, z: at.z, symbol: id, state: 'active', mission: id, cat: 'mission', edge: now.group.visible });
       this.active.blips(list);

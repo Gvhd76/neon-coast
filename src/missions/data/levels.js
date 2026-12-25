@@ -16,16 +16,16 @@ import vanet from './vanet.js';
  * One fare: who, from where [x, z, place], to where, what they say on getting in and on getting out.
  * haste: share of the usual time they give you; tender: how much more the tip suffers from bad driving.
  */
-const fare = (who, [x0, z0, from], [x1, z1, to], hello, bye, { haste, tender, ride } = {}) => [
+export const fare = (who, [x0, z0, from], [x1, z1, to], hello, bye, { haste, tender, ride } = {}) => [
   { do: 'pickup', save: true, at: [x0, z0], who, place: from, goal: { fa: `${PEOPLE[who]} را از {place} سوار کن`, en: 'Pick up the passenger at {place}' }, say: [[who, hello]] },
   { do: 'drop', at: [x1, z1], who, place: to, goal: { fa: `${PEOPLE[who]} را به {place} برسان`, en: 'Take the passenger to {place}' }, haste, tender, ride, say: [[who, bye]] },
 ];
 
-const TYING = { fa: 'صبر کن، دارند بار می‌زنند', en: 'Hold still, they are loading' };
-const NUM = { 3: 'سه', 4: 'چهار', 5: 'پنج', 6: 'شش' };
+export const TYING = { fa: 'صبر کن، دارند بار می‌زنند', en: 'Hold still, they are loading' };
+const NUM = { 3: 'سه', 4: 'چهار', 5: 'پنج', 6: 'شش', 7: 'هفت', 8: 'هشت' };
 /** Crates to collect. */
-const load = (who, [x, z, place], count, { say, ride } = {}) => ({ do: 'load', save: true, at: [x, z], count, who, place, busy: TYING, ride, say, goal: { fa: `${NUM[count]} جعبه از {place} بردار`, en: `Collect ${count} crates at {place}` } });
-const unload = (who, [x, z, place], ride) => ({ do: 'unload', save: true, at: [x, z], who, place, ride, goal: { fa: 'بار را سالم به {place} برسان', en: 'Take the load to {place}' }, busy: { fa: 'صبر کن، بار را خالی می‌کنند', en: 'Hold still, they are unloading' } });
+export const load = (who, [x, z, place], count, { say, ride } = {}) => ({ do: 'load', save: true, at: [x, z], count, who, place, busy: TYING, ride, say, goal: { fa: `${NUM[count]} جعبه از {place} بردار`, en: `Collect ${count} crates at {place}` } });
+export const unload = (who, [x, z, place], ride) => ({ do: 'unload', save: true, at: [x, z], who, place, ride, goal: { fa: 'بار را سالم به {place} برسان', en: 'Take the load to {place}' }, busy: { fa: 'صبر کن، بار را خالی می‌کنند', en: 'Hold still, they are unloading' } });
 
 /** An order. keep: seconds until it is cold. */
 const order = (who, [x, z, place], dish, short, keep, say) => ({ at: [x, z], place, dish, short, keep, who, say });
@@ -35,7 +35,7 @@ const orders = (...stops) => [
 ];
 
 const OLD = Object.fromEntries(courier.stages[1].stops.map((s) => [s.who, s.say]));
-const THANKS = {
+export const THANKS = {
   ...OLD,
   karimi: 'دستت درد نکنه. درست سر وقت.',
   nima: 'پیتزا! جونم رو نجات دادی.',

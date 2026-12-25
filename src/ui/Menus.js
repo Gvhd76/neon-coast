@@ -139,6 +139,12 @@ export class Menus {
       html = g.wardrobe.shopHTML();
     } else if (name === 'dealer') {
       html = g.dealer.shopHTML();
+    } else if (name === 'pack') {
+      html = g.pack.html();
+    } else if (name === 'food') {
+      html = g.pack.shopHTML();
+    } else if (name === 'phone') {
+      html = g.phone.html();
     } else if (name === 'guns') {
       html = g.range.viewHTML();
     } else if (name === 'settings') {
@@ -334,6 +340,8 @@ export class Menus {
           if (act.startsWith('arms')) g.combat?.onMenuAct(act, a);
           else if (act.startsWith('clothes')) g.wardrobe?.onMenuAct(act, a);
           else if (act.startsWith('dealer')) g.dealer?.onMenuAct(act, a);
+          else if (act.startsWith('pack') || act.startsWith('food')) g.pack?.onMenuAct(act, a);
+          else if (act.startsWith('phone')) g.phone?.onMenuAct(act, a);
           else if (act.startsWith('range')) g.range?.onMenuAct(act);
           else g.missions?.onMenuAct(act, a);
           break;

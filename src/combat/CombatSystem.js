@@ -1210,6 +1210,8 @@ export class CombatSystem {
     if (this.clip[this.cur] <= 0) {
       if (this.ammo[this.cur] > 0) {
         this.startReload();
+      } else if (g.pack?.refill(this.cur)) {
+        this.startReload(); // (a packet out of the backpack)
       } else if (this.emptyT <= 0) {
         this.emptyT = 0.6;
         g.audio?.play('empty');
@@ -1461,9 +1463,12 @@ export class CombatSystem {
         if (!own) btn = `<button class="mbtn small primary" data-act="armsbuy" data-id="${id}" ${g.money < w.price ? 'disabled' : ''}>${t('buy')} ${formatMoney(w.price)}</button>`;
         else if (w.kind === 'gun') {
           const full = this.total(id) >= w.maxAmmo;
-          btn = `<button class="mbtn small" data-act="armsammo" data-id="${id}" ${full || g.money < w.ammoPrice ? 'disabled' : ''}>${full ? t('ammoFull') : `${t('ammo')} +${w.ammoPack} · ${formatMoney(w.ammoPrice)}`}</button>`;
+          // (What the belt has no room for goes into the backpack.)
+          const spare = full && g.pack.bag.room('ammo', id) > 0;
+          btn = `<button class="mbtn small" data-act="armsammo" data-id="${id}" ${(full && !spare) || g.money < w.ammoPrice ? 'disabled' : ''}>${full && !spare ? t('ammoFull') : `${t(full ? 'packAmmoTo' : 'gunAmmo', { n: num(w.ammoPack), a: formatMoney(w.ammoPrice) })}`}</button>`;
         } else btn = `<span class="wowned">${ICONS.check}${t('owned')}</span>`;
-        const ammo = own && w.kind === 'gun' ? `<span class="wammo">${this.clip[id]} / ${this.ammo[id]}</span>` : '';
+        const kept = w.kind === 'gun' ? g.pack.bag.count('ammo', id) : 0;
+        const ammo = own && w.kind === 'gun' ? `<span class="wammo">${this.clip[id]} / ${this.ammo[id]}${kept ? ` · ${t('pack')} ${num(kept)}` : ''}</span>` : '';
         return `<div class="wrow ${own ? 'own' : ''}"><div class="wico">${ICONS[id]}</div><div class="wtext"><b>${t('w_' + id)}</b>${stats}${ammo}</div>${btn}</div>`;
       })
       .join('');
@@ -1496,8 +1501,10 @@ export class CombatSystem {
       g.menus.rerender();
     } else if (act === 'armsammo' && id) {
       const w = WEAPONS[id];
-      if (this.total(id) >= w.maxAmmo || !g.spend(w.ammoPrice)) return;
-      this.addAmmo(id, w.ammoPack);
+      const full = this.total(id) >= w.maxAmmo;
+      if ((full && !g.pack.bag.room('ammo', id)) || !g.spend(w.ammoPrice)) return;
+      if (full) g.pack.bag.add('ammo', id, w.ammoPack);
+      else this.addAmmo(id, w.ammoPack);
       g.audio?.play('buy');
       g.menus.rerender();
     } else if (act === 'armsvest') {

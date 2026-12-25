@@ -20,6 +20,8 @@ export class HUD {
     this.el.innerHTML = `
       <div class="hud-tl">
         <div class="mm"><canvas class="mm-canvas"></canvas></div>
+        <button class="hb hb-phone" aria-label="Phone">${ICONS.phone}</button>
+        <button class="hb hb-pack" aria-label="Backpack">${ICONS.pack}</button>
         <div class="hero-pic" style="background-image:url(${HERO_PORTRAIT})"></div>
         <div class="bars">
           <div class="bar bar-health"><span class="bar-ico">${ICONS.heart}</span><div class="bar-track"><i></i></div></div>
@@ -143,6 +145,8 @@ export class HUD {
     this.tachMax = 0;
     q('.hb-pause').addEventListener('click', () => game.pause());
     q('.hb-map').addEventListener('click', () => game.openMap());
+    q('.hb-phone').addEventListener('click', () => game.openHandy('phone'));
+    q('.hb-pack').addEventListener('click', () => game.openHandy('pack'));
     q('.hb-cam').addEventListener('click', () => game.camRig.toggleFar(!!game.player.vehicle?.bike));
     q('.hb-radio').addEventListener('click', () => game.audio?.nextStation?.());
     q('.wpn').addEventListener('click', () => game.combat?.cycle());

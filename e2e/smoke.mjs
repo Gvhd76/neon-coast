@@ -1663,6 +1663,48 @@ try {
   });
   check('the hero is alive: he blinks, fidgets when left alone, narrows his eyes to aim', alive.plain || (alive.blinks >= 6 && !alive.armed && alive.did >= 2 && alive.broken && alive.squint > 0.4 && !alive.bad), JSON.stringify(alive));
 
+  // The backpack and the phone, through their own buttons.
+  await game(() => {
+    const g = __game;
+    if (g.missions.active) g.missions.active.fail('missionAbort');
+    if (g.player.inVehicle) g.player.forceExitVehicle();
+    g.player.spawn(-20, -20, 0);
+    g.player.health = 40;
+    g.pack.reset();
+  });
+  await sleep(300);
+  await page.locator('.hb-pack').click();
+  await page.waitForSelector('.pack-panel', { timeout: 5000 });
+  await page.locator('.pack-panel [data-act="packpick"]').first().click();
+  await page.locator('.pack-panel [data-act="packeat"]').click();
+  const ate = await game(() => ({ health: Math.round(__game.player.health), left: __game.pack.bag.items.length }));
+  check('the backpack opens from its button and food from it heals', ate.health > 40, JSON.stringify(ate));
+  await game(() => __game.state !== 'playing' && __game.resume());
+  await page.locator('.hb-phone').click();
+  await page.waitForSelector('.phone', { timeout: 5000 });
+  await page.locator('.phone [data-act="phoneapp"][data-id="courier"]').click();
+  await page.screenshot({ path: join(shots, '30-phone.png') });
+  await page.locator('.phone [data-act="phonetake"]').first().click();
+  const gig = await game(() => ({ state: __game.state, gig: __game.missions.active?.gig, busy: __game.missions.busy }));
+  check('an order taken on the phone starts at once', gig.state === 'playing' && gig.gig === 'courier' && gig.busy === false, JSON.stringify(gig));
+  const paid = await game(() => {
+    const g = __game;
+    const m = g.missions.active;
+    const cash = g.money;
+    g.player.warpInto(m.ride);
+    let n = 0;
+    for (; n < 4000 && g.gigs.stats.courier.done < 1; n++) {
+      const at = m.st?.stop || m.st?.stops?.[0].stop;
+      if (at && Math.hypot(m.ride.x - at.x, m.ride.z - at.z) > 3) m.ride.place(at.x, at.z, at.h);
+      g.update(1 / 60);
+    }
+    for (let i = 0; i < 400; i++) g.update(1 / 60);
+    const r = { n, paid: g.money - cash, next: g.missions.active === m && m.index };
+    m.fail('missionAbort');
+    return r;
+  });
+  check('an order pays and the next one follows by itself', paid.paid > 0 && paid.next === 1, JSON.stringify(paid));
+
   const perf = await game(() => ({ calls: __game.engine.info.calls, tris: __game.engine.info.triangles, fps: __game.hud.fps, geo: __game.engine.renderer.info.memory.geometries, tex: __game.engine.renderer.info.memory.textures }));
   console.log('render stats', JSON.stringify(perf));
   check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));

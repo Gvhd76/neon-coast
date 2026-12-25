@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createCharacterMesh } from './CharacterModel.js';
-import { showVest } from './HeroModel.js';
+import { showVest, showPack } from './HeroModel.js';
 import { CharacterAnimator } from './CharacterAnimator.js';
 import { clamp, damp, wrapAngle } from '../core/math.js';
 import { groundHeightAt } from '../world/CityLayout.js';
@@ -167,6 +167,7 @@ export class Character {
     this.group.add(mesh);
     this.mesh = mesh;
     if (this.vest) showVest(mesh, look, true);
+    if (this.pack) showPack(mesh, look, true, !!this.vest);
     const anim = new CharacterAnimator(mesh);
     anim.bulk = look.build || 1;
     anim.footstep = this.anim.footstep;
@@ -187,6 +188,15 @@ export class Character {
   wearVest(on) {
     this.vest = on;
     showVest(this.mesh, this.look, on);
+    if (this.pack) showPack(this.mesh, this.look, true, on);
+  }
+
+  /** The backpack over all of it. */
+  wearPack(on) {
+    if (!!this.pack === on) return;
+    this.pack = on;
+    showPack(this.mesh, this.look, on, !!this.vest);
+    if (this.worn) wearGuns(this, this.worn.key.split(',').filter(Boolean)); // (they hang elsewhere now)
   }
 
   /** Copies the physics state to the visual (smoothing small steps such as curbs). */

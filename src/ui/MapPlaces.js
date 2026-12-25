@@ -1,6 +1,6 @@
 import { SERVICES, POI } from '../world/CityLayout.js';
 import { PLACES, SHOPS } from '../config/names.js';
-import { PRICES } from '../config/tuning.js';
+import { FOOD, PRICES } from '../config/tuning.js';
 import { SYMBOLS } from './Symbols.js';
 import { addStrings, formatMoney, t } from '../core/i18n.js';
 
@@ -13,7 +13,7 @@ addStrings('en', {
   p_hospital: 'Restores your health completely',
   p_home: 'Save the game, rest and let a few hours pass',
   p_clothes: 'Clothes, hats and glasses',
-  p_food: 'A skewer of kebab gives back some health',
+  p_food: 'Food to eat here, or to put in the backpack',
   p_arms: 'Weapons and ammunition',
   p_dealer: 'Buy, paint and upgrade cars and motorcycles',
   catMission: 'Missions',
@@ -48,7 +48,7 @@ addStrings('fa', {
   p_hospital: 'سلامتی‌ات را کامل برمی‌گرداند',
   p_home: 'بازی را ذخیره کن، استراحت کن و چند ساعت جلو برو',
   p_clothes: 'لباس، کلاه و عینک',
-  p_food: 'یک سیخ کباب بخور و کمی سلامتی بگیر',
+  p_food: 'خوراکی بخر؛ همین‌جا بخور یا بگذار توی کوله‌ات',
   p_arms: 'سلاح و مهمات',
   p_dealer: 'خرید، رنگ و تقویت ماشین و موتور',
   catMission: 'مأموریت',
@@ -94,7 +94,7 @@ const cost = {
   garage: () => t('costFrom', { a: formatMoney(PRICES.repairBase) }),
   gas: () => t('costUpTo', { a: formatMoney(PRICES.fuelFull) }),
   hospital: () => formatMoney(PRICES.hospital),
-  food: () => formatMoney(PRICES.snack),
+  food: () => t('costFrom', { a: formatMoney(Math.min(...Object.values(FOOD).map((f) => f.price))) }),
   home: () => t('free'),
 };
 

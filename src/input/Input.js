@@ -22,6 +22,8 @@ const KEYMAP = {
   camera: ['KeyC', 'KeyV'],
   pause: ['Escape', 'KeyP'],
   map: ['KeyM'],
+  phone: ['KeyT'],
+  pack: ['KeyI'],
 };
 
 export class Input {

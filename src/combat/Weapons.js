@@ -176,9 +176,10 @@ function wornGeometry(id) {
  */
 export function wearGuns(ch, ids) {
   const key = ids.join();
-  if (ch.worn?.key === key && ch.worn.mesh === ch.mesh) return;
+  const pack = !!ch.pack && !!ch.mesh.userData.pack;
+  if (ch.worn?.key === key && ch.worn.mesh === ch.mesh && ch.worn.pack === pack) return;
   for (const g of ch.worn?.list || []) g.obj.parent?.remove(g.obj);
-  const slots = { pistol: ['hipR', 'hipL'], rifle: ['backR', 'backL'] };
+  const slots = { pistol: ['hipR', 'hipL'], rifle: pack ? ['packR', 'packL'] : ['backR', 'backL'] };
   const list = [];
   for (const id of ids) {
     const w = WEAPONS[id];
@@ -192,7 +193,7 @@ export function wearGuns(ch, ids) {
     ch.mesh.skeleton.bones[W.bone].add(obj);
     list.push({ id, W, obj });
   }
-  ch.worn = { key, list, mesh: ch.mesh };
+  ch.worn = { key, list, mesh: ch.mesh, pack };
   ch.anim.wornAt = (id) => ch.worn.list.find((g) => g.id === id)?.W || null;
 }
 

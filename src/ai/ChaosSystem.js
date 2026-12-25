@@ -126,7 +126,7 @@ export class ChaosSystem {
       if (ev.gone) this.events.splice(i, 1);
     }
     const p = g.player;
-    if (!p.alive || p.state === 'busted' || g.missions?.active || (g.police?.stars || 0) >= 3) return;
+    if (!p.alive || p.state === 'busted' || g.missions?.busy || (g.police?.stars || 0) >= 3) return;
     this.wait -= dt;
     if (this.wait > 0) return;
     const L = this.level;
@@ -351,7 +351,7 @@ export class ChaosSystem {
       return;
     }
     // The player runs into an ordinary car: some drivers get out and have a word.
-    if (v === pv && other.ai?.kind === 'traffic' && !other.bike && !other.police && speed > 3.5 && speed < 16 && this.events.length < this.level.max && !g.missions?.active && this.rng.chance(CHAOS.angryDriver)) {
+    if (v === pv && other.ai?.kind === 'traffic' && !other.bike && !other.police && speed > 3.5 && speed < 16 && this.events.length < this.level.max && !g.missions?.busy && this.rng.chance(CHAOS.angryDriver)) {
       const ev = { type: 'rage', t: 0, phase: '', phaseT: 0, x: other.x, z: other.z, agents: [], units: [], help: { cop: 0, crook: 0 }, result: null, announced: true, gone: false, wear: 0, pinT: 0, withPlayer: true };
       this.takeDriver(ev, other);
       this.phase(ev, 'stop');

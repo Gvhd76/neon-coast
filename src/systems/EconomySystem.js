@@ -4,14 +4,13 @@ import { pointInCollider } from '../physics/Collision.js';
 import { t, addStrings, num } from '../core/i18n.js';
 import { formatMoney } from '../core/math.js';
 import { VEHICLES } from '../vehicles/VehicleCatalog.js';
-import { PLACES } from '../config/names.js';
+import { PLACES, SHOPS } from '../config/names.js';
 import { StartMarker } from '../missions/Markers.js';
 import { HOME, PAINTS, PRICES, REWARDS } from '../config/tuning.js';
 
 addStrings('en', {
   svcRefuel: 'Refuel',
   svcRepair: 'Repair & respray',
-  svcSnack: 'Eat a kebab (+35 health)',
   svcHome: 'Save and rest',
   homeRested: 'Saved. You rested {n} hours',
   homeWanted: 'The police are after you: you cannot go home',
@@ -33,7 +32,6 @@ addStrings('en', {
 addStrings('fa', {
   svcRefuel: 'سوخت‌گیری',
   svcRepair: 'تعمیر و رنگ',
-  svcSnack: 'یک سیخ کباب (+۳۵ سلامتی)',
   svcHome: 'ذخیره و استراحت',
   homeRested: 'ذخیره شد. {n} ساعت استراحت کردی',
   homeWanted: 'پلیس دنبالت است؛ الان نمی‌شود رفت خانه',
@@ -207,7 +205,7 @@ export class EconomySystem {
           return this.offer(`${t('svcRepair')} — ${formatMoney(cost)}`, cost, () => this.repair(v, cost), v);
         }
         case 'shop':
-          return this.offer(`${t('svcSnack')} — ${formatMoney(PRICES.snack)}`, PRICES.snack, () => this.heal(PRICES.snackHeal, PRICES.snack));
+          return { label: t('foodOpen'), prompt: `${SHOPS.mart} — ${t('foodOpen')}`, run: () => this.game.openPanel('food') };
         case 'heal':
           return this.offer(`${t('svcHeal')} — ${formatMoney(PRICES.hospital)}`, PRICES.hospital, () => this.heal(100, PRICES.hospital));
         case 'home':

@@ -100,6 +100,11 @@ export class StoryMission extends Mission {
     this.enter();
   }
 
+  /** How long one may stay away from the vehicle (s). */
+  get patience() {
+    return STORY.away;
+  }
+
   get stage() {
     return this.data.stages[this.index];
   }
@@ -331,7 +336,7 @@ export class StoryMission extends Mission {
         this.cp.hide();
       }
       g.missionTarget = { x: v.x, z: v.z };
-      const left = STORY.away - this.outT;
+      const left = this.patience - this.outT;
       if (left <= 0) return this.fail('failLeftCar');
       g.hud.setObjective(t('objBackTo', { ride: v.spec.name }));
       g.hud.setMissionTimer(left < 15 ? formatTime(left) : '', true);
@@ -389,7 +394,7 @@ export class StoryMission extends Mission {
       const on = mem.crates.filter((c) => c > 0).length;
       bars = [{ label: `${t('cargo')} ${num(this.whole())}/${num(on)}`, k: on ? this.whole() / on : 1 }];
     }
-    g.hud.setGauges(s.do === 'board' ? [] : bars);
+    g.hud.setGauges(s.do === 'board' || s.do === 'rest' ? [] : bars);
   }
 
   showGoal(g, s) {

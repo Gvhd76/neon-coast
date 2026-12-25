@@ -187,8 +187,6 @@ export const PRICES = {
   repairBase: 40,
   repairPerDamage: 0.35, // per health point (cars have 1000)
   repairPerStar: 60,
-  snack: 15,
-  snackHeal: 35,
   hospital: 60,
   respawn: 150, // after being knocked out
   bailBase: 100, // after an arrest...
@@ -216,6 +214,38 @@ export const REWARDS = {
   escape: [0, 50, 120, 250, 500, 900, 1500], // shaking off 1..6 stars
   heli: 1200, // bringing down a police helicopter                 هلی‌کوپتر پلیس
   driftPointsPerDollar: 40,
+};
+
+// ------------------------------------------------------------------ کوله‌پشتی / the backpack
+export const BACKPACK = {
+  slots: 12, // تعداد خانه‌ها؛ تفنگ بلند دو خانه می‌گیرد            squares; a long gun takes two
+  boxes: 4, // چند بسته تیر در یک خانه جا می‌شود                  packs of ammunition in one square
+  starter: { bread: 2, doogh: 1 }, // چیزهایی که از اول توی کوله است   what is in it at the start
+};
+//  price قیمت، heal سلامتی که برمی‌گرداند، stack چند تا در یک خانه جا می‌شود
+export const FOOD = {
+  bread: { price: 4, heal: 12, stack: 6 }, //    نان
+  doogh: { price: 5, heal: 14, stack: 6 }, //    دوغ
+  fruit: { price: 6, heal: 18, stack: 5 }, //    میوه
+  nuts: { price: 9, heal: 22, stack: 6 }, //     آجیل
+  kolouche: { price: 8, heal: 20, stack: 6 }, // کلوچه
+  kebab: { price: 15, heal: 35, stack: 4 }, //   ساندویچ کباب
+};
+
+// ------------------------------------------------------------------ کار با موبایل / work from the phone
+//  دستمزد هر سفارش = (base + perMeter × طول راه) × (۱ − tip + tip × کیفیت) × (۱ + جایزه‌ی پشت‌سرهم)
+export const GIGS = {
+  offers: 3, // چند سفارش هم‌زمان روی گوشی                        how many offers the phone shows
+  rest: 4, // ثانیه بین دو سفارش                                  seconds between two orders
+  patience: 150, // چند ثانیه می‌شود از ماشین دور بود               seconds away from the vehicle
+  tip: 0.4, // سهم انعام از دستمزد                                 how much of the pay depends on the driving
+  streak: 0.05, // برای هر سفارش خوب پشت سر هم                     more for each good order in a row...
+  streakMax: 10, // حداکثر چند تا حساب می‌شود                      ...up to this many
+  good: 4, // از چند ستاره سفارش خوب حساب می‌شود                   stars that count as good
+  own: 0.15, // جایزه‌ی کار با ماشین خودت                          more for working with a car of your own
+  taxi: { base: 110, perMeter: 0.4, way: [160, 900] }, //          way: طول راه (متر)
+  vanet: { base: 170, perMeter: 0.5, way: [160, 900], crates: [4, 8] },
+  courier: { base: 90, perMeter: 0.4, way: [140, 750], warm: 2.1 }, // warm: چند برابر وقت لازم تا سرد شدن
 };
 
 // ------------------------------------------------------------------ ارتقای ماشین / car upgrades

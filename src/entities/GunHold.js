@@ -99,7 +99,16 @@ export const WORN = {
   // Slung on the back, the butt over the right shoulder, the muzzle down to the left (and the other way round).
   backR: { bone: B.spine3, p: new V3(-0.1, 0.2, -0.122), q: handSling(1) },
   backL: { bone: B.spine3, p: new V3(0.1, 0.2, -0.168), q: handSling(-1) },
+  // With a backpack: strapped to its sides, the butt up beside the shoulder blade.
+  packR: { bone: B.spine3, p: new V3(-0.197, 0.17, -0.2), q: strapped(1) },
+  packL: { bone: B.spine3, p: new V3(0.2, 0.17, -0.2), q: strapped(-1) },
 };
+/** Barrel down along the side of the pack, the sights to the front. */
+function strapped(s) {
+  const z = new V3(0.05 * s, -0.995, -0.02).normalize();
+  const x = new V3().crossVectors(new V3(0, 0, 1), z).normalize();
+  return new Q4().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new V3().crossVectors(z, x), z));
+}
 /** Barrel down across the back, the left side of the gun against it. */
 function handSling(s) {
   const z = new V3(0.62 * s, -0.78, 0.03).normalize(); // barrel

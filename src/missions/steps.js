@@ -1,4 +1,4 @@
-import { STORY } from '../config/tuning.js';
+import { GIGS, STORY } from '../config/tuning.js';
 import { t, num } from '../core/i18n.js';
 import { Actor } from './Actor.js';
 import { routeLength, standSpot } from './stops.js';
@@ -72,6 +72,17 @@ export const STEPS = {
     free: true, // on foot is fine here
     enter() {},
     update: (m) => m.riding,
+    skip() {},
+  },
+
+  /** Between two orders of the phone (GigMission). */
+  rest: {
+    free: true,
+    enter(m) {
+      m.game.missionTarget = null;
+    },
+    update: (m) => m.stageT > GIGS.rest,
+    goal: () => t('gigRest'),
     skip() {},
   },
 

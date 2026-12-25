@@ -213,6 +213,26 @@ export const CARS = {
   tondbad: 'تندباد ۶۰۰',
 };
 
+/** برنامه‌های موبایل */
+export const APPS = {
+  vanet: 'وانت‌بار',
+  taxi: 'تاکسی‌یاب',
+  courier: 'پیک تندپا',
+  pack: 'کوله‌پشتی',
+  map: 'نقشه',
+  missions: 'مأموریت‌ها',
+};
+
+/** خوراکی‌های توی کوله */
+export const FOODS = {
+  bread: 'نان سنگک',
+  doogh: 'دوغ',
+  fruit: 'میوه',
+  nuts: 'آجیل',
+  kolouche: 'کلوچه',
+  kebab: 'ساندویچ کباب',
+};
+
 /** شخصیت‌های داستان ماموریت‌ها و مسافرها */
 export const PEOPLE = {
   rahim: 'اوستا رحیم',
