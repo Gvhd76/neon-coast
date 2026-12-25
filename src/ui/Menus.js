@@ -13,8 +13,7 @@ import { HERO_SPLASH } from './heroArt.js';
 /* global GAME_VERSION */
 const VERSION = typeof GAME_VERSION === 'string' ? GAME_VERSION : 'dev';
 // The first word of the game's name is painted, the rest glows.
-const [WORD, ...REST] = GAME.title.split(' ');
-const LOGO = `<div class="logo"><span class="logo-coast">${WORD}</span><span class="logo-neon">${REST.join(' ')}</span></div>`;
+const LOGO = `<div class="logo">${GAME.title}</div>`;
 
 /** The kinds in the map's filter: [id, a symbol that stands for it, its name]. */
 const MAP_KINDS = [

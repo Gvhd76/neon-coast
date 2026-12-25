@@ -1,7 +1,7 @@
 {
   "name": "neon-coast",
-  "version": "2.1.0",
-  "description": "Neon Coast - a mobile-first open-world 3D web game (Three.js)",
+  "version": "2.1.1",
+  "description": "Luti (لوطی) - a mobile-first open-world 3D web game (Three.js)",
   "private": true,
   "type": "module",
   "scripts": {

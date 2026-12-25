@@ -158,12 +158,13 @@ function arrow(g, x, y, s, dir) {
 function items(measure) {
   const out = [];
   const add = (id, w, h, draw) => out.push({ id, w: Math.ceil(w), h, draw });
-  const board = (id, text, fg, bg) => {
-    const font = bg ? `700 38px ${FONT}` : `40px ${HEAVY}`;
+  const board = (id, text, fg, bg, big = 1) => {
+    const H = 64 * big;
+    const font = bg ? `700 38px ${FONT}` : `${40 * big}px ${HEAVY}`;
     const w = Math.min(500, measure(text, font) + 34);
-    add(id, w, 64, (g) => {
+    add(id, w, H, (g) => {
       g.fillStyle = bg || '#0d0d14';
-      g.fillRect(0, 0, w, 64);
+      g.fillRect(0, 0, w, H);
       if (bg) {
         g.strokeStyle = fg;
         g.globalAlpha = 0.35;
@@ -175,16 +176,16 @@ function items(measure) {
       g.fillStyle = fg;
       g.shadowColor = fg;
       g.shadowBlur = bg ? 3 : 16;
-      g.fillText(text, w / 2, 33, w - 20);
+      g.fillText(text, w / 2, H / 2 + 1, w - 20);
       g.shadowBlur = 0;
       if (!bg) {
         g.fillStyle = 'rgba(255,255,255,0.42)';
-        g.fillText(text, w / 2, 33, w - 20);
+        g.fillText(text, w / 2, H / 2 + 1, w - 20);
       }
     });
   };
   for (const id in STYLES) board(id, SHOPS[id], ...STYLES[id]);
-  board('neoncoast', GAME.title, '#ff4f81');
+  board('title', GAME.title, '#ff4f81', null, 1.75);
   // Street name plates: white on blue.
   for (const { id, name } of ROADS) {
     const font = `700 30px ${FONT}`;

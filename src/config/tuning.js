@@ -1,5 +1,5 @@
 // ============================================================================================
-//  NEON COAST - every number that sets how the game feels, in one place.
+//  LUTI - every number that sets how the game feels, in one place.
 //  همه‌ی عددهای قابل تنظیم بازی (سرعت، شتاب، ترمز، چسبندگی، دوربین، قیمت‌ها، جایزه‌ها، پلیس، کیفیت)
 //  فقط در همین فایل هستند. بعد از تغییر: npm run build
 //

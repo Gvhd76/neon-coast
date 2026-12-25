@@ -3,7 +3,7 @@ import { PLACES, SHOPS } from '../config/names.js';
 // English and Persian UI strings. Missing Persian keys fall back to English.
 
 const en = {
-  tagline: 'Sun. Speed. Neon.',
+  tagline: 'Tehran. Honour. The street.',
   km: 'km',
   play: 'Play',
   continue: 'Continue',
@@ -121,7 +121,7 @@ const en = {
 };
 
 const fa = {
-  tagline: 'آفتاب. سرعت. نئون.',
+  tagline: 'تهران. رفاقت. خیابان.',
   km: 'کیلومتر',
   play: 'شروع',
   continue: 'ادامه',

@@ -659,10 +659,10 @@ export class CityBuilder {
       C.neon.box(x, CURB + 3.5, gz + 0.48, 0.12, 6.6, 0.06, col('#ff3c8e'));
       this.physics.addStatic(makeOBB(x, gz, 0.45, 0.45, 0, CURB, CURB + 7));
     }
-    D.box(fx, CURB + 7.4, gz, 17.5, 1.6, 0.8, col('#1b1f2a'));
-    this.sign(fx, CURB + 6.75, gz + 0.42, 0, 1, 'neoncoast', 1.35, 15);
-    this.sign(fx, CURB + 6.75, gz - 0.42, 0, -1, 'neoncoast', 1.35, 15);
-    this.neonOutline(C, [[fx - 8.75, gz + 0.42], [fx + 8.75, gz + 0.42]], CURB + 8.2, '#25f4ee', [0], 0);
+    D.box(fx, CURB + 7.8, gz, 17.5, 2.4, 0.8, col('#1b1f2a'));
+    this.sign(fx, CURB + 6.75, gz + 0.42, 0, 1, 'title', 2.1, 15);
+    this.sign(fx, CURB + 6.75, gz - 0.42, 0, -1, 'title', 2.1, 15);
+    this.neonOutline(C, [[fx - 8.75, gz + 0.42], [fx + 8.75, gz + 0.42]], CURB + 9, '#25f4ee', [0], 0);
     // Kiosks and planters (keep the south-east valet bay clear for the starter car).
     kiosk(this, L.x0 + 5, L.z1 - 6, 1, 0);
     this.kioskPlaza(L.x0 + 5, L.z0 + 8, 'cola');

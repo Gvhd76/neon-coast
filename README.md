@@ -1,4 +1,6 @@
-# Neon Coast
+# لوطی (Luti)
+
+Called *Neon Coast* until v2.1; the address, the names of the files and the saves keep the old name.
 
 A mobile-first open-world 3D game for the browser. Drive, run, fight and cause trouble in
 a scaled-down **Tehran** (since v2.0): its real avenues and highways, 88 named neighbourhoods, landmarks
@@ -35,6 +37,8 @@ The site is rebuilt and updated automatically on every push to `main`
 > `http://localhost:8080`. نسخهٔ نهایی با `npm run build` در پوشهٔ `dist/` ساخته می‌شود (برای
 > میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
 > بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
+>
+> **نسخهٔ ۲.۱.۱:** اسم بازی «لوطی» شد: صفحهٔ شروع، تابلوی میدان، عنوان و آیکون برنامه (برج میلاد و البرز). ذخیره‌های قبلی سر جایشان‌اند.
 >
 > **تازه‌های نسخهٔ ۲.۱:** می‌شود وارد خانه شد. جلوی در سبز «برو تو» را بزن: راهرو، راه‌پله و آپارتمان طبقهٔ اول با پذیرایی،
 > آشپزخانه، اتاق خواب و حمام، که از پنجره‌هایش خیابان دیده می‌شود. روی تخت استراحت و ذخیره می‌کنی، جلوی کمد لباس عوض می‌کنی،
@@ -816,7 +820,7 @@ with Chromium installed (`npm i -D playwright && npx playwright install chromium
 
 ## Licences
 
-- Game code, 3D models, textures, sound effects and music are original work made for Neon Coast.
+- Game code, 3D models, textures, sound effects and music are original work made for this game.
   Everything is generated procedurally at runtime, except the hero model, the voices and the recorded sounds.
 - The Persian voices (`assets/voices.mp3`) were made by `tools/voice` with text-to-speech voices whose
   recordings are in the public domain (CC0): Ganji and Ganji-adabi (Piper) and Haaniye (Mimic 3).

@@ -1,4 +1,4 @@
-/* Neon Coast UI. Mobile-first, landscape, safe-area aware. */
+/* The UI of the game. Mobile-first, landscape, safe-area aware. */
 @font-face {
   font-family: 'Russo One';
   src: url('../assets/fonts/russo-one-latin-400-normal.woff2') format('woff2');
@@ -1161,29 +1161,17 @@ html[data-drive='classic'] .hud.driving .fps {
   touch-action: pan-y;
 }
 .logo {
-  display: flex;
-  align-items: baseline;
-  gap: 0.28em;
   line-height: 1.25;
   font-family: var(--display);
   direction: rtl;
-  font-size: clamp(48px, calc(17 * var(--vh)), 104px);
-}
-.logo-neon {
+  font-size: clamp(60px, calc(22 * var(--vh)), 136px);
   color: #fff;
   text-shadow: 0 0 6px #fff, 0 0 18px var(--pink), 0 0 42px var(--pink);
-}
-.logo-coast {
-  color: var(--aqua);
-  text-shadow: 0 3px 0 #0b4d6e, 0 0 24px rgba(46, 230, 214, 0.55);
 }
 .screen-loading {
   flex-direction: column;
   gap: 22px;
   background: radial-gradient(ellipse at 50% 120%, #ffb347 0%, #ff5f7a 28%, #8f2a8a 52%, #1b0f3d 80%);
-}
-.screen-loading .logo {
-  align-items: center;
 }
 .load-bar {
   width: min(360px, calc(70 * var(--vw)));
@@ -2313,6 +2301,20 @@ input[type='range'] {
 .screen-start .start-left {
   position: relative;
   z-index: 1;
+}
+/* One wide button and the others in pairs, so that all of them fit on a low screen. */
+.screen-start .menu-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(360px, calc(50 * var(--vw)));
+}
+.screen-start .mbtn {
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+.screen-start .menu-list .primary,
+.screen-start .menu-list .mbtn:last-child:nth-child(even) {
+  grid-column: 1 / -1;
 }
 
 /* Clothes boutique: the panel sits beside the hero (fitting view) instead of covering him. */

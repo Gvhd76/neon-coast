@@ -1,4 +1,4 @@
-// Neon Coast service worker: precaches the game so it starts offline once installed.
+// The game's service worker: precaches the game so it starts offline once installed.
 const VERSION = 'neoncoast-__VERSION__';
 const FILES = __FILES__;
 

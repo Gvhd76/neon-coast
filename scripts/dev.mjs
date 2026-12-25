@@ -17,4 +17,4 @@ const ctx = await esbuild.context({
 });
 await ctx.watch();
 const { host } = await ctx.serve({ servedir: dist, port, host: '0.0.0.0' });
-console.log(`Neon Coast dev server: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
+console.log(`Luti dev server: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
