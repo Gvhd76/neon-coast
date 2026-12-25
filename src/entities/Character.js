@@ -8,6 +8,10 @@ import { holdWeapon, wearGuns, showWorn } from '../combat/Weapons.js';
 import { makeFall } from './Falls.js';
 import { WOUND } from '../config/weapons.js';
 
+/** Somebody indoors stands on other floors than the map's: (x, z, y) -> height, or null. */
+let floorHook = null;
+export const setFloorHook = (fn) => (floorHook = fn);
+
 /** A physical humanoid (player, pedestrian or police officer). */
 export class Character {
   constructor(scene, look, opts = {}) {
@@ -58,7 +62,7 @@ export class Character {
     const sn = Math.sin(h);
     const wx = this.x + (lx * c + lz * sn) * k;
     const wz = this.z + (-lx * sn + lz * c) * k;
-    return (groundHeightAt(wx, wz) - this.visY) / k;
+    return ((floorHook?.(wx, wz, this.y) ?? groundHeightAt(wx, wz)) - this.visY) / k;
   };
 
   get horizontalSpeed() {

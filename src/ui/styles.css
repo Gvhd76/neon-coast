@@ -3527,3 +3527,13 @@ html.rotated .ph-main {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.8);
 }
+
+/* Going in and out of a house: the picture goes dark for a moment. */
+.veil {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}

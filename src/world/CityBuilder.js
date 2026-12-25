@@ -630,10 +630,10 @@ export class CityBuilder {
     this.physics.addStatic(makeCircle(fx, fz, 1.2, CURB, CURB + 3.0, 'fountain'));
     this.fountain = { x: fx, y: CURB + 4.1, z: fz };
     C.neon.cylinder(fx, CURB + 0.66, fz, 5.25, 5.25, 0.06, 8, col('#25f4ee'), { open: true });
-    // Palm ring and benches facing the fountain.
+    // A ring of plane trees and benches facing the fountain.
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      this.props.add('palm', fx + Math.cos(a) * 11, fz + Math.sin(a) * 11, a);
+      this.props.add('chenar', fx + Math.cos(a) * 11, fz + Math.sin(a) * 11, a * 1.7, { scale: 0.88 + (i % 3) * 0.07 });
       const ba = a + Math.PI / 8;
       this.props.add('bench', fx + Math.cos(ba) * 8, fz + Math.sin(ba) * 8, Math.atan2(-Math.cos(ba), -Math.sin(ba))); // facing the fountain
     }

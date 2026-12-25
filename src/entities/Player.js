@@ -213,6 +213,8 @@ export class Player {
 
   updateFoot(dt, input, camYaw) {
     const ch = this.ch;
+    const { home } = this.game;
+    if (home?.holds(dt, input)) return;
     const mv = input.move();
     const fx = Math.sin(camYaw);
     const fz = Math.cos(camYaw);
@@ -227,8 +229,8 @@ export class Player {
       dz /= l;
     }
     if (input.pressed('crouch') && ch.grounded) this.crouch(!this.crouched);
-    if (input.pressed('enter') && this.tryEnter()) return;
-    if (this.hide.update(dt, input, dx, dz, mag)) {
+    if (input.pressed('enter') && !home?.on && this.tryEnter()) return;
+    if (!home?.on && this.hide.update(dt, input, dx, dz, mag)) {
       this.stamina = clamp(this.stamina + dt * 0.2, 0, 1);
       this.jumpPrep = this.jumpAsk = 0;
       this.fitHeight();

@@ -233,8 +233,8 @@ export class LightField {
     D[o] = dz;
   }
 
-  /** A new picture for lights round (x, z). Returns false if there is none (by day). */
-  begin(x, z, night) {
+  /** A new picture for lights round (x, z), but for those `skip` says no to. Returns false if there is none (by day). */
+  begin(x, z, night, skip = null) {
     this.strength = this.on ? Math.min(1, Math.max(0, (night - LIGHTS.from) / (1 - LIGHTS.from))) : 0;
     at.w = 0;
     if (!this.strength) return false;
@@ -245,7 +245,7 @@ export class LightField {
     at.z = 1 / this.size;
     this.n = 0;
     this.gather(at.x, at.y);
-    for (const l of this.near) if (!l.prop?.broken) this.round(l.x, l.z, l.h, l.r, l.c[0], l.c[1], l.c[2]);
+    for (const l of this.near) if (!l.prop?.broken && !skip?.(l)) this.round(l.x, l.z, l.h, l.r, l.c[0], l.c[1], l.c[2]);
     return true;
   }
 

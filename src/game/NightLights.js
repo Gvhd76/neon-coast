@@ -32,8 +32,10 @@ export class NightLights {
     const e = g.camera.matrixWorld.elements;
     const flat = Math.hypot(e[8], e[10]) || 1;
     const k = (f.size || 0) * 0.16;
-    if (!f.begin(cam.x - (e[8] / flat) * k, cam.z - (e[10] / flat) * k, g.world.night)) return void (g.world.mats.poolFrom.value = 0);
+    const home = g.home?.on ? g.home : null;
+    if (!f.begin(cam.x - (e[8] / flat) * k, cam.z - (e[10] / flat) * k, g.world.night, home && ((l) => home.shuts(l.x, l.z)))) return void (g.world.mats.poolFrom.value = 0);
     g.world.mats.poolFrom.value = f.range * 0.62;
+    home?.lamps(f);
     const t = g.world.time;
     for (const v of g.vehicles?.list || []) {
       if (v.burning) {

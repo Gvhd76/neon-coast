@@ -57,6 +57,7 @@ export class CameraRig {
     this.lag = 0; // the car gets away a little under power and closes in under braking
     this.off = new THREE.Vector3(); // eases the look-at point between the hero and a car
     this.subject = null;
+    this.room = null; // indoors: { y0, y1, dist }, floor, ceiling and how far back one may go
     this.low = 0; // how far down the hero is (0..1, eased)
     this.shoulder = 1; // over which shoulder one looks (+1 right, -1 left, eased)
     this.aside = 0; // how far the view moves over to see past the end of a cover
@@ -377,7 +378,7 @@ export class CameraRig {
       const moving = ch.horizontalSpeed > 1.2;
       // (Behind cover the view stays put, so that left on the stick stays left.)
       if (moving && this.idle > 1.4 && !player.hide.on && !player.hide.run) this.yaw = dampAngle(this.yaw, ch.heading, 1.3, dt);
-      this.dist = damp(this.dist, this.far ? 7.2 : 5.0, 4, dt);
+      this.dist = damp(this.dist, this.room ? this.room.dist : this.far ? 7.2 : 5.0, 4, dt);
       // (Behind cover: moved over to the side one would look round.)
       tx = ch.x - Math.cos(this.yaw) * this.aside;
       ty = ch.visY + 1.55 - this.low * CROUCH.camera;
@@ -439,6 +440,7 @@ export class CameraRig {
     if (this.pos.y < this.lift) this.pos.y = this.lift;
     const gy = groundHeightAt(this.pos.x, this.pos.z) + 0.35;
     if (this.pos.y < gy) this.pos.y = gy;
+    if (this.room && !v) this.pos.y = clamp(this.pos.y, this.room.y0 + 0.3, this.room.y1 - 0.25);
     if (this.shakeAmt > 0.001) {
       const s = this.shakeAmt * 0.35;
       this.pos.x += (Math.random() - 0.5) * s;

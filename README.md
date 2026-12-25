@@ -36,6 +36,11 @@ The site is rebuilt and updated automatically on every push to `main`
 > میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
 > بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
 >
+> **تازه‌های نسخهٔ ۲.۱:** می‌شود وارد خانه شد. جلوی در سبز «برو تو» را بزن: راهرو، راه‌پله و آپارتمان طبقهٔ اول با پذیرایی،
+> آشپزخانه، اتاق خواب و حمام، که از پنجره‌هایش خیابان دیده می‌شود. روی تخت استراحت و ذخیره می‌کنی، جلوی کمد لباس عوض می‌کنی،
+> روی مبل می‌نشینی، تلویزیون را روشن می‌کنی و از سماور چای می‌ریزی. وقتی پلیس دنبالت است یا وسط مأموریتی، در باز نمی‌شود.
+> نخل‌های میدان شروع هم چنار شدند. نقشهٔ خانه در `src/home/plan.js` و عددها در `HOME` در `src/config/tuning.js` است.
+>
 > **تازه‌های نسخهٔ ۲.۰:** نقشهٔ بازی حالا تهران است. خیابان‌ها و بزرگراه‌های اصلی از ولیعصر و انقلاب تا همت و چمران، ۸۸ محلهٔ
 > نام‌دار با ساختمان‌های هم‌حال‌وهوای خودشان، برج میلاد، میدان آزادی، بازار، راه‌آهن، پل طبیعت، فرودگاه مهرآباد، دریاچهٔ
 > چیتگر و کوه‌های شمال شهر. همهٔ مأموریت‌ها، داستان شاپور و کارهای موبایل روی همین خیابان‌ها هستند. ماشین‌ها از سمت راست
@@ -606,8 +611,11 @@ through its scope.
   few attack at the same time; the others wait for their turn.
 - Short Persian lines over people's heads (`src/ai/Talk.js`); all of them are in
   `src/config/dialogue.js`, sorted by situation, ready to be changed.
-- Home (v1.16): the green door on Valiasr Street. Rest there to save, get
-  your health back and let eight hours pass.
+- Home (v1.16, open inside since v2.1): the green door near Enghelab Square. Behind it are the hall, the stairs
+  and the flat on the first floor, with the street outside its windows. Sleep in the bed to save, get your
+  health back and let eight hours pass; change at the wardrobe, sit on the sofa, watch television, have tea.
+  The plan is data (`src/home/plan.js`); while somebody is inside, its walls, steps and furniture replace the
+  solid block of flats (`src/systems/HomeSystem.js`).
 - Fullscreen in landscape (with an orientation lock where the browser allows it). On a portrait
   screen the whole game is turned to landscape by `ui/Viewport.js`, which also maps touches,
   sliders and scrolling to the turned layout. Respects iPhone safe areas.
@@ -691,7 +699,8 @@ src/
                        with a part), props (food box, crates), stops (kerbs);
                        courses (ways of the race and the timed drive); data/: one file for each story
                        mission, places (of the other free jobs), levels, people (looks), remarks
-  systems/             VehicleEffects (lights, damage FX), EconomySystem
+  systems/             VehicleEffects (lights, damage FX), EconomySystem, HomeSystem
+  home/                the inside of the player's home: plan (data), Interior (meshes, light), paint (textures)
   fx/                  Particles, SkidMarks
   audio/               Audio (WebAudio engine & SFX), Radio (procedural music)
   camera/              CameraRig
@@ -777,7 +786,7 @@ PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned
 ```
 
 The e2e smoke test loads the built game in a landscape phone viewport, then plays it with real
-touch events. It currently covers 126 checks:
+touch events. It currently covers 132 checks:
 
 - **Screen**: the game is turned on a portrait screen and not turned in landscape.
 - **On foot**: walking, camera drag, jumping.

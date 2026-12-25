@@ -126,7 +126,7 @@ export class ChaosSystem {
       if (ev.gone) this.events.splice(i, 1);
     }
     const p = g.player;
-    if (!p.alive || p.state === 'busted' || g.missions?.busy || (g.police?.stars || 0) >= 3) return;
+    if (!p.alive || p.state === 'busted' || g.home?.on || g.missions?.busy || (g.police?.stars || 0) >= 3) return;
     this.wait -= dt;
     if (this.wait > 0) return;
     const L = this.level;

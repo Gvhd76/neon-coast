@@ -120,88 +120,6 @@ export function crownLumps(c, rx, ry, n, rMin, rMax, seed) {
 
 const LEAF = ['#24481f', '#3a6a2e', '#6b9a48'];
 
-function palmGeo(detail = true) {
-  const b = new MeshBuilder();
-  const segs = detail ? 7 : 3;
-  const h = 8;
-  const n = detail ? 8 : 5;
-  let x = 0;
-  let y = 0;
-  for (let i = 0; i < segs; i++) {
-    const t = i / segs;
-    const nx = Math.sin((t + 1 / segs) * 1.4) * 0.9;
-    const segH = h / segs;
-    const c = i % 2 ? col('#7a6a58') : col('#8b7963');
-    const geo = new THREE.CylinderGeometry(0.19 - t * 0.06, 0.25 - t * 0.06, segH, detail ? 6 : 4, 1);
-    const m = new THREE.Matrix4().makeTranslation(x + (nx - x) / 2, y + segH / 2, 0);
-    m.multiply(new THREE.Matrix4().makeRotationZ(-(nx - x) / segH));
-    b.addGeometry(geo, m, c);
-    x = nx;
-    y += segH;
-  }
-  const top = [x, y, 0];
-  // Crown shaft where the fronds start.
-  b.addGeometry(new THREE.CylinderGeometry(0.14, 0.2, 0.5, detail ? 7 : 4, 1), new THREE.Matrix4().makeTranslation(top[0], top[1] + 0.1, 0), col('#5f6b3a'));
-  const stem = col('#8c9a52');
-  const leafA = col('#3d7a34');
-  const leafB = col('#2a5a27');
-  const leafTip = col('#56873c');
-  const K = detail ? 5 : 3;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + 0.3 + vhash(i, 4, 4) * 0.3;
-    const dx = Math.cos(a);
-    const dz = Math.sin(a);
-    const young = detail && i % 4 === 1;
-    const L = young ? 2.3 : 3.3 + vhash(i, 2, 2) * 0.6;
-    const lift = young ? 1.2 : 0.55;
-    const droop = young ? 0.4 : 1.9 + vhash(i, 7, 1) * 0.6;
-    const sx = -dz;
-    const sz = dx;
-    // Spine: rises then arches down.
-    const spine = [];
-    for (let k = 0; k <= K; k++) {
-      const s = k / K;
-      spine.push([top[0] + dx * L * s, top[1] + 0.25 + lift * Math.sin(s * Math.PI * 0.6) - droop * s * s, top[2] + dz * L * s]);
-    }
-    for (let k = 0; k < K; k++) {
-      const p0 = spine[k];
-      const p1 = spine[k + 1];
-      const s = (k + 0.5) / K;
-      const w = (detail ? 0.78 : 0.6) * Math.sin(Math.min(1, s * 1.15) * Math.PI) + 0.1;
-      const hang = 0.22 + s * 0.25;
-      const g = k === K - 1 ? leafTip : k % 2 ? leafA : leafB;
-      // Close up every stretch of the spine carries a few slender leaflets with air between them.
-      const M = detail ? 3 : 1;
-      for (const sd of [1, -1]) {
-        for (let q = 0; q < M; q++) {
-          const on = (t) => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t];
-          const a0 = on(q / M);
-          const a1 = on(detail ? (q + 0.62) / M : 1);
-          const mid = on(detail ? (q + 1.5) / M : 0.5);
-          const ww = w * (detail ? 0.9 + 0.2 * vhash(i, k * 3 + q, sd) : 1);
-          const tip = [mid[0] + sx * sd * ww + dx * 0.12, mid[1] - hang * ww, mid[2] + sz * sd * ww + dz * 0.12];
-          // Leaflet, both faces.
-          b.tri(a0, tip, a1, g);
-          b.tri(a0, a1, tip, g);
-        }
-      }
-      if (detail) {
-        // Thin stem along the spine.
-        const o = [sx * 0.03, 0, sz * 0.03];
-        b.quad([p0[0] - o[0], p0[1], p0[2] - o[2]], [p0[0] + o[0], p0[1], p0[2] + o[2]], [p1[0] + o[0], p1[1], p1[2] + o[2]], [p1[0] - o[0], p1[1], p1[2] - o[2]], stem);
-      }
-    }
-  }
-  if (detail) {
-    const coco = new THREE.IcosahedronGeometry(0.15, 0);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      b.addGeometry(coco, new THREE.Matrix4().makeTranslation(top[0] + Math.cos(a) * 0.22, top[1] - 0.2, Math.sin(a) * 0.22), col('#4f3a24'));
-    }
-  }
-  return b.build();
-}
-
 function treeGeo(detail = true) {
   const b = new MeshBuilder();
   const bark = col('#4e3d30');
@@ -417,7 +335,6 @@ function rockGeo() {
 function makeTypes(mats) {
   return {
     lamp: { parts: [{ geo: lampGeo(), mat: mats.props, shadow: true }, { geo: lampBulbGeo(), mat: mats.lamps }, { geo: poolGeo(), mat: mats.lightPool, nightOnly: true }, { geo: beamGeometry([{ x: 0, y: 6.8, z: 2.1, r0: 0.16, r1: 2.7, len: 6.6, color: [1, 0.74, 0.44] }], true), mat: mats.beams, nightOnly: true, beam: true }], lod: 1.0, collider: { circle: 0.16, h: 7 }, breakSpeed: 13, glow: [0, 6.75, 2.1] },
-    palm: { parts: [{ geo: palmGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: palmGeo(false), mat: mats.leaves }], lod: 0.45, farLod: 2.2, collider: { circle: 0.28, h: 8 } },
     tree: { parts: [{ geo: treeGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: treeGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
     chenar: { parts: [{ geo: chenarGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: chenarGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
     cypress: { parts: [{ geo: cypressGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: cypressGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.8, collider: { circle: 0.45, h: 7 } },

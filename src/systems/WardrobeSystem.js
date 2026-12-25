@@ -236,9 +236,11 @@ export class WardrobeSystem {
     return { label: t('clothesOpen'), prompt: t('clothesShop'), run: () => this.open() };
   }
 
-  open() {
+  /** closet: the wardrobe at home, with what the hero owns. */
+  open(closet = false) {
     const g = this.game;
-    const s = this.service();
+    this.closet = closet;
+    const s = closet ? null : this.service();
     // Turn to face the street, so the fitting view sees the hero from the front.
     if (s?.face) g.player.ch.heading = Math.atan2(s.face[0], s.face[1]);
     this.fitT = 0;
@@ -269,7 +271,7 @@ export class WardrobeSystem {
   shopHTML() {
     const g = this.game;
     const tabs = SLOTS.map((s) => `<button class="seg ${s === this.tab ? 'on' : ''}" data-act="clothestab" data-id="${s}">${t('slot_' + s)}</button>`).join('');
-    const rows = CLOTHES.filter((c) => c.slot === this.tab)
+    const rows = CLOTHES.filter((c) => c.slot === this.tab && (!this.closet || this.owned.has(c.id)))
       .map((c) => {
         const own = this.owned.has(c.id);
         const worn = this.worn[c.slot] === c.id;
@@ -285,7 +287,7 @@ export class WardrobeSystem {
       <div class="screen screen-clothes">
         <div class="panel shop-panel clothes-panel">
           <div class="shop-head">
-            <div class="panel-title">${t('clothesShop')}</div>
+            <div class="panel-title">${t(this.closet ? 'hmCloset' : 'clothesShop')}</div>
             <div class="shop-money">${formatMoney(g.money)}</div>
             <button class="mbtn small shop-x" data-act="clothesclose" aria-label="${t('close')}">${ICONS.close}</button>
           </div>

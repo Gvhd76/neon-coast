@@ -359,24 +359,81 @@ try {
   const life = await game(() => ({ peds: __game.peds.list.length, states: [...new Set(__game.peds.list.map((p) => p.state))].join(','), traffic: __game.traffic.list.length }));
   check('pedestrians and traffic populate the city', life.peds > 4 && life.traffic > 3, `${life.peds} peds (${life.states}), ${life.traffic} cars`);
 
-  // ---- home: rest and save
+  // ---- home: in at the green door, up the stairs, rest and save, and out again
   const home = await game(() => {
     const g = __game;
     const at = g.collectBlips().find((b) => b.symbol === 'home');
     const was = { x: g.player.x, z: g.player.z, h: g.world.hours };
     if (g.player.vehicle) return { car: true };
-    const stars = g.police.stars; // (nobody rests at home while the police are after them)
-    g.police.reset();
+    const out = { stars: g.police.stars };
+    const run = (n) => { for (let i = 0; i < n; i++) g.update(1 / 60); };
+    const toPlan = (x, z) => g.lib.Layout.plotLocal(g.lib.Layout.plotOf('home'), x, z);
+    const toMap = (x, z) => g.lib.Layout.plotPoint(g.lib.Layout.plotOf('home'), x, z);
+    // Walks to a point of the plan (src/home/plan.js) with the keys, as a player would.
+    const walk = (u, v) => {
+      const [x, z] = toMap(u, v);
+      for (let i = 0; i < 420; i++) {
+        const d = Math.hypot(x - g.player.x, z - g.player.z);
+        if (d < 0.35) break;
+        g.camRig.yaw = Math.atan2(x - g.player.x, z - g.player.z);
+        g.input.keys.add('KeyW');
+        run(1);
+      }
+      g.input.keys.clear();
+      run(12);
+      return Math.hypot(x - g.player.x, z - g.player.z) < 0.9;
+    };
     g.player.ch.teleport(at.x, at.z, 0);
+    g.police.heat = 1.5;
+    g.economy.context().run();
+    run(60);
+    out.wantedOut = !g.home.on; // (nobody goes home while the police are after them)
+    g.police.reset();
     g.player.health = 30;
-    const c = g.economy.context();
-    c?.run?.();
-    const out = { stars, label: c?.label, hp: g.player.health, slept: (g.world.hours - was.h + 24) % 24, saved: Math.abs(JSON.parse(localStorage['neoncoast.save.v1']).hours - g.world.hours) < 0.01 };
+    out.label = g.economy.context().label;
+    g.economy.context().run();
+    run(60);
+    out.in = g.home.on;
+    out.way = [[8.7, 133.8], [4.2, 133.8], [4.2, 132.3], [8.7, 132.3], [9.4, 136.4], [9.4, 139.4], [8.65, 142.4], [8.65, 145.2], [10.2, 147]].map(([u, v]) => walk(u, v)).every(Boolean);
+    out.up = g.player.ch.y;
+    out.offer = g.home.context().prompt;
+    out.fps0 = g.engine.info.calls;
+    g.home.context().run();
+    run(60);
+    out.hp = g.player.health;
+    out.slept = (g.world.hours - was.h + 24) % 24;
+    const save = JSON.parse(localStorage['neoncoast.save.v1']);
+    out.saved = Math.hypot(save.pos.x - at.x, save.pos.z - at.z) < 3 && Math.abs(save.hours - g.world.hours) < 0.2;
+    // The sofa, the television, a glass of tea.
+    out.way2 = [[8.65, 145.2], [8.65, 142.4], [9.6, 139.8], [11.8, 139.4]].map(([u, v]) => walk(u, v)).every(Boolean);
+    g.home.context().run();
+    run(60);
+    out.sits = g.home.sitting && g.player.ch.animState.mode;
+    g.home.context().run();
+    out.tv = g.home.tvOn;
+    g.input.keys.add('KeyW');
+    run(20);
+    g.input.keys.clear();
+    out.stands = !g.home.sitting;
+    out.way3 = [[9.4, 139.6], [7.4, 142.2], [4.3, 142.6]].map(([u, v]) => walk(u, v)).every(Boolean);
+    g.player.health = 40;
+    g.home.context().run();
+    out.tea = g.player.health;
+    // Out again.
+    const [ex, ez] = toMap(12.7, toPlan(at.x, at.z)[1]);
+    g.player.ch.teleport(ex, ez, 0, 0.2);
+    run(5);
+    out.exit = g.home.context().prompt;
+    g.home.context().run();
+    run(60);
+    out.out = !g.home.on && Math.hypot(g.player.x - at.x, g.player.z - at.z) < 3;
     g.world.hours = was.h;
     g.player.ch.teleport(was.x, was.z, 0);
     return out;
   });
-  check('resting at home heals, passes time and saves', home.hp === 100 && Math.abs(home.slept - 8) < 0.01 && home.saved, JSON.stringify(home));
+  check('one can go home: in, up the stairs, into the flat, and out again', home.wantedOut && home.in && home.way && home.up > 4 && home.way2 && home.way3 && home.out, JSON.stringify(home));
+  check('resting in bed heals, passes time and saves on the doorstep', home.hp === 100 && Math.abs(home.slept - 8) < 0.5 && home.saved, JSON.stringify(home));
+  check('sofa, television and samovar work at home', home.sits === 'bench' && home.tv && home.stands && home.tea === 65, JSON.stringify(home));
 
   // ---- service via the action button: drive into the gas station and refuel
   await game(() => {

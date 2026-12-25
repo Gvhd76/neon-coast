@@ -576,7 +576,8 @@ export class AudioSystem {
     const playing = g.state === 'playing';
     // Rain, muffled inside a car.
     const rain = g.weather?.rain || 0;
-    const roofed = v && !v.bike;
+    const indoors = !!g.home?.on;
+    const roofed = indoors || (v && !v.bike);
     this.hear(this.rain, rain > 0.02 ? rain * (roofed ? 0.3 : 0.4) : 0, 0.5);
     if (rain > 0.02) this.aim(this.rain.f.frequency, roofed ? 900 : 5200, 0.3);
     const e = this.engine;
@@ -673,7 +674,7 @@ export class AudioSystem {
       g.talk?.overhear(voice);
     }
     // Birds by day, crickets at night (on foot only).
-    if (playing && !v) {
+    if (playing && !v && !indoors) {
       this.birdTimer -= dt;
       if (this.birdTimer <= 0) {
         this.birdTimer = (2 + Math.random() * 6) * (1 - wild * 0.65);
@@ -691,9 +692,10 @@ export class AudioSystem {
     }
     // Radio: plays inside vehicles (and quietly in the pause menu).
     const radioOn = this.stationIndex < STATIONS.length;
-    const audible = radioOn && (v || (g.state === 'paused' && p.vehicle));
-    this.aim(this.radio.out.gain, audible ? 0.9 : 0, 0.4);
-    this.aim(this.radio.tone.frequency, g.state === 'paused' ? 900 : 20000, 0.2);
+    const telly = indoors && g.home.tvOn; // (music from the small speaker of the television)
+    const audible = radioOn && (v || telly || (g.state === 'paused' && p.vehicle));
+    this.aim(this.radio.out.gain, audible ? (telly ? 0.35 : 0.9) : 0, 0.4);
+    this.aim(this.radio.tone.frequency, g.state === 'paused' ? 900 : telly ? 3200 : 20000, 0.2);
     this.radio.update(audible, dt);
   }
 
@@ -1317,8 +1319,8 @@ export class AudioSystem {
 
   footstep(speed, x, z) {
     if (!this.ctx || this.ctx.state !== 'running' || this.game.state !== 'playing') return;
-    const ground = surfaceAt(x, z);
-    const surf = STEPS[ground] || 'hard';
+    const { home } = this.game;
+    const surf = home?.on ? home.underfoot() : STEPS[surfaceAt(x, z)] || 'hard';
     this.play('step-' + surf, undefined, undefined, clamp(0.06 + speed * 0.025, 0.05, 0.25));
   }
 

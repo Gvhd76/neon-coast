@@ -208,6 +208,7 @@ export class Weather {
     this.pulses = [];
     this.onThunder = null;
     this.quality = null;
+    this.roof = false; // the camera is indoors: no drops round it
     this.rainMesh = null;
     this.splashMesh = null;
     this.streaks = null;
@@ -406,11 +407,11 @@ export class Weather {
     // Rain catches the light: brighter at night under the lamps' glow, pale grey by day.
     U.uColor.value.setRGB(0.62 + night * 0.08, 0.68 + night * 0.06, 0.78 + night * 0.06);
     U.uAlpha.value = 0.17 + night * 0.09;
-    if (this.rainMesh) this.rainMesh.visible = this.rain > 0.01;
+    if (this.rainMesh) this.rainMesh.visible = this.rain > 0.01 && !this.roof;
     this.splashU.uAmount.value = this.rain;
     if (this.rain > 0.01) this.splashU.uGround.value = Math.max(0, groundHeightAt(cam.x, cam.z));
     this.splashU.uAlpha.value = 0.14 + night * 0.08;
-    if (this.splashMesh) this.splashMesh.visible = this.rain > 0.01;
+    if (this.splashMesh) this.splashMesh.visible = this.rain > 0.01 && !this.roof;
     const k = this.wet * (this.quality?.wet ? 1 : 0);
     this.lampGain = k * Math.max(0, night - 0.15) * 1.15;
     this.carGain = k * (0.35 + night * 0.85);

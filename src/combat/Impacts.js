@@ -9,7 +9,7 @@ import { BulletMarks } from '../fx/BulletMarks.js';
 
 /** Things in the street and what they are made of (Props.js); anything else there is metal. */
 const PROP_MAT = {
-  palm: 'wood', tree: 'wood', chenar: 'wood', cypress: 'wood', bush: 'wood', bench: 'wood', lounger: 'wood', lifeguard: 'wood', umbrella: 'wood',
+  tree: 'wood', chenar: 'wood', cypress: 'wood', bush: 'wood', bench: 'wood', lounger: 'wood', lifeguard: 'wood', umbrella: 'wood',
   planter: 'concrete', rock: 'concrete',
 };
 /** Leaves, and poles thinner than the mark. */

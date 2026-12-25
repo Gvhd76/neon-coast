@@ -417,7 +417,12 @@ export const STREET_LIFE = {
 };
 
 /** خانه: با استراحت، ساعت بازی این‌قدر جلو می‌رود. */
-export const HOME = { restHours: 8 };
+export const HOME = {
+  restHours: 8,
+  tea: { heal: 25, every: 3 }, // چای سماور: چقدر جان می‌دهد، و هر چند ساعت بازی یک بار     health of a glass, and hours until the next
+  camera: 3.1, // فاصله‌ی دوربین داخل خانه (متر)     how far the camera stays behind the hero in here (m)
+  fade: 0.28, // ثانیه‌ی تاریک شدن صفحه هنگام ورود و خروج     seconds the picture takes to go dark and to come back
+};
 
 // ------------------------------------------------------------------ هوش آدم‌ها / people's minds
 export const AI = {

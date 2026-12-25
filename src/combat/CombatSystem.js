@@ -1114,11 +1114,12 @@ export class CombatSystem {
     this.comboT -= dt;
     this.mark.t -= dt;
     this.recoil = Math.max(0, this.recoil - dt * 7);
-    if (input.pressed('weapon')) this.cycle();
+    const home = !!g.home?.on; // (no guns are drawn there)
+    if (input.pressed('weapon') && !home) this.cycle();
     const w = this.weapon;
-    if (ch.weaponMesh) ch.weaponMesh.visible = !p.inVehicle && p.state !== 'busted';
+    if (ch.weaponMesh) ch.weaponMesh.visible = !p.inVehicle && p.state !== 'busted' && !home;
     showWorn(ch, !p.inVehicle);
-    if (p.state !== 'foot') {
+    if (p.state !== 'foot' || home) {
       this.aimT = 0;
       this.atkT = -1;
       this.move = null;

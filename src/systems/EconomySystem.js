@@ -212,7 +212,7 @@ export class EconomySystem {
         case 'heal':
           return this.offer(`${t('svcHeal')} — ${formatMoney(PRICES.hospital)}`, PRICES.hospital, () => this.heal(100, PRICES.hospital));
         case 'home':
-          return { label: t('svcHome'), prompt: `${PLACES.home} — ${t('svcHome')}`, run: () => this.rest() };
+          return { label: t('hmEnter'), prompt: `${PLACES.home} — ${t('hmEnter')}`, run: () => g.home.enter() };
         default:
           break;
       }
@@ -269,7 +269,7 @@ export class EconomySystem {
     g.save.saveNow('reward');
   }
 
-  /** Home: full health, a few hours pass, and the game is saved on the doorstep. */
+  /** In bed at home: full health, a few hours pass, and the game is saved. */
   rest() {
     const g = this.game;
     if (g.police?.stars > 0) return g.hud.toast(t('homeWanted'), 'bad', 2200);
@@ -343,6 +343,7 @@ export class EconomySystem {
 
   // ------------------------------------------------------------------ system hooks
   update(dt) {
+    this.homeMark.group.visible = !this.game.home.on; // (or it would shine in at the windows)
     this.homeMark.update(this.game.world.time, this.game.camRig.yaw, this.game.camRig.pos);
     this.updateStashes(dt);
     this.updateDrift(dt);

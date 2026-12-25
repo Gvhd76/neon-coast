@@ -28,6 +28,7 @@ import { MapRenderer } from '../ui/Minimap.js';
 import { AudioSystem } from '../audio/Audio.js';
 import { VehicleEffects } from '../systems/VehicleEffects.js';
 import { ShootingRange } from '../systems/ShootingRange.js';
+import { HomeSystem } from '../systems/HomeSystem.js';
 import { EconomySystem } from '../systems/EconomySystem.js';
 import { WardrobeSystem } from '../systems/WardrobeSystem.js';
 import { DealerSystem } from '../systems/DealerSystem.js';
@@ -207,7 +208,8 @@ export class Game {
     this.pack = new Backpack(this);
     this.gigs = new Gigs(this);
     this.phone = new Phone(this);
-    this.systems.push(this.talk, this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer, this.range, this.beasts, this.pack, this.gigs);
+    this.home = new HomeSystem(this);
+    this.systems.push(this.home, this.talk, this.effects, this.traffic, this.peds, this.police, this.chaos, this.combat, this.missions, this.economy, this.wardrobe, this.dealer, this.range, this.beasts, this.pack, this.gigs);
   }
 
   async loadFonts() {
@@ -400,7 +402,7 @@ export class Game {
   serialize() {
     const p = this.player;
     const v = p.vehicle || this.lastCar;
-    const pos = p.state === 'drive' && p.vehicle ? { x: p.vehicle.x, z: p.vehicle.z, heading: p.vehicle.h } : { x: p.ch.x, z: p.ch.z, heading: p.ch.heading };
+    const pos = p.state === 'drive' && p.vehicle ? { x: p.vehicle.x, z: p.vehicle.z, heading: p.vehicle.h } : this.home.savePos({ x: p.ch.x, z: p.ch.z, heading: p.ch.heading });
     // Never save inside the water or a dead/busted state; fall back to the plaza spawn.
     const safe = p.alive && p.state !== 'busted' && inReach(pos.x, pos.z) && waterDepthAt(pos.x, pos.z) < 0.3;
     const data = {
@@ -761,6 +763,7 @@ export class Game {
     // Keep animating gently in the background without advancing gameplay.
     // (The showroom is always seen in daylight, to judge the paint by.)
     this.world.sky.update(0, this.menus.current === 'dealer' || this.menus.current === 'guns' ? 15 : this.world.hours, this.focus, this.world.time);
+    this.home.light();
     this.audio?.update(dt);
     if (this.menus.current === 'clothes') this.wardrobe.updateFitting(dt);
     else if (this.menus.current === 'dealer') this.dealer.updateShowroom(dt);
@@ -826,6 +829,7 @@ export class Game {
     this.talk.place(dt);
     this.focus.set(p.x, 0, p.z);
     this.world.update(dt, this.focus, this.camera.position, true);
+    this.home.light();
     this.updateAtmosphere(dt);
 
     // Death / arrest flow.
@@ -869,7 +873,7 @@ export class Game {
     this.ctxTimer = 0.15;
     const p = this.player;
     let canEnter = false;
-    if (p.state === 'foot') canEnter = !!this.vehicles.nearestEnterable(p.ch.x, p.ch.z, 6.5);
+    if (p.state === 'foot' && !this.home.on) canEnter = !!this.vehicles.nearestEnterable(p.ch.x, p.ch.z, 6.5);
     let act = null;
     for (const s of this.range.on ? [] : this.systems) {
       const a = s.context?.();
@@ -879,7 +883,7 @@ export class Game {
       }
     }
     if (!this.range.on) act ||= this.missions.fallbackContext();
-    this.touch.setContext({ canEnter, canAct: !!act?.run, actLabel: act?.run ? act.label : '', canCover: p.state === 'foot' && !!p.hide.next, covered: !!(p.hide.on || p.hide.run), crouched: p.crouched });
+    this.touch.setContext({ canEnter, canAct: !!act?.run, actLabel: act?.run ? act.label : '', canCover: p.state === 'foot' && !this.home.on && !!p.hide.next, covered: !!(p.hide.on || p.hide.run), crouched: p.crouched });
     this.hud.setPrompt(act ? act.prompt : '');
     this.contextAction = act;
   }

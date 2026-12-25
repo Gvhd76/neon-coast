@@ -149,7 +149,7 @@ export class ShootingRange {
     else g.resume();
     const p = g.player;
     const back = g.serialize();
-    if (p.alive && p.state === 'foot') back.pos = { x: p.ch.x, z: p.ch.z, heading: p.ch.heading };
+    if (p.alive && p.state === 'foot') back.pos = g.home.savePos({ x: p.ch.x, z: p.ch.z, heading: p.ch.heading });
     this.back = back;
     g.save.saveNow('range');
     g.save.stop();
