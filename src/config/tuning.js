@@ -479,6 +479,8 @@ export const FOREST_LOOK = {
 
 /** The look of the picture (نور و رنگ تصویر). */
 export const LOOK = {
+  sharp: 0.6, // how much the picture is sharpened (0 = not at all)   تیزی تصویر
+  hazeFrom: 0.5, // the haze starts at this share of the view distance   شروع مه از این سهم دید
   exposure: 1.12, // overall brightness by day   روشنایی کلی روز
   nightExposure: 0.4, // added at night   روشنایی اضافه‌ی شب
   gamma: 0.88, // below 1 lifts the shadows   هرچه کمتر، سایه‌ها روشن‌تر

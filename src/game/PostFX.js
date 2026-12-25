@@ -106,6 +106,8 @@ uniform float uGamma;
 uniform vec3 uShadowTint;
 uniform vec3 uHighTint;
 uniform float uAspect;
+uniform vec2 uTexel;
+uniform float uSharp;
 varying vec2 vUv;
 vec3 ncRRTFit(vec3 v) {
   vec3 a = v * (v + 0.0245786) - 0.000090537;
@@ -130,7 +132,16 @@ float ncHash(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 void main() {
-  vec3 hdr = texture2D(tScene, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloom;
+  // Sharper: away from the mean of the four neighbours, but never beyond the darkest and the
+  // brightest of them (no halos). The screen shows the picture larger than it is drawn.
+  vec3 mid = texture2D(tScene, vUv).rgb;
+  vec3 nN = texture2D(tScene, vUv + vec2(0.0, uTexel.y)).rgb;
+  vec3 nS = texture2D(tScene, vUv - vec2(0.0, uTexel.y)).rgb;
+  vec3 nE = texture2D(tScene, vUv + vec2(uTexel.x, 0.0)).rgb;
+  vec3 nW = texture2D(tScene, vUv - vec2(uTexel.x, 0.0)).rgb;
+  vec3 lo = min(mid, min(min(nN, nS), min(nE, nW)));
+  vec3 hi = max(mid, max(max(nN, nS), max(nE, nW)));
+  vec3 hdr = clamp(mid + (mid - (nN + nS + nE + nW) * 0.25) * uSharp, lo, hi) + texture2D(tBloom, vUv).rgb * uBloom;
   if (uShafts > 0.0) hdr += texture2D(tShafts, vUv).rgb * uShafts;
   vec3 c = ncSRGB(ncAces(hdr));
   // Open up the shadows (the film curve above is hard on them).
@@ -185,6 +196,8 @@ export class PostFX {
       uShadowTint: { value: new THREE.Vector3(-0.01, 0.012, 0.028) },
       uHighTint: { value: new THREE.Vector3(0.03, 0.012, -0.02) },
       uAspect: { value: 1 },
+      uTexel: { value: new THREE.Vector2() },
+      uSharp: { value: LOOK.sharp },
     });
     // Look, driven by the world (night, rain): see setLook.
     this.bloom = 0.5;
@@ -288,6 +301,7 @@ export class PostFX {
     U.tShafts.value = rays ? this.shaftTarget.texture : null;
     U.uExposure.value = r.toneMappingExposure;
     U.uAspect.value = this.size.x / Math.max(1, this.size.y);
+    U.uTexel.value.set(1 / this.size.x, 1 / this.size.y);
     this.pass(this.composite, null);
   }
 

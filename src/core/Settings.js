@@ -5,8 +5,8 @@ const KEY = 'neoncoast.settings.v1';
 /** Graphics presets. Every value here is consumed somewhere in the engine. */
 export const QUALITY = {
   low: {
-    maxPixelRatio: 1,
-    renderScale: 0.85,
+    maxPixelRatio: 1.25,
+    renderScale: 1,
     shadows: false,
     shadowMapSize: 512,
     shadowRange: 30,
@@ -58,7 +58,7 @@ export const QUALITY = {
     beams: true,
   },
   high: {
-    maxPixelRatio: 1.5,
+    maxPixelRatio: 2,
     renderScale: 1,
     shadows: true,
     shadowMapSize: 2048,
@@ -96,7 +96,7 @@ if (isMobile()) QUALITY.high.shadowMapSize = 1024;
 
 /**
  * Steps taken, one at a time, when the frame rate stays low at a reduced resolution, and taken
- * back when there is time to spare again (see Engine.adapt): 1 drops multisampling and uses the
+ * back when there is time to spare again (see core/Pace.js): 1 drops multisampling and uses the
  * lighter hero, 2 turns the sun's shadows off, 3 also drops the post effects (bloom), 4 shortens
  * the view and thins the traffic.
  */
@@ -171,6 +171,8 @@ export const DEFAULTS = {
   mapHide: '', // kinds switched off in the map's filter, e.g. 'shop,service'
 };
 
+const CAP_DAYS = 3; // a level that was too much is not tried again for this long
+
 export class Settings {
   constructor(bus) {
     this.bus = bus;
@@ -185,6 +187,12 @@ export class Settings {
       this.values.autoLevel = saved.quality;
     }
     this.values.autoKnown = true;
+    // Before v1.36 a few hitches, or a phone saving its battery, were enough to learn a lower level,
+    // for good: that is forgotten once. Since then a level that was too much is tried again some day.
+    const old = !!saved?.autoKnown && saved.autoLearned !== 2;
+    if (old) delete this.values.autoLevel;
+    if (old || Date.now() - (this.values.autoCapAt || 0) > CAP_DAYS * 864e5) delete this.values.autoCap;
+    this.values.autoLearned = 2;
     // What 'auto' stands for until the game is started again.
     this.autoLevel = QUALITY[this.values.autoLevel] ? this.values.autoLevel : guess;
     // The game starts in Persian for everyone. (Before v1.15 the language came from the phone.)
@@ -212,7 +220,7 @@ export class Settings {
   /**
    * How the level in force has done, for 'auto': step 1 (time to spare all along) or -1 (it only ran
    * with its effects taken away). The next start is a level higher or lower; one that was too much
-   * once is not tried again. Nothing changes while playing: that is what `shed` is for.
+   * is not tried again for some days. Nothing changes while playing: that is what `shed` is for.
    */
   learn(step) {
     if (this.values.quality !== 'auto') return;
@@ -220,7 +228,10 @@ export class Settings {
     const at = all.indexOf(this.autoLevel);
     const to = all[Math.max(0, Math.min(all.length - 1, at + step))];
     if (step > 0 && this.values.autoCap && all.indexOf(to) > all.indexOf(this.values.autoCap)) return;
-    if (step < 0) this.set('autoCap', to);
+    if (step < 0) {
+      this.set('autoCap', to);
+      this.set('autoCapAt', Date.now());
+    }
     this.set('autoLevel', to);
   }
   get preset() {
@@ -231,10 +242,5 @@ export class Settings {
     let p = this._shedCache.get(key);
     if (!p) this._shedCache.set(key, (p = { ...base, ...SHED[this.shed](base) }));
     return p;
-  }
-
-  /** The automatic quality steps left to take. */
-  get canShed() {
-    return this.level !== 'low' && this.shed < SHED.length - 1;
   }
 }

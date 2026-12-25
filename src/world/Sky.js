@@ -224,7 +224,7 @@ export class Sky {
       cam.updateProjectionMatrix();
       this.sun.shadow.radius = Math.min(3, Math.max(1, LOOK.shadowSoft / ((r * 2) / q.shadowMapSize)));
     }
-    this.fogNear = q.drawDistance * 0.35;
+    this.fogNear = q.drawDistance * LOOK.hazeFrom;
     this.fogFar = q.drawDistance;
     this.scene.fog.near = this.fogNear;
     this.scene.fog.far = this.fogFar;

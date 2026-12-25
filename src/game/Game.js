@@ -304,10 +304,8 @@ export class Game {
   applyQuality(keepScale = false) {
     const scale = this.engine.dynScale;
     this.engine.applyQuality();
-    if (keepScale) {
-      this.engine.dynScale = scale;
-      this.engine.applyPixelRatio();
-    }
+    if (keepScale) this.engine.setScale(scale);
+    else this.engine.resetPace();
     this.world.applyQuality();
     if (this.vehicleSystem) this.vehicleSystem.beams = !!this.settings.preset.beams;
     // The player's model detail follows the preset (rebuilt in the same outfit).

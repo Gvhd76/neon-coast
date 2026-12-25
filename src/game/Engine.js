@@ -3,25 +3,22 @@ import { viewport } from '../ui/Viewport.js';
 import { PostFX } from './PostFX.js';
 import { FlashLight } from '../fx/FlashLight.js';
 import { LightField } from '../fx/LightField.js';
+import { Pace } from '../core/Pace.js';
 
 /**
  * Renderer, scene and camera. Applies the graphics preset (pixel ratio, render scale,
  * shadows) and keeps the canvas sized to the viewport.
  */
-const DYN_MIN = 0.6;
-const SHED_AT = 0.8; // below this resolution, giving up an effect looks better than more blur
-const TARGET_FPS = 50;
 const EASY = 240; // seconds of play before 'auto' dares a level more
-const HARD = 30; // ...and before it settles for one less
+const HARD = 60; // ...and before it settles for one less
 
 export class Engine {
   constructor(container, settings) {
     this.settings = settings;
-    const q = settings.level;
     let renderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: q !== 'low',
+        antialias: true, // (nearly free on the chips of phones; the jagged edges without it are not)
         powerPreference: 'high-performance',
         alpha: false,
         stencil: false,
@@ -51,12 +48,9 @@ export class Engine {
     });
     this.canvas.addEventListener('webglcontextrestored', () => (this.lost = false));
 
-    // Adaptive resolution: scales the pixel ratio between DYN_MIN and 1 to hold the frame rate.
+    // The share of the resolution in force, held by the frame-rate guard (core/Pace.js).
     this.dynScale = 1;
-    this.frameAvg = 1 / 60;
-    this.dynTimer = 0;
-    this.upWait = 6; // seconds of spare time before a step back up
-    this.sinceUp = 1e9;
+    this.pace = new Pace(settings.level === 'low' ? 0 : undefined);
     this.easyT = 0; // seconds at full quality with time to spare...
     this.hardT = 0; // ...and with the effects taken away
     this.flashes = new FlashLight(); // the light of shots and explosions
@@ -76,7 +70,6 @@ export class Engine {
   applyQuality() {
     const p = this.preset;
     this.dynScale = 1;
-    this.dynTimer = 0;
     this.applyPixelRatio();
     this.camera.far = 3600;
     this.post.setQuality(p);
@@ -89,29 +82,33 @@ export class Engine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, p.maxPixelRatio) * p.renderScale * this.dynScale);
   }
 
-  /**
-   * Called every frame with the real (unclamped) frame time; holds 50 FPS. Too slow: the
-   * resolution goes down in 10 % steps to SHED_AT, then quality steps are taken one by one
-   * (onShed), and only at the end the resolution goes down to DYN_MIN. Time to spare: the same way
-   * back, more slowly. A step back up that did not hold is waited on longer each time, so the
-   * picture does not keep changing.
-   */
+  /** Starts the frame-rate guard again (a level was chosen, play begins). */
+  resetPace() {
+    this.pace.reset(this.settings.level === 'low' ? 0 : 4);
+  }
+
+  /** Called every frame with the real (unclamped) frame time; holds 50 FPS (see core/Pace.js). */
   adapt(dt) {
-    if (!this.settings.get('dynamicRes')) {
+    const S = this.settings;
+    const P = this.pace;
+    if (!S.get('dynamicRes')) {
       if (this.dynScale !== 1) {
-        this.dynScale = 1;
-        this.applyPixelRatio();
+        this.resetPace();
+        this.setScale(1);
       }
       return;
     }
-    if (!(dt > 0) || dt > 0.25) return; // tab switches and hitches are not frame rate
-    this.frameAvg += (dt - this.frameAvg) * 0.04;
-    this.dynTimer += dt;
-    this.sinceUp += dt;
-    const S = this.settings;
+    if (P.feed(dt)) {
+      if (P.shed !== S.shed) {
+        S.shed = P.shed;
+        this.onShed?.(P.shed);
+      }
+      this.setScale(P.scale);
+    }
     // What the automatic choice of the level goes by at the next start.
-    if (S.shed >= 3) this.hardT += dt;
-    else if (S.shed === 0 && this.dynScale === 1 && this.frameAvg < 1 / 57) this.easyT += dt;
+    if (!(dt > 0) || dt > 0.25) return;
+    if (P.shed >= 3) this.hardT += dt;
+    else if (P.rung === 0 && P.last && P.last < 1 / 57) this.easyT += dt;
     if (this.hardT > HARD) {
       this.hardT = -1e9;
       this.easyT = -1e9;
@@ -120,33 +117,11 @@ export class Engine {
       this.easyT = -1e9;
       S.learn(1);
     }
-    if (this.frameAvg > 1 / TARGET_FPS) {
-      if (this.dynTimer < 1.5) return;
-      if (this.sinceUp < 8) this.upWait = Math.min(240, this.upWait * 2.5);
-      this.sinceUp = 1e9;
-      if (this.dynScale > SHED_AT + 1e-6 || (!S.canShed && this.dynScale > DYN_MIN + 1e-6)) this.setScale(this.dynScale - 0.1);
-      else if (S.canShed) this.setShed(S.shed + 1);
-    } else if (this.frameAvg < 1 / 57 && this.dynTimer > this.upWait) {
-      if (this.dynScale < 1) this.setScale(this.dynScale + 0.1);
-      else if (S.shed > 0) this.setShed(S.shed - 1);
-      else return;
-      this.sinceUp = 0;
-    }
   }
 
   setScale(k) {
-    this.dynScale = Math.round(Math.min(1, Math.max(DYN_MIN, k)) * 10) / 10;
-    this.dynTimer = 0;
+    this.dynScale = k;
     this.applyPixelRatio();
-  }
-
-  setShed(n) {
-    this.settings.shed = n;
-    const k = this.dynScale;
-    this.onShed?.(n);
-    // The preset's own resolution step is kept; rebuilding for it must not count as slow frames.
-    this.setScale(k);
-    this.frameAvg = 1 / 54;
   }
 
   resize() {
