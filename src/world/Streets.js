@@ -65,12 +65,18 @@ function pieces(contour, holes, plots) {
 
 // ---- Ground --------------------------------------------------------------------------------------------
 
+/** No asphalt under the lake (its block covers the rest of this rectangle). */
+const LAKE_HOLE = { ...LAKE_BOX, cx: (LAKE_BOX.x0 + LAKE_BOX.x1) / 2, cz: (LAKE_BOX.z0 + LAKE_BOX.z1) / 2, c: 1, s: 0 };
+LAKE_HOLE.x = LAKE_HOLE.cx;
+LAKE_HOLE.z = LAKE_HOLE.cz;
+
 export function buildAsphalt(city) {
   const r = new RNG(404);
   for (let x = WORLD.x0; x < WORLD.x1; x += CHUNK) {
     for (let z = WORLD.z0; z < WORLD.z1; z += CHUNK) {
       const poly = clipBox(EDGE, x, z, x + CHUNK, z + CHUNK);
       if (poly.length < 3) continue;
+      const parts = x < LAKE_BOX.x1 && x + CHUNK > LAKE_BOX.x0 && z < LAKE_BOX.z1 && z + CHUNK > LAKE_BOX.z0 ? outsidePlot(poly, LAKE_HOLE) : [poly];
       // Darker patches and manholes for texture.
       const mended = [];
       for (let i = 0; i < 12; i++) {
@@ -84,7 +90,7 @@ export function buildAsphalt(city) {
       const zs = poly.map((p) => p[1]);
       city.geoJob([Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], () => {
         const c = col(LOOK.asphalt);
-        city.ground.poly(poly, 0, c, 9);
+        for (const p of parts) city.ground.poly(p, 0, c, 9);
         const dark = c.clone().multiplyScalar(LOOK.asphaltPatch);
         for (const [px, pz, s, w] of mended) {
           if (s) city.markings.box(px, 0.004, pz, s, 0.006, w, dark, { sides: false });

@@ -16,7 +16,7 @@ export const TRACK_HALF = 1.9;
 
 const CURB = 0.15;
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const smooth = (a, b, v) => {
+export const smooth = (a, b, v) => {
   const t = clamp01((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 };

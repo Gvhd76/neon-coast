@@ -1,5 +1,5 @@
 import { EDGE, inCity, polyDistance } from './CityLayout.js';
-import { hills, landHeight } from './Wilds.js';
+import { GRID, hills, landHeight, smooth } from './Wilds.js';
 
 // The land outside the wall of the city, which one sees but cannot enter. Pure data, no Three.js.
 
@@ -7,5 +7,9 @@ import { hills, landHeight } from './Wilds.js';
 export function outskirts(x, z) {
   const d = polyDistance(EDGE, x, z);
   if (inCity(x, z)) return -0.4 - d * 0.9;
-  return Math.max(hills(x, z, d), x > 505 ? landHeight(x, z) : 0);
+  // Next to the forest it is as low as the forest's own ground, with which it has to meet.
+  const x1 = GRID.x0 + GRID.nx * GRID.cell;
+  const off = Math.hypot(Math.max(GRID.x0 - x, 0, x - x1), Math.max(GRID.z0 - z, 0, z + GRID.z0));
+  const wild = landHeight(x, z);
+  return wild + Math.max(0, hills(x, z, d) - wild) * smooth(8, 260, off);
 }

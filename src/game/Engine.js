@@ -78,7 +78,7 @@ export class Engine {
     this.dynScale = 1;
     this.dynTimer = 0;
     this.applyPixelRatio();
-    this.camera.far = 1700;
+    this.camera.far = 3600;
     this.post.setQuality(p);
     this.field.setQuality(p);
     this.resize();
