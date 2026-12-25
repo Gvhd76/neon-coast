@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as N from '../src/config/names.js';
 import * as L from '../src/world/CityLayout.js';
-import { SHOP_KIND, CITY_SHOPS, TEHRAN_SHOPS, GUIDES, signTexts } from '../src/world/Signs.js';
+import { SHOP_KIND, CITY_SHOPS, TEHRAN_SHOPS, signTexts } from '../src/world/Signs.js';
 import { VEHICLES } from '../src/vehicles/VehicleCatalog.js';
 import { STATIONS } from '../src/audio/Radio.js';
 import { DROPS } from '../src/missions/DeliveryMission.js';
@@ -19,20 +19,19 @@ test('every name is Persian and none is empty', () => {
   }
 });
 
-test('every place and street on the map has its name in names.js', () => {
-  for (const b of L.BLOCKS) assert.ok(N.PLACES[L.districtIdAt(b.cx, b.cz)], `${b.id} ${b.type}`);
-  for (let x = L.WORLD.x0 + 5; x < L.WORLD.x1; x += 17) for (let z = L.WORLD.z0 + 5; z < L.WORLD.z1; z += 17) assert.ok(N.PLACES[L.districtIdAt(x, z)], `${x},${z}`);
-  for (const r of [...L.V_ROADS, ...L.H_ROADS]) assert.ok(r.name && !LATIN.test(r.name), r.id);
-  const names = new Set([...L.V_ROADS, ...L.H_ROADS].map((r) => r.name));
-  for (const s of ['آزادی', 'انقلاب', 'ولیعصر', 'جمهوری', 'کارگر', 'ستارخان']) assert.ok(names.has(`خیابان ${s}`), s);
-  assert.equal(L.streetNameAt(L.ROUNDABOUTS[0].x, 100), N.STREETS.central);
+test('every neighbourhood and street on the map has its name in names.js', () => {
+  for (const b of L.BLOCKS) assert.ok(N.QUARTERS[b.quarter], `${b.id} ${b.quarter}`);
+  for (let x = L.WORLD.x0 + 5; x < L.WORLD.x1; x += 37) for (let z = L.WORLD.z0 + 5; z < L.WORLD.z1; z += 37) assert.ok(L.districtAt(x, z), `${x},${z}`);
+  const names = new Set(L.ROADS.map((r) => r.name));
+  for (const r of L.ROADS) assert.ok(r.name && !LATIN.test(r.name), r.id);
+  for (const s of ['آزادی', 'انقلاب', 'ولیعصر', 'شریعتی', 'کارگر', 'ستارخان']) assert.ok([...names].some((n) => n.includes(s)), s);
+  for (const q of ['تجریش', 'ونک', 'نارمک', 'شهر ری', 'اکباتان', 'سعادت‌آباد', 'نازی‌آباد', 'تهران‌پارس', 'یافت‌آباد']) assert.ok(L.QUARTERS.some((k) => k.name === q), q);
 });
 
 test('every sign has a text, and every shop on a list has a sign', () => {
   const texts = new Map(signTexts());
   for (const [id, text] of texts) assert.ok(text && !LATIN.test(text), id);
   for (const id of [...CITY_SHOPS, ...TEHRAN_SHOPS, ...Object.keys(SHOP_KIND)]) assert.ok(texts.has(id), id);
-  for (const rows of Object.values(GUIDES)) for (const [, place] of rows) assert.ok(N.PLACES[place], place);
 });
 
 test('cars, stations and delivery stops take their names from names.js', () => {

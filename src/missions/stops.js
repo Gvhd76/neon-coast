@@ -19,7 +19,7 @@ export function kerbStop(roads, x, z) {
   const rx = -l.dz;
   const rz = l.dx;
   let k = 1.5;
-  while (k < 7 && groundHeightAt(l.x + rx * k, l.z + rz * k) < 0.05) k += 0.1;
+  while (k < 10 && groundHeightAt(l.x + rx * k, l.z + rz * k) < 0.05) k += 0.1;
   const at = (d) => [l.x + rx * d, l.z + rz * d];
   const [cx, cz] = at(Math.max(0, k - 1.35));
   const [sx, sz] = at(k + 1);

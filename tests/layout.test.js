@@ -1,58 +1,74 @@
-import { PLACES, STREETS } from '../src/config/names.js';
+import { PLACES, QUARTERS, STREETS } from '../src/config/names.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/world/CityLayout.js';
+import { FOREST, GATES } from '../src/world/Wilds.js';
 
-test('the map is about three times the old 400 x 400 m, with the original 20 blocks in place', () => {
-  const area = (L.WORLD.x1 - L.WORLD.x0) * (L.WORLD.z1 - L.WORLD.z0);
-  assert.ok(area / 160000 > 2.9 && area / 160000 < 3.4, `${(area / 160000).toFixed(2)}x`);
-  assert.equal(L.CITY_BLOCKS.length, 20);
-  // Corners of the old city, as they were before the map grew.
-  const at = (c, r) => [L.getBlock(c, r).x0, L.getBlock(c, r).x1, L.getBlock(c, r).z0, L.getBlock(c, r).z1];
-  assert.deepEqual(at(0, 0), [-90, -43.5, -152.5, -103.5]);
-  assert.deepEqual(at(1, 2), [-28.5, 18, -22, 24.5]);
-  assert.deepEqual(at(3, 4), [99.5, 152.5, 105, 152.5]);
-  for (const b of L.CITY_BLOCKS) assert.ok(b.x1 - b.x0 >= 45 && b.z1 - b.z0 >= 45, `block ${b.id} is big enough`);
+const corners = (p) => [[p.x0, p.z0], [p.x1, p.z0], [p.x1, p.z1], [p.x0, p.z1]].map(([x, z]) => L.plotPoint(p, x, z));
+
+test('the city is a town of its own: streets, blocks and named neighbourhoods', () => {
+  assert.ok(L.ROADS.length >= 70 && L.BLOCKS.length >= 150);
+  assert.ok(L.QUARTERS.length >= 80);
+  for (const q of L.QUARTERS) {
+    assert.ok(q.name && q.name === QUARTERS[q.id], q.id);
+    assert.ok(q.id === 'sorkheh' || L.inCity(q.x, q.z), `${q.id} is outside the city`);
+  }
+  assert.equal(new Set(L.QUARTERS.map((q) => q.name)).size, L.QUARTERS.length, 'two of the same name');
 });
 
-test('blocks lie inside the map, apart from each other, off the roads', () => {
+test('blocks lie inside the city, off the roads, and every one belongs to a neighbourhood', () => {
   for (const b of L.BLOCKS) {
-    assert.ok(L.inWorld(b.x0, b.z0) && L.inWorld(b.x1, b.z1), `${b.id} inside the map`);
-    assert.ok(b.lot.x1 - b.lot.x0 > 20 && b.lot.z1 - b.lot.z0 > 20, `${b.id} has a usable lot`);
-    if (!b.square) assert.ok(!L.onRoad(b.cx, b.cz), `${b.id} centre is not on a road`);
-    for (const o of L.BLOCKS) if (o !== b) assert.ok(b.x1 <= o.x0 || o.x1 <= b.x0 || b.z1 <= o.z0 || o.z1 <= b.z0, `${b.id} overlaps ${o.id}`);
+    assert.ok(QUARTERS[b.quarter], `${b.id} ${b.quarter}`);
+    assert.ok(b.area > 100, `${b.id} is a sliver`);
+    for (const [x, z] of b.pts) assert.ok(L.inPoly(L.EDGE, x, z) || L.polyDistance(L.EDGE, x, z) < 0.5, `${b.id} sticks out at ${x},${z}`);
   }
 });
 
-test('required districts exist', () => {
-  const types = new Set(L.BLOCKS.map((b) => b.type));
-  for (const t of ['plaza', 'park', 'gas', 'garage', 'shops', 'parking', 'hospital', 'police', 'tehran', 'bazaar', 'square']) assert.ok(types.has(t), t);
+test('the places of the game stand inside their blocks, clear of the streets', () => {
+  const types = new Set(L.PLOTS.map((p) => p.type));
+  for (const t of ['plaza', 'park', 'gas', 'garage', 'shops', 'parking', 'hospital', 'police']) assert.ok(types.has(t), t);
+  for (const p of L.PLOTS) for (const [x, z] of [...corners(p), [p.x, p.z]]) {
+    assert.ok(!L.onRoad(x, z), `${p.id} is on the road at ${x.toFixed(0)},${z.toFixed(0)}`);
+    assert.equal(L.blockAt(x, z)?.id, p.block, p.id);
+  }
+  for (const p of L.PLOTS) {
+    const [x, z] = L.plotLocal(p, ...L.plotPoint(p, p.x0, p.z1));
+    assert.ok(Math.abs(x - p.x0) < 1e-6 && Math.abs(z - p.z1) < 1e-6);
+  }
 });
 
-test('ground heights: roads, sidewalks, beach, ocean, pier', () => {
-  assert.equal(L.groundHeightAt(28, 0), 0); // Central Avenue
-  assert.equal(L.groundHeightAt(-5, 5), L.CURB); // plaza
-  assert.ok(L.groundHeightAt(-130, 0) < L.CURB && L.groundHeightAt(-130, 0) > L.WATER_LEVEL); // dry sand
-  assert.ok(L.waterDepthAt(-170, 0) > 0.3); // ocean
-  assert.ok(Math.abs(L.groundHeightAt(-150, -60) - L.PIER.deck) < 1e-9); // pier deck
-  assert.equal(L.waterDepthAt(-150, -60), 0);
+test('ground heights: roads, pavements and the lake', () => {
+  const s = L.streetAt(L.POI.spawn.x, L.POI.spawn.z);
+  assert.equal(L.groundHeightAt(s.x, s.z), 0);
+  assert.equal(L.groundHeightAt(L.POI.spawn.x, L.POI.spawn.z), L.CURB);
+  const [cx, cz] = [(L.LAKE_BOX.x0 + L.LAKE_BOX.x1) / 2, (L.LAKE_BOX.z0 + L.LAKE_BOX.z1) / 2];
+  assert.ok(L.waterDepthAt(cx, cz) > 0.6);
+  assert.equal(L.surfaceAt(cx, cz), 'water');
+  assert.equal(L.waterDepthAt(L.LAKE_BOX.x0, cz), 0);
+  const [dx, dz] = L.waterExit(cx, cz + 25);
+  assert.ok(Math.abs(Math.hypot(dx, dz) - 1) < 1e-6);
 });
 
 test('POIs are on walkable ground', () => {
   for (const [k, p] of Object.entries(L.POI)) {
     assert.ok(L.waterDepthAt(p.x, p.z) === 0, `${k} not in water`);
-    assert.ok(L.inWorld(p.x, p.z), `${k} inside map`);
+    assert.ok(L.inReach(p.x, p.z), `${k} inside map`);
   }
   for (const [k, p] of Object.entries(L.MISSION_STARTS)) assert.ok(!L.onRoad(p.x, p.z), `${k} start is off-road`);
 });
 
 test('street and district names resolve', () => {
-  assert.equal(L.streetNameAt(-100, 50), STREETS.ocean);
-  assert.equal(L.streetNameAt(0, -32), STREETS.sunset);
-  assert.equal(L.streetNameAt(230, -32), STREETS.azadi);
-  assert.equal(L.districtAt(352, -32), PLACES.square);
-  assert.equal(L.districtAt(240, -240), PLACES.tehran);
-  assert.equal(L.districtAt(-10, 0), PLACES.plaza);
+  for (const r of L.ROADS) assert.ok(r.name && r.name !== r.id, r.id);
+  assert.equal(L.districtAt(L.SQUARE.x, L.SQUARE.z), PLACES.square);
+  let same = 0;
+  for (const q of L.QUARTERS) if (L.districtIdAt(q.x, q.z) === q.id) same++;
+  assert.ok(same > L.QUARTERS.length * 0.7, `${same} of ${L.QUARTERS.length} are where the map writes them`);
+  assert.ok(STREETS.valiasr && STREETS.azadi && STREETS.enghelab);
+});
+
+test('the way into the forest is open, the rest of the border is not', () => {
+  for (const g of GATES) assert.ok(L.onRoad(FOREST.x0 - 4, g.z) && L.inReach(FOREST.x0 + 4, g.z), `${g.z}`);
+  assert.ok(!L.inReach(L.WORLD.x0 - 5, 0) && !L.inReach(FOREST.x0 + 5, L.WORLD.z1 + 5));
 });
 
 test('the Azadi square: three-lane ring round an island', () => {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STORY_MISSIONS } from '../src/missions/data/index.js';
 import { LEVELS, allLevels, atLevel } from '../src/missions/data/levels.js';
-import { JOBS } from '../src/config/tuning.js';
+import { JOBS, MISSIONS_OPEN } from '../src/config/tuning.js';
 import { inForest } from '../src/world/Wilds.js';
 import { REMARKS } from '../src/missions/data/remarks.js';
 import { CAST } from '../src/missions/data/people.js';
@@ -14,9 +14,11 @@ import { VEHICLES } from '../src/vehicles/VehicleCatalog.js';
 import { trackOf } from '../src/missions/action.js';
 import { DECK, DECK_STALLS, deckAt } from '../src/world/ParkingLayout.js';
 import { RoadNetwork } from '../src/world/RoadNetwork.js';
-import { groundHeightAt, onRoad, waterDepthAt } from '../src/world/CityLayout.js';
+import { groundHeightAt, onRoad, plotOf, plotPoint, waterDepthAt } from '../src/world/CityLayout.js';
 
 const roads = new RoadNetwork();
+// The missions were written for the old map; they are closed until they have moved to the new streets.
+const PLACED = { skip: !MISSIONS_OPEN && 'closed until the missions are on the new streets' };
 const LATIN = /[A-Za-z]/;
 const text = (s) => {
   assert.ok(typeof s === 'string' && s.trim(), 'empty line');
@@ -44,8 +46,8 @@ test('every mission file is complete and refers to things that exist', () => {
       assert.ok(STEPS[s.do], s.do);
       text(s.goal.fa.replace(/\{\w+\}/g, 'ا'));
       for (const o of [s, ...(s.stops || [])]) {
-        if (o.place) assert.ok(PLACES[o.place], o.place);
-        if (o.street) assert.ok(STREETS[o.street], o.street);
+        if (MISSIONS_OPEN && o.place) assert.ok(PLACES[o.place], o.place);
+        if (MISSIONS_OPEN && o.street) assert.ok(STREETS[o.street], o.street);
         if (o.shop) assert.ok(SHOPS[o.shop], o.shop);
       }
       if (s.do === 'sign') {
@@ -62,7 +64,7 @@ test('every mission file is complete and refers to things that exist', () => {
   for (const lines of Object.values(REMARKS)) for (const l of lines) text(l);
 });
 
-test('missions start on the pavement and every stop is at a kerb', () => {
+test('missions start on the pavement and every stop is at a kerb', PLACED, () => {
   for (const d of [...STORY_MISSIONS, ...allLevels()]) {
     assert.ok(groundHeightAt(...d.start) > 0.05, `${d.id} starts on the road`);
     const stops = d.stages.flatMap((s) => (s.stops ? s.stops.map((o) => o.at) : s.at ? [s.at] : []));
@@ -76,7 +78,7 @@ test('missions start on the pavement and every stop is at a kerb', () => {
   }
 });
 
-test('missions are long enough for three minutes of driving', () => {
+test('missions are long enough for three minutes of driving', PLACED, () => {
   for (const d of STORY_MISSIONS) {
     if (d.tracks && d.id !== 'defend') continue;
     let [x, z] = d.ride.at;
@@ -116,7 +118,7 @@ test('a save point can be made for every stage and only good ones are taken back
   assert.ok(StoryMission);
 });
 
-test('the tracks of convoy, thief and race follow the streets', () => {
+test('the tracks of convoy, thief and race follow the streets', PLACED, () => {
   for (const d of STORY_MISSIONS.filter((k) => k.tracks)) {
     const own = d.stages.filter((s) => s.from !== undefined);
     // (The shop's tracks are only the last stretch of the men who come for it.)
@@ -145,7 +147,7 @@ test('the tracks of convoy, thief and race follow the streets', () => {
   }
 });
 
-test('the fights: never too many at once, close to the shop or on the square', () => {
+test('the fights: never too many at once, close to the shop or on the square', PLACED, () => {
   const d = STORY_MISSIONS.find((k) => k.id === 'defend');
   const waves = d.stages.filter((s) => s.do === 'defend');
   assert.equal(waves.length, 3);
@@ -169,7 +171,7 @@ test('the fights: never too many at once, close to the shop or on the square', (
   assert.ok(a.stages.some((s) => s.men?.some((m) => m.boss && m.spare > 0)));
 });
 
-test('the case against Shapour: one mission after another, everybody signs, he runs into the road block', () => {
+test('the case against Shapour: one mission after another, everybody signs, he runs into the road block', PLACED, () => {
   const by = (id) => STORY_MISSIONS.find((k) => k.id === id);
   const p = by('petition');
   const a = by('arrest');
@@ -209,10 +211,11 @@ test('the case against Shapour: one mission after another, everybody signs, he r
 test('the car park: two decks that a car can climb to, with a place for every car of the mission', () => {
   // Up both ramps and into the upper row without a step.
   const way = [[81, -81], [79, -81], [65, -81], [45, -80], [45, -75], [45, -63], [45, -59], [60, -59], [60, -67]];
-  let last = groundHeightAt(...way[0]);
+  const height = (x, z) => groundHeightAt(...plotPoint(plotOf('parking'), x, z));
+  let last = height(...way[0]);
   for (let i = 1; i < way.length; i++) {
     for (let k = 0; k <= 60; k++) {
-      const h = groundHeightAt(way[i - 1][0] + ((way[i][0] - way[i - 1][0]) * k) / 60, way[i - 1][1] + ((way[i][1] - way[i - 1][1]) * k) / 60);
+      const h = height(way[i - 1][0] + ((way[i][0] - way[i - 1][0]) * k) / 60, way[i - 1][1] + ((way[i][1] - way[i - 1][1]) * k) / 60);
       assert.ok(Math.abs(h - last) < 0.12, `${way[i]} ${k}: ${last} to ${h}`);
       last = h;
     }
@@ -259,7 +262,7 @@ test('free jobs: five levels, each longer or faster, harder and better paid', ()
   }
 });
 
-test('the orders of the courier can be delivered hot, but not by dawdling', () => {
+test('the orders of the courier can be delivered hot, but not by dawdling', PLACED, () => {
   for (const d of allLevels().filter((k) => k.id === 'courier')) {
     let at = d.ride.at;
     let len = 0;

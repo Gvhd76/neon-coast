@@ -7,7 +7,7 @@ import { STEPS } from '../src/missions/steps.js';
 import { kerbStop } from '../src/missions/stops.js';
 import { allLevels } from '../src/missions/data/levels.js';
 import { CAST } from '../src/missions/data/people.js';
-import { PLACES, SHOPS, PEOPLE } from '../src/config/names.js';
+import { PLACES, QUARTERS, SHOPS, PEOPLE } from '../src/config/names.js';
 import { VEHICLES } from '../src/vehicles/VehicleCatalog.js';
 import { GIGS } from '../src/config/tuning.js';
 import { groundHeightAt } from '../src/world/CityLayout.js';
@@ -18,7 +18,7 @@ const some = (kind, n, more = {}) => Array.from({ length: n }, () => makeOrder(k
 
 test('every place an order can begin or end at is a kerb with a pavement', () => {
   for (const [x, z, place] of [...POINTS, ...KITCHENS]) {
-    assert.ok(PLACES[place] || SHOPS[place], place);
+    assert.ok(QUARTERS[place] || PLACES[place] || SHOPS[place], place);
     const s = kerbStop(roads, x, z);
     assert.ok(Math.hypot(s.x - x, s.z - z) < 30, `${x},${z} is far from any street`);
     assert.ok(groundHeightAt(s.sx, s.sz) > 0.05, `nowhere to stand at ${x},${z}`);

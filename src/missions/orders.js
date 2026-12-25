@@ -1,6 +1,6 @@
 import { GIGS } from '../config/tuning.js';
 import { PEOPLE, PLACES, QUARTERS as AREAS } from '../config/names.js';
-import { POI, QUARTERS, streetAt } from '../world/CityLayout.js';
+import { CROSSINGS, POI, QUARTERS, groundHeightAt, squareAt, streetAt } from '../world/CityLayout.js';
 import { THANKS, fare, load, unload } from './data/levels.js';
 import courier from './data/courier.js';
 import { routeLength } from './stops.js';
@@ -14,13 +14,23 @@ export const GIG_KINDS = ['vanet', 'taxi', 'courier'];
 /** What the work can be done with; the first is what is lent to whoever has none. */
 export const GIG_RIDES = { taxi: ['cab', 'taxi'], vanet: ['vanet'], courier: ['peyk', 'parvaneh', 'sahra', 'tondbad'] };
 
-/** A kerb in the middle of a neighbourhood: [x, z, its key in config/names.js]. */
+/** A kerb in the middle of a neighbourhood, away from the crossings: [x, z, its key in names.js]. */
 function kerbOf(q) {
-  const s = streetAt(q.x, q.z);
-  return [Math.round(s.x), Math.round(s.z), q.id];
+  let best = null;
+  for (let r = 0; r <= 120 && !best; r += 12) {
+    for (let a = 0; a < 6.28; a += r ? 12 / r : 7) {
+      const s = streetAt(q.x + Math.cos(a) * r, q.z + Math.sin(a) * r);
+      const d = Math.hypot(s.x - q.x, s.z - q.z);
+      if (best && d >= best.d) continue;
+      const side = s.piece.road.half + 2;
+      if (CROSSINGS.some((c) => Math.hypot(c.x - s.x, c.z - s.z) < 32) || squareAt(s.x, s.z, 24)) continue;
+      if ([side, -side].every((k) => groundHeightAt(s.x - s.dz * k, s.z + s.dx * k) > 0.1)) best = { d, x: s.x, z: s.z };
+    }
+  }
+  return best && [Math.round(best.x), Math.round(best.z), q.id];
 }
 /** Kerbs all over the city where somebody can wait (not the square itself, nor the forest). */
-export const POINTS = QUARTERS.filter((q) => q.id !== 'square' && q.id !== 'sorkheh').map(kerbOf);
+export const POINTS = QUARTERS.filter((q) => q.id !== 'square' && q.id !== 'sorkheh').map(kerbOf).filter(Boolean);
 
 /**
  * The passengers. `calm` ones say nothing special; the others have something on their mind:
