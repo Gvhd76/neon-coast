@@ -53,7 +53,8 @@ export class PoliceSystem {
     this.officerPool = [];
     this.lastKnown = { x: 0, z: 0 };
     this.unseenT = 0;
-    this.waitT = 0; // waiting for somebody to get there
+    this.waitT = 0; // waiting for the first of them to get there
+    this.looked = false;
     this.escape = 0; // 0..1: how far they are from giving up
     this.searching = false;
     this.spawnT = 0;
@@ -123,6 +124,7 @@ export class PoliceSystem {
     this.lastKnown.x = g.player.x;
     this.lastKnown.z = g.player.z;
     this.unseenT = this.waitT = 0;
+    if (before === 0) this.looked = false;
     this.searching = false;
     if (this.stars > before) {
       g.audio?.play('star');
@@ -160,6 +162,7 @@ export class PoliceSystem {
     this.lastKnown.z = z;
     this.unseenT = POLICE.loseSight;
     this.waitT = 0;
+    this.looked = false;
     this.trailV = 0;
     this.chases++;
     this.spawnT = 1;
@@ -713,14 +716,15 @@ export class PoliceSystem {
         this.trailV = sp;
         if (sp > 1) (this.trail.x = b.vx / sp), (this.trail.z = b.vz / sp);
         this.unseenT = 0;
-        this.waitT = 0;
+        this.looked = true;
         this.escape = 0;
         this.searching = false;
       } else {
         const lose = POLICE.loseSight + stars;
-        // Nobody gives up before somebody has been to look, while the player has not left the place.
+        // They do not give up before the first of them has been to look, unless the player has left the place.
         const K = this.lastKnown;
-        if (this.unseenT < lose - 0.2 || this.searching || this.waitT > POLICE.lookWait || Math.hypot(p.x - K.x, p.z - K.z) > POLICE.lookRound || this.near(K, POLICE.lookRound)) this.unseenT += dt;
+        this.looked ||= this.waitT > POLICE.lookWait || Math.hypot(p.x - K.x, p.z - K.z) > POLICE.lookRound || this.near(K, POLICE.lookRound);
+        if (this.looked || this.unseenT < lose - 0.2) this.unseenT += dt;
         else this.waitT += dt;
         const total = lose + POLICE.search + stars * POLICE.searchPerStar;
         if (this.unseenT > lose && !this.searching) {

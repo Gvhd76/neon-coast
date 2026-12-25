@@ -252,11 +252,27 @@ try {
   // ---- brake to stop then exit
   const br = await center('.tb-brake');
   await touch('touchStart', 3, br.x, br.y);
-  await waitFor(() => __game.player.vehicle.speed < 1, 8000, 'stop');
+  await game(() => {
+    // (Seen between two looks from out here: braking on past the stop would drive the car backwards.)
+    const g = __game;
+    const up = g.update;
+    window.slowest = 1e9;
+    g.update = function (dt) {
+      up.call(g, dt);
+      const v = g.player.vehicle;
+      if (v) window.slowest = Math.min(window.slowest, v.speed);
+      if (!v || window.slowest < 1) g.update = up;
+    };
+  });
+  await waitFor(() => window.slowest < 1, 12000, 'stop');
   await touch('touchEnd', 3);
+  const roll = await game(() => {
+    const v = __game.player.vehicle;
+    return `slowest ${window.slowest.toFixed(1)}, now ${v?.speed.toFixed(1)}, brake ${v?.brake}, throttle ${v?.throttle}`;
+  });
   await tapEl('.tb-exit');
   const out = await waitFor(() => __game.player.state === 'foot', 6000, 'foot');
-  check('exit button leaves the car', out);
+  check('exit button leaves the car', out, `${roll}, ${await game(() => __game.player.state)}`);
 
   // ---- HUD buttons: pause, settings, map
   await page.locator('.hb-pause').click();
