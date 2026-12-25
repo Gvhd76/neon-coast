@@ -2,8 +2,11 @@ import { Mission } from './Mission.js';
 import { formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
 import { JOBS, REWARDS } from '../config/tuning.js';
+import { POI } from '../world/CityLayout.js';
+import { theRoads } from '../world/RoadNetwork.js';
+import { JOB_PLACES } from './data/places.js';
+import { kerbStop } from './stops.js';
 
-const CAR_AT = { x: 89, z: -136, h: 0 };
 
 /** Hot Pursuit: start with three stars or more right outside Police HQ and shake them off. */
 export class HeatMission extends Mission {
@@ -11,7 +14,8 @@ export class HeatMission extends Mission {
     const g = this.game;
     this.limit = JOBS.heat.limit[this.level - 1];
     const STARS = JOBS.heat.stars[this.level - 1];
-    this.car = this.spawnCar('brawler', CAR_AT.x, CAR_AT.z, CAR_AT.h, { color: '#e63946' });
+    const at = kerbStop(theRoads(), ...JOB_PLACES.heat.car);
+    this.car = this.spawnCar('brawler', at.x, at.z, at.h, { color: '#e63946' });
     const police = g.police;
     police.heat = Math.max(police.heat, STARS + 0.05);
     police.lastKnown.x = g.player.x;
@@ -38,8 +42,8 @@ export class HeatMission extends Mission {
     if (left <= 0) return this.fail('failTime');
     g.hud.setMissionTimer(formatTime(left), left < 15);
     g.hud.setMissionExtra(g.police.searching ? t('heatSearching') : t('heatChased'));
-    // Point the GPS at Coast Customs as a hint once the stars start flashing.
-    g.missionTarget = g.police.searching ? { x: 118, z: 1 } : null;
+    // Point the GPS at the garage as a hint once the stars start flashing.
+    g.missionTarget = g.police.searching ? { x: POI.garage.x, z: POI.garage.z } : null;
   }
 
   cleanup() {

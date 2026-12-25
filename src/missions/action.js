@@ -2,6 +2,7 @@ import { STORY } from '../config/tuning.js';
 import { CARS, PEOPLE } from '../config/names.js';
 import { t, num, getLanguage } from '../core/i18n.js';
 import { clamp, formatTime } from '../core/math.js';
+import { plotLocal, plotOf, plotPoint } from '../world/CityLayout.js';
 import { DECK, DECK_STALLS, deckAt } from '../world/ParkingLayout.js';
 import { Pilot, Hunter } from './Pilot.js';
 import { Track } from './Track.js';
@@ -382,7 +383,16 @@ const meet = {
 };
 
 // ================================================================== the stolen car
-const onDeck = (p) => deckAt(p.x, p.z) !== null && p.x < DECK.x1;
+// (The car park's plan is in the coordinates of its plot.)
+const PARK = plotOf('parking');
+const inPark = (p) => plotLocal(PARK, p.x, p.z);
+const deckUnder = (p) => deckAt(...inPark(p));
+const onDeck = (p) => deckUnder(p) !== null && inPark(p)[0] < DECK.x1;
+const STALLS = DECK_STALLS.upper.map((s) => {
+  const [x, z] = plotPoint(PARK, s.x, s.z);
+  return { x, z, h: s.heading + PARK.h };
+});
+const RAMP = plotPoint(PARK, DECK.ramp1.x1 + 3, (DECK.ramp1.z0 + DECK.ramp1.z1) / 2);
 
 /** Which of the cars on the upper deck is it? The clues say; the key tells. */
 const search = {
@@ -390,17 +400,17 @@ const search = {
   loose: true,
   enter(m, s) {
     const g = m.game;
-    for (const v of [...g.vehicles.list]) if (v !== g.player.vehicle && v !== m.ride && !v.driver && deckAt(v.x, v.z) > 1 && v.z > DECK.split) g.vehicles.remove(v);
+    for (const v of [...g.vehicles.list]) if (v !== g.player.vehicle && v !== m.ride && !v.driver && deckUnder(v) > 1 && inPark(v)[1] > DECK.split) g.vehicles.remove(v);
     m.row = s.cars.map((c, i) => {
-      const at = DECK_STALLS.upper[i];
-      const v = g.vehicles.spawn(c.model, at.x, at.z, at.heading, { color: c.color, fuel: 1 });
+      const at = STALLS[i];
+      const v = g.vehicles.spawn(c.model, at.x, at.z, at.h, { color: c.color, fuel: 1 });
       v.reservedBy = m;
       m.ownCars.push(v);
       return { c, v, tried: false };
     });
-    const way = { x: DECK.ramp1.x1 + 3, z: (DECK.ramp1.z0 + DECK.ramp1.z1) / 2 };
-    m.target(way.x, way.z, 4, null, 'drop');
-    m.aimed = { ...way, r: 4 };
+    const [x, z] = RAMP;
+    m.target(x, z, 4, null, 'drop');
+    m.aimed = { x, z, r: 4 };
   },
   near(m) {
     const p = m.game.player;
@@ -461,8 +471,7 @@ export const escape = {
   keeps: 'car',
   spot(data, s) {
     const cars = data.stages.find((k) => k.do === 'search').cars;
-    const at = DECK_STALLS.upper[cars.findIndex((c) => c.right)];
-    return { x: at.x, z: at.z, h: at.heading };
+    return { ...STALLS[cars.findIndex((c) => c.right)] };
   },
   enter(m, s) {
     m.st.stop = m.stop(s.at);
@@ -473,7 +482,7 @@ export const escape = {
   tick(m, s, dt) {
     const { st, game: g, ride, hunters } = m;
     // They turn up once the car is down in the street.
-    if ((deckAt(ride.x, ride.z) ?? 0) < 0.3) st.wait -= dt;
+    if ((deckUnder(ride) ?? 0) < 0.3) st.wait -= dt;
     if (st.wait <= 0 && hunters.length < s.hunters.cars.length) {
       const h = escape.come(m, s.hunters.cars[hunters.length]);
       st.wait = h ? 4 : 0.4;

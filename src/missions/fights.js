@@ -144,7 +144,7 @@ const defend = {
       if (v) {
         const k = v.halfWidth + 0.7;
         at = v.groundPoint(i % 2 ? k : -k, 0.9 - Math.floor(i / 2) * 1.5, {});
-      } else at = { x: shop.x + shop.nx * 6 + (i - 1) * 1.2, z: shop.z - 40 };
+      } else at = { x: shop.x + shop.nx * 6 - shop.nz * (40 + i * 1.2), z: shop.z + shop.nz * 6 + shop.nx * (40 + i * 1.2) };
       // Everybody has a stretch of the front to themselves.
       const n = m.foes.length;
       const u = ((((n * 2) % 5) - 2) / 2) * (shop.w / 2 - 1.4);

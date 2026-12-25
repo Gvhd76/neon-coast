@@ -6,7 +6,7 @@
 
 export default {
   id: 'taxi', // نماد نقشه هم همین اسم را دارد (src/ui/Symbols.js)
-  rev: 1, // با تغییر مراحل یکی زیادش کن تا ایست‌های ذخیره‌شده‌ی قدیمی کنار گذاشته شوند
+  rev: 2, // با تغییر مراحل یکی زیادش کن تا ایست‌های ذخیره‌شده‌ی قدیمی کنار گذاشته شوند
   color: '#ffc21a',
   job: true, // شغل آزاد با چند مرحله (levels.js)
   name: { fa: 'مسافرکشی', en: 'City Taxi' },
@@ -15,14 +15,14 @@ export default {
     fa: 'سه مسافر را سوار کن و به مقصد برسان. تصادف، ترمز تند، رفتن توی پیاده‌رو و دیر رسیدن از انعام کم می‌کند.',
     en: 'Pick up three passengers and take them where they are going. Crashes, harsh braking, driving on the pavement and being late all cost you the tip.',
   },
-  start: [103, -6],
+  start: [-395.6, 212],
   giver: 'rahim',
   brief: [
     ['rahim', 'خوش برگشتی. تعمیرگاه هنوز سرپاست، ولی به زور.'],
     ['rahim', 'این تاکسی امروز مال تو. سه تا مسافر برسون، خرج این هفته درمی‌آد.'],
     ['rahim', 'نرم برون. مردم به راننده‌ی خوب انعام می‌دن.'],
   ],
-  ride: { model: 'cab', at: [96, -20] },
+  ride: { model: 'cab', at: [-402, 204] },
 
   // انعام: از ۱۰۰ شروع می‌شود و با رانندگی بد پایین می‌آید؛ به صفر برسد مسافر پیاده می‌شود.
   gauge: {
@@ -46,12 +46,12 @@ export default {
   stages: [
     { do: 'board', goal: { fa: 'سوار تاکسی شو', en: 'Get in the taxi' } },
     {
-      do: 'pickup', save: true, at: [-8, -20], who: 'karimi',
-      goal: { fa: 'خانم کریمی را از {place} سوار کن', en: 'Pick up the passenger at {place}' }, place: 'plaza',
+      do: 'pickup', save: true, at: [-396, 60], who: 'karimi',
+      goal: { fa: 'خانم کریمی را از {place} سوار کن', en: 'Pick up the passenger at {place}' }, place: 'valiasr',
       say: [['karimi', 'خدا خیرت بده. شمیران می‌رم، دم مدرسه.']],
     },
     {
-      do: 'drop', at: [60, -284], goal: { fa: 'خانم کریمی را به {place} برسان', en: 'Take the passenger to {place}' }, place: 'north',
+      do: 'drop', at: [-307, -432], goal: { fa: 'خانم کریمی را به {place} برسان', en: 'Take the passenger to {place}' }, place: 'tajrish',
       ride: [
         [4, 'karimi', 'بازار این روزها خلوت شده؛ مغازه‌دارها می‌ترسن.'],
         [13, 'karimi', 'می‌گن یکی به اسم شاپور ازشون پول زور می‌گیره.'],
@@ -59,12 +59,12 @@ export default {
       say: [['karimi', 'همین‌جا خوبه. دستت درد نکنه.']],
     },
     {
-      do: 'pickup', save: true, at: [120, -196], who: 'nima',
-      goal: { fa: 'نیما در {place} منتظر است', en: 'A passenger is waiting at {place}' }, place: 'industry',
+      do: 'pickup', save: true, at: [-280, -257], who: 'nima',
+      goal: { fa: 'نیما در {place} منتظر است', en: 'A passenger is waiting at {place}' }, place: 'gholhak',
       say: [['nima', 'داداش، میدون آزادی! کلاسم دیر شده.']],
     },
     {
-      do: 'drop', at: [397, -112], goal: { fa: 'نیما را به {place} برسان', en: 'Take the passenger to {place}' }, place: 'square',
+      do: 'drop', at: [-562, 94], goal: { fa: 'نیما را به {place} برسان', en: 'Take the passenger to {place}' }, place: 'square',
       ride: [
         [4, 'nima', 'دیشب دو تا موتوری شیشه‌ی مغازه‌ی آقا مرتضی رو آوردن پایین.'],
         [15, 'nima', 'همه می‌دونن آدم‌های شاپور بودن. کسی حرف نمی‌زنه.'],
@@ -72,12 +72,12 @@ export default {
       say: [['nima', 'دمت گرم، به موقع رسیدم!']],
     },
     {
-      do: 'pickup', save: true, at: [300, 116], who: 'sabouri',
-      goal: { fa: 'حاج‌آقا صبوری را از {place} سوار کن', en: 'Pick up the last passenger on {place}' }, street: 'narges',
+      do: 'pickup', save: true, at: [-600, -58], who: 'sabouri',
+      goal: { fa: 'حاج‌آقا صبوری را از {place} سوار کن', en: 'Pick up the last passenger at {place}' }, place: 'tarasht',
       say: [['sabouri', 'بیمارستان مهر، بابا جان. نوبت دکتر دارم.']],
     },
     {
-      do: 'drop', at: [97, 128], goal: { fa: 'حاج‌آقا صبوری را به {place} برسان', en: 'Take the passenger to {place}' }, place: 'hospital',
+      do: 'drop', at: [-314, -90], goal: { fa: 'حاج‌آقا صبوری را به {place} برسان', en: 'Take the passenger to {place}' }, place: 'hospital',
       ride: [
         [4, 'sabouri', 'قدیم این شهر این‌جوری نبود. همه پشت هم بودن.'],
         [14, 'sabouri', 'اوستا رحیم هم پول زور نداد. مواظبش باش.'],

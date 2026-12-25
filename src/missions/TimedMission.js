@@ -1,27 +1,9 @@
 import { Mission } from './Mission.js';
 import { formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
+import { course } from './courses.js';
 import { JOBS, MISSIONS, REWARDS } from '../config/tuning.js';
 
-/** Down Ocean Drive over the canal, back over the Palm St bridge and round the Neon Circle. */
-const ROUTE = [
-  [-36, -96],
-  [-68, -96],
-  [-100, -96],
-  [-100, -48],
-  [-100, 0],
-  [-100, 48],
-  [-100, 96], // Ocean Drive bridge
-  [-100, 160],
-  [-36, 160],
-  [-36, 96], // Palm St bridge
-  [-36, 32],
-  [28, 32],
-  [41, -32], // round the Neon Circle
-  [-36, -32],
-  [-36, -66],
-];
-const START = { x: -33, z: -80, h: Math.PI };
 const CP_R = 9;
 const MEDALS = [
   { key: 'gold', time: MISSIONS.timed.gold, prize: REWARDS.timed.gold },
@@ -33,8 +15,11 @@ const MEDALS = [
 export class TimedMission extends Mission {
   start() {
     const g = this.game;
-    this.car = this.playerCar('vortex', START.x, START.z, START.h, { color: '#ff9f1c' });
-    g.camRig.snapBehind?.(START.h);
+    const { track, start, gates } = course('timed');
+    this.gates = gates;
+    this.from = { ...track.at(start) };
+    this.car = this.playerCar('vortex', this.from.x, this.from.z, this.from.h, { color: '#ff9f1c' });
+    g.camRig.snapBehind?.(this.from.h);
     this.index = 0;
     this.haste = JOBS.timed.time[this.level - 1];
     this.timeLeft = MISSIONS.timed.start * this.haste;
@@ -46,10 +31,10 @@ export class TimedMission extends Mission {
 
   showTarget() {
     const i = this.index;
-    const [x, z] = ROUTE[i];
-    const last = i === ROUTE.length - 1;
-    const n = ROUTE[i + 1];
-    const next = n ? { x: n[0], z: n[1], r: CP_R, kind: i + 1 === ROUTE.length - 1 ? 'finish' : 'checkpoint', after: ROUTE[i + 2] ? { x: ROUTE[i + 2][0], z: ROUTE[i + 2][1] } : null } : null;
+    const [x, z] = this.gates[i];
+    const last = i === this.gates.length - 1;
+    const n = this.gates[i + 1];
+    const next = n ? { x: n[0], z: n[1], r: CP_R, kind: i + 1 === this.gates.length - 1 ? 'finish' : 'checkpoint', after: this.gates[i + 2] ? { x: this.gates[i + 2][0], z: this.gates[i + 2][1] } : null } : null;
     this.target(x, z, CP_R, last ? { x: x, z: z - 1 } : next, last ? 'finish' : 'checkpoint');
   }
 
@@ -65,25 +50,23 @@ export class TimedMission extends Mission {
     } else {
       this.outT = 0;
       g.hud.setObjective(t('objTimed'));
-      const [cx, cz] = ROUTE[this.index];
+      const [cx, cz] = this.gates[this.index];
       if (Math.hypot(this.car.x - cx, this.car.z - cz) < CP_R) {
-        const prev = this.index > 0 ? ROUTE[this.index - 1] : [START.x, START.z];
         this.index++;
-        if (this.index >= ROUTE.length) return this.finish();
+        if (this.index >= this.gates.length) return this.finish();
         // Bonus time for the next leg.
-        const [nx, nz] = ROUTE[this.index];
+        const [nx, nz] = this.gates[this.index];
         const bonus = Math.round((Math.hypot(nx - cx, nz - cz) / MISSIONS.timed.legSpeed + MISSIONS.timed.legBase) * this.haste * 10) / 10;
         this.timeLeft += bonus;
         g.audio?.play('checkpoint');
         g.hud.toast(`+${bonus}s`, 'good', 900);
         this.showTarget();
-        void prev;
       }
     }
     this.timeLeft -= dt;
     if (this.timeLeft <= 0) return this.fail('failTime');
     g.hud.setMissionTimer(formatTime(this.timeLeft), this.timeLeft < 5);
-    g.hud.setMissionExtra(`${t('checkpoint')} ${Math.min(this.index + 1, ROUTE.length)}/${ROUTE.length}  ·  ${formatTime(this.t)}`);
+    g.hud.setMissionExtra(`${t('checkpoint')} ${Math.min(this.index + 1, this.gates.length)}/${this.gates.length}  ·  ${formatTime(this.t)}`);
   }
 
   finish() {

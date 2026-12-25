@@ -5,7 +5,7 @@
 
 export default {
   id: 'thief',
-  rev: 1,
+  rev: 2,
   color: '#b07bff',
   after: 'wedding',
   name: { fa: 'کیف‌قاپ', en: 'Bag Snatcher' },
@@ -14,19 +14,19 @@ export default {
     fa: 'پشت سرش بمان: هر چه نزدیک‌تر باشی زودتر کم می‌آورد، و ضربه‌ی چرخ به چرخ کارش را جلو می‌اندازد. از دور شدن بترس؛ گمش می‌کنی.',
     en: 'Stay on his tail: the closer you are, the sooner he gives up, and a knock helps. Fall too far behind and he is gone.',
   },
-  start: [140, 22.4],
+  start: [-196, 167],
   giver: 'nasrin',
   brief: [
     ['nasrin', 'کیفم! اون موتوری کیفم رو زد!'],
     ['nasrin', 'دفتر حساب شاپور توشه؛ اسم همه‌ی اون‌هایی که ازشون باج گرفته.'],
     ['nasrin', 'موتورش خاموش کرده. این صحرا رو بردار، بجنب!'],
   ],
-  ride: { model: 'sahra', at: [144, 28.3], color: '#2f6b4f' },
+  ride: { model: 'sahra', at: [-200, 171], color: '#2f6b4f' },
 
-  // way ۰ و ۱: راه فرار، از کوچه‌های بازار و کنار بوستان
+  // way ۰ و ۱: راه فرار، دور بازار و بعد به طرف جنوب شهر
   tracks: [
-    { round: 6, spec: [{ raw: [[150, 28.3], [88.3, 28.3], [88.3, 63.25], [32.5, 63.25], [32.5, 28.3], [-32.3, 28.3], [-32.3, -65.25], [32.5, -65.25], [32.5, -128], [95.7, -128], [95.7, -163.7], [-39.7, -163.7], [-39.7, -128], [32.5, -128]] }] },
-    { round: 6, spec: [{ raw: [[32.5, -128], [32.5, -240], [95.7, -240], [95.7, -275.7], [-104, -275.7], [-104, 250]] }] },
+    { round: 6, spec: [{ via: [[-190, 178], [-330, 120], [-407, 150], [-360, 184], [-325, 230], [-250, 274], [-222, 215], [-290, 176]] }] },
+    { round: 6, spec: [{ via: [[-290, 176], [-331, 240], [-380, 267], [-412, 300], [-300, 346], [-255, 385], [-245, 500], [-262, 600]] }] },
   ],
   thief: {
     model: 'peyk', color: '#26282c',
@@ -56,12 +56,12 @@ export default {
     },
     {
       do: 'chase', save: true, way: 1, from: 14,
-      goal: { fa: 'نگذار به بلوار ساحلی فرار کند', en: 'Do not let him get away along the coast' },
+      goal: { fa: 'نگذار از شهر بیرون برود', en: 'Do not let him get out of town' },
       ride: [[20, 'thief', 'ول کن دیگه! مگه کیف توئه؟']],
     },
     { do: 'grab', save: true, goal: { fa: 'کیف را از زمین بردار', en: 'Pick up the bag' } },
     {
-      do: 'drive', save: true, at: [30, 240], hold: 0.6, place: 'south',
+      do: 'drive', save: true, at: [-395, 475], hold: 0.6, place: 'naziabad',
       goal: { fa: 'کیف را به نسرین در {place} برسان', en: 'Take the bag back to its owner in {place}' },
       ride: [[4, 'nasrin', 'گرفتیش؟! خدا خیرت بده. در خونه‌مونم، نازی‌آباد.']],
     },

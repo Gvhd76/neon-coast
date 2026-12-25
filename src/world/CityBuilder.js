@@ -594,7 +594,7 @@ export class CityBuilder {
       this.shopRow(b, L.x0 + 22, L.z0, L.x1, L.z0 + d, 'surf', 2);
     }
     this.shopRow(b, L.x0, L.z0 + d + 4, L.x0 + d, L.z1 - 12, null, 2);
-    this.shopRow(b, L.x1 - d, L.z0 + d + 4, L.x1, L.z1, isMart ? 'threads' : 'gym', 2, isMart ? [1, 0] : null);
+    this.shopRow(b, L.x1 - d, L.z0 + d + 4, L.x1, L.z1, isMart ? 'threads' : 'super2', 2, isMart ? [1, 0] : [0, 1]);
     this.shopRow(b, L.x0, L.z1 - 10, L.x1 - d - 8, L.z1, isMart ? 'cafe' : 'arms');
     this.props.add('dumpster', L.x0 + d + 3, L.z0 + d + 8, 0);
     this.props.add('dumpster', L.x1 - d - 3, L.z0 + d + 14, Math.PI / 2);

@@ -483,8 +483,8 @@ export const WEAPON_SPOTS = [
 ];
 
 export const MISSION_STARTS = {
-  race: on('parking', P('parking').cx - 8, P('parking').z0 + 2),
+  race: on('parking', P('parking').x1 - 2, P('parking').z0 + 10),
   delivery: on('market', P('market').x0 + 26, P('market').z0 + 2),
-  timed: on('gas', P('gas').x1 - 2, P('gas').z0 + 6),
+  timed: on('gas', P('gas').x0 + 2, P('gas').z0 + 6),
   heat: on('police', P('police').x0 + 2, P('police').cz - 8),
 };

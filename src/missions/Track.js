@@ -1,20 +1,69 @@
 import { SQUARE, sqPoint } from '../world/SquareLayout.js';
 import { wrapAngle } from '../core/math.js';
+import { theRoads } from '../world/RoadNetwork.js';
 
 // The way the drivers of a mission go: a smooth line through the city, written in the data files as
 // a list of
 //   [x, z]            a crossing (or a point on the middle of a street): driven on the right-hand side
+//   { via: [[x, z]] } along the streets like the traffic, past all of these points
 //   { raw: [[x, z]] } points driven through exactly (alleys, parks)
 //   { ring: [a, b] }  round Azadi square, from angle a to b (0 = east, 0.25 = north, 0.5 = west, 0.75 = south;
 //                     the traffic goes round with growing numbers)
 
 const STEP = 2.5;
 
+const TURN_BACK = 2000; // (metres; what turning round on the spot counts for)
+
+/** Length of the way from one lane point to another, with turning back made very long. */
+function reach(roads, a, b) {
+  if (a.edge === b.edge && b.t > a.t) return (b.t - a.t) * a.edge.length;
+  const nodes = roads.findPath(a.edge.to, b.edge.from);
+  if (!nodes) return Infinity;
+  const way = [a.edge, ...nodes.slice(1).map((n, i) => roads.edgeBetween(nodes[i], n)), b.edge];
+  let len = (1 - a.t) * a.edge.length + b.t * b.edge.length;
+  way.forEach((e, i) => {
+    if (i && i < way.length - 1) len += e.length;
+    if (i && !e.ring && e.dir === way[i - 1].dir) len += TURN_BACK;
+  });
+  return len;
+}
+
+/** The way of the traffic, in the lane next to the middle of the street, past every one of `points`. */
+function along(points) {
+  const roads = theRoads();
+  // Both directions of the street at every point; the shortest way through all of them.
+  const ways = points.map(([x, z]) => {
+    const a = roads.nearestLane(x, z);
+    const b = a.edge.ring ? null : roads.nearestLane(x, z, (e, _, dx, dz) => dx * a.dx + dz * a.dz < -0.5);
+    return [a, b && b.edge.dir === a.edge.dir ? b : null].filter(Boolean).map((p) => ({ ...p, lane: 0, ...roads.laneAt(p.edge.lanes[0], p.t), len: 0, from: null }));
+  });
+  for (let i = 1; i < ways.length; i++) {
+    for (const p of ways[i]) {
+      p.len = Infinity;
+      for (const q of ways[i - 1]) {
+        const len = q.len + reach(roads, q, p);
+        if (len < p.len) (p.len = len), (p.from = q);
+      }
+    }
+  }
+  const on = [ways.at(-1).reduce((p, q) => (q.len < p.len ? q : p))];
+  while (on[0].from) on.unshift(on[0].from);
+  const out = [[on[0].x, on[0].z]];
+  for (let i = 1; i < on.length; i++) {
+    for (const [x, z] of roads.connect(on[i - 1], on[i], on[i].x, on[i].z).slice(1)) {
+      const [px, pz] = out[out.length - 1];
+      if (Math.hypot(x - px, z - pz) > 0.4) out.push([x, z]);
+    }
+  }
+  return out;
+}
+
 /** Moves the crossings to the right-hand lane and puts everything in one list of [x, z, raw]. */
 function lay(spec, off) {
   const all = [];
   for (const p of spec) {
     if (p.raw) for (const [x, z] of p.raw) all.push([x, z, true]);
+    else if (p.via) for (const [x, z] of along(p.via)) all.push([x, z, true]);
     else if (p.ring) {
       const [a, b] = p.ring;
       const n = Math.max(2, Math.ceil(Math.abs(b - a) * 40));

@@ -2,43 +2,17 @@ import { Mission } from './Mission.js';
 import { PathFollower, steerTo, steerBack, speedControl, obstacleAhead } from '../ai/Driver.js';
 import { clamp, lerp, wrapAngle, formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
+import { beside, course } from './courses.js';
 import { JOBS, MISSIONS, REWARDS } from '../config/tuning.js';
 
 const TMP = { x: 0, z: 0 };
 const TMP2 = { x: 0, z: 0 };
-const H_EAST = Math.PI / 2;
-
-/** One lap: Coral St, up Harbor St, along North Shore, down Ocean Drive, back via Marina & Central. */
-const COURSE = [
-  [92, -128],
-  [92, -160],
-  [30, -160],
-  [-36, -160],
-  [-100, -160],
-  [-100, -96],
-  [-100, -32],
-  [-100, 32],
-  [-36, 32],
-  [28, 32],
-  [41, -32], // round the Neon Circle
-  [28, -96],
-  [66, -96],
-];
-/** The racing line through the Neon Circle (counter-clockwise, south entry to north exit). */
-const RING_LINE = [
-  [31, -8],
-  [33.5, -20.5],
-  [38.6, -25.5],
-  [40.8, -32],
-  [38.6, -38.5],
-  [33.5, -43.5],
-  [31, -56],
-];
+/** Where they stand at the start: metres behind the line and to the right of the middle lane. */
 const GRID = [
-  [62, -93],
-  [62, -99],
-  [54, -93],
-  [54, -99], // player: back row
+  [0, 0],
+  [0, 4.4],
+  [9, 0],
+  [9, 4.4], // player: back row
 ];
 const RACERS = [
   { model: 'vortex', color: '#ffd23f', skill: 0.95, off: -2.2 },
@@ -52,16 +26,23 @@ const CP_R = 9.5;
 export class RaceMission extends Mission {
   start() {
     const g = this.game;
-    g.traffic?.clearArea(58, -96, 45);
+    // Round Haft-e Tir: Karimkhan, Chamran, Hemmat and back down Modarres.
+    const { track, start, gates } = course('race');
+    const grid = GRID.map(([back, side]) => beside(track, start - back, side));
+    const line = grid[0];
+    g.traffic?.clearArea(line.x, line.z, 45);
     // Nothing parked on the starting grid.
-    for (const v of [...g.vehicles.list]) if (v !== g.player.vehicle && !v.driver && Math.abs(v.z + 96) < 7 && Math.abs(v.x - 58) < 16) g.vehicles.remove(v);
-    this.car = this.playerCar('vortex', GRID[3][0], GRID[3][1], H_EAST, { color: '#ff4f9a', parked: false });
+    for (const v of [...g.vehicles.list]) if (v !== g.player.vehicle && !v.driver && grid.some((p) => Math.hypot(v.x - p.x, v.z - p.z) < 8)) g.vehicles.remove(v);
+    this.car = this.playerCar('vortex', grid[3].x, grid[3].z, grid[3].h, { color: '#ff4f9a', parked: false });
     g.player.locked = true;
-    g.camRig.snapBehind?.(H_EAST);
-    // AI line: from just ahead of the grid, round the Harbor St corner, then the checkpoints.
-    this.path = buildPath([[68, -96], [92, -96], ...COURSE.flatMap((p) => (p[0] === 41 && p[1] === -32 ? RING_LINE : [p]))]);
+    g.camRig.snapBehind?.(grid[3].h);
+    // The rivals' line: along the streets from just ahead of the grid, and on past the finish.
+    this.path = [];
+    for (let s = start + 6; s < track.length; s += 5) this.path.push([track.at(s).x, track.at(s).z]);
+    const end = track.at(track.length);
+    this.path.push([end.x, end.z], [end.x + Math.sin(end.h) * 40, end.z + Math.cos(end.h) * 40]);
     this.racers = RACERS.map((r, i) => {
-      const v = this.spawnCar(r.model, GRID[i][0], GRID[i][1], H_EAST, { color: r.color, npcDriver: true, parked: false });
+      const v = this.spawnCar(r.model, grid[i].x, grid[i].z, grid[i].h, { color: r.color, npcDriver: true, parked: false });
       v.reservedBy = this;
       const f = new PathFollower();
       f.set(this.path.map(([x, z]) => ({ x, z })));
@@ -70,7 +51,7 @@ export class RaceMission extends Mission {
       v.driver = ai;
       return ai;
     });
-    this.checkpoints = COURSE;
+    this.gates = gates;
     this.cpIndex = 0;
     this.countdown = 3.6;
     this.lastCount = 4;
@@ -82,16 +63,16 @@ export class RaceMission extends Mission {
 
   showTarget() {
     const i = this.cpIndex;
-    const [x, z] = COURSE[i];
-    const last = i === COURSE.length - 1;
-    const nx = COURSE[i + 1];
-    const next = nx ? { x: nx[0], z: nx[1], r: CP_R, kind: i + 1 === COURSE.length - 1 ? 'finish' : 'checkpoint', after: COURSE[i + 2] ? { x: COURSE[i + 2][0], z: COURSE[i + 2][1] } : null } : null;
+    const [x, z] = this.gates[i];
+    const last = i === this.gates.length - 1;
+    const nx = this.gates[i + 1];
+    const next = nx ? { x: nx[0], z: nx[1], r: CP_R, kind: i + 1 === this.gates.length - 1 ? 'finish' : 'checkpoint', after: this.gates[i + 2] ? { x: this.gates[i + 2][0], z: this.gates[i + 2][1] } : null } : null;
     this.target(x, z, CP_R, last ? { x: x + 1, z } : next, last ? 'finish' : 'checkpoint');
   }
 
   progressOf(cp, x, z) {
-    if (cp >= COURSE.length) return 1e6;
-    const [cx, cz] = COURSE[cp];
+    if (cp >= this.gates.length) return 1e6;
+    const [cx, cz] = this.gates[cp];
     return cp * 1000 - Math.hypot(cx - x, cz - z);
   }
 
@@ -124,10 +105,10 @@ export class RaceMission extends Mission {
     // Player checkpoints.
     if (p.vehicle === this.car) {
       this.outT = 0;
-      const [cx, cz] = COURSE[this.cpIndex];
+      const [cx, cz] = this.gates[this.cpIndex];
       if (Math.hypot(this.car.x - cx, this.car.z - cz) < CP_R) {
         this.cpIndex++;
-        if (this.cpIndex >= COURSE.length) return this.finish();
+        if (this.cpIndex >= this.gates.length) return this.finish();
         g.audio?.play('checkpoint');
         this.showTarget();
       }
@@ -146,7 +127,7 @@ export class RaceMission extends Mission {
     for (const r of this.racers) if (r.done || this.progressOf(r.cp, r.v.x, r.v.z) > pp) pos++;
     this.pos = pos;
     g.hud.setMissionTimer(formatTime(this.t));
-    g.hud.setMissionExtra(`${t('position')} ${pos}/4  ·  ${t('checkpoint')} ${Math.min(this.cpIndex + 1, COURSE.length)}/${COURSE.length}`);
+    g.hud.setMissionExtra(`${t('position')} ${pos}/4  ·  ${t('checkpoint')} ${Math.min(this.cpIndex + 1, this.gates.length)}/${this.gates.length}`);
     if (p.vehicle === this.car) g.hud.setObjective(t('objRace'));
   }
 
@@ -159,10 +140,10 @@ export class RaceMission extends Mission {
       return;
     }
     r.time += dt;
-    const [cx, cz] = COURSE[r.cp];
+    const [cx, cz] = this.gates[r.cp];
     if (Math.hypot(v.x - cx, v.z - cz) < CP_R + 3) {
       r.cp++;
-      if (r.cp >= COURSE.length) {
+      if (r.cp >= this.gates.length) {
         r.done = true;
         this.finished++;
         return;
@@ -193,15 +174,15 @@ export class RaceMission extends Mission {
     // Hopelessly stuck and out of sight: put it back on the course.
     r.lost = v.speed < 2 ? (r.lost || 0) + dt : 0;
     if (r.lost > 7 && !this.game.isVisible(v.x, 1, v.z, 3)) {
-      const prev = r.cp > 0 ? COURSE[r.cp - 1] : [70, -96];
-      const [nx, nz] = COURSE[r.cp];
+      const prev = r.cp > 0 ? this.gates[r.cp - 1] : this.path[0];
+      const [nx, nz] = this.gates[r.cp];
       const h = Math.atan2(nx - prev[0], nz - prev[1]);
       v.x = prev[0] + Math.sin(h) * 6;
       v.z = prev[1] + Math.cos(h) * 6;
       v.h = h;
       v.vx = v.vz = v.w = 0;
       r.lost = 0;
-      r.f.set(buildPath([[v.x, v.z], ...COURSE.slice(r.cp)]).map(([x, z]) => ({ x, z })));
+      r.f.set(this.path.slice(this.path.reduce((a, p, i) => (Math.hypot(p[0] - v.x, p[1] - v.z) < Math.hypot(this.path[a][0] - v.x, this.path[a][1] - v.z) ? i : a), 0)).map(([x, z]) => ({ x, z })));
       return;
     }
     if (r.stuck > 1.5) {
@@ -231,46 +212,4 @@ export class RaceMission extends Mission {
   blips(list) {
     for (const r of this.racers || []) if (r.v.active && !r.done) list.push({ x: r.v.x, z: r.v.z, type: 'dot', color: '#ffb02e', size: 3.5, edge: false });
   }
-}
-
-/** Polyline through the checkpoints with rounded corners for the AI. */
-export function buildPath(points) {
-  const out = [points[0]];
-  for (let i = 1; i < points.length; i++) {
-    const [px, pz] = points[i - 1];
-    const [cx, cz] = points[i];
-    const nxt = points[i + 1];
-    if (!nxt) {
-      out.push([cx, cz]);
-      // Run-out past the finish line.
-      const dx = cx - px;
-      const dz = cz - pz;
-      const l = Math.hypot(dx, dz) || 1;
-      out.push([cx + (dx / l) * 40, cz + (dz / l) * 40]);
-      break;
-    }
-    const ix = cx - px;
-    const iz = cz - pz;
-    const li = Math.hypot(ix, iz) || 1;
-    const ox = nxt[0] - cx;
-    const oz = nxt[1] - cz;
-    const lo = Math.hypot(ox, oz) || 1;
-    const cos = (ix * ox + iz * oz) / (li * lo);
-    if (cos > 0.9) {
-      out.push([cx, cz]);
-      continue;
-    }
-    const k = Math.min(11, li * 0.4, lo * 0.4);
-    const ax = cx - (ix / li) * k;
-    const az = cz - (iz / li) * k;
-    const bx = cx + (ox / lo) * k;
-    const bz = cz + (oz / lo) * k;
-    for (let s = 0; s <= 4; s++) {
-      const u = s / 4;
-      const x = (1 - u) * (1 - u) * ax + 2 * (1 - u) * u * cx + u * u * bx;
-      const z = (1 - u) * (1 - u) * az + 2 * (1 - u) * u * cz + u * u * bz;
-      out.push([x, z]);
-    }
-  }
-  return out;
 }

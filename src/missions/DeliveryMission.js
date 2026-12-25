@@ -2,37 +2,28 @@ import { Mission } from './Mission.js';
 import { formatTime } from '../core/math.js';
 import { t } from '../core/i18n.js';
 import { JOBS, MISSIONS, REWARDS } from '../config/tuning.js';
-import { DROPS as NAMES } from '../config/names.js';
+import { theRoads } from '../world/RoadNetwork.js';
+import { JOB_PLACES } from './data/places.js';
+import { DROPS } from './courses.js';
+import { kerbStop, routeLength } from './stops.js';
 
-/** Curbside drop-off points (on the right-hand lane of quiet streets). */
-export const DROPS = [
-  { x: -33, z: -128, name: NAMES.palm },
-  { x: 95, z: 64, name: NAMES.harbor },
-  { x: 31.5, z: 130, name: NAMES.central },
-  { x: -68, z: 35, name: NAMES.marina },
-  { x: 125, z: -93, name: NAMES.coral },
-  { x: 157, z: 0, name: NAMES.eastline },
-  { x: -105.6, z: 128, name: NAMES.ocean },
-  { x: -4, z: 163, name: NAMES.south },
-  { x: 60, z: -157, name: NAMES.north },
-];
-const VAN_AT = { x: -4, z: 35, h: Math.PI / 2 };
 const DROP_R = 6.5;
 
-/** Coastal Courier: three deliveries against the clock; bumps damage the package. */
+/** Parcels: three deliveries against the clock; bumps damage the package. */
 export class DeliveryMission extends Mission {
   start() {
     const g = this.game;
     const k = this.level - 1;
     this.count = JOBS.delivery.drops[k];
     this.haste = JOBS.delivery.time[k];
-    this.van = this.spawnCar('parcel', VAN_AT.x, VAN_AT.z, VAN_AT.h, { color: '#f4f1e8' });
+    const at = kerbStop(theRoads(), ...JOB_PLACES.delivery.van);
+    this.van = this.spawnCar('parcel', at.x, at.z, at.h, { color: '#f4f1e8' });
     this.van.reservedBy = null;
     // Three drops, each well away from the previous one.
-    const pool = [...DROPS];
+    const pool = DROPS.map((d) => ({ ...kerbStop(theRoads(), d.x, d.z), name: d.name }));
     this.drops = [];
-    let px = VAN_AT.x;
-    let pz = VAN_AT.z;
+    let px = at.x;
+    let pz = at.z;
     while (this.drops.length < this.count && pool.length) {
       const cands = pool.filter((d) => Math.hypot(d.x - px, d.z - pz) > 90);
       const list = cands.length ? cands : pool;
@@ -44,7 +35,7 @@ export class DeliveryMission extends Mission {
     }
     this.index = 0;
     this.condition = 100;
-    this.timeLeft = Math.round(this.legTime(VAN_AT, this.drops[0]) + MISSIONS.delivery.startBonus * this.haste);
+    this.timeLeft = Math.round(this.legTime(at, this.drops[0]) + MISSIONS.delivery.startBonus * this.haste);
     this.outT = 0;
     this.onImpact = ({ v, speed }) => {
       if (v !== this.van || this.over) return;
@@ -58,7 +49,7 @@ export class DeliveryMission extends Mission {
   }
 
   legTime(a, b) {
-    return Math.round((Math.hypot(b.x - a.x, b.z - a.z) / MISSIONS.delivery.legSpeed + MISSIONS.delivery.legBase) * this.haste);
+    return Math.round((routeLength(theRoads(), a.x, a.z, b.x, b.z) / MISSIONS.delivery.legSpeed + MISSIONS.delivery.legBase) * this.haste);
   }
 
   showTarget() {

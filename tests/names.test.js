@@ -5,7 +5,7 @@ import * as L from '../src/world/CityLayout.js';
 import { SHOP_KIND, CITY_SHOPS, TEHRAN_SHOPS, signTexts } from '../src/world/Signs.js';
 import { VEHICLES } from '../src/vehicles/VehicleCatalog.js';
 import { STATIONS } from '../src/audio/Radio.js';
-import { DROPS } from '../src/missions/DeliveryMission.js';
+import { DROPS } from '../src/missions/courses.js';
 import { formatMoney, setLanguage, digits } from '../src/core/i18n.js';
 
 const LATIN = /[A-Za-z]/;

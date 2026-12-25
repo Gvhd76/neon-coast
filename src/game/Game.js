@@ -53,7 +53,7 @@ import * as Layout from '../world/CityLayout.js';
 import { SHOPS } from '../config/names.js';
 import { landmarkAt } from '../world/Sites.js';
 import { MAP_ID, POI, districtAt, streetNameAt, inReach, waterDepthAt } from '../world/CityLayout.js';
-import { MISSIONS_OPEN, PRICES, RIDING } from '../config/tuning.js';
+import { PRICES, RIDING } from '../config/tuning.js';
 
 const START_MONEY = PRICES.startMoney;
 
@@ -946,7 +946,7 @@ export class Game {
 
   /** Building blocks exposed for tests and tools (window.__game.lib). */
   get lib() {
-    return { Character, CharacterModel, WEAPONS, holdWeapon, wearGuns, showGun, showWorn, createWeaponMesh, THREE, Layout, MISSIONS_OPEN };
+    return { Character, CharacterModel, WEAPONS, holdWeapon, wearGuns, showGun, showWorn, createWeaponMesh, THREE, Layout };
   }
 
   debugTeleport(x, z) {

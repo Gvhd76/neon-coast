@@ -5,7 +5,7 @@
 
 export default {
   id: 'stolen',
-  rev: 1,
+  rev: 2,
   color: '#4fb8ff',
   after: 'thief',
   name: { fa: 'ماشین دزدی', en: 'The Stolen Car' },
@@ -14,14 +14,14 @@ export default {
     fa: 'به حرف شاهدها گوش کن: مدل، رنگ و جای ماشین را می‌گویند. کلید را در ماشین اشتباهی امتحان نکن، و توی راه برگشت مواظب بدنه باش.',
     en: 'Listen to the witnesses: they know the model, the colour and the place. Do not try the key on the wrong car, and look after the paint on the way back.',
   },
-  start: [217.5, 60],
+  start: [-388, 471],
   giver: 'nasrin',
   brief: [
     ['nasrin', 'ماشینم رخش سفیده. دفتر دوم شاپور تو صندوقشه، حتما برای همون بردنش.'],
     ['nasrin', 'کاوه، پسر دکه‌دار، دیده کدوم طرف رفته. از اون شروع کن.'],
     ['nasrin', 'کلید یدک رو بگیر. این پونه رو هم فعلا قرض کردم.'],
   ],
-  ride: { model: 'nasim', at: [212, 70], color: '#8c2f39' },
+  ride: { model: 'nasim', at: [-396, 475], color: '#8c2f39' },
 
   // بدنه‌ی ماشین: از ۱۰۰، با هر ضربه کمتر
   gauge: {
@@ -39,17 +39,17 @@ export default {
   stages: [
     { do: 'board', goal: { fa: 'سوار پونه شو', en: 'Get in the borrowed car' } },
     {
-      do: 'meet', save: true, at: [300, 36], who: 'kaveh', street: 'marina',
+      do: 'meet', save: true, at: [-372, 176], who: 'kaveh', street: 'jomhuri',
       goal: { fa: 'با کاوه در {place} حرف بزن', en: 'Talk to the boy at {place}' },
-      say: [['kaveh', 'رخش سفید؟ آره دیدمش! دیشب رفت طرف شهرک صنعتی، در تعمیرگاه اوس اکبر.']],
+      say: [['kaveh', 'رخش سفید؟ آره دیدمش! دیشب رفت طرف یافت‌آباد، در تعمیرگاه اوس اکبر.']],
     },
     {
-      do: 'meet', save: true, at: [300, -264], who: 'akbar', place: 'industry',
+      do: 'meet', save: true, at: [-900, 334], who: 'akbar', place: 'yaftabad',
       goal: { fa: 'اوس اکبر را در {place} پیدا کن', en: 'Find the painter in {place}' },
       say: [['akbar', 'به جون بچه‌هام نمی‌دونستم دزدیه! گفتن رنگش کن، آبی. منم آبی زدم.'], ['akbar', 'کجا بردنش؟ از سروان راد بپرس، دوربین‌ها دست اونه.']],
     },
     {
-      do: 'meet', save: true, at: [36, -120], who: 'rad', street: 'central',
+      do: 'meet', save: true, at: [-383, -40], who: 'rad', street: 'valiasr',
       goal: { fa: 'سروان راد در {place} منتظر است', en: 'The captain is waiting at {place}' },
       say: [['rad', 'یه رخش آبی رفته پارکینگ طبقاتی مرکز، طبقه‌ی بالا. من رسمی نمی‌تونم برم تو.'], ['rad', 'بی‌سروصدا برش دار. دزدگیر ماشین‌های دیگه رو هم در نیار.']],
     },
@@ -67,7 +67,7 @@ export default {
       ],
     },
     {
-      do: 'escape', save: true, at: [472, 268], street: 'bay',
+      do: 'escape', save: true, at: [-395, 475], place: 'naziabad',
       goal: { fa: 'ماشین را سالم به {place} برسان', en: 'Bring the car safely to {place}' },
       hunters: {
         after: 3, // چند ثانیه بعد از بیرون آمدن از پارکینگ

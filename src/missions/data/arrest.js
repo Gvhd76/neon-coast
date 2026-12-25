@@ -6,7 +6,7 @@
 
 export default {
   id: 'arrest',
-  rev: 1,
+  rev: 2,
   color: '#3d7bff',
   after: 'petition',
   selfDefence: true,
@@ -19,18 +19,18 @@ export default {
     fa: 'با ماشین پلیس می‌روی و مأمورها پشت سرت می‌آیند. آدم‌های شاپور که کتک بخورند تسلیم می‌شوند. به ماشین شاپور بزن تا کُند شود، بعد پیاده بگیرش. زنده لازمش داریم.',
     en: 'You drive a police car, the officers follow. His men give up when beaten. Ram his car to slow it down, then catch him on foot. He is wanted alive.',
   },
-  start: [101.5, -116],
+  start: [-323, 146],
   giver: 'rad',
   brief: [
     ['rad', 'این هم حکم جلب، با امضای همه‌ی محل.'],
-    ['rad', 'شاپور تو انبار باراندازه، با آخرین آدم‌هاش.'],
+    ['rad', 'شاپور تو انبارهای شادآباده، با آخرین آدم‌هاش.'],
     ['rad', 'تو کوچه‌های این شهر رو بهتر از مأمورهای من بلدی. بشین پشت فرمون.'],
     ['rad', 'زنده می‌خوامش. باید بره دادگاه.'],
   ],
-  ride: { model: 'interceptor', at: [96, -118] },
+  ride: { model: 'interceptor', at: [-328, 148] },
   lend: { weapon: 'pistol', rounds: 72 },
 
-  tracks: [{ spec: [[208, 150], [208, 208], [424, 208], [424, 104], [208, 104], [208, -160], [92, -160], [92, 32], [160, 32], { raw: [[156.3, 46], [156.3, 72]] }] }],
+  tracks: [{ spec: [{ via: [[-985, 356], [-953, 260], [-900, 258], [-600, 260], [-507, 180], [-420, 21], [-300, 13], [-262, 60], [-210, 95], [-221, 150], [-202, 181]] }] }],
   prey: {
     model: 'tidal', color: '#0f1013',
     lead: 26, // فاصله‌اش وقتی از ذخیره ادامه می‌دهی (متر)
@@ -47,13 +47,13 @@ export default {
   },
   lose: { empty: false },
 
-  // انبار بارانداز
-  centre: [184, 190],
+  // محوطه‌ی انبارهای شادآباد
+  centre: [-1003.6, 296.8],
   stay: 62,
-  foot: [152.5, 190, 1.57],
+  foot: [-981.6, 301.6, -1.78],
   // سد پلیس جلوی راسته، و اهالی که تماشا می‌کنند
-  wall: [[156.6, 84.5, 1.25], [163.6, 85.5, -1.35]],
-  watchers: { at: [156, 66], people: ['morteza', 'minoo', 'mahin', 'sabouri', 'nasrin', 'karimi', 'haddad'] },
+  wall: [[-185, 180.4, 2.82], [-186, 173.4, 0.22]],
+  watchers: { at: [-199, 184], people: ['morteza', 'minoo', 'mahin', 'sabouri', 'nasrin', 'karimi', 'haddad'] },
 
   pay: { base: 3500, bonus: 3500 },
   stars: [0.5, 0.75],
@@ -62,7 +62,7 @@ export default {
   stages: [
     { do: 'board', goal: { fa: 'سوار ماشین پلیس شو', en: 'Get in the police car' } },
     {
-      do: 'column', save: true, cars: 2, at: [156, 190], place: 'dockside',
+      do: 'column', save: true, cars: 2, at: [-977, 302], place: 'shadabad',
       goal: { fa: 'با مأمورها به انبار {place} برو', en: 'Lead the officers to the warehouse at {place}' },
       ride: [[3, 'rad', 'من پشت سرتم. آژیر با دکمه‌ی بوقه.'], [16, 'rad', 'تندتر برو، ولی ما رو جا نذار.']],
       say: [['rad', 'پلیس! اسلحه‌ها رو بندازین زمین!']],
@@ -72,19 +72,19 @@ export default {
       goal: { fa: 'همراه مأمورها انبار را بگیر', en: 'Take the warehouse with the officers' },
       come: [['shapour', 'پلیس؟! بزنین‌شون! نذارین بیان تو!']],
       men: [
-        { at: [173.5, 184.6], weapon: 'bat', hp: 135, spare: 24 },
-        { at: [180, 186.4], weapon: 'pistol', hp: 135, spare: 24 },
-        { at: [188, 189.5], weapon: 'pistol', hp: 135, spare: 24 },
-        { at: [192.5, 185], hp: 135, spare: 24 },
+        { at: [-1005.1, 305.7], weapon: 'bat', hp: 135, spare: 24 },
+        { at: [-1010.1, 293.4], weapon: 'pistol', hp: 135, spare: 24 },
+        { at: [-1000.1, 280.2], weapon: 'pistol', hp: 135, spare: 24 },
+        { at: [-1004.9, 288.4], hp: 135, spare: 24 },
       ],
       help: {
         say: [['shapour', 'همه بیرون! من از در پشتی می‌رم!']],
-        men: [{ at: [198.5, 184], weapon: 'bat', hp: 135, spare: 24 }, { at: [198.5, 194], weapon: 'pistol', hp: 135, spare: 24 }],
+        men: [{ at: [-1012.4, 294.9], weapon: 'bat', hp: 135, spare: 24 }, { at: [-1015.6, 309.6], weapon: 'pistol', hp: 135, spare: 24 }],
       },
       say: [['rad', 'شاپور زد بیرون! سوار شو، نذار در بره!']],
     },
     {
-      do: 'hunt', save: true, cars: 2, from: 40, at: [156, 50],
+      do: 'hunt', save: true, cars: 2, from: 40, at: [-205, 183],
       goal: { fa: 'به ماشین شاپور بزن و از رفتن بیندازش', en: "Ram Shapour's car until it gives out" },
       ride: [
         [9, 'shapour', 'همه‌تون رو یادم می‌مونه! تک‌تک‌تون رو!'],
@@ -93,15 +93,15 @@ export default {
       ],
     },
     {
-      do: 'nab', save: true, par: 34, foot: [157, 56, 0],
+      do: 'nab', save: true, par: 34, foot: [-206, 187, 1.57],
       goal: { fa: 'بدو و شاپور را بگیر', en: 'Run and get hold of Shapour' },
       flees: [['rad', 'راهش بسته‌ست. پیاده فرار کرد! بگیرش!'], ['shapour', 'برین کنار! ولم کنین!']],
-      path: [[166, 73], [171, 81.5], [180, 83], [189, 83], [199, 80], [203, 72], [203, 56], [202, 40], [190, 36.5], [172, 36.5], [168.5, 46], [168, 58], [164, 66]],
+      path: [[-190, 187], [-158, 187], [-157.6, 230.4], [-206.6, 230.6], [-206.8, 187.4], [-197, 187]],
       gives: [['shapour', 'بسه… دیگه نفس ندارم. تسلیم.']],
       cuffs: [['rad', 'شاپور سایه، به شکایت همه‌ی اهل محل بازداشتی.']],
     },
     {
-      do: 'lead', save: true, foot: [163, 60, 0], at: [156, 66],
+      do: 'lead', save: true, foot: [-194, 187, 1.57], at: [-199, 184],
       goal: { fa: 'شاپور را تا ماشین پلیس ببر', en: 'Walk Shapour to the police car' },
       words: [
         ['minoo', 'نگاه کنین! شاپور رو گرفتن!'],

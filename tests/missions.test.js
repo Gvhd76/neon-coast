@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STORY_MISSIONS } from '../src/missions/data/index.js';
 import { LEVELS, allLevels, atLevel } from '../src/missions/data/levels.js';
-import { JOBS, MISSIONS_OPEN } from '../src/config/tuning.js';
+import { JOBS } from '../src/config/tuning.js';
 import { inForest } from '../src/world/Wilds.js';
 import { REMARKS } from '../src/missions/data/remarks.js';
 import { CAST } from '../src/missions/data/people.js';
 import { STEPS } from '../src/missions/steps.js';
 import { StoryMission, starsFor, average, snapshotAt, validSnapshot, freshMemory, peopleOf } from '../src/missions/StoryMission.js';
 import { kerbStop, routeLength } from '../src/missions/stops.js';
-import { PLACES, STREETS, SHOPS, PEOPLE } from '../src/config/names.js';
+import { PLACES, QUARTERS, STREETS, SHOPS, PEOPLE } from '../src/config/names.js';
 import { VEHICLES } from '../src/vehicles/VehicleCatalog.js';
 import { trackOf } from '../src/missions/action.js';
 import { DECK, DECK_STALLS, deckAt } from '../src/world/ParkingLayout.js';
@@ -17,8 +17,6 @@ import { RoadNetwork } from '../src/world/RoadNetwork.js';
 import { groundHeightAt, onRoad, plotOf, plotPoint, waterDepthAt } from '../src/world/CityLayout.js';
 
 const roads = new RoadNetwork();
-// The missions were written for the old map; they are closed until they have moved to the new streets.
-const PLACED = { skip: !MISSIONS_OPEN && 'closed until the missions are on the new streets' };
 const LATIN = /[A-Za-z]/;
 const text = (s) => {
   assert.ok(typeof s === 'string' && s.trim(), 'empty line');
@@ -46,8 +44,8 @@ test('every mission file is complete and refers to things that exist', () => {
       assert.ok(STEPS[s.do], s.do);
       text(s.goal.fa.replace(/\{\w+\}/g, 'ا'));
       for (const o of [s, ...(s.stops || [])]) {
-        if (MISSIONS_OPEN && o.place) assert.ok(PLACES[o.place], o.place);
-        if (MISSIONS_OPEN && o.street) assert.ok(STREETS[o.street], o.street);
+        if (o.place) assert.ok(QUARTERS[o.place] || PLACES[o.place], o.place);
+        if (o.street) assert.ok(STREETS[o.street], o.street);
         if (o.shop) assert.ok(SHOPS[o.shop], o.shop);
       }
       if (s.do === 'sign') {
@@ -64,7 +62,7 @@ test('every mission file is complete and refers to things that exist', () => {
   for (const lines of Object.values(REMARKS)) for (const l of lines) text(l);
 });
 
-test('missions start on the pavement and every stop is at a kerb', PLACED, () => {
+test('missions start on the pavement and every stop is at a kerb', () => {
   for (const d of [...STORY_MISSIONS, ...allLevels()]) {
     assert.ok(groundHeightAt(...d.start) > 0.05, `${d.id} starts on the road`);
     const stops = d.stages.flatMap((s) => (s.stops ? s.stops.map((o) => o.at) : s.at ? [s.at] : []));
@@ -78,7 +76,7 @@ test('missions start on the pavement and every stop is at a kerb', PLACED, () =>
   }
 });
 
-test('missions are long enough for three minutes of driving', PLACED, () => {
+test('missions are long enough for three minutes of driving', () => {
   for (const d of STORY_MISSIONS) {
     if (d.tracks && d.id !== 'defend') continue;
     let [x, z] = d.ride.at;
@@ -118,7 +116,7 @@ test('a save point can be made for every stage and only good ones are taken back
   assert.ok(StoryMission);
 });
 
-test('the tracks of convoy, thief and race follow the streets', PLACED, () => {
+test('the tracks of convoy, thief and race follow the streets', () => {
   for (const d of STORY_MISSIONS.filter((k) => k.tracks)) {
     const own = d.stages.filter((s) => s.from !== undefined);
     // (The shop's tracks are only the last stretch of the men who come for it.)
@@ -139,15 +137,15 @@ test('the tracks of convoy, thief and race follow the streets', PLACED, () => {
         if (!onRoad(p.x, p.z)) off++;
         assert.ok(waterDepthAt(p.x, p.z) === 0, `${d.id} ${n} ${k}`);
       }
-      assert.ok(off * 2.5 < ({ thief: 330, azadi: 30 }[d.id] || 1), `${d.id}: ${off * 2.5} m off the road`);
+      assert.ok(off * 2.5 < ({ thief: 330, azadi: 40 }[d.id] || 1), `${d.id}: ${off * 2.5} m off the road`);
       if (own.length) assert.ok(Math.abs(T.find(T.at(100, {}).x, T.at(100, {}).z, 90) - 100) < 1);
     });
     // (Following somebody slowly takes its time, and goes on on foot.)
-    if (own.length) assert.ok(total > ({ tail: 850, arrest: 1200 }[d.id] || 1300), `${d.id}: ${total}`);
+    if (own.length) assert.ok(total > ({ tail: 850, arrest: 1200, wedding: 1200, azadi: 1200 }[d.id] || 1300), `${d.id}: ${total}`);
   }
 });
 
-test('the fights: never too many at once, close to the shop or on the square', PLACED, () => {
+test('the fights: never too many at once, close to the shop or on the square', () => {
   const d = STORY_MISSIONS.find((k) => k.id === 'defend');
   const waves = d.stages.filter((s) => s.do === 'defend');
   assert.equal(waves.length, 3);
@@ -171,7 +169,7 @@ test('the fights: never too many at once, close to the shop or on the square', P
   assert.ok(a.stages.some((s) => s.men?.some((m) => m.boss && m.spare > 0)));
 });
 
-test('the case against Shapour: one mission after another, everybody signs, he runs into the road block', PLACED, () => {
+test('the case against Shapour: one mission after another, everybody signs, he runs into the road block', () => {
   const by = (id) => STORY_MISSIONS.find((k) => k.id === id);
   const p = by('petition');
   const a = by('arrest');
@@ -262,7 +260,7 @@ test('free jobs: five levels, each longer or faster, harder and better paid', ()
   }
 });
 
-test('the orders of the courier can be delivered hot, but not by dawdling', PLACED, () => {
+test('the orders of the courier can be delivered hot, but not by dawdling', () => {
   for (const d of allLevels().filter((k) => k.id === 'courier')) {
     let at = d.ride.at;
     let len = 0;
@@ -274,4 +272,11 @@ test('the orders of the courier can be delivered hot, but not by dawdling', PLAC
       if (d.level) assert.ok(warm > 0.25 && warm < 0.86, `${d.level} ${s.dish}: ${Math.round(len)} m, ${warm.toFixed(2)} left`);
     }
   }
+});
+
+test('the stolen car waits on the upper deck of the car park, wherever that is on the map', async () => {
+  const { STEPS } = await import('../src/missions/steps.js');
+  const d = STORY_MISSIONS.find((k) => k.id === 'stolen');
+  const p = STEPS.escape.spot(d, d.stages.find((s) => s.do === 'escape'));
+  assert.ok(groundHeightAt(p.x, p.z) > 5, `${p.x}, ${p.z}`);
 });

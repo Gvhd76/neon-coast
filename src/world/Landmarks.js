@@ -1,3 +1,4 @@
+import { Color } from 'three';
 import { col } from './MeshBuilder.js';
 import { TILE, atlasRect } from './Textures.js';
 import { makeCircle, makeOBB } from '../physics/Collision.js';
@@ -281,6 +282,64 @@ function mosque({ city, s, C, M, D, N }) {
   pool(city, D, -side * (X - 3), Z - 3, 1.3, false);
   city.props.add('tree', side * (X - 4.5), Z - 2.6, 1, { scale: 0.8 });
   floods(city, N, D, [[-4.6, Z - 3.4], [4.6, Z - 3.4]]);
+}
+
+/**
+ * The iron merchants' yard in Shadabad (Shapour's, in the story): a long store at the back, containers,
+ * stacked beams and coils to take cover behind, a wall with a wide gate towards the street.
+ */
+function depot({ city, s, C, D, N }) {
+  floor(city, s, '#8f8d86');
+  const { x0, x1, z0, z1 } = s;
+  hall(city, x0 + 4, z0 + 0.5, x1 - 4, z0 + 12, 7.6, TILE.SIDE, { tint: '#b9c2c4', floorH: 7.6, bayW: 6, roof: '#7f8c90', rim: 0.7 });
+  // Rolling doors, one of them half open.
+  for (const [x, up] of [[-15, 0], [0, 2.2], [15, 0]]) {
+    D.box(x, Y + 2.5, z0 + 12.04, 7, 5, 0.1, col('#23272a'));
+    for (let y = up; y < 5; y += 0.5) D.box(x, Y + y + 0.25, z0 + 12.12, 6.8, 0.44, 0.08, col(x < 0 ? '#5b7f8c' : x > 0 ? '#8c6a4a' : '#6f7a7e'));
+  }
+  city.sign(0, Y + 5.6, z0 + 12.2, 0, 1, 'lm_depot', 1.4, 12);
+  // The wall and its gate.
+  const wall = (ax, az, bx, bz) => {
+    D.box((ax + bx) / 2, Y + 1.2, (az + bz) / 2, bx - ax, 2.4, bz - az, col('#b59a78'));
+    D.box((ax + bx) / 2, Y + 2.46, (az + bz) / 2, bx - ax + 0.12, 0.14, bz - az + 0.12, col('#8d7657'));
+    solid(city, ax, az, bx, bz, 2.4);
+  };
+  wall(x0, z1 - 0.4, -8, z1);
+  wall(8, z1 - 0.4, x1, z1);
+  wall(x0, z0, x0 + 0.4, z1 - 0.4);
+  wall(x1 - 0.4, z0, x1, z1 - 0.4);
+  for (const x of [-8, 8]) {
+    D.box(x, Y + 1.7, z1 - 0.2, 0.9, 3.4, 0.9, col('#d8c7a4'));
+    solid(city, x - 0.45, z1 - 0.65, x + 0.45, z1 + 0.25, 3.4);
+  }
+  // Containers: ribbed boxes.
+  const box = (x, z, w, d, color, y = Y) => {
+    D.box(x, y + 1.3, z, w, 2.6, d, col(color));
+    const rib = new Color(color).multiplyScalar(0.7);
+    const long = w > d;
+    for (let u = -Math.max(w, d) / 2 + 0.4; u < Math.max(w, d) / 2; u += 0.8) {
+      if (long) D.box(x + u, y + 1.3, z, 0.14, 2.4, d + 0.1, rib);
+      else D.box(x, y + 1.3, z + u, w + 0.1, 2.4, 0.14, rib);
+    }
+    solid(city, x - w / 2, z - d / 2, x + w / 2, z + d / 2, 2.6, y);
+  };
+  box(-20, 5, 2.5, 8, '#a8452f');
+  box(-22.8, 5.6, 2.5, 8, '#2f6f86');
+  box(-21.4, 5.2, 2.5, 7, '#c79a3a', Y + 2.6);
+  box(20, 9, 8, 2.5, '#3c7a57');
+  box(21, 1, 2.5, 6, '#7a4a3a');
+  // Beams on sleepers, coils of sheet steel: low cover in the middle.
+  for (const [x, z, w] of [[-9, 6, 6.4], [9.5, 2.5, 6.4], [-3, -3.5, 5.2]]) {
+    for (const k of [-1, 1]) D.box(x + (k * w) / 3, Y + 0.1, z, 0.2, 0.2, 1.3, col('#6d5238'));
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - (r % 2); i++) D.box(x, Y + 0.34 + r * 0.28, z - 0.45 + i * 0.3 + (r % 2) * 0.15, w, 0.24, 0.24, col(i % 2 ? '#8a4f35' : '#74594c'));
+    solid(city, x - w / 2, z - 0.65, x + w / 2, z + 0.65, 1.05, Y, 'prop');
+  }
+  for (const [x, z] of [[4.4, 10], [5.8, 10.3], [-13.5, 12.5]]) {
+    D.cylinder(x, Y, z, 0.62, 0.62, 1.05, 12, col('#98a0a4'));
+    D.cylinder(x, Y + 1.05, z, 0.2, 0.2, 0.02, 8, col('#33383b'));
+    post(city, x, z, 0.65, 1.05, 'prop');
+  }
+  floods(city, N, D, [[-14, z0 + 14], [14, z0 + 14], [-26, 14], [26, 14]]);
 }
 
 // ---- Public buildings -------------------------------------------------------------------------------------------
@@ -851,7 +910,7 @@ function tabiat({ city, M, D, N }) {
 }
 
 const BUILD = {
-  bazaar, saleh, station, theatre, university, rey, darband, majles, melli, stadium, ekbatan, lakeside, narmak, hafthoz, tabiat, mosque,
+  bazaar, saleh, station, theatre, university, rey, darband, majles, melli, stadium, ekbatan, lakeside, narmak, hafthoz, tabiat, mosque, depot,
   milad: buildMilad,
   wheel: buildWheel,
   telecabin: buildTelecabin,

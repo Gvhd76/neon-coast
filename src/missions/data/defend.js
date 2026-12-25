@@ -5,7 +5,7 @@
 
 export default {
   id: 'defend',
-  rev: 1,
+  rev: 2,
   color: '#2fc79a',
   after: 'tail',
   selfDefence: true, // پلیس برای این درگیری دنبال تو نمی‌آید
@@ -17,22 +17,22 @@ export default {
     fa: 'اول نرده و تخته بیاور. بعد هر کس را که به مغازه می‌کوبد بزن تا سراغ خودت بیاید. بین موج‌ها مغازه کمی تعمیر می‌شود و جان می‌گیری.',
     en: 'Fetch boards first. Then hit whoever is smashing the shop, and they will turn on you. Between waves the shop is mended a little and you get your breath back.',
   },
-  start: [150.6, 52],
+  start: [-206, 187.4],
   giver: 'morteza',
   brief: [
     ['morteza', 'به شاگردم گفتم بره خونه. من می‌مونم.'],
     ['morteza', 'وانت رو بردار، از اوس اکبر نرده و تخته بگیر. تا نرسیدن برگرد!'],
   ],
-  ride: { model: 'vanet', at: [156, 46], color: '#2b6cc4' },
+  ride: { model: 'vanet', at: [-205, 183], color: '#2b6cc4' },
   lend: { weapon: 'bat' }, // چوبی که مرتضی می‌دهد، اگر نداشته باشی
 
-  shop: { x: 148.5, z: 71.3, nx: 1, nz: 0, w: 22, stay: 45 }, // stay: دورتر از این (متر) مغازه تنها می‌ماند
-  foot: [151, 66, 1.57],
+  shop: { x: -198.6, z: 189, nx: 0, nz: -1, w: 12, stay: 45 }, // stay: دورتر از این (متر) مغازه تنها می‌ماند
+  foot: [-194, 186.6, 3.14],
   // راه رسیدن زورگیرها: کنار پیاده‌رو، از لاین وسط، و از روبه‌رو
   tracks: [
-    { round: 4, spec: [{ raw: [[156.3, -78], [156.3, 60]] }] },
-    { round: 6, spec: [{ raw: [[160.4, -78], [160.4, 66], [157, 86]] }] },
-    { round: 4, spec: [{ raw: [[164, 214], [164, 80]] }] },
+    { round: 4, spec: [{ via: [[-332, 110], [-300, 180], [-216, 181]] }, { raw: [[-209, 182.6], [-203, 183]] }] },
+    { round: 6, spec: [{ via: [[-332, 110], [-300, 180], [-212, 181]] }, { raw: [[-198, 181], [-187, 182.6]] }] },
+    { round: 4, spec: [{ via: [[-153, 85], [-185, 174]] }, { raw: [[-197, 173.6]] }] },
   ],
 
   // مغازه: از ۱۰۰
@@ -51,13 +51,13 @@ export default {
   stages: [
     { do: 'board', goal: { fa: 'سوار وانت آقا مرتضی شو', en: 'Get in the pickup' } },
     {
-      do: 'meet', save: true, at: [300, -264], who: 'akbar', place: 'industry',
+      do: 'meet', save: true, at: [-900, 334], who: 'akbar', place: 'yaftabad',
       goal: { fa: 'از اوس اکبر در {place} نرده و تخته بگیر', en: 'Fetch boards from {place}' },
       say: [['akbar', 'برای مرتضی؟ هر چی نرده و تخته دارم ببر. یه بار گولم زدن، دیگه بسه.']],
       ride: [[3, 'morteza', 'پسر، به رحیم و مینو هم خبر دادم. تنها نیستیم.']],
     },
     {
-      do: 'drive', save: true, at: [156, 46], hold: 0.5, shop: 'super2',
+      do: 'drive', save: true, at: [-205, 183], hold: 0.5, shop: 'super2',
       goal: { fa: 'پیش از رسیدن زورگیرها به {place} برگرد', en: 'Back to {place} before they arrive' },
       say: [['morteza', 'رسیدی! بکوبش به شیشه‌ها. این چوب هم دستت باشه.']],
     },

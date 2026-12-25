@@ -144,7 +144,6 @@ try {
       quarter: (id) => { const k = L.QUARTERS.find((n) => n.id === id); return [k.x, k.z]; },
     };
   });
-  const OPEN = await game(() => __game.lib.MISSIONS_OPEN);
   console.log('street', JSON.stringify(await game(() => [S.len, ...S.at(0, 0)])));
   await sleep(1500);
   await page.screenshot({ path: join(shots, '02-foot.png') });
@@ -314,13 +313,13 @@ try {
     a.forEach((p, i) => a.slice(i + 1).forEach((q) => (gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y) / M.mapDpr))));
     return { n: a.length, kinds: new Set(a.map((m) => m.b.symbol)).size, gap };
   });
-  check('every place and mission has its own symbol and none overlap', marks.n === (OPEN ? 17 : 9) && marks.kinds === marks.n && marks.gap > 21, JSON.stringify(marks));
+  check('every place and mission has its own symbol and none overlap', marks.n === 17 && marks.kinds === marks.n && marks.gap > 21, JSON.stringify(marks));
   await symbolAt('hospital');
   const c1 = await cardText();
-  await symbolAt(OPEN ? 'race' : 'dealer');
+  await symbolAt('race');
   const c2 = await cardText();
   await page.screenshot({ path: join(shots, '08b-card.png') });
-  check('tapping a symbol opens its card', /بیمارستان/.test(c1) && /فاصله/.test(c1) && /مسیریابی/.test(c1) && (!OPEN || (/جایزه/.test(c2) && /آماده/.test(c2))) && !/[A-Za-z]/.test(c1 + c2), c2);
+  check('tapping a symbol opens its card', /بیمارستان/.test(c1) && /فاصله/.test(c1) && /مسیریابی/.test(c1) && /جایزه/.test(c2) && /آماده/.test(c2) && !/[A-Za-z]/.test(c1 + c2), c2);
   await symbolAt('home');
   await game(() => (__game.waypoint = null));
   await page.locator('[data-act="mapgo"]').click();
@@ -334,8 +333,8 @@ try {
   const lg = await game(() => document.querySelectorAll('.map-legend .sym').length);
   await page.screenshot({ path: join(shots, '08c-legend.png') });
   await page.locator('.map-legend [data-act="maplegend"]').click();
-  check('filter and legend work', f1 === (OPEN ? '0/13' : '0/5') && f2 === 4 && lg >= 12 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
-  const states = OPEN && await game(() => {
+  check('filter and legend work', f1 === '0/13' && f2 === 4 && lg >= 12 && (await game(() => document.querySelector('.map-legend').hidden)), `${f1}, ${f2}, ${lg} in the legend`);
+  const states = await game(() => {
     const M = __game.missions;
     const keep = M.records;
     const out = [M.state('race')];
@@ -348,7 +347,7 @@ try {
     M.refreshMarkers();
     return out.join();
   });
-  if (OPEN) check('a mission is ready, done or active on the map', states === 'ready,done,active', states);
+  check('a mission is ready, done or active on the map', states === 'ready,done,active', states);
   await page.locator('[data-act="back"]').click();
   await sleep(1500);
   const route = await game(() => (__game.route ? __game.route.length : 0));
@@ -443,8 +442,6 @@ try {
   await waitFor(() => __game.respawnTimer <= 0 && __game.police.stars === 0, 30000, 'respawn');
   check('player respawns at the police station with no stars', await game(() => __game.police.stars === 0 && __game.player.state === 'foot'));
 
-  // (The missions come back when they have been moved to the new streets.)
-  if (OPEN) {
   // ---- mission: walk into the race marker, open the briefing, start and win the race
   await game(() => {
     __game.debugTeleport(__game.missions.markers.race.x, __game.missions.markers.race.z);
@@ -621,7 +618,6 @@ try {
   });
   check('Shapour is caught on foot, handcuffed and put into the police car', caught.runs === 'run' && caught.gave === 'give' && caught.cuffs === 'cuffed' && caught.inCar && caught.wanted === 0, JSON.stringify(caught));
 
-  }
   // The forest at night: every beast turns up, one can be shot, a fire and the morning keep them off.
   const wild = await game(() => {
     const g = __game;
@@ -655,7 +651,6 @@ try {
   });
   check('beasts of the forest: all five turn up at night, can be killed, and are gone in the morning', wild.wolf >= 3 && wild.boar && wild.bear && wild.al && wild.div && wild.dead === 'dead' && wild.morning === 0, JSON.stringify(wild));
 
-  if (OPEN) {
   // The shop defence and the last night: people to fight, and somebody who gives up in the end.
   const fight = await game(() => {
     const g = __game;
@@ -692,7 +687,6 @@ try {
   });
   check('waves come and go, the boss gives up instead of dying, and nobody is left behind', fight.wave === 3 && fight.next === 4 && fight.alive && fight.over === 4 && fight.stars === 0 && fight.left === 0, JSON.stringify(fight));
 
-  }
   // ---- combat: punch a pedestrian, shoot with a pistol, buy a gun at the shop
   await game(() => __game.player.exitVehicle());
   await waitFor(() => __game.player.state === 'foot', 6000, 'foot');

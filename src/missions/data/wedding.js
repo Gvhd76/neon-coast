@@ -6,7 +6,7 @@
 
 export default {
   id: 'wedding',
-  rev: 1,
+  rev: 2,
   color: '#ff5fa8',
   name: { fa: 'ماشین عروس', en: 'Wedding Convoy' },
   line: { fa: 'کاروان عروسی را یکپارچه تا تالار ببر', en: 'Bring the wedding convoy to the hall in one piece' },
@@ -14,17 +14,17 @@ export default {
     fa: 'کنار کاروان بران. هر ماشینی که لای کاروان بیاید آن را از هم جدا می‌کند: کنارش بمان، بوق بزن یا هُلش بده تا برود.',
     en: 'Drive beside the convoy. Cars that push in tear it apart: stay at their side, use the horn or nudge them out.',
   },
-  start: [140, 150.6],
+  start: [-399, 251],
   giver: 'sohrab',
   brief: [
     ['sohrab', 'اوستا رحیم گفت فقط به تو اعتماد کنم. امشب عروسی من و گلناره، دختر اوستا.'],
     ['sohrab', 'آدم‌های شاپور گفتن نمی‌ذارن کاروان به تالار برسه، چون اوستا بهشون باج نداده.'],
     ['sohrab', 'تو ماشین پشتی بیا. هر کی خواست بین ما بیاد، ردش کن.'],
   ],
-  ride: { model: 'brawler', at: [140, 158], color: '#7a1622' },
+  ride: { model: 'brawler', at: [-402, 258], color: '#7a1622' },
 
-  // مسیر: چهارراه‌ها [x, z]؛ off = چند متر سمت راست وسط خیابان
-  tracks: [{ spec: [[150, 160], [-100, 160], [-100, -208], [92, -208], [92, -160], [500, -160], [500, -272], [455, -272]], off: 2.4 }],
+  // مسیر: از تعمیرگاه تا پای برج میلاد، و از آن‌جا تا تالار نزدیک تجریش
+  tracks: [{ spec: [{ via: [[-411, 288], [-391, -60], [-527, -121], [-634, -150], [-400, -172], [-312, -410]] }] }],
   convoy: {
     pace: 8, // سرعت ماشین عروس (متر بر ثانیه)
     cars: [
@@ -53,32 +53,32 @@ export default {
   stages: [
     { do: 'board', goal: { fa: 'سوار پهلوان شو؛ کاروان منتظر است', en: 'Get in the car behind the convoy' } },
     {
-      do: 'convoy', save: true, from: 46, to: 462, stop: true, place: 'pier',
+      do: 'convoy', save: true, from: 70, to: 560, stop: true, place: 'milad',
       goal: { fa: 'کاروان را تا {place} همراهی کن', en: 'Stay with the convoy to {place}' },
       // at: وقتی ماشین عروس به این‌جای مسیر رسید (متر)؛ gap: بین کدام دو ماشین (۰ = پشت ماشین عروس)
       pests: [
-        { at: 120, gap: 2, model: 'sable', color: '#1b1c20' },
-        { at: 285, gap: 0, model: 'vortex', color: '#4a0f16' },
+        { at: 150, gap: 2, model: 'sable', color: '#1b1c20' },
+        { at: 330, gap: 0, model: 'vortex', color: '#4a0f16' },
       ],
-      ride: [[5, 'sohrab', 'بوق بزن همه بفهمن عروسیه!'], [30, 'golnar', 'بابام گفت کنار دریا عکس بگیریم. چند دقیقه بیشتر نیست.']],
+      ride: [[5, 'sohrab', 'بوق بزن همه بفهمن عروسیه!'], [30, 'golnar', 'بابام گفت پای برج میلاد عکس بگیریم. چند دقیقه بیشتر نیست.']],
       say: [['golnar', 'یه عکس با غروب… خب، بریم که مهمون‌ها منتظرن.']],
     },
     {
-      do: 'convoy', save: true, from: 462, to: 880, pause: 6, shop: 'fa_gol',
+      do: 'convoy', save: true, from: 560, to: 860, pause: 6, place: 'hall',
       goal: { fa: 'کاروان را به سمت تالار همراهی کن', en: 'On to the hall, together' },
       pests: [
-        { at: 545, gap: 1, model: 'sable', color: '#1b1c20' },
-        { at: 700, gap: 0, model: 'tidal', color: '#26282d' },
+        { at: 640, gap: 1, model: 'sable', color: '#1b1c20' },
+        { at: 745, gap: 0, model: 'tidal', color: '#26282d' },
       ],
       ride: [[26, 'sohrab', 'اون شاسی‌بلنده! مال آدم‌های شاپوره.']],
     },
     {
-      do: 'convoy', save: true, from: 880, to: 1392, pause: 0.1, stop: true, place: 'hall',
+      do: 'convoy', save: true, from: 860, to: 1225, pause: 0.1, stop: true, place: 'hall',
       goal: { fa: 'کاروان را به {place} برسان', en: 'Bring them to {place}' },
       pests: [
-        { at: 950, gap: 1, model: 'vortex', color: '#4a0f16' },
-        { at: 1060, gap: 2, model: 'sable', color: '#1b1c20' },
-        { at: 1190, gap: 0, model: 'tidal', color: '#26282d' },
+        { at: 920, gap: 1, model: 'vortex', color: '#4a0f16' },
+        { at: 1010, gap: 2, model: 'sable', color: '#1b1c20' },
+        { at: 1110, gap: 0, model: 'tidal', color: '#26282d' },
       ],
       ride: [[12, 'golnar', 'چراغ‌های تالار رو می‌بینم! یه کم دیگه.']],
     },

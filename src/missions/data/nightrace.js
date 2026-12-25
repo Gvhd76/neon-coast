@@ -5,7 +5,7 @@
 
 export default {
   id: 'nightrace',
-  rev: 1,
+  rev: 2,
   color: '#e8ecf2',
   after: 'stolen',
   night: true, // فقط شب‌ها؛ در پنجره‌ی شروع می‌شود تا شب صبر کرد
@@ -16,17 +16,17 @@ export default {
     fa: 'سیامک تمیز می‌راند، کامی به بدنه می‌زند و بهزاد دیوانه‌وار گاز می‌دهد. وسط مسابقه پلیس می‌رسد؛ توقف نکن. اگر خیلی عقب بمانی باخته‌ای.',
     en: 'One drives clean, one drives dirty and one drives mad. The police turn up half-way: do not stop. Fall too far behind and you have lost.',
   },
-  start: [-112, -226],
+  start: [-391, 87.6],
   giver: 'siamak',
   brief: [
     ['siamak', 'پس راننده‌ی جدید تویی؟ شاپور می‌خواد ببینه چند مرده حلاجی.'],
-    ['siamak', 'از بلوار ساحلی تا میدون آزادی و برگشت. قانون نداره؛ هر کی جا بمونه باخته.'],
+    ['siamak', 'از خیابون انقلاب تا میدون آزادی، شمیران و برگشت. قانون نداره؛ هر کی جا بمونه باخته.'],
     ['siamak', 'اوستا رحیم این گردباد رو برات کوک کرده؟ دستش درد نکنه.'],
   ],
-  ride: { model: 'vortex', at: [-104, -238], color: '#f2f4f7' },
+  ride: { model: 'vortex', at: [-388, 93], color: '#f2f4f7' },
 
-  tracks: [{ spec: [[-100, -240], [-100, 336], [352, 336], [352, 60], { ring: [0.75, 1.5] }, [200, -32], [208, -32], [208, 160], [500, 160], [500, -272], [92, -272], [92, -160], [-100, -160], [-100, -20]] }],
-  finish: 3500,
+  tracks: [{ spec: [{ via: [[-380, 99], [-650, 24], [-689, 0], [-711, -150], [-500, -176], [-335, -290], [-200, -493], [-61, -400], [-135, 150], [-132, 350], [-300, 386], [-486, 300], [-502, 150], [-430, 105], [-300, 105], [-200, 100]] }] }],
+  finish: 3080,
   // lat: چسبندگی در پیچ، brake: قدرت ترمز، side: چند متر سمت چپ خط، ram: به بدنه می‌زند، wild: گاهی خطا می‌کند
   rivals: [
     { who: 'siamak', model: 'sable', color: '#3fa7ff', lat: 7, brake: 6, top: 23.5, side: 0 },
@@ -45,12 +45,12 @@ export default {
   stages: [
     { do: 'board', goal: { fa: 'سوار گردباد شو و سر خط بمان', en: 'Get in the car on the starting line' } },
     {
-      do: 'race', save: true, from: 0, to: 1960,
+      do: 'race', save: true, from: 0, to: 1500,
       goal: { fa: 'از دروازه‌ها رد شو و جلو بزن', en: 'Through the gates, past the others' },
       ride: [[14, 'kami', 'برو کنار، بچه‌سوسول!'], [45, 'siamak', 'بد نیستی. ولی پیچ‌ها رو باید نرم‌تر بگیری.']],
     },
     {
-      do: 'race', save: true, from: 1960, to: 3500,
+      do: 'race', save: true, from: 1500, to: 3080,
       goal: { fa: 'تا خط پایان جلو بزن', en: 'On to the finish' },
       police: 2, // ستاره‌های تعقیب وقتی پلیس می‌رسد
       raid: [['behzad', 'پلیس! پلیس! هیچ‌کی وای‌نسته!']],

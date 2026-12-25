@@ -17,7 +17,7 @@ import { Lines } from '../ai/Mind.js';
 import { STEPS } from './steps.js';
 import { Actor } from './Actor.js';
 import { standSpot } from './stops.js';
-import { JOBS, MISSIONS_OPEN, POLICE, REWARDS, STORY, VEST, VOICE } from '../config/tuning.js';
+import { JOBS, POLICE, REWARDS, STORY, VEST, VOICE } from '../config/tuning.js';
 import { BEAST_NAMES, PEOPLE, PLACES, STREETS } from '../config/names.js';
 
 addStrings('en', {
@@ -30,8 +30,8 @@ addStrings('en', {
   m_delivery_s: 'Parcels, one van, not much time',
   m_delivery_r: 'Up to {a} + time bonus',
   m_timed: 'Sunset Rush',
-  m_timed_d: 'Checkpoint sprint down the coast road and over the canal bridges. Each gate adds a few seconds — keep the clock alive.',
-  m_timed_s: 'A sprint against the clock along the sea',
+  m_timed_d: 'Checkpoint sprint round the bazaar: Navvab, Molavi, Rey and Jomhuri. Each gate adds a few seconds — keep the clock alive.',
+  m_timed_s: 'A sprint against the clock round the bazaar',
   m_timed_r: 'Gold {a} · Silver {b} · Bronze {c}',
   m_heat: 'Hot Pursuit',
   m_heat_d: 'Start with wanted stars outside the police station. Grab the car and lose the cops before time runs out.',
@@ -188,7 +188,6 @@ addStrings('en', {
   objItIsOver: 'It is over',
   objStayWithHim: 'Do not leave Shapour behind',
   lockedAfter: 'After “{m}”',
-  moving: 'The missions are moving to the new streets of Tehran and open again soon. Until then the jobs on the phone are there for you.',
   storyTitle: 'The story of Shapour',
   jobsTitle: 'Jobs and races',
   chapterOf: 'Chapter {n} of {of}',
@@ -211,16 +210,16 @@ addStrings('en', {
 });
 addStrings('fa', {
   m_race: 'مسابقه نئون',
-  m_race_d: `مسابقه خیابانی دور شهر با سه راننده محلی، از میان ${PLACES.circle}. از همه ایست‌ها رد شو و جزو سه نفر اول باش.`,
+  m_race_d: `مسابقهٔ خیابانی با سه رانندهٔ محلی: از هفت‌تیر و ${STREETS.karimkhan} تا چمران، همت و برگشت. از همه ایست‌ها رد شو و جزو سه نفر اول باش.`,
   m_race_s: 'از سه راننده‌ی محلی دور شهر جلو بزن',
   m_race_r: 'اول {a} · دوم {b} · سوم {c}',
-  m_delivery: 'پیک ساحلی',
+  m_delivery: 'پیک شهری',
   m_delivery_d: 'با ون پست بسته‌ها را قبل از تمام شدن وقت در شهر تحویل بده. هر ضربه به بار آسیب می‌زند و دستمزد را کم می‌کند.',
   m_delivery_s: 'بسته‌ها را با ون به‌موقع و سالم برسان',
   m_delivery_r: 'تا {a} + جایزه زمان',
   m_timed: 'شتاب غروب',
-  m_timed_d: `مسابقه با زمان در ${STREETS.ocean}، از روی پل‌های ${PLACES.canal} و دور ${PLACES.circle}. هر دروازه چند ثانیه وقت اضافه می‌دهد.`,
-  m_timed_s: 'کنار ساحل از زمان جلو بزن',
+  m_timed_d: `مسابقه با زمان دور بازار: از ${STREETS.navvab} تا ${STREETS.molavi}، ${STREETS.rey} و ${STREETS.jomhuri}. هر دروازه چند ثانیه وقت اضافه می‌دهد.`,
+  m_timed_s: 'دور بازار از زمان جلو بزن',
   m_timed_r: 'طلا {a} · نقره {b} · برنز {c}',
   m_heat: 'تعقیب داغ',
   m_heat_d: `تحت تعقیب، جلوی ${PLACES.police} شروع کن. ماشین را بردار و پیش از تمام شدن وقت پلیس را گم کن.`,
@@ -377,7 +376,6 @@ addStrings('fa', {
   objItIsOver: 'تمام شد',
   objStayWithHim: 'شاپور را تنها نگذار',
   lockedAfter: 'بعد از «{m}»',
-  moving: 'مأموریت‌ها دارند به خیابان‌های جدید تهران می‌آیند و به‌زودی باز می‌شوند. تا آن موقع کارهای داخل موبایل (تاکسی، وانت‌بار و پیک) باز است.',
   storyTitle: 'داستان شاپور',
   jobsTitle: 'شغل‌ها و مسابقه‌ها',
   chapterOf: 'فصل {n} از {of}',
@@ -512,7 +510,6 @@ export class MissionSystem {
   /** 'locked' (a chapter that has not appeared yet), 'ready', 'active' or 'done' (a job: every level). */
   state(id) {
     if (this.activeId === id) return 'active';
-    if (!MISSIONS_OPEN) return 'locked';
     const { job, after } = MISSIONS[id];
     if (job) return this.levelsWon(id) >= JOBS.levels ? 'done' : 'ready';
     if (this.records[id]?.done) return 'done';
@@ -738,7 +735,7 @@ export class MissionSystem {
       const status = this.state(id) === 'ready' ? t(`m_${id}_s`) : `${times(rec)}${rec?.best ? ' · ' + t('bestRecord') + ' ' + formatTime(rec.best) : ''}`;
       return row(id, `${num(CHAPTERS.indexOf(id) + 1)}. ${t('m_' + id)}${rec?.stars ? starsHTML(rec.stars) : ''}`, status);
     });
-    if (later.length && MISSIONS_OPEN) {
+    if (later.length) {
       const [id] = later;
       const more = later.length > 1 ? ` · ${t('moreChapters', { n: num(later.length - 1) })}` : '';
       story.push(row(id, `${num(CHAPTERS.indexOf(id) + 1)}. …`, `${t('lockedAfter', { m: t('m_' + MISSIONS[id].after) })}${more}`));
@@ -749,7 +746,7 @@ export class MissionSystem {
       const n = this.nextLevel(id);
       return row(id, t('m_' + id) + pips, won >= JOBS.levels ? t('levelsDone') : `${t('levelN', { n: num(n) })}: ${rewardText(id, n)}`);
     });
-    const rows = !MISSIONS_OPEN ? `<p class="mnote">${t('moving')}</p>` : `<h4>${t('storyTitle')}</h4>${story.join('')}<h4>${t('jobsTitle')}</h4>${jobs.join('')}`;
+    const rows = `<h4>${t('storyTitle')}</h4>${story.join('')}<h4>${t('jobsTitle')}</h4>${jobs.join('')}`;
     const abort = this.active ? `<button class="mbtn danger small" data-act="mabort">${t('missionAbort')}</button>` : '';
     return `
       <div class="screen screen-missions">
@@ -814,7 +811,6 @@ export class MissionSystem {
   /** From the test menu, wherever the game is: a mission from the given stage, or straight to its end. */
   test(id, stage = 0, end = '', level = this.nextLevel(id)) {
     const g = this.game;
-    if (!MISSIONS_OPEN) return;
     g.range.leave();
     if (g.state === 'menu') g.startGame(g.save.hasSave());
     else g.resume();
