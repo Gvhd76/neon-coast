@@ -247,7 +247,7 @@ export class TrafficSystem {
     const wait = gone ? (o === this.game.player.vehicle ? ai.patience : 0.6 + ai.patience * 0.12) : ai.patience * 0.7;
     if (ai.blockT < wait || ob.gap > 24) return null;
     // Not just before the lights, unless the way is really blocked.
-    if (slow && (stopIn < 32 || ai.mood === 'timid')) return null;
+    if (slow && (stopIn < 45 || ai.mood === 'timid')) return null;
     if (gone && ob.gap < 3.4 && v.speed < 1) {
       // Too close to swing out: a little backwards first, when there is room.
       if (ai.reverseT <= 0 && !(ai.backT > 0) && sideFree(v, 0, this.game.vehicles.list, 0, 4.5, o)) {
@@ -416,11 +416,13 @@ export class TrafficSystem {
     for (let k = f.i; k < Math.min(P.length, f.i + 10); k++) {
       const p = P[k];
       if (p.turn && k === f.i) desired = Math.min(desired, 7.5);
-      if (!p.stop) continue;
+      if (!p.stop && !p.turn) continue;
       const d = Math.hypot(p.x - v.x, p.z - v.z);
+      if (p.turn) stopIn = Math.min(stopIn, d); // (for overtaking: not into a bend)
+      if (!p.stop) continue;
       if (d > 45) break;
       const node = p.stop.node;
-      stopIn = d;
+      stopIn = Math.min(stopIn, d);
       let stop = false;
       if (node.signal) {
         const st = R.signalFor(node, p.stop.dir, this.clock);

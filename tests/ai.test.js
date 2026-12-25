@@ -129,3 +129,21 @@ test('emergency braking: sees who runs into the way', () => {
 test('the day is covered hour by hour', () => {
   for (let h = 0; h < 24; h += 0.25) assert.equal(AI.day.filter((d) => h >= d.from && h < d.to).length, 1);
 });
+
+test('a rider who keeps right of the lane stays beside it on a long straight', async () => {
+  const { PathFollower, steerTo } = await import('../src/ai/Driver.js');
+  const f = new PathFollower();
+  f.set([{ x: 0, z: 0 }, { x: 0, z: 300 }]);
+  const v = { x: 0, z: 0, h: 0, forward: 13 };
+  let off = 0;
+  for (let t = 0; t < 20; t += 1 / 60) {
+    f.advance(v);
+    const la = f.lookahead(v, 10, {});
+    const s = steerTo(v, la.x - Math.cos(v.h) * 0.8, la.z + Math.sin(v.h) * 0.8);
+    v.h -= s * 0.6 / 60;
+    v.x += (Math.sin(v.h) * 13) / 60;
+    v.z += (Math.cos(v.h) * 13) / 60;
+    off = Math.max(off, Math.abs(v.x));
+  }
+  assert.ok(off < 1.5, `${off.toFixed(1)} m beside the lane`);
+});

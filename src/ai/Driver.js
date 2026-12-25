@@ -1,5 +1,7 @@
 import { clamp, wrapAngle } from '../core/math.js';
 
+const STRAIGHT = 14; // m
+
 /**
  * Low-level driving skills shared by traffic, police and racers: follow a polyline with
  * pure pursuit, hold a target speed, and keep distance from whatever is ahead.
@@ -35,17 +37,32 @@ export class PathFollower {
       else break;
     }
     if (this.i > 24) {
-      this.pts.splice(0, this.i);
-      this.i = 0;
+      // (The one just passed stays: the lane runs from it to the next.)
+      this.pts.splice(0, this.i - 1);
+      this.i = 1;
     }
     return P.length - this.i;
   }
 
-  /** Point `dist` metres ahead along the remaining path (from the car's position). */
+  /** Point `dist` metres ahead along the remaining path (from the car's position, on a straight from beside it). */
   lookahead(v, dist, out) {
     const P = this.pts;
     let px = v.x;
     let pz = v.z;
+    const a = P[this.i - 1];
+    const b = P[this.i];
+    if (a && b) {
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const l = Math.hypot(dx, dz);
+      const k = l > STRAIGHT ? ((px - a.x) * dx + (pz - a.z) * dz) / (l * l) : -1;
+      // Without this the car would only aim at the far end, and one that keeps to a side would drift off the road.
+      if (k > 0 && k < 1) {
+        const x = a.x + dx * k;
+        const z = a.z + dz * k;
+        if (Math.hypot(x - px, z - pz) < 6) (px = x), (pz = z);
+      }
+    }
     let left = dist;
     for (let k = this.i; k < P.length; k++) {
       const dx = P[k].x - px;
