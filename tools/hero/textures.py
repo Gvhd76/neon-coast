@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out')
 SIZE = 2048
 rng = np.random.default_rng(7)
+MUSCLE = 1.9  # how deep the muscles are cut (1.32 and before: 1)
 
 
 # ----------------------------------------------------------------------------------------- noise
@@ -197,7 +198,7 @@ class Painter:
             # Brow arch over each eye: inner end low, thicker, tail thinner and lower.
             u = (x - 0.012) / 0.05
             arch = 0.0215 + 0.006 * np.sin(np.clip(u, 0, 1) * np.pi * 0.9) - 0.006 * np.clip(u - 0.75, 0, 1) * 4
-            thick = 0.0054 - 0.0024 * np.clip(u, 0, 1)
+            thick = 0.0046 - 0.0024 * np.clip(u, 0, 1) - 0.0008 * (1 - sstep(0.0, 0.2, u))
             d = np.abs(y - arch) / thick
             out = out + (1 - sstep(0.6, 1.1, d)) * sstep(-0.06, 0.14, u) * (1 - sstep(0.95, 1.08, u)) * sstep(0.0, 0.02, z + 0.01)
         return np.clip(out, 0, 1) * np.clip(self.g['head'], 0, 1)
@@ -230,12 +231,30 @@ class Painter:
         for e in (self.eyeL, self.eyeR):
             d = np.linalg.norm((P - e) * [1, 1.3, 1], axis=-1)
             k = np.exp(-(d / 0.024) ** 2) * head
-            col *= (1 - 0.04 * k)[..., None]
+            col *= (1 - 0.05 * k)[..., None]
             col[..., 2] *= 1 + 0.04 * k
+            # The lash line, and the fold of the lid over it.
+            sx = np.sign(e[0])
+            u = (P[..., 0] - e[0]) * sx
+            for dy, w, a in ((0.0052, 0.0011, 0.45), (0.0105, 0.0014, 0.13), (-0.0062, 0.0011, 0.15)):
+                line = e[1] + dy * (1 - (np.clip(u + 0.001, -0.016, 0.018) / 0.0185) ** 2) - 0.0012
+                m = np.exp(-((P[..., 1] - line) / w) ** 2) * (1 - sstep(0.012, 0.0175, np.abs(u + 0.001))) * (P[..., 2] > e[2]) * head
+                col *= (1 - a * m)[..., None]
+            # Tired skin under the eye, a hollow under the cheekbone.
+            m = np.exp(-(u / 0.015) ** 2 - ((P[..., 1] - e[1] + 0.0165) / 0.0055) ** 2) * (P[..., 2] > e[2]) * head
+            col = col * (1 - m[..., None] * np.array([0.05, 0.06, 0.04]))
+            m = np.exp(-((u - 0.026) / 0.016) ** 2 - ((P[..., 1] - e[1] + 0.05 - (u - 0.026) * 0.45) / 0.011) ** 2) * head
+            col *= (1 - 0.12 * m)[..., None]
         # Lips.
         lip = self.lip_mask()
-        lipc = np.array([136, 82, 68]) / 255 * (1 + 0.06 * fbm(P, 120, 2, 21))[..., None]
-        col = col * (1 - lip[..., None] * 0.55) + lipc * lip[..., None] * 0.55
+        lipc = np.array([134, 84, 70]) / 255 * (1 + 0.06 * fbm(P, 120, 2, 21))[..., None]
+        col = col * (1 - lip[..., None] * 0.42) + lipc * lip[..., None] * 0.42
+        qm = P - self.mouth
+        # (Drier and darker than a painted mouth; the line between the lips, the shade under them.)
+        col *= (1 - lip * 0.14)[..., None]
+        for dy, w, a in ((0.0004, 0.0011, 0.42), (-0.0125, 0.0035, 0.16)):
+            m = np.exp(-((qm[..., 1] - dy - 6 * qm[..., 0] ** 2) / w) ** 2) * (1 - sstep(0.018, 0.027, np.abs(qm[..., 0]))) * sstep(-0.02, -0.005, qm[..., 2]) * head
+            col *= (1 - a * m)[..., None]
         # Knuckles, elbows and knees a touch darker and redder; palms and soles paler.
         hand = np.clip(self.g['hand'], 0, 1)
         knuck = hand * sstep(0.3, 0.9, vnoise(P, 90, 31) * 0.5 + 0.5) * 0.3
@@ -283,8 +302,13 @@ class Painter:
         if hair is not None:
             hc = np.array([38, 27, 20]) / 255
             col = col * (1 - hair[..., None] * 0.7) + hc * hair[..., None] * 0.7
+        # The valleys between the muscles are darker and redder, the crests a touch lighter.
+        if getattr(self, 'muscle', None) is not None:
+            lo = sstep(0.0004, 0.0045, -self.muscle)
+            hi = np.clip(self.muscle / 0.004, 0, 1)
+            col *= 1 - lo[..., None] * np.array([0.15, 0.18, 0.19]) + hi[..., None] * 0.06
         # Ambient occlusion in the folds.
-        col *= (0.66 + 0.34 * ao)[..., None]
+        col *= (0.6 + 0.4 * ao)[..., None]
         return np.clip(col, 0, 1)
 
     def nipple(self, sg):
@@ -378,7 +402,7 @@ class Painter:
             c0 = self.JT[B['clavL' if sg > 0 else 'clavR']]
             d, t = seg_dist(P, c0 + [sg * 0.018, 0.008, 0.035], c0 + [sg * 0.14, 0.02, 0.0])
             H += 0.0012 * np.exp(-(d / 0.007) ** 2) * front
-            H += -0.0008 * np.exp(-((d - 0.012) / 0.005) ** 2) * front * (y < c0[1] + 0.01)
+            H += -0.0008 * np.exp(-((d - 0.012) / 0.005) ** 2) * front * (1 - sstep(c0[1] - 0.004, c0[1] + 0.022, y))
         # Deltoid separation from the chest and arm; biceps/triceps groove.
         for sg, side in ((1, 'L'), (-1, 'R')):
             sh = self.JT[B['upperArm' + side]]
@@ -401,13 +425,23 @@ class Painter:
             H += g * fa
         # Back: spine furrow between the erectors, scapula edges, lats.
         bk = torso * back
-        H += -0.0022 * np.exp(-(x / 0.008) ** 2) * sstep(0.98, 1.05, y) * (1 - sstep(1.42, 1.48, y)) * bk
+        H += -0.0014 * np.exp(-(x / 0.011) ** 2) * sstep(0.98, 1.05, y) * (1 - sstep(1.42, 1.48, y)) * bk
         H += 0.0012 * np.exp(-((ax - 0.03) / 0.01) ** 2) * sstep(0.98, 1.05, y) * (1 - sstep(1.3, 1.4, y)) * bk
         for sg in (1, -1):
             g, _ = groove(P, [[sg * 0.06, 1.42, -0.1], [sg * 0.07, 1.33, -0.11], [sg * 0.1, 1.27, -0.1], [sg * 0.14, 1.3, -0.08]], 0.007, 0.0016)
             H += g * bk
             g, _ = groove(P, [[sg * 0.15, 1.3, -0.06], [sg * 0.13, 1.18, -0.06], [sg * 0.1, 1.08, -0.06]], 0.008, 0.0012)
             H += g * bk
+        # Obliques: three slanting bands that slot into the ribs, and the edge of the rib cage.
+        for sg in (1, -1):
+            for k in range(3):
+                a, b = [sg * 0.142, 1.165 - 0.036 * k, 0.03], [sg * 0.098, 1.12 - 0.036 * k, 0.09]
+                g, _ = groove(P, [a, b], 0.006, 0.0011)
+                H += g * torso * (np.sign(x) == sg)
+            g, _ = groove(P, [[sg * 0.012, 1.268, 0.13], [sg * 0.06, 1.225, 0.12], [sg * 0.115, 1.175, 0.08]], 0.009, 0.0009)
+            H += g * abz
+        H *= MUSCLE
+        self.muscle = H.copy()
         # Neck: sternocleidomastoid ridges and the Adam's apple.
         neck = np.clip(self.g['neck'] + self.g['head'] * 0.3, 0, 1)
         for sg in (1, -1):
@@ -434,12 +468,12 @@ class Painter:
             H += -0.00035 * fl * head * sstep(0.05, 0.08, q[..., 2])
         # Knuckle creases and finger joint lines.
         hand = np.clip(self.g['hand'], 0, 1)
-        H += -0.0004 * np.clip(np.abs(vnoise(P, 220, 51)) < 0.08, 0, 1) * hand
+        H += -0.0001 * np.clip(np.abs(vnoise(P, 220, 51)) < 0.08, 0, 1) * hand
         # Veins raised.
-        H += 0.0009 * self.veins()[0]
+        H += 0.0012 * self.veins()[0]
         # Pores and fine skin texture everywhere; finer, denser on the face.
         pore = vnoise(P, 1400, 61)
-        H += -0.00012 * sstep(0.35, 0.8, pore) * (1 + 0.6 * head)
+        H += -0.00012 * sstep(0.35, 0.8, pore) * (1 - 0.35 * head)
         H += 0.00006 * fbm(P, 600, 2, 71)
         # Lip vertical lines.
         lip = self.lip_mask()
@@ -564,6 +598,10 @@ def main():
     # AO per vertex, interpolated into the texture.
     ao_v = vertex_ao(ctx['pos'], ctx['nrm'], ctx['tris'])
     np.save(os.path.join(OUT, 'ao_v.npy'), ao_v)
+    from face import paint
+    from multiprocessing import Process
+    face = Process(target=paint, args=(ctx, ao_v))  # (the face map has nothing to do with the body's)
+    face.start()
     vt, ttris, tris = ctx['vt'], ctx['ttris'], ctx['tris']
     px = np.stack([vt[ttris][..., 0] * SIZE, (1 - vt[ttris][..., 1]) * SIZE], axis=-1)
     ao, _, _ = raster(px, ao_v[tris][..., None], SIZE)
@@ -571,29 +609,32 @@ def main():
     ao[~mask] = 1
     hair = body_hair(pt, M)
     Image.fromarray((hair * 255).astype(np.uint8)).save(os.path.join(OUT, 'tex', 'body_hair.png'))
+    H = pt.relief()
     col = pt.albedo(ao, hair)
     col, _ = dilate(col.astype(np.float32), mask, 12)
     Image.fromarray((col * 255).astype(np.uint8)).save(os.path.join(OUT, 'tex', 'skin_albedo.png'))
-    H = pt.relief()
+    # (The relief goes on past the edge of each piece: dropping to nothing there drew the seams on the skin.)
     H[~mask] = 0
+    H = dilate(H[..., None].astype(np.float32), mask, 3)[0][..., 0]
     n = height_to_normal(H, M)
     n[~mask] = [0, 0, 1]
     n, _ = dilate(n.astype(np.float32), mask, 12)
     Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)).save(os.path.join(OUT, 'tex', 'skin_normal.png'))
     # Roughness: oilier T-zone and lips, drier palms and elbows.
-    rough = 0.58 + 0.04 * fbm(pt.P, 40, 2, 81)
+    rough = 0.52 + 0.05 * fbm(pt.P, 40, 2, 81) + 0.05 * np.clip(-pt.muscle / 0.003, 0, 1)
     q = pt.head_local()
     tz = np.clip(pt.g['head'], 0, 1) * (np.exp(-(q[..., 0] / 0.02) ** 2) * sstep(-0.04, 0.0, q[..., 1]) + np.exp(-(np.linalg.norm(pt.P - pt.nose - [0, 0.015, 0.01], axis=-1) / 0.015) ** 2))
     rough -= 0.12 * np.clip(tz, 0, 1)
-    rough -= 0.15 * pt.lip_mask()
+    rough -= 0.05 * pt.lip_mask()
     rough += 0.15 * pt.beard_mask() + 0.2 * pt.scalp_mask()
     rough = np.clip(rough, 0.3, 0.9)
     rough[~mask] = 0.6
     r3 = np.stack([ao, rough, np.zeros_like(rough)], axis=-1).astype(np.float32)
     r3, _ = dilate(r3, mask, 12)
     Image.fromarray((r3 * 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, 'tex', 'skin_orm.png'))
-    from face import paint
-    paint(ctx, ao_v)
+    face.join()
+    if face.exitcode:
+        raise SystemExit('the face map failed')
     print('textures written')
 
 

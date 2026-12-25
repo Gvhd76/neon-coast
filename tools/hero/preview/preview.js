@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadHeroAsset, createHeroMesh, heroMaterials } from '../../../src/entities/HeroModel.js';
 import { PLAYER_LOOK } from '../../../src/entities/CharacterModel.js';
+import { HERO_FACE, MOVES } from '../../../src/entities/HeroFace.js';
 import { CharacterAnimator } from '../../../src/entities/CharacterAnimator.js';
 
 const q = new URLSearchParams(location.search);
@@ -17,6 +18,7 @@ renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.style.margin = 0;
+document.body.style.background = q.get('page') || '#2a1e16';
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(q.get('bg') || '#8a96a3');
@@ -58,14 +60,22 @@ const st = { mode: 'locomotion', speed: { idle: 0, walk: 1.6, run: 4.5, sprint: 
 const T = +(q.get('t') || 1.2);
 for (let k = 0; k < Math.round(T / 0.05); k++) anim.update(0.05, st);
 group.updateMatrixWorld(true);
+// strip=<n>: n moments of a movement side by side (step=<s> between them), the character really walking
+// (its feet are pinned to the ground); state=<json> is merged into the animation state.
+// moves=<json {blink: 1, ...}>, gaze=<x,y>: the face held like that.
+for (const [n, v] of Object.entries(JSON.parse(q.get('moves') || '{}'))) HERO_FACE.moves.value[MOVES.indexOf(n)] = v;
+if (q.get('gaze')) HERO_FACE.gaze.value.fromArray(q.get('gaze').split(',').map(Number));
+const strip = +(q.get('strip') || 0);
+const owner = { x: 0, z: 0, heading: 0 };
 const views = {
+  wide: [[1.6, 1.3, 5.2], [0, 0.95, 0], 28],
   front: [[0, 1.0, 3.6], [0, 0.93, 0], 32],
   back: [[0, 1.05, -3.6], [0, 0.93, 0], 32],
   side: [[3.6, 1.0, 0], [0, 0.93, 0], 32],
   t34: [[2.4, 1.2, 2.6], [0, 0.98, 0], 32],
   torso: [[0, 1.35, 1.7], [0, 1.22, 0], 34],
   waist: [[0.9, 1.15, -1.1], [0, 0.98, 0], 30],
-  face: [[0, 1.69, 0.62], [0, 1.67, 0], 30],
+  face: [[0, 1.7, 0.86], [0, 1.69, 0], 26],
   face34: [[0.36, 1.68, 0.52], [0, 1.64, 0.03], 30],
   profile: [[0.63, 1.66, 0.05], [0, 1.64, 0.03], 30],
   under: [[0.18, 1.45, 0.6], [0, 1.61, 0.03], 30],
@@ -80,7 +90,47 @@ const cam = new THREE.PerspectiveCamera(fov, W / H, 0.02, 50);
 const k = look.height || 1;
 cam.position.set(p[0], p[1] * k, p[2]);
 cam.lookAt(t[0], t[1] * k, t[2]);
-renderer.render(scene, cam);
+Object.assign(st, JSON.parse(q.get('state') || '{}'));
+if (q.get('state') && !strip) for (let k = 0; k < 90; k++) anim.update(1 / 60, st);
+group.updateMatrixWorld(true);
+if (strip) {
+  anim.owner = owner;
+  const step = +(q.get('step') || 0.1);
+  const turn = +(q.get('turn') || 0);
+  const w = Math.floor(W / strip);
+  cam.aspect = w / H;
+  cam.updateProjectionMatrix();
+  renderer.autoClear = false;
+  renderer.setScissorTest(true);
+  const run = (sec) => {
+    for (let k = 0; k < Math.round(sec * 60); k++) {
+      owner.heading += turn / 60;
+      owner.x += (Math.sin(owner.heading) * st.speed) / 60;
+      owner.z += (Math.cos(owner.heading) * st.speed) / 60;
+      group.position.set(owner.x, 0, owner.z);
+      group.rotation.y = owner.heading;
+      if (st.atk) st.atkT = (st.atkT || 0) + 1 / 60;
+      anim.update(1 / 60, st);
+    }
+    group.updateMatrixWorld(true);
+  };
+  run(+(q.get('lead') || 1.5));
+  if (q.get('fidget')) Object.assign(anim, { fidgetN: +q.get('fidget'), fidgetT: 0, fidgetOut: 1 }); // (one of FIDGETS)
+  for (let i = 0; i < strip; i++) {
+    if (i) run(step);
+    renderer.setViewport(i * w, 0, w, H);
+    renderer.setScissor(i * w, 0, w, H);
+    const o = new THREE.Vector3(p[0], p[1] * k, p[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), owner.heading);
+    cam.position.set(owner.x + o.x, o.y, owner.z + o.z);
+    cam.lookAt(owner.x, t[1] * k, owner.z);
+    sun.position.set(owner.x + 2.5, 4, owner.z + 3);
+    sun.target.position.set(owner.x, 0, owner.z);
+    sun.target.updateMatrixWorld();
+    ground.position.set(owner.x, 0, owner.z);
+    renderer.clear();
+    renderer.render(scene, cam);
+  }
+} else renderer.render(scene, cam);
 window.__info = { build: window.__buildMs, tris: mesh.geometry.index.count / 3, verts: mesh.geometry.attributes.position.count, groups: mesh.geometry.groups.map((g) => [g.materialIndex, g.count / 3]) };
 window.__ready = true;
 

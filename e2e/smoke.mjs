@@ -157,8 +157,8 @@ try {
     const p = v.doorStandPoint();
     __game.debugTeleport(p.x + (p.x - v.x) * 0.3, p.z + (p.z - v.z) * 0.3);
   });
-  await sleep(700);
-  const canEnter = await game(() => document.querySelector('.touch').classList.contains('can-enter'));
+  // (A fixed wait here failed now and then: the software renderer may need longer for the next picture.)
+  const canEnter = await waitFor(() => document.querySelector('.touch').classList.contains('can-enter'), 3000, 'enter button');
   const whyEnter = canEnter ? '' : await game(() => {
     const g = __game;
     const v = g.vehicles.list.find((c) => c.starter);
@@ -1618,6 +1618,50 @@ try {
     return { state: a.ctx.state, names: takes.size, played: a.samples.played - n, shots, flat, bare };
   });
   check('recorded sounds: steps, doors, crashes, fire and birds, with the recipes behind them', sounds.names >= 15 && sounds.played === 2 && sounds.shots === 2 && !sounds.flat.length && sounds.bare === true, JSON.stringify(sounds));
+
+  // The hero left alone: he blinks and does something now and then; a step breaks it off, a gun narrows his eyes.
+  const alive = await game(() => {
+    const ch = __game.player.ch;
+    if (!ch.mesh.userData.hero) return { plain: true };
+    const s = ch.animState;
+    const held = __game.combat.cur;
+    __game.combat.select('fist');
+    const was = { mode: s.mode, speed: s.speed, aim: s.aim, gesture: s.gesture };
+    const a = ch.anim;
+    const step = (sec, fn) => {
+      for (let t = 0; t < sec; t += 1 / 30) {
+        a.update(1 / 30, s);
+        fn?.();
+      }
+    };
+    Object.assign(s, { mode: 'locomotion', speed: 0, aim: false, gesture: null });
+    let blinks = 0;
+    let shut = false;
+    let did = 0;
+    let busy = false;
+    let bad = 0;
+    step(60, () => {
+      const lid = a.face.out[0] > 0.8;
+      if (lid && !shut) blinks++;
+      shut = lid;
+      if (a.fidgetT !== null && !busy) did++;
+      busy = a.fidgetT !== null;
+      if (a.cur.some((v) => !Number.isFinite(v))) bad++;
+    });
+    s.speed = 2;
+    step(1);
+    const broken = a.fidgetT === null;
+    s.speed = 0;
+    s.aim = true;
+    step(1);
+    const squint = +a.face.out[1].toFixed(2);
+    Object.assign(s, was);
+    a.planned = false;
+    const armed = !!a.weapon;
+    __game.combat.select(held);
+    return { blinks, did, broken, squint, bad, armed };
+  });
+  check('the hero is alive: he blinks, fidgets when left alone, narrows his eyes to aim', alive.plain || (alive.blinks >= 6 && !alive.armed && alive.did >= 2 && alive.broken && alive.squint > 0.4 && !alive.bad), JSON.stringify(alive));
 
   const perf = await game(() => ({ calls: __game.engine.info.calls, tris: __game.engine.info.triangles, fps: __game.hud.fps, geo: __game.engine.renderer.info.memory.geometries, tex: __game.engine.renderer.info.memory.textures }));
   console.log('render stats', JSON.stringify(perf));

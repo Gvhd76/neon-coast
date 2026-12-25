@@ -58,12 +58,41 @@ def atlas(seed=3):
                 wd = max(1, int(round(width * S * (1 - 0.55 * t))))
                 d.line([pts[i], pts[i + 1]], fill=(int(min(255, col[0])), int(min(255, col[1])), int(min(255, col[2])), a), width=wd)
 
+    def lock(x0, y0, w, h, n, curl):
+        """A tuft: loose dark hairs underneath, and over them a few locks, each of its own shade, whose
+        hairs draw together towards the tip. (Even hairs side by side blur into a flat shard.)"""
+        strands(x0, y0, w, h * 0.8, 34, curl, 0.9, 0.3, 0.2, dark=0.5)
+        order = r.permutation(n)
+        for j in order:
+            at = (j + 0.5 + r.normal(0, 0.25)) / n * w
+            size = 0.62 * w / n
+            tone = r.uniform(0.5, 1.2)
+            warm = np.array([20, 12, 6]) * r.uniform(0, 1)
+            L0 = h * r.uniform(0.6, 1.0) * (1 - 0.35 * abs(at / w - 0.5))
+            ph, wav, amp, drift = r.uniform(0, 6.28), r.uniform(0.6, 1.5), curl * w * r.uniform(0.4, 1.0), r.normal(0, 0.13) * w
+            for _ in range(11):
+                off = r.normal(0, 0.55) * size
+                L = L0 * r.uniform(0.72, 1.0)
+                up = r.uniform(0, 0.09) * h  # (they do not all start at one line)
+                base = np.clip(HAIR_RGB * tone * r.uniform(0.8, 1.22) + warm, 0, 255)
+                close = r.uniform(0.6, 0.95)
+                pts = []
+                for i in range(19):
+                    t = i / 18
+                    x = at + off * (1 - close * t ** 1.3) + amp * np.sin(ph + t * wav * 3.0) * t + drift * t * t
+                    pts.append(((x0 + np.clip(x, 1, w - 1)) * S, (y0 + 4 + up + t * max(L - up - 6, 4)) * S))
+                for i in range(18):
+                    t = i / 18
+                    c = np.clip(base * (0.55 + 0.7 * t), 0, 255)
+                    d.line([pts[i], pts[i + 1]], fill=(int(c[0]), int(c[1]), int(c[2]), int(255 * (1 - 0.5 * max(0, t - 0.7) / 0.3))),
+                           width=max(1, int(round(1.5 * S * (1 - 0.6 * t)))))
+
     for name, (x0, y0, w, h, n) in REG.items():
         sw = w / n
         for k in range(n):
             xx = x0 + k * sw
             if name == 'long':
-                strands(xx, y0, sw, h, 105, 0.1 + 0.05 * (k % 3), 1.0, 0.42, 0.13)
+                lock(xx, y0, sw, h, 5 + k % 3, 0.1 + 0.05 * (k % 3))
             elif name == 'brow':
                 strands(xx, y0, sw, h, 38, 0.1, 0.9, 0.55, 0.2, dark=0.85)
             else:
@@ -219,7 +248,8 @@ def build_cards(ctx, painter_cls, hat=False, seed=5):
 
     # An under layer lying close, a full layer, and loose locks that break the outline.
     layers = [(420, 0.010, 0.017, (0.045, 0.075), 0.15), (300, 0.014, 0.027, (0.055, 0.09), 0.3), (90, 0.016, 0.030, (0.05, 0.075), 0.5)]
-    roots_all = sample_region(pos, tris, np.clip(scalp - 0.35, 0, 1) * (pt.g['head'] > 0.5), 3000, rnd)
+    temple = np.clip((np.abs(pos[:, 0]) - 0.03) / 0.01, 0, 1) * np.clip((pos[:, 2] - hc[2] - 0.03) / 0.01, 0, 1)
+    roots_all = sample_region(pos, tris, np.clip(scalp - 0.35 - 0.6 * temple, 0, 1) * (pt.g['head'] > 0.5), 3000, rnd)
     for li, (cnt, h0, h1, (lmin, lmax), wild) in enumerate(layers):
         for root in roots_all[rnd.choice(len(roots_all), size=cnt, replace=False)]:
             q = root - hc
@@ -228,7 +258,12 @@ def build_cards(ctx, painter_cls, hat=False, seed=5):
                 continue
             if li == 2 and high < 0.35:
                 continue
-            L = rnd.uniform(lmin, lmax) * (0.38 + 0.62 * high)
+            # (At the temples a lock would lie across the skin.)
+            if q[2] > 0.035 and abs(q[0]) > 0.036:
+                L_ = 0.55
+            else:
+                L_ = 1.0
+            L = L_ * rnd.uniform(lmin, lmax) * (0.38 + 0.62 * high)
             vol = (0.3 + 0.7 * high) * (1 + 0.45 * np.clip(q[2] / 0.09, 0, 1) * high)
             hh0, hh1 = h0 * hatk * vol, h1 * hatk * vol
             lift = lambda t, a=hh0, b=hh1: 0.002 + (a + (b - a) * np.sin(min(1, t * 1.3) * np.pi / 2)) * min(1, 0.25 + t * 3) - 1.1 * (b - a) * max(0, t - 0.55)
@@ -340,14 +375,15 @@ def lashes(base, r, rt, face, surf):
 SHELL_TEX = 1024
 
 
-def shell_base(ctx, region, flow_fn, uv_fn, half, cell=0.0075):
+def shell_base(ctx, region, flow_fn, uv_fn, half, cell=0.0075, skull=False):
     """The region's triangles on the outside of the head, simplified by vertex clustering, laid out
     by direction (uv_fn) in the left (0) or right (1) half of the shell texture, with the flow of
     the strands and the mask rasterised in that layout."""
     from raster import raster
     from face import outer
     pos, nrm = ctx['pos'], ctx['nrm']
-    ok = outer(ctx)
+    # (Nothing lies under the scalp; and beside the ears the test would take the skull for an inside.)
+    ok = np.ones(len(pos), bool) if skull else outer(ctx)
     tris = ctx['tris']
     T = tris[(region[tris].max(axis=1) > 0.04) & ok[tris].all(1)]
     vi, inv = np.unique(T.reshape(-1), return_inverse=True)
@@ -404,7 +440,7 @@ def shell_texture(layouts, seed=9):
     S = SHELL_TEX
     r = np.random.default_rng(seed)
     out = []
-    for sb, density, lens, colr, streak in layouts:
+    for sb, density, lens, colr, streak, tufts in layouts:
         img = np.zeros((S, S, 4), np.float32)
         msk, tflow = sb['tmask'], sb['tflow']
         ys, xs = np.nonzero(msk > 0.05)
@@ -415,9 +451,15 @@ def shell_texture(layouts, seed=9):
         ys, xs, mv = ys[k][keep], xs[k][keep], mv[keep]
         n = len(ys)
         yy, xx = ys + r.random(n), xs + r.random(n)
+        # Short hair lies in tufts of its own shade: neighbours share it, or it all blurs to one colour.
+        tuft = np.zeros((S, S), np.float32)
+        for cell, amp in ((9, 0.6), (26, 0.5)):
+            g = r.random((S // cell + 2, S // cell + 2)).astype(np.float32)
+            tuft += amp * (np.asarray(Image.fromarray(g).resize((S, S), Image.BICUBIC)) - 0.5)
+        shade = 1 + tufts * tuft[ys, xs]
         L = r.uniform(lens[0], lens[1], n) * np.clip(mv * 1.05, 0.1, 1) ** 1.6
         for i in np.argsort(L):
-            c = np.array(colr) * r.uniform(0.55, 1.35)
+            c = np.array(colr) * r.uniform(0.6, 1.3) * shade[i]
             if r.random() < 0.05:
                 c = c + np.array([34, 23, 13]) * r.uniform(0.3, 1.0)
             fx, fy = tflow[int(ys[i]), int(xs[i])] + r.normal(0, 0.2, 2)

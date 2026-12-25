@@ -26,9 +26,9 @@ export function seatPose(k) {
 // (heels). tools/hero/preview.mjs with measure=seat prints these.
 const PTS = [
   // k, top, top's z, lowest, lowest's z
-  [0, 1.4, -0.01, 0.03, 0.636],
-  [0.5, 1.396, -0.109, 0.168, 0.733],
-  [1, 1.378, -0.206, 0.327, 0.798],
+  [0, 1.408, -0.025, 0.049, 0.652],
+  [0.5, 1.405, -0.079, 0.186, 0.749],
+  [1, 1.388, -0.176, 0.346, 0.814],
 ];
 
 /** Extent of the seated hero above and below the seat origin (metres), for lowness k. */

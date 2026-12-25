@@ -36,6 +36,12 @@ The site is rebuilt and updated automatically on every push to `main`
 > میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
 > بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
 >
+> **تازه‌های نسخهٔ ۱.۳۳:** قهرمان. هیکلش از نو تراشیده شد: سینه، سرشانه، شکم، پشت، بازو و ساعد حجم واقعی دارند و
+> با خم شدن آرنج جلوبازو جمع می‌شود. صورتش زنده است: پلک می‌زند، نگاهش جابه‌جا می‌شود، موقع نشانه‌گیری چشم تنگ
+> می‌کند، با ضربه درد می‌کشد و بعد از دوِ سریع نفس‌نفس می‌زند. مو، ابرو، چشم و لب هم بهتر شد. ایستادنش وزن دارد،
+> دست‌ها و انگشت‌ها آزاد آویزان‌اند و اگر بیکار بماند شانه و گردنش را نرم می‌کند، مشتش را باز و بسته می‌کند یا
+> ساعتش را می‌بیند. عددها در `FACE` در `src/config/tuning.js` و حرکت‌ها در `src/entities/Motion.js` است.
+>
 > **تازه‌های نسخهٔ ۱.۳۲:** نور و صدا. شب‌ها چراغ خیابان، نئون، ویترین، چراغ ماشین، آژیر پلیس، آتش و نورافکن
 > هلی‌کوپتر واقعاً آدم‌ها، ماشین‌ها و دیوارهای اطراف را روشن می‌کنند و چراغ شکسته خاموش می‌شود. پنجره‌ها هرکدام نور
 > خودشان را دارند، غروب پرتو آفتاب و مه رنگی دارد و سایهٔ مهتاب نرم‌تر است. قدم، در ماشین، تصادف، شیشه، انفجار، بوق،
@@ -436,6 +442,10 @@ through its scope.
   each model). The furniture is one extra mesh that is only drawn close up. `vehicles/CabinLive.js` moves
   the needles and the gear stick of the player's car; `entities/WheelHold.js` closes the hands round the
   rim and takes the right one to the stick when a gear is changed.
+- **The hero's face and muscles (v1.33)**: `tools/hero/sculpt.py` models the muscles into the mesh,
+  `tools/hero/expr.py` bakes seven expressions as a small table into `hero.glb`; `entities/HeroFace.js` mixes them
+  in the vertex shader (one texture, no morph targets) and decides what the face does. Idle fidgets: `FIDGETS` in
+  `entities/Motion.js`.
 - **The light of the night (v1.32)**: `fx/LightField.js` draws every lamp, sign, shop window, headlight, siren
   and fire near the player from above into one small picture (80 to 144 points wide, one draw call); every lit
   material looks into it once, a step in the direction it faces. `game/NightLights.js` says what shines.

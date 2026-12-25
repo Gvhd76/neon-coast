@@ -9,10 +9,10 @@ from PIL import Image
 from body import build, load_proxy
 from pose import Retarget
 from rig import BONES, PARENT, B, top4
-from glb import GLB, FLOAT, UBYTE, USHORT
+from glb import GLB, FLOAT, SHORT, UBYTE, USHORT
 
 HAIR_RGB_B = (66, 46, 33)
-BEARD_RGB = (92, 64, 45)
+BEARD_RGB = (76, 53, 38)
 HEADJ = {'eye.L', 'eye.R', 'jaw', 'head', 'oris01', 'oris05', 'oris03.L', 'oris03.R', 'levator06.L',
          'levator06.R', 'oculi01.L', 'oculi01.R', 'neck01', 'neck03'}
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -72,8 +72,8 @@ def eye_material(g):
     im = np.array(Image.open('/home/user/makehumancommunity/makehuman/makehuman/data/eyes/materials/brown_eye.png').convert('RGB')).astype(np.float32)
     lum = im.mean(-1, keepdims=True)
     iris = ((im[..., 0] > im[..., 1] * 1.35) & (lum[..., 0] < 170)).astype(np.float32)[..., None]
-    tint = np.array([1.3, 1.36, 1.08])
-    im = im * (1 - iris) + np.clip(lum * tint + 24, 0, 255) * iris
+    tint = np.array([1.22, 0.98, 0.68])
+    im = im * (1 - iris) + np.clip(lum * tint * 1.5 + 14, 0, 255) * iris
     im = np.clip(im * np.where(iris > 0, 1.0, 0.93), 0, 255).astype(np.uint8)
     b = io.BytesIO()
     Image.fromarray(im).resize((512, 512), Image.LANCZOS).save(b, 'JPEG', quality=88)
@@ -150,6 +150,8 @@ def main():
     faces = [base.faces[i] for i in r['body_faces']]
     ftex = [base.ftex[i] for i in r['body_faces']]
     tris, ttris = triangulate(faces, ftex, posed)
+    from sculpt import sculpt
+    posed = sculpt(posed, vertex_normals(posed, tris), tris, acc, rt.JT)
     nrm = vertex_normals(posed, tris)
     vi, ti, tri = split(tris, ttris)
     ji, jw = top4(acc)
@@ -172,7 +174,17 @@ def main():
     skin = {'joints': nodes, 'inverseBindMatrices': g.accessor(ibm, FLOAT, 16), 'skeleton': nodes[0]}
     g.j['skins'].append(skin)
     mat = skin_material(g)
-    prims = [g.primitive(posed[vi], nrm[vi], uv, tri, ji[vi], jw[vi], mat)]
+    from expr import table, CHANNELS
+    fid, moves = table(r, rt.R[B['head']])
+    # (Below zero: inside the mouth, where the shader makes it dark.)
+    from face import outer
+    lm_ = json.loads(str(np.load(os.path.join(OUT, 'ctx.npz'))['lm']))
+    q = posed - (np.array(lm_['oris01____head']) + np.array(lm_['oris05____head'])) / 2
+    inside = ~outer({'pos': posed}) & (np.abs(q[:, 0]) < 0.034) & (q[:, 1] > -0.042) & (q[:, 1] < 0.013) & (q[:, 2] > -0.1)
+    print('inside the mouth', inside.sum())
+    code = np.where(inside, -fid - 0.25, fid)
+    face_id = lambda i: {'_FID': (code[i].astype(np.float32), FLOAT, 1, False)}
+    prims = [g.primitive(posed[vi], nrm[vi], uv, tri, ji[vi], jw[vi], mat, extra=face_id(vi))]
     names = ['body']
     # Eyes (MakeHuman CC0 high-poly eye proxy, cornea shell dropped: the eyeball itself is glossy).
     eP, eVT, eF, eFT, _ = load_proxy(base, 'eyes/high-poly/high-poly.mhclo')
@@ -213,14 +225,14 @@ def main():
         return np.array([np.sign(q[0]) * 0.2 * side + 0.3 * (1 - side), -0.1 - 1.1 * back - 0.55 * side, -1.0 + 0.6 * back])
 
     bb_ = shell_base(ctx, np.clip(pv.beard_mask() * 1.15 - 0.15, 0, 1), beard_flow(mouth), face_uv, 0, 0.006)
-    sb = shell_base(ctx, pv.scalp_mask() * (pv.g['head'] > 0.3), sflow, scalp_uv, 1)
+    sb = shell_base(ctx, pv.scalp_mask() * (pv.g['head'] > 0.3), sflow, scalp_uv, 1, skull=True)
     q = bb_['P'] - mouth
     chin = np.clip((-q[:, 1] - 0.012) / 0.035, 0, 1) * np.clip(1 - np.abs(q[:, 0]) / 0.065, 0, 1)
     hb = (0.0032 + 0.006 * chin) * np.clip((bb_['vmask'] - 0.35) * 1.6, 0.06, 1) * (0.85 + 0.3 * (0.5 + 0.5 * _vn(bb_['P'], 70, 78)))
     qh = sb['P'] - hc
     top = np.clip((qh[:, 1] - 0.0) / 0.075, 0, 1)
     hs = (0.005 + 0.007 * top) * np.clip((sb['vmask'] - 0.1) * 1.4, 0.12, 1) * (0.72 + 0.56 * (0.5 + 0.5 * _vn(sb['P'], 45, 77)))
-    stex = shell_texture([(bb_, 0.34, (0.35, 1.0), BEARD_RGB, 14.0), (sb, 0.3, (0.5, 1.0), HAIR_RGB_B, 20.0)])
+    stex = shell_texture([(bb_, 0.34, (0.35, 1.0), BEARD_RGB, 14.0, 0.4), (sb, 0.3, (0.5, 1.0), HAIR_RGB_B, 20.0, 1.0)])
     stex.save(os.path.join(OUT, 'tex', 'shell.png'))
     bb = io.BytesIO(); stex.save(bb, 'WEBP', quality=84, alpha_quality=88, exact=True, method=6)
     # (The face map rides along as this material's emissive texture; the game gives it to the skin.)
@@ -236,7 +248,7 @@ def main():
             SP.append(P); SN.append(Nn); SUV.append(uvl); SS.append(s); SI.append(vi_); ST.append(tri_ + off); off += len(P)
         SP, SN, SUV, SS, SI, ST = map(np.concatenate, (SP, SN, SUV, SS, SI, ST))
         sj, sw = top4(ctx['acc'][SI])
-        prims.append(g.primitive(SP, SN, SUV, ST, sj, sw, sm, extra={'_SHELL': (SS, FLOAT, 1, False)}))
+        prims.append(g.primitive(SP, SN, SUV, ST, sj, sw, sm, extra={'_SHELL': (SS, FLOAT, 1, False), **face_id(SI)}))
         names.append(name)
         print(name, 'shell tris', len(ST))
 
@@ -250,14 +262,14 @@ def main():
         for nm, cd in ((('hairHat' if hat else 'hair'), hair),) + ((('face', face),) if not hat else ()):
             P, Nn, UVc, T, A = cd.arrays(ctx['acc'])
             cj, cw = top4(A)
-            prims.append(g.primitive(P, Nn, UVc, T, cj, cw, hm))
+            prims.append(g.primitive(P, Nn, UVc, T, cj, cw, hm, extra=face_id(np.array(cd.I)) if nm == 'face' else None))
             names.append(nm)
             print(nm, 'cards tris', len(T))
     # Lower levels of detail of the body (vertex clustering, UV seams kept apart).
     for lname, cell in (('body1', 0.0125), ('body2', 0.028)):
         lp, ln, luv, ltri, lrep = cluster_mesh(posed, nrm, base.vt, tris, ttris, cell)
         lj, lw = top4(acc[lrep])
-        prims.append(g.primitive(lp, ln, luv, ltri, lj, lw, mat))
+        prims.append(g.primitive(lp, ln, luv, ltri, lj, lw, mat, extra=face_id(lrep)))
         names.append(lname)
         print(lname, 'tris', len(ltri))
     # Cloth detail textures (garments are shells of the body and use its UVs).
@@ -272,7 +284,11 @@ def main():
     names.append('cloth')
     lmk = json.loads(open(os.path.join(OUT, 'lm.json')).read()) if os.path.exists(os.path.join(OUT, 'lm.json')) else {}
     meta = {'parts': names, 'landmarks': hero_landmarks(ctx, rt), 'version': 1,
-            'joints': [[round(float(x), 5) for x in j] for j in rt.JT]}
+            'joints': [[round(float(x), 5) for x in j] for j in rt.JT],
+            # The expressions: count x channels x 3 numbers in units of 1/100 mm.
+            'moves': {'accessor': g.accessor(np.round(moves.reshape(-1, 3) * 1e5), SHORT, 3), 'count': len(moves),
+                      'channels': [n for n, _ in CHANNELS]}}
+    print('moving face vertices', len(moves) - 1)
     g.j['meshes'].append({'name': 'hero', 'primitives': prims, 'extras': meta})
     mn = g.node({'name': 'hero', 'mesh': 0, 'skin': 0})
     g.j['scenes'][0]['nodes'] = [nodes[0], mn]

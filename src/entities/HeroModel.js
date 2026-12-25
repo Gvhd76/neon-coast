@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BONES, PARENT, B } from './HeroRig.js';
 import { MAT, makeChunk, prepareBody, firmSkin } from './HeroMesh.js';
+import { faceTable, faceUniforms, FACE_PARS, HERO_FACE } from './HeroFace.js';
 import { buildOutfit, buildVest, vestSize } from './HeroClothes.js';
 
 // The playable hero as a realistic skinned model (assets/hero.glb, made by tools/hero from the
@@ -47,6 +48,8 @@ export function loadHeroAsset(url = 'assets/hero.glb') {
       }
       const gltf = await new GLTFLoader().parseAsync(buf, '');
       ASSET = readAsset(gltf);
+      const mv = ASSET.meta.moves;
+      if (mv) faceTable((await gltf.parser.getDependency('accessor', mv.accessor)).array, mv.count);
       return ASSET;
     })().catch((e) => {
       console.warn('[hero] high-detail model unavailable, using the procedural one:', e);
@@ -72,7 +75,7 @@ function readAsset(gltf) {
     lm,
     part,
     joints: meta.joints,
-    materials: makeMaterials(part),
+    materials: makeMaterials(part, lm, meta.joints),
     bodies: {},
     cache: new Map(),
   };
@@ -90,6 +93,9 @@ function addRim(sh) {
   sh.uniforms.uWet = HERO_WET;
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRim;\nuniform float uWet;');
 }
+
+// Seen edge-on a strand would mirror the whole sky (Fresnel) and the hair would sparkle white.
+const HAIR_EDGE = '#include <lights_physical_fragment>\n\tmaterial.specularF90 = 0.1;';
 
 /** How far each hand is clenched (0..1): x left, y right. Set by the hero's animator. */
 export const HERO_FIST = { value: new THREE.Vector2() };
@@ -134,21 +140,58 @@ void fist(inout vec3 p, inout vec3 n) {
 }
 `;
 
+// Muscles tighten: with the elbow bent the biceps comes up and gets shorter, the front of the forearm
+// swells below it (rest pose, along the normal, a few millimetres so that sleeves still cover it).
+const FLEX_PARS = `
+uniform vec3 uBendL;
+uniform vec3 uBendR;
+uniform vec3 uArm[3];
+vec3 flex(vec3 p, vec3 n) {
+	float bend = p.x > 0.0 ? uBendL.x : uBendR.x;
+	vec3 q = vec3(abs(p.x), p.yz);
+	vec3 d = uArm[1] - uArm[0];
+	float t = dot(q - uArm[0], d) / dot(d, d);
+	vec3 off = q - uArm[0] - d * t;
+	if (t < 0.2 || dot(off, off) > 0.012 || q.y < uArm[2].y) return p;
+	float front = smoothstep(-0.1, 0.8, n.z);
+	float b = (t - 0.62 + 0.06 * bend) / 0.17;
+	float up = 0.0065 * exp(-b * b) * front;
+	b = (t - 1.28) / 0.14;
+	up += 0.0032 * exp(-b * b) * smoothstep(-0.4, 0.8, n.z + 0.6 * n.x * sign(p.x));
+	return p + n * up * smoothstep(0.12, 0.95, bend);
+}
+`;
+
+// Light goes a little way through skin and comes out again red: past the edge of the shadow it fades
+// out warm instead of stopping (each colour wraps round by its own share).
+const SKIN_LIGHT = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+  'vec3 irradiance = dotNL * directLight.color;',
+  'const vec3 through = vec3( 0.085, 0.045, 0.034 );\n\tvec3 irradiance = saturate( ( dot( geometryNormal, directLight.direction ) + through ) / ( 1.0 + through ) ) * directLight.color;',
+).replace(
+  // (The shine stays on the lit side: right at the edge its formula divides by next to nothing.)
+  'reflectedLight.directSpecular += irradiance *',
+  'reflectedLight.directSpecular += dotNL * directLight.color *',
+);
+
 // The face has a texture of its own, laid out by direction from the middle of the head (tools/hero/face.py):
 // longitude 125 degrees either side of the nose, latitude 80 below to 60 above the horizon.
 const FACE_GLSL = `
 uniform sampler2D uFace;
+varying float vInside;
 varying vec3 vRest;
 vec3 faceColor(vec3 c) {
 	vec3 q = vRest - vec3(0.0, 1.60, 0.045);
 	float th = degrees(atan(q.x, q.z)), ph = degrees(atan(q.y, length(q.xz)));
 	vec3 f = texture2D(uFace, vec2(0.5 + th / 250.0, (60.0 - ph) / 140.0)).rgb;
 	float k = step(1.5, vRest.y) * (1.0 - smoothstep(100.0, 112.0, abs(th))) * smoothstep(-62.0, -56.0, ph) * (1.0 - smoothstep(48.0, 56.0, ph));
-	return mix(c, f, k);
+	c = mix(c, f, k);
+	// (Behind the lips it is dark.)
+	return mix(c, vec3(0.035, 0.009, 0.008), smoothstep(0.1, 0.8, vInside));
 }
 `;
 
-function makeMaterials(part) {
+function makeMaterials(part, lm, joints) {
+  const arm = [B.upperArmL, B.lowerArmL, B.handL].map((b) => new THREE.Vector3(...joints[b]));
   const src = (n) => part[n].material;
   const skinSrc = src('body');
   const face = src('beard').emissiveMap;
@@ -170,12 +213,17 @@ function makeMaterials(part) {
     sh.uniforms.uFist = HERO_FIST;
     sh.uniforms.uGrip = HERO_GRIP;
     sh.uniforms.uFace = { value: face };
+    faceUniforms(sh);
+    sh.uniforms.uBendL = HERO_BEND.left;
+    sh.uniforms.uBendR = HERO_BEND.right;
+    sh.uniforms.uArm = { value: arm };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
-      .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${FIST_PARS}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRest;\nvarying float vInside;\n${FACE_PARS}`)
+      .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${FIST_PARS}\n${FLEX_PARS}`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tvec3 fistPos = position;\n\tfist(fistPos, objectNormal);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvRest = position;\n\ttransformed = fistPos;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvRest = position;\n\tvInside = step(fid, -0.1);\n\ttransformed = flex(fistPos, objectNormal) + faceMove();');
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <lights_physical_pars_fragment>', SKIN_LIGHT)
       .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\n${FACE_GLSL}`)
       .replace('#include <map_fragment>', '#include <map_fragment>\n\tdiffuseColor.rgb = faceColor(diffuseColor.rgb);')
       // Rain makes skin glossier; a faint warm glow stands in for light scattered under the skin.
@@ -184,7 +232,30 @@ function makeMaterials(part) {
   };
   skin.customProgramCacheKey = () => 'nc-hero-skin';
 
-  const eye = new THREE.MeshStandardMaterial({ name: 'hero-eye', map: src('eyes').map, roughness: 0.06, metalness: 0, envMapIntensity: 1.1 });
+  const eye = new THREE.MeshStandardMaterial({ name: 'hero-eye', map: src('eyes').map, roughness: 0.06, metalness: 0, envMapIntensity: 0.8 });
+  // The eyeballs turn in their sockets; the lids and lashes shade the top of them, and the corners.
+  eye.onBeforeCompile = (sh) => {
+    sh.uniforms.uGaze = HERO_FACE.gaze;
+    sh.uniforms.uEyeL = { value: new THREE.Vector3(...lm.eyeL) };
+    sh.uniforms.uEyeR = { value: new THREE.Vector3(...lm.eyeR) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vEye;
+uniform vec2 uGaze;
+uniform vec3 uEyeL;
+uniform vec3 uEyeR;
+vec3 gazeTurn(vec3 v) {
+	float a = cos(uGaze.x), b = sin(uGaze.x), c = cos(uGaze.y), d = sin(uGaze.y);
+	v = vec3(v.x, v.y * c + v.z * d, v.z * c - v.y * d);
+	return vec3(v.x * a + v.z * b, v.y, v.z * a - v.x * b);
+}`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tobjectNormal = gazeTurn(objectNormal);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvec3 eyeAt = position.x > 0.0 ? uEyeL : uEyeR;\n\ttransformed = eyeAt + gazeTurn(position - eyeAt);\n\tvEye = transformed - eyeAt;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vEye;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n\tfloat lidShade = smoothstep(0.0075, -0.002, vEye.y) * (1.0 - 0.5 * smoothstep(0.006, 0.013, abs(vEye.x)));\n\tdiffuseColor.rgb *= mix(vec3(0.3, 0.24, 0.22), vec3(0.92, 0.9, 0.88), lidShade);');
+  };
+  eye.customProgramCacheKey = () => 'nc-hero-eye';
 
   // Fur shells (beard, stubble, short hair): each layer keeps the strands taller than it.
   const shellSrc = src('beard');
@@ -192,8 +263,9 @@ function makeMaterials(part) {
   shell.onBeforeCompile = (sh) => {
     addRim(sh);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float shell;\nvarying float vShell;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvShell = shell;');
+      .replace('#include <common>', `#include <common>\nattribute float shell;\nvarying float vShell;\n${FACE_PARS}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvShell = shell;\n\ttransformed += faceMove();');
+    faceUniforms(sh);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vShell;')
       .replace(
@@ -202,6 +274,7 @@ function makeMaterials(part) {
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor *= 1.0 - 0.3 * uWet;')
       .replace('#include <emissivemap_fragment>', rimChunk('0.07'))
+      .replace('#include <lights_physical_fragment>', HAIR_EDGE)
       // Hair is lighter than its albedo under diffuse shading alone: light scatters through and
       // between the strands. A cheap multiple-scattering lift that follows the scene's own light.
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directDiffuse *= 1.45;\n\treflectedLight.indirectDiffuse *= 2.1;');
@@ -221,10 +294,15 @@ function makeMaterials(part) {
   });
   hair.onBeforeCompile = (sh) => {
     addRim(sh);
+    faceUniforms(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${FACE_PARS}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed += faceMove();');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize( vNormal );\nvec3 nonPerturbedNormal = normal;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor *= 1.0 - 0.35 * uWet;')
       .replace('#include <emissivemap_fragment>', rimChunk('0.07'))
+      .replace('#include <lights_physical_fragment>', HAIR_EDGE)
       // Hair is lighter than its albedo under diffuse shading alone: light scatters through and
       // between the strands. A cheap multiple-scattering lift that follows the scene's own light.
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directDiffuse *= 1.45;\n\treflectedLight.indirectDiffuse *= 2.1;');
@@ -524,7 +602,11 @@ vec3 clothColor(vec3 c) {
 // ------------------------------------------------------------------ geometry
 function bodyFor(lod) {
   const name = lod >= 2 ? 'body2' : lod === 1 ? 'body1' : 'body';
-  if (!ASSET.bodies[name]) ASSET.bodies[name] = prepareBody(ASSET.part[name].geometry, ASSET.joints);
+  if (!ASSET.bodies[name]) {
+    const g = ASSET.part[name].geometry;
+    ASSET.bodies[name] = prepareBody(g, ASSET.joints);
+    ASSET.bodies[name].fid = g.attributes._fid?.array;
+  }
   return ASSET.bodies[name];
 }
 
@@ -575,6 +657,7 @@ function partChunk(name, mat, keepShell = null, cardFrac = 1) {
   ch.si.set(g.attributes.skinIndex.array.subarray(0, 4 * n));
   ch.sw.set(g.attributes.skinWeight.array.subarray(0, 4 * n));
   if (sh) ch.shell = sh.array.subarray(0, n);
+  if (g.attributes._fid) ch.fid = g.attributes._fid.array.subarray(0, n);
   ch.idx.set(idx);
   ch.ni = idx.length;
   return ch;
@@ -634,6 +717,7 @@ function bodyChunk(body, cover, firm) {
   ch.uv.set(body.U);
   ch.si.set(body.SI);
   ch.sw.set(body.SW);
+  if (body.fid) ch.fid = body.fid;
   ch.idx.set(keep);
   ch.ni = keep.length;
   if (firm) for (let v = 0; v < n; v++) if (firm[body.wid[v]] > 0) firmSkin(ch, v, firm[body.wid[v]]);
@@ -659,6 +743,7 @@ function merge(chunks) {
   const gar = new Float32Array(4 * nv);
   const pat = new Float32Array(4 * nv);
   const edge = new Float32Array(nv);
+  const fid = new Float32Array(nv);
   const crs = new Float32Array(4 * nv);
   const index = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   const geo = new THREE.BufferGeometry();
@@ -674,6 +759,7 @@ function merge(chunks) {
     sw.set(c.sw, 4 * v0);
     col.set(c.col, 3 * v0);
     if (c.shell) shell.set(c.shell, v0);
+    if (c.fid) fid.set(c.fid, v0);
     gar.set(c.gar, 4 * v0);
     pat.set(c.pat, 4 * v0);
     edge.set(c.edge, v0);
@@ -695,6 +781,7 @@ function merge(chunks) {
   geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('shell', new THREE.BufferAttribute(shell, 1));
+  geo.setAttribute('fid', new THREE.BufferAttribute(fid, 1));
   geo.setAttribute('gar', new THREE.BufferAttribute(gar, 4));
   geo.setAttribute('pat', new THREE.BufferAttribute(pat, 4));
   geo.setAttribute('edge', new THREE.BufferAttribute(edge, 1));
@@ -713,7 +800,7 @@ const GARMENTS = ['trousers', 'belt', 'undershirt', 'top', 'jacket', 'shoes', 'h
 
 /** The parts of a geometry the shadow pass needs, as one group. */
 function solidOf(g) {
-  for (const k of ['color', 'shell', 'gar', 'pat', 'edge', 'crs', 'uv']) g.deleteAttribute(k);
+  for (const k of ['color', 'shell', 'fid', 'gar', 'pat', 'edge', 'crs', 'uv']) g.deleteAttribute(k);
   g.clearGroups();
   return g;
 }

@@ -128,7 +128,7 @@ def paint(ctx, ao_v):
     def bflow(p, n):
         u = np.clip((abs(p[0]) - 0.013) / 0.045, 0, 1)
         return np.array([np.sign(p[0]) * (0.35 + 0.9 * u), 0.85 * (1 - u) - 0.45 * u, 0])
-    brows = strokes(M, 420 * brow ** 1.2, bflow, lambda p: 0.0062, r, tone=(130, 255))
+    brows = strokes(M, 300 * brow ** 1.4, bflow, lambda p: 0.0066, r, tone=(90, 235))
 
     def sflow(p, n):
         return np.array([np.sign(p[0]) * 0.15, 0.25 if p[2] > 0.1 else -0.7, -0.8])

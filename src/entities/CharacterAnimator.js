@@ -3,11 +3,12 @@ import { poseFall } from './Falls.js';
 import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp, wrapAngle } from '../core/math.js';
 import { HERO_FIST, HERO_GRIP, HERO_BEND } from './HeroModel.js';
+import { FaceMotion } from './HeroFace.js';
 import { GunHold } from './GunHold.js';
 import { WheelHold } from './WheelHold.js';
 import { seatPose, SIT_HIP_Y } from './SeatPose.js';
 import { HOLD } from '../config/weapons.js';
-import { BAT_READY, BREATH, GLANCE, GUARD, HIT, JUMP, LAND, LEAP, RISE, START, STOP, STRIKES, WEIGHT, gait, swingHeight, swingTravel } from './Motion.js';
+import { BAT_READY, BREATH, GLANCE, GUARD, HIT, JUMP, LAND, LEAP, RISE, START, STOP, STRIKES, WEIGHT, gait, swingHeight, swingTravel, FIDGETS } from './Motion.js';
 
 // Animation: keyframed clips (Motion.js) for the gaits, strikes and reactions, laid over each
 // other and over solvers that keep feet on the ground and hands on what they hold. Changing from
@@ -205,6 +206,12 @@ export class CharacterAnimator {
     this.landRun = 0;
     this.curlL = 0.3;
     this.curlR = 0.3;
+    this.toeOut = 0.08;
+    this.stillT = 0; // standing with nothing to do, and what they do about it (see fidget)
+    this.fidgetAt = 6;
+    this.fidgetT = null;
+    this.fidgetN = 0;
+    this.fidgetOut = 1;
     this.fight = 0; // 0..1: fighting stance (left foot forward, knees soft)
     this.fightTo = 0;
     this.heel = 0; // back heel coming up behind a right-hand punch
@@ -438,6 +445,7 @@ export class CharacterAnimator {
       if (gun.away && gun.pivot.visible) gun.putAway(dt);
       else gun.solve(dt, s);
     } else if (this.weapon) this.settleWeapon(dt);
+    if (this.mesh.userData.hero && this.owner) (this.face ||= new FaceMotion()).update(dt, s, this);
     // Driving: the hands on the wheel.
     if (!this.lite && (this.wheel || s.rim)) (this.wheel ||= new WheelHold(this)).solve(dt, s, s.mode === 'sit' && !!s.rim);
   }
@@ -618,7 +626,8 @@ export class CharacterAnimator {
       const w = this.gun ? 0 : this.weapon ? 0.88 : 1;
       f.x += (clamp((cl - 0.9) / 0.5, 0, 1) * w - f.x) * 0.3;
       f.y += (clamp((cr - 0.9) / 0.5, 0, 1) * w - f.y) * 0.3;
-      if (!this.gun) HERO_GRIP.value.set(0, 0, 0, 0);
+      // (At ease the fingers lie side by side and their tips bend a little more.)
+      if (!this.gun) HERO_GRIP.value.set(0.75, 0.75, 0.3 * this.legsW, 0.3 * this.legsW);
       fl = f.x;
       fr = f.y;
     }
@@ -639,8 +648,13 @@ export class CharacterAnimator {
     this.set(B.index2L, 0, 0, -cl * kl * il);
     this.set(B.index2R, 0, 0, cr * kr * ir);
     // (In a fist the thumb folds down over the fingers.)
-    this.set(B.thumbL, lerp(-cl * 0.25, 1.09, fl), lerp(cl * 0.2, -0.5, fl), lerp(-cl * 0.45, 0.32, fl));
-    this.set(B.thumbR, lerp(-cr * 0.25, 1.09, fr), lerp(-cr * 0.2, 0.5, fr), lerp(cr * 0.45, -0.32, fr));
+    // (The hero's hangs down beside the index finger.)
+    const own = this.mesh.userData.hero ? 1 : 0;
+    const tx = lerp(-0.25, 0.85, own);
+    const ty = lerp(0.2, -0.05, own);
+    const tz = lerp(-0.45, -0.1, own);
+    this.set(B.thumbL, lerp(cl * tx, 1.09, fl), lerp(cl * ty, -0.5, fl), lerp(cl * tz, 0.32, fl));
+    this.set(B.thumbR, lerp(cr * tx, 1.09, fr), lerp(-cr * ty, 0.5, fr), lerp(-cr * tz, -0.32, fr));
   }
 
   // ------------------------------------------------------------------ locomotion
@@ -776,7 +790,7 @@ export class CharacterAnimator {
         L.y = lerp(up ? _fa.y : ANKLE_H, _fo.y, moving);
         L.pitch = lerp(up, _fo.pitch, moving);
         L.toe = lerp(-up, _fo.toe, moving);
-        L.yaw = sd * 0.08 + legYaw;
+        L.yaw = sd * this.toeOut + legYaw;
         L.kneeYaw = legYaw;
         L.ground = ground ? ground(L.x, L.z) : 0;
       }
@@ -787,31 +801,39 @@ export class CharacterAnimator {
     this.turnFor(dt, moving);
     const turn = this.turnSm;
     lo.hipY = G('y') - 0.05 * this.fight * idle;
-    lo.hipX = G('x') + 0.028 * shift * (1 - this.fight);
-    const hipYaw = G('yaw') * amz + legYaw * 0.65;
-    const hipRoll = G('roll') + 0.045 * shift;
+    // (All the weight on one leg: that hip is out and up, the shoulders lean back over it.)
+    const rest = shift * (1 - this.fight) * (1 - low);
+    lo.hipX = G('x') + 0.042 * rest;
+    const hipYaw = G('yaw') * amz + legYaw * 0.65 - 0.07 * rest;
+    const hipRoll = G('roll') + 0.075 * rest;
+    this.toeOut = lerp(0.2, 0.08, Math.max(moving, low));
     this.set(B.hips, 0.04 * run, hipYaw, hipRoll);
     // Shoulders turn against the pelvis (right shoulder forward with the left foot); the torso
     // leans into speed and into acceleration, and leads into turns.
     const lead = clamp(turn * 0.055, -0.26, 0.26);
     const twist = G('twist') * amz;
     const lean = G('lean') * (mz < -0.3 ? -0.4 : 1);
-    this.set(B.spine, lean, twist - hipYaw + lead, -hipRoll * 0.85);
+    this.set(B.spine, lean, twist - hipYaw + lead, -hipRoll * (0.85 + 0.45 * idle));
     this.rootPitch = clamp(this.accSm * 0.02, -0.08, 0.1) * moving;
     this.rootRoll = -clamp(turn * lerp(0.012, 0.045, run), -0.2, 0.2) * moving;
     // Arms swing against the legs, the forward arm bending more at the elbow.
     const aw = 0.55 + 0.45 * amz;
     const bulk = (this.bulk - 1) * 0.5;
     const swing = idle * 0.02;
-    this.set(B.upperArmL, G('arm', fL) * aw + swing, 0, G('out', fL) + 0.12 * idle + bulk);
-    this.set(B.upperArmR, G('arm', fR) * aw + swing, 0, -G('out', fR) - 0.12 * idle - bulk);
-    this.set(B.lowerArmL, G('elbow', fL) - 0.32 * idle);
-    this.set(B.lowerArmR, G('elbow', fR) - 0.32 * idle);
+    // (Standing they hang from the shoulders, never quite alike, the backs of the hands half forward.)
+    const hang = idle * (0.1 + 0.025 * rest);
+    const hang2 = idle * (0.1 - 0.025 * rest);
+    const roll = 0.3 * (1 - run);
+    this.set(B.upperArmL, G('arm', fL) * aw + swing - 0.02 * idle, 0, G('out', fL) + hang + bulk);
+    this.set(B.upperArmR, G('arm', fR) * aw + swing + 0.03 * idle, 0, -G('out', fR) - hang2 - bulk);
+    this.set(B.lowerArmL, G('elbow', fL) - 0.3 * idle, -roll);
+    this.set(B.lowerArmR, G('elbow', fR) - 0.22 * idle, roll);
     this.set(B.clavL, 0, G('shoulder', fL) * amz, 0);
     this.set(B.clavR, 0, -G('shoulder', fR) * amz, 0);
     this.set(B.handL, G('wrist', fL), 0, 0);
     this.set(B.handR, G('wrist', fR), 0, 0);
-    this.curlL = this.curlR = lerp(0.55, 1.2, run);
+    this.curlL = lerp(0.8, 1.25, run);
+    this.curlR = lerp(0.72, 1.25, run);
     // The head stays level and looks where we are going, a little ahead of a turn.
     const look = clamp(turn * 0.11, -0.5, 0.5);
     this.set(B.neck, -lean * 0.3, -twist * 0.45 + look * 0.4, 0);
@@ -832,6 +854,7 @@ export class CharacterAnimator {
       add[B.neck * 3 + 1] += g * 0.35;
       add[B.spine * 3 + 1] += g * 0.12 + 0.03 * shift;
     }
+    this.fidget(dt, s, idle * (1 - this.fight) * (1 - low));
     // Setting off and stopping.
     this.startT += dt;
     this.stopT += dt;
@@ -943,6 +966,59 @@ export class CharacterAnimator {
       this.tgt[B.upperArmR * 3 + 2] -= 0.32 * a;
     }
     lo.active = true;
+  }
+
+  /** The player's own character, left standing for a while with empty hands, does not stay still. */
+  fidget(dt, s, idle) {
+    if (!this.mesh.userData.hero || !this.owner || this.lite) return;
+    const busy = idle < 0.95 || this.weapon || s.gesture || s.guard || s.aim || s.atk || s.reachK > 0 || s.duck > 0.01 || s.prep > 0 || s.limp > 0.05 || this.hitT < 1;
+    if (busy) this.stillT = 0;
+    else this.stillT += dt;
+    if (this.fidgetT === null) {
+      if (this.stillT < this.fidgetAt) return;
+      this.fidgetN = (this.fidgetN + 1 + Math.floor(Math.random() * (FIDGETS.length - 1))) % FIDGETS.length;
+      this.fidgetT = 0;
+      this.fidgetOut = 1;
+    }
+    const F = FIDGETS[this.fidgetN];
+    this.fidgetT += dt;
+    // (Broken off as soon as there is something to do.)
+    if (busy) this.fidgetOut = Math.max(0, this.fidgetOut - dt * 6);
+    if (this.fidgetT >= F.w.t[F.w.n - 1] || this.fidgetOut === 0) {
+      this.fidgetT = null;
+      this.stillT = 0;
+      this.fidgetAt = 5 + Math.random() * 7;
+      return;
+    }
+    const t = this.fidgetT;
+    const w = F.w.at(t) * this.fidgetOut;
+    const T = this.tgt;
+    const to = (b, v, k = w) => (T[b] += (v - T[b]) * k);
+    if (F.clav) {
+      const c = F.clav.at(t, _v3);
+      T[B.clavL * 3 + 1] += c[1] * w;
+      T[B.clavR * 3 + 1] -= c[1] * w;
+      T[B.clavL * 3 + 2] += c[2] * w;
+      T[B.clavR * 3 + 2] -= c[2] * w;
+      T[B.chest * 3] += F.chest.at(t) * w;
+    }
+    if (F.armR) {
+      const a = F.armR.at(t, _v3);
+      for (let i = 0; i < 3; i++) to(B.upperArmR * 3 + i, a[i]);
+      to(B.lowerArmR * 3, F.elbowR.at(t));
+      this.curlR = lerp(this.curlR, F.fist.at(t), w);
+    }
+    if (F.armL) {
+      const a = F.armL.at(t, _v3);
+      for (let i = 0; i < 3; i++) to(B.upperArmL * 3 + i, a[i]);
+      to(B.lowerArmL * 3, F.elbowL.at(t));
+      to(B.lowerArmL * 3 + 1, F.turnL.at(t));
+    }
+    const h = F.head.at(t, _v3);
+    for (let i = 0; i < 3; i++) {
+      T[B.head * 3 + i] = T[B.head * 3 + i] * (1 - 0.7 * w) + h[i] * 0.6 * w;
+      T[B.neck * 3 + i] = T[B.neck * 3 + i] * (1 - 0.7 * w) + h[i] * 0.4 * w;
+    }
   }
 
   /** Remembers how fast they were going, for the way they stop. */
@@ -1126,7 +1202,7 @@ export class CharacterAnimator {
       L.pitch = f.pitch;
       L.toe = toe;
       f.off = clamp(wrapAngle(f.yaw - o.heading), -1.1, 1.1);
-      L.yaw = sd * 0.08 + f.off;
+      L.yaw = sd * this.toeOut + f.off;
       L.kneeYaw = f.off * 0.8;
       L.ground = this.groundAt ? this.groundAt(L.x, L.z) : 0;
     }
@@ -1168,7 +1244,7 @@ export class CharacterAnimator {
       L.z = dx * sn + dz * cs;
       L.y = ANKLE_H;
       L.pitch = L.toe = 0;
-      L.yaw = LEGS[i].sd * 0.08 + clamp(wrapAngle(f.yaw - o.heading), -0.9, 0.9);
+      L.yaw = LEGS[i].sd * this.toeOut + clamp(wrapAngle(f.yaw - o.heading), -0.9, 0.9);
       L.ground = this.groundAt ? this.groundAt(L.x, L.z) : 0;
     }
   }

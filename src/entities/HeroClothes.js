@@ -494,9 +494,10 @@ function shoes(C) {
       const L = x > 0;
       const F = J[L ? B.footL : B.footR];
       const T = J[L ? B.toeL : B.toeR];
-      // Laces down the instep.
+      // Laces down the instep. (The whole shoe has their pattern, out of reach elsewhere: between two
+      // patterns the number would run through all the ones in between, and show slivers of them.)
       const lace = S.laces && wn[3 * v + 1] > 0.3 && z > F[2] + 0.02 && z < T[2] - 0.045 && y > S.sole + 0.012 && y < S.top - 0.012;
-      return [x - lerp(F[0], T[0], clamp((z - F[2]) / (T[2] - F[2]), 0, 1)) + 0.006 * (L ? 1 : -1), z + y * 0.6, lace ? 5 : 0, 0];
+      return [x - lerp(F[0], T[0], clamp((z - F[2]) / (T[2] - F[2]), 0, 1)) + 0.006 * (L ? 1 : -1) + (S.laces && !lace ? 0.1 : 0), z + y * 0.6, S.laces ? 5 : 0, 0];
     },
     wall: 0.003,
     cover: C.cover,

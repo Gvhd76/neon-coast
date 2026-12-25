@@ -4,7 +4,7 @@ import json
 import struct
 import numpy as np
 
-FLOAT, USHORT, UINT, UBYTE = 5126, 5123, 5125, 5121
+FLOAT, SHORT, USHORT, UINT, UBYTE = 5126, 5122, 5123, 5125, 5121
 TYPES = {1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4', 16: 'MAT4'}
 
 
@@ -28,7 +28,7 @@ class GLB:
 
     def accessor(self, arr, ctype, ncomp, target=None, normalized=False, minmax=False):
         arr = np.ascontiguousarray(arr)
-        dt = {FLOAT: np.float32, USHORT: np.uint16, UINT: np.uint32, UBYTE: np.uint8}[ctype]
+        dt = {FLOAT: np.float32, SHORT: np.int16, USHORT: np.uint16, UINT: np.uint32, UBYTE: np.uint8}[ctype]
         arr = arr.astype(dt)
         bv = self._view(arr.tobytes(), target)
         a = {'bufferView': bv, 'componentType': ctype, 'count': int(arr.shape[0]), 'type': TYPES[ncomp]}
