@@ -1,383 +1,358 @@
-// Pure data description of the map (720 x 700 m). No Three.js here so it can be unit tested.
-// Coordinates: X west(-) -> east(+), Z north(-) -> south(+). Ocean on the west, sunset over the water.
-// Neon Coast itself is the original 400 x 400 m in the west; round it lie the new northern and
-// southern quarters, and in the east the district «تهران» with the Azadi square.
+// The map: Tehran, about one twentieth of its real size, with the forest of Sorkheh-Hesar in the
+// east. Pure data and geometry (no Three.js), so it can be unit tested.
+// Coordinates: X west(-) -> east(+), Z north(-) -> south(+), metres.
+//
+// The streets, the blocks between them and the neighbourhoods come from tehranMap.js, which is made
+// by `npm run map` from the plan in scripts/map/plan.mjs. This file answers questions about them:
+// what is at (x, z), how high is the ground, which street and which neighbourhood is it.
 
 import { deckAt } from './ParkingLayout.js';
 import { SQUARE, SQUARE_ARMS, squareAt, sqDistance } from './SquareLayout.js';
-import { FOREST, LIMITS, inForest, inGate, forestHeight, forestSurface, atLookout, forestRoadDistance, ROAD_HALF } from './Wilds.js';
-import { PLACES, STREETS } from '../config/names.js';
+import { FOREST, LIMITS, inForest, inGate, forestHeight, forestSurface, atLookout, forestRoadDistance, ROAD_HALF, GATES } from './Wilds.js';
+import { ROAD_TYPES } from './roadTypes.js';
+import { PLOT_TYPES, PLOT_WALK } from './plotTypes.js';
+import { MAP_WORLD, MAP_ROADS, MAP_NODES, MAP_EDGES, MAP_BLOCKS, MAP_EDGE, MAP_LAKE, MAP_PLOTS, MAP_QUARTERS } from './tehranMap.js';
+import { PLACES, QUARTERS as NAMES, STREETS, SIDE_STREETS } from '../config/names.js';
 
-export { SQUARE, SQUARE_ARMS, squareAt };
+export { SQUARE, SQUARE_ARMS, squareAt, ROAD_TYPES, FOREST };
 
-export const WORLD = { x0: -200, x1: 520, z0: -350, z1: 350 };
+const pairs = (flat) => {
+  const out = [];
+  for (let i = 0; i < flat.length; i += 2) out.push([flat[i], flat[i + 1]]);
+  return out;
+};
+
+export const WORLD = MAP_WORLD;
 export const WORLD_CENTER = { x: (WORLD.x0 + WORLD.x1) / 2, z: (WORLD.z0 + WORLD.z1) / 2 };
-/** Is (x, z) at least `pad` metres inside the map? */
-export const inWorld = (x, z, pad = 0) => x > WORLD.x0 + pad && x < WORLD.x1 - pad && z > WORLD.z0 + pad && z < WORLD.z1 - pad;
 /** Everything one can reach: the city and, east of its wall, the forest. */
 export const REACH = { x0: WORLD.x0, x1: LIMITS.x1, z0: WORLD.z0, z1: WORLD.z1 };
-export const inReach = (x, z) => x > REACH.x0 && x < REACH.x1 && z > REACH.z0 && z < REACH.z1;
-export { FOREST };
-/** East of this line is the district «تهران». */
-export const TEHRAN_X = 215;
 export const SIDEWALK = 4;
 export const CURB = 0.15;
 export const WATER_LEVEL = -0.3;
-export const PROMENADE = { x0: -116, x1: -108 };
 
-export const ROAD_TYPES = {
-  main: { width: 20, lanes: [2.5, 6.5], speed: 14.5 },
-  minor: { width: 15, lanes: [3.7], speed: 12 },
-  // Not a road: the Neon Canal takes the place of an east-west street, crossed by bridges.
-  canal: { width: 18, lanes: [], speed: 0, water: true },
-};
+// ---- Streets --------------------------------------------------------------------------------------
 
-// Every road runs along one grid line between two others (`from`/`to`: the lines, or 'square', where
-// it begins and ends). `east` is its name on the Tehran side, where that differs.
-const N0 = -336;
-const S1 = 336;
-
-/** North-south roads (constant x). */
-export const V_ROADS = [
-  { id: 'ocean', name: STREETS.ocean, x: -100, type: 'main', from: N0, to: S1 },
-  { id: 'palm', name: STREETS.palm, x: -36, type: 'minor', from: N0, to: S1 },
-  { id: 'central', name: STREETS.central, x: 28, type: 'main', from: N0, to: S1 },
-  { id: 'harbor', name: STREETS.harbor, x: 92, type: 'minor', from: N0, to: S1 },
-  { id: 'eastline', name: STREETS.eastline, x: 160, type: 'minor', from: N0, to: S1 },
-  { id: 'bahar', name: STREETS.bahar, x: 208, type: 'minor', from: N0, to: S1 },
-  { id: 'kajN', name: STREETS.kaj, x: 280, type: 'minor', from: N0, to: -160 },
-  { id: 'kajS', name: STREETS.kaj, x: 280, type: 'minor', from: 104, to: S1 },
-  { id: 'sarvN', name: STREETS.sarv, x: 352, type: 'main', from: N0, to: 'square' },
-  { id: 'sarvS', name: STREETS.sarv, x: 352, type: 'main', from: 'square', to: S1 },
-  { id: 'yasN', name: STREETS.yas, x: 424, type: 'minor', from: N0, to: -160 },
-  { id: 'yasS', name: STREETS.yas, x: 424, type: 'minor', from: 104, to: S1 },
-  { id: 'alborz', name: STREETS.alborz, x: 500, type: 'minor', from: N0, to: S1 },
-];
-
-/** East-west roads (constant z). */
-export const H_ROADS = [
-  { id: 'ridge', name: STREETS.ridge, z: N0, type: 'minor', from: -100, to: 500 },
-  { id: 'laurel', name: STREETS.laurel, z: -272, type: 'minor', from: -100, to: 500 },
-  { id: 'foundry', name: STREETS.foundry, z: -208, type: 'minor', from: -100, to: 500 },
-  { id: 'north', name: STREETS.north, z: -160, type: 'minor', from: -100, to: 500 },
-  { id: 'coral', name: STREETS.coral, z: -96, type: 'minor', from: -100, to: 208 },
-  { id: 'sunset', name: STREETS.sunset, east: STREETS.azadi, z: -32, type: 'main', from: -100, to: 'square' },
-  { id: 'azadiE', name: STREETS.azadi, z: -32, type: 'main', from: 'square', to: 500 },
-  { id: 'marina', name: STREETS.marina, z: 32, type: 'minor', from: -100, to: 208 },
-  { id: 'canal', name: PLACES.canal, z: 96, type: 'canal', from: -100, to: 160 },
-  { id: 'narges', name: STREETS.narges, z: 104, type: 'minor', from: 208, to: 500 },
-  { id: 'south', name: STREETS.south, z: 160, type: 'minor', from: -100, to: 500 },
-  { id: 'dock', name: STREETS.dock, z: 208, type: 'minor', from: -100, to: 500 },
-  { id: 'bay', name: STREETS.bay, z: 272, type: 'minor', from: -100, to: 500 },
-  { id: 'cape', name: STREETS.cape, z: S1, type: 'minor', from: -100, to: 500 },
-];
-
-export const roadHalf = (r) => ROAD_TYPES[r.type].width / 2;
-/** True for real streets (the canal sits in the street grid but carries no traffic). */
-export const isStreet = (r) => r.type !== 'canal';
-
-// Where each road's surface begins and ends (`s0`, `s1`), and its centre line (`c0`, `c1`).
-for (const r of V_ROADS) {
-  const half = (z) => roadHalf(H_ROADS.find((h) => h.z === z));
-  r.c0 = r.from === 'square' ? SQUARE.z + SQUARE.b : r.from;
-  r.c1 = r.to === 'square' ? SQUARE.z - SQUARE.b : r.to;
-  r.s0 = r.from === 'square' ? r.c0 - 3 : r.c0 - half(r.from);
-  r.s1 = r.to === 'square' ? r.c1 + 3 : r.c1 + half(r.to);
-}
-for (const r of H_ROADS) {
-  const half = (x) => roadHalf(V_ROADS.find((v) => v.x === x));
-  r.c0 = r.from === 'square' ? SQUARE.x + SQUARE.a : r.from;
-  r.c1 = r.to === 'square' ? SQUARE.x - SQUARE.a : r.to;
-  r.s0 = r.from === 'square' ? r.c0 - 3 : r.c0 - half(r.from);
-  r.s1 = r.to === 'square' ? r.c1 + 3 : r.c1 + half(r.to);
+/** The name of a street. The small ones between the neighbourhoods (s0, s1 ...) get theirs in turn. */
+function streetName(id) {
+  if (STREETS[id]) return STREETS[id];
+  const n = Number(id.slice(1));
+  return `${n < SIDE_STREETS.length ? 'خیابان' : 'کوی'} ${SIDE_STREETS[n % SIDE_STREETS.length]}`;
 }
 
-/** Every crossing of two roads (and of a road with the canal): { id, v, h }. */
-export const JUNCTIONS = [];
-V_ROADS.forEach((v) =>
-  H_ROADS.forEach((h) => {
-    if (h.z >= v.c0 && h.z <= v.c1 && v.x >= h.c0 && v.x <= h.c1) JUNCTIONS.push({ id: JUNCTIONS.length, v, h });
-  }),
-);
-/** The four places where a road meets the Azadi ring get ids after the ordinary crossings. */
-export const SQUARE_JUNCTIONS = SQUARE_ARMS.map((arm, i) => ({
-  id: JUNCTIONS.length + i,
-  arm,
-  road: (arm.dir === 'E' || arm.dir === 'W' ? H_ROADS : V_ROADS).find((r) => (arm.dir === 'E' || arm.dir === 'S' ? r.from : r.to) === 'square'),
-}));
-export const junctionAt = (x, z) => JUNCTIONS.find((j) => j.v.x === x && j.h.z === z) || null;
+/** [{ id, name, type, half }] */
+export const ROADS = MAP_ROADS.map(({ id, type }) => ({ id, type, name: streetName(id), half: ROAD_TYPES[type].width / 2 }));
+export const roadHalf = (r) => r.half;
 
-/** The Neon Canal: from the sea, under the promenade and Ocean Drive, through the city. */
-export const CANAL = { z: 96, half: 9, x0: -158, x1: 192, bed: -2.4 };
-/** Stone jetties guarding the canal mouth on the beach. */
-export const JETTIES = [
-  { x0: -158, x1: -116, z0: CANAL.z - CANAL.half - 2.4, z1: CANAL.z - CANAL.half },
-  { x0: -158, x1: -116, z0: CANAL.z + CANAL.half, z1: CANAL.z + CANAL.half + 2.4 },
-];
-export const JETTY_TOP = 0.2;
-/** Arched bridges carry every north-south road over the canal (road plus a footpath each side). */
-export const BRIDGE_RISE = 0.7;
+/** Crossings: { id, x, z, arm } (arm = index of the mouth of the Azadi square, or -1). */
+export const CROSSINGS = MAP_NODES.map(([x, z, arm = -1], id) => ({ id, x, z, arm }));
 
-/** Roundabouts replace the plain crossing at some intersections. */
-export const ROUNDABOUTS = [{ id: 'circle', name: PLACES.circle, x: 28, z: -32, r: 20, island: 10, lane: 15 }];
+/** Pieces of street between two crossings: { id, road, from, to, pts: [[x, z], ...], len }. */
+export const STREET_PIECES = MAP_EDGES.map(([r, from, to, flat], id) => {
+  const pts = pairs(flat);
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  return { id, road: ROADS[r], from, to, pts, len };
+});
 
-/** Extents of the street grid (road surfaces). */
-export const V_EXTENT = { z0: Math.min(...V_ROADS.map((r) => r.s0)), z1: Math.max(...V_ROADS.map((r) => r.s1)) };
-export const H_EXTENT = { x0: Math.min(...H_ROADS.map((r) => r.s0)), x1: Math.max(...H_ROADS.map((r) => r.s1)) };
+/** Straight bits of the middle lines, filed by squares of the map. */
+const SEG = 40;
+const segs = new Map();
+for (const p of STREET_PIECES) {
+  for (let i = 1; i < p.pts.length; i++) {
+    const [a, b] = [p.pts[i - 1], p.pts[i]];
+    const s = { p, i, ax: a[0], az: a[1], vx: b[0] - a[0], vz: b[1] - a[1] };
+    s.l2 = s.vx * s.vx + s.vz * s.vz || 1e-9;
+    const n = Math.ceil(Math.sqrt(s.l2) / 10);
+    const seen = new Set();
+    for (let k = 0; k <= n; k++) {
+      const key = Math.floor((s.ax + (s.vx * k) / n) / SEG) * 1000 + Math.floor((s.az + (s.vz * k) / n) / SEG);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!segs.has(key)) segs.set(key, []);
+      segs.get(key).push(s);
+    }
+  }
+}
 
-const vHalf = (x) => roadHalf(V_ROADS.find((r) => r.x === x));
-const hHalf = (z) => roadHalf(H_ROADS.find((r) => r.z === z));
+/**
+ * The street nearest to (x, z): { piece, d (metres to its middle), x, z, dx, dz (the way it runs) },
+ * or null when there is none within `far`. With `kerb` the nearest surface counts, not the middle.
+ */
+export function streetAt(x, z, far = 400, kerb = false) {
+  const ci = Math.floor(x / SEG);
+  const cj = Math.floor(z / SEG);
+  let best = null;
+  let bd = far;
+  const look = (i, j) => {
+    const list = segs.get(i * 1000 + j);
+    if (!list) return;
+    for (const s of list) {
+      const t = Math.max(0, Math.min(1, ((x - s.ax) * s.vx + (z - s.az) * s.vz) / s.l2));
+      const px = s.ax + s.vx * t;
+      const pz = s.az + s.vz * t;
+      const d = Math.hypot(px - x, pz - z) - (kerb ? s.p.road.half : 0);
+      if (d < bd) (bd = d), (best = { s, x: px, z: pz });
+    }
+  };
+  // Rings of squares outwards, until nothing further out can be nearer. (A bit of street may lie up
+  // to 10 m into a square it is not filed under.)
+  for (let r = 0; r * SEG <= far + SEG; r++) {
+    if (best && (r - 1) * SEG - 10 - (kerb ? 12 : 0) > bd) break;
+    if (!r) look(ci, cj);
+    else {
+      for (let k = -r; k <= r; k++) {
+        look(ci + k, cj - r);
+        look(ci + k, cj + r);
+      }
+      for (let k = -r + 1; k < r; k++) {
+        look(ci - r, cj + k);
+        look(ci + r, cj + k);
+      }
+    }
+  }
+  if (!best) return null;
+  const { s } = best;
+  const l = Math.sqrt(s.l2);
+  return { piece: s.p, d: kerb ? bd + s.p.road.half : bd, x: best.x, z: best.z, dx: s.vx / l, dz: s.vz / l };
+}
 
-/** The original city: 4 columns x 5 rows of blocks. col 0 is the beachfront along Ocean Drive. */
-const CITY_X = [-100, -36, 28, 92, 160];
-const CITY_Z = [-160, -96, -32, 32, 96, 160];
-const TYPES = [
-  ['hotels', 'gas', 'hotels', 'hotels', 'hotels'],
-  ['downtown', 'downtown', 'plaza', 'shops', 'apartments'],
-  ['downtown', 'parking', 'towers', 'park', 'apartments'],
-  ['police', 'apartments', 'garage', 'shops', 'hospital'],
-];
+// ---- Blocks ---------------------------------------------------------------------------------------
 
-export const BLOCKS = [];
-/** The block between the road lines x = vx0, vx1 and z = hz0, hz1. */
-function addBlock(id, vx0, vx1, hz0, hz1, type, extra = {}) {
-  const x0 = vx0 + vHalf(vx0);
-  const x1 = vx1 - vHalf(vx1);
-  const z0 = hz0 + hHalf(hz0);
-  const z1 = hz1 - hHalf(hz1);
-  BLOCKS.push({
-    id,
-    col: -1,
-    row: -1,
-    type,
-    x0,
-    x1,
-    z0,
-    z1,
-    cx: (x0 + x1) / 2,
-    cz: (z0 + z1) / 2,
-    lot: { x0: x0 + SIDEWALK, x1: x1 - SIDEWALK, z0: z0 + SIDEWALK, z1: z1 - SIDEWALK },
-    // Roundabouts that bite a corner off this block.
-    cuts: ROUNDABOUTS.filter((o) => Math.hypot(Math.max(x0 - o.x, 0, o.x - x1), Math.max(z0 - o.z, 0, o.z - z1)) < o.r + SIDEWALK),
-    // The side on the canal is a quay: its wall is built with the canal.
-    quay: hz1 === CANAL.z ? 'z1' : hz0 === CANAL.z ? 'z0' : null,
-    square: false, // has a corner on the Azadi ring
-    ...extra,
+/** What lies between the streets: { id, quarter, zone, area, cx, cz, pts, rim, lots, x0, x1, z0, z1 }. */
+export const BLOCKS = MAP_BLOCKS.map((b, id) => {
+  const pts = pairs(b.pts);
+  const xs = pts.map((p) => p[0]);
+  const zs = pts.map((p) => p[1]);
+  return { ...b, id, pts, lots: b.lot.map(pairs), x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+});
+/** The border of the city. */
+export const EDGE = pairs(MAP_EDGE[0]);
+/** The shore of the lake of Chitgar. */
+export const LAKE = pairs(MAP_LAKE);
+
+export function inPoly(p, x, z) {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const a = p[i];
+    const b = p[j];
+    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+
+/** Distance from (x, z) to an outline. */
+export function polyDistance(p, x, z) {
+  let bd = Infinity;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [ax, az] = p[j];
+    const vx = p[i][0] - ax;
+    const vz = p[i][1] - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1e-9)));
+    bd = Math.min(bd, (ax + vx * t - x) ** 2 + (az + vz * t - z) ** 2);
+  }
+  return Math.sqrt(bd);
+}
+
+// The map in squares of 8 m. A square is all inside one block (its number), all outside every block
+// (NONE), or on the edge of some: then MIXED holds which, and their outlines decide.
+const CELL = 8;
+const NX = Math.ceil((WORLD.x1 - WORLD.x0) / CELL);
+const NZ = Math.ceil((WORLD.z1 - WORLD.z0) / CELL);
+const NONE = -1;
+const EDGY = -2;
+function raster(polys) {
+  const full = new Int16Array(NX * NZ).fill(NONE);
+  const mixed = new Map();
+  const cell = (x, z) => {
+    const i = Math.floor((x - WORLD.x0) / CELL);
+    const j = Math.floor((z - WORLD.z0) / CELL);
+    return i < 0 || j < 0 || i >= NX || j >= NZ ? -1 : i + j * NX;
+  };
+  polys.forEach((p, id) => {
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i];
+      const b = p[(i + 1) % p.length];
+      const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.5) || 1;
+      for (let k = 0; k <= n; k++) {
+        const x = a[0] + ((b[0] - a[0]) * k) / n;
+        const z = a[1] + ((b[1] - a[1]) * k) / n;
+        for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) {
+          const c = cell(x + dx, z + dz);
+          if (c < 0) continue;
+          full[c] = EDGY;
+          const l = mixed.get(c);
+          if (!l) mixed.set(c, [id]);
+          else if (!l.includes(id)) l.push(id);
+        }
+      }
+    }
   });
+  polys.forEach((p, id) => {
+    // Row by row; whether a square is inside only changes at one on the edge.
+    const xs = p.map((q) => q[0]);
+    const zs = p.map((q) => q[1]);
+    const i0 = Math.max(0, Math.floor((Math.min(...xs) - WORLD.x0) / CELL));
+    const i1 = Math.min(NX - 1, Math.floor((Math.max(...xs) - WORLD.x0) / CELL));
+    const j0 = Math.max(0, Math.floor((Math.min(...zs) - WORLD.z0) / CELL));
+    const j1 = Math.min(NZ - 1, Math.floor((Math.max(...zs) - WORLD.z0) / CELL));
+    for (let j = j0; j <= j1; j++) {
+      let known = null;
+      for (let i = i0; i <= i1; i++) {
+        const c = i + j * NX;
+        if (full[c] === EDGY) {
+          known = null;
+          // (On another block's edge, but perhaps wholly inside this one.)
+          if (!mixed.get(c).includes(id) && inPoly(p, WORLD.x0 + (i + 0.5) * CELL, WORLD.z0 + (j + 0.5) * CELL)) mixed.get(c).push(id);
+          continue;
+        }
+        if (known === null) known = inPoly(p, WORLD.x0 + (i + 0.5) * CELL, WORLD.z0 + (j + 0.5) * CELL);
+        if (known) full[c] = id;
+      }
+    }
+  });
+  /** The number of the outline (x, z) is in, or -1. */
+  return (x, z) => {
+    const c = cell(x, z);
+    if (c < 0) return NONE;
+    const f = full[c];
+    if (f !== EDGY) return f;
+    for (const id of mixed.get(c)) if (inPoly(polys[id], x, z)) return id;
+    return NONE;
+  };
 }
-for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) addBlock(`b${i}${j}`, CITY_X[i], CITY_X[i + 1], CITY_Z[j], CITY_Z[j + 1], TYPES[i][j], { col: i, row: j });
-export const CITY_BLOCKS = BLOCKS.slice();
-
-// The new quarters. Each row lists the block types from west to east.
-const rows = (prefix, xs, district, list) => {
-  for (const [z0, z1, types] of list) types.forEach((t, i) => addBlock(`${prefix}${z0}_${i}`, xs[i], xs[i + 1], z0, z1, t, { district }));
-};
-const WEST_X = [...CITY_X, 208];
-rows('n', WEST_X, 'north', [
-  [-336, -272, ['hotels', 'apartments', 'market', 'apartments', 'row']],
-  [-272, -208, ['hotels', 'garden', 'downtown', 'pitch', 'row']],
-]);
-rows('i', WEST_X, 'industry', [[-208, -160, ['industry', 'industry', 'industry', 'industry', 'industry']]]);
-rows('e', [160, 208], 'yards', [
-  [-160, -96, ['industry']],
-  [-96, -32, ['industry']],
-  [-32, 32, ['industry']],
-  [32, 96, ['industry']],
-  [96, 160, ['industry']],
-]);
-rows('j', WEST_X, 'dockside', [[160, 208, ['industry', 'industry', 'industry', 'industry', 'industry']]]);
-rows('s', WEST_X, 'south', [
-  [208, 272, ['hotels', 'downtown', 'pitch', 'apartments', 'row']],
-  [272, 336, ['hotels', 'apartments', 'market', 'garden', 'row']],
-]);
-const EAST_X = [208, 280, 352, 424, 500];
-rows('t', EAST_X, 'tehran', [
-  [-336, -272, ['tehran', 'tehran', 'tgarden', 'tehran']],
-  [-272, -208, ['bazaar', 'tehran', 'bazaar', 'tehran']],
-  [-208, -160, ['bazaar', 'bazaar', 'bazaar', 'bazaar']],
-  [104, 160, ['bazaar', 'tehran', 'bazaar', 'tehran']],
-  [160, 208, ['bazaar', 'bazaar', 'bazaar', 'bazaar']],
-  [208, 272, ['tehran', 'tgarden', 'tehran', 'bazaar']],
-  [272, 336, ['tehran', 'tehran', 'bazaar', 'tehran']],
-]);
-rows('q', [208, 352, 500], 'square', [
-  [-160, -32, ['square', 'square']],
-  [-32, 104, ['square', 'square']],
-]);
-for (const b of BLOCKS) if (b.type === 'square') b.square = true;
-
-/** Paved verges between the outermost roads and the edge of the map. `side` = edge on the road. */
-export const STRIPS = [
-  { id: 'north', x0: H_EXTENT.x0, x1: WORLD.x1, z0: WORLD.z0, z1: V_EXTENT.z0, side: 'z1' },
-  { id: 'south', x0: H_EXTENT.x0, x1: WORLD.x1, z0: V_EXTENT.z1, z1: WORLD.z1, side: 'z0' },
-  { id: 'east', x0: H_EXTENT.x1, x1: WORLD.x1, z0: V_EXTENT.z0, z1: V_EXTENT.z1, side: 'x0' },
-  // Beyond the end of the canal, up to Bahar Street.
-  { id: 'basin', x0: CANAL.x1, x1: 208 - 7.5, z0: CANAL.z - CANAL.half, z1: CANAL.z + CANAL.half, side: 'x1' },
-];
-
-export const PIER = {
-  walk: { x0: -168, x1: -116, z0: -64, z1: -56 },
-  platform: { x0: -198, x1: -168, z0: -78, z1: -42 },
-  deck: 0.9,
-};
-
-const inRect = (r, x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+const blockIndex = raster(BLOCKS.map((b) => b.pts));
+const lotList = BLOCKS.flatMap((b) => b.lots);
+const lotIndex = raster(lotList);
+const cityIndex = raster([EDGE]);
 
 export function blockAt(x, z) {
-  for (const b of BLOCKS) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return b.square && squareAt(x, z) ? null : b;
-  return null;
+  const i = blockIndex(x, z);
+  return i < 0 ? null : BLOCKS[i];
 }
-
-/** A block of the original city by column and row. */
-export const getBlock = (col, row) => CITY_BLOCKS[col * 5 + row];
-
-/** The roundabout whose ring or island contains (x, z), with the distance to its centre. */
-export function roundaboutAt(x, z, pad = 0) {
-  for (const o of ROUNDABOUTS) {
-    const d = Math.hypot(x - o.x, z - o.z);
-    if (d <= o.r + pad) return { o, d };
-  }
-  return null;
-}
-
-/** In the canal's band (water or bridge), from the beach mouth to its east end. */
-export function inCanal(x, z) {
-  return Math.abs(z - CANAL.z) < CANAL.half && x >= CANAL.x0 && x <= CANAL.x1;
-}
-
-/** The bridge deck under (x, z): { road, x0, x1, roadX0, roadX1 } or null. */
-export function bridgeAt(x, z) {
-  if (Math.abs(z - CANAL.z) > CANAL.half) return null;
-  for (const b of BRIDGES) if (x >= b.x0 && x <= b.x1) return b;
-  return null;
-}
-
-export const BRIDGES = V_ROADS.filter((r) => r.x <= 160).map((r) => ({
-  road: r,
-  roadX0: r.x - roadHalf(r),
-  roadX1: r.x + roadHalf(r),
-  // Ocean Drive's bridge also carries the promenade.
-  x0: r.id === 'ocean' ? PROMENADE.x0 : r.x - roadHalf(r) - SIDEWALK,
-  x1: r.x + roadHalf(r) + SIDEWALK,
-}));
-
-/** Arch of a bridge deck above its ends (0 at the quays, BRIDGE_RISE mid-span). */
-export function bridgeArch(z) {
-  const u = Math.min(1, Math.abs(z - CANAL.z) / CANAL.half);
-  const c = Math.cos((u * Math.PI) / 2);
-  return BRIDGE_RISE * c * c;
-}
-
-export function inJetty(x, z) {
-  for (const j of JETTIES) if (x >= j.x0 && x <= j.x1 && z >= j.z0 && z <= j.z1) return true;
-  return false;
-}
+/** Inside the pavement of a block? */
+export const inLot = (x, z) => lotIndex(x, z) >= 0;
+/** Inside the border of the city? */
+export const inCity = (x, z) => cityIndex(x, z) >= 0;
+/** Is (x, z) at least `pad` metres inside the city? */
+export const inWorld = (x, z, pad = 0) => inCity(x, z) && (!pad || (inCity(x - pad, z) && inCity(x + pad, z) && inCity(x, z - pad) && inCity(x, z + pad)));
+export const inReach = (x, z) => inCity(x, z) || (inForest(x) && x < REACH.x1 && z > FOREST.z0 && z < FOREST.z1);
 
 export function onRoad(x, z) {
-  const rb = roundaboutAt(x, z);
-  if (rb) return rb.d > rb.o.island;
   const sq = squareAt(x, z);
   if (sq) return sq === 'ring';
-  for (const r of V_ROADS) if (Math.abs(x - r.x) <= roadHalf(r) && z >= r.s0 && z <= r.s1) return true;
-  for (const r of H_ROADS) if (isStreet(r) && Math.abs(z - r.z) <= roadHalf(r) && x >= r.s0 && x <= r.s1) return true;
-  return false;
+  return blockIndex(x, z) < 0 && inCity(x, z);
 }
 
 /** Metres from (x, z) to the nearest drivable road surface. */
 export function roadDistance(x, z) {
   if (inForest(x)) return Math.max(0, forestRoadDistance(x, z) - ROAD_HALF);
-  let best = 1e9;
-  for (const r of V_ROADS) if (z >= r.s0 && z <= r.s1) best = Math.min(best, Math.abs(x - r.x) - roadHalf(r));
-  for (const r of H_ROADS) if (isStreet(r) && x >= r.s0 && x <= r.s1) best = Math.min(best, Math.abs(z - r.z) - roadHalf(r));
-  for (const o of ROUNDABOUTS) best = Math.min(best, Math.hypot(x - o.x, z - o.z) - o.r);
-  best = Math.min(best, squareAt(x, z) === 'island' ? -sqDistance(x, z, SQUARE.w) : sqDistance(x, z));
-  return Math.max(0, best);
+  if (onRoad(x, z)) return 0;
+  const s = streetAt(x, z, 400, true);
+  const ring = squareAt(x, z) === 'island' ? -sqDistance(x, z, SQUARE.w) : sqDistance(x, z);
+  return Math.max(0, Math.min(s ? s.d - s.piece.road.half : 400, ring));
 }
 
-export function inPier(x, z) {
-  return inRect(PIER.walk, x, z) || inRect(PIER.platform, x, z);
-}
+// ---- The places of the game --------------------------------------------------------------------------
 
-export function pierDeckHeight(x) {
-  // Ramp up from the promenade, then flat.
-  const t = Math.min(1, Math.max(0, (PROMENADE.x0 - x) / 8));
-  return CURB + (PIER.deck - CURB) * t;
-}
-
-export function beachHeight(x, z) {
-  const d = PROMENADE.x0 - x; // metres west of the promenade (>0)
-  let h = CURB - d * 0.013;
-  const w = Math.min(1, d / 20);
-  h += 0.06 * Math.sin(z * 0.045) * w + 0.03 * Math.sin(z * 0.13 + 1.3) * w;
-  if (x < -165) h -= (-165 - x) * 0.05;
-  // The canal's channel through the sand, fading into the sea floor past the jetties.
-  if (Math.abs(z - CANAL.z) < CANAL.half) {
-    const cut = CANAL.bed + (h - CANAL.bed) * Math.min(1, Math.max(0, (CANAL.x0 - x) / 12));
-    h = Math.min(h, cut);
+/**
+ * Pieces of ground with their own coordinates (see plotTypes.js):
+ * { id, type, x0, x1, z0, z1, lot, cx, cz, block, x, z, h }; (cx, cz) in its own coordinates is
+ * (x, z) on the map, and it is turned by h there.
+ */
+export const PLOTS = MAP_PLOTS.map(({ id, block, x, z, h }) => {
+  const t = PLOT_TYPES.find((k) => k.id === id);
+  const { x0, x1, z0, z1 } = t;
+  const W = PLOT_WALK;
+  return { ...t, plot: true, cuts: [], cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, lot: { x0: x0 + W, x1: x1 - W, z0: z0 + W, z1: z1 - W }, block, x, z, h, c: Math.cos(h), s: Math.sin(h), r: Math.hypot(x1 - x0, z1 - z0) / 2 };
+});
+export const plotOf = (id) => PLOTS.find((p) => p.id === id);
+/** From a plot's own coordinates to the map. */
+export const plotPoint = (p, x, z) => [p.x + (x - p.cx) * p.c + (z - p.cz) * p.s, p.z - (x - p.cx) * p.s + (z - p.cz) * p.c];
+/** From the map to a plot's own coordinates. */
+export const plotLocal = (p, x, z) => [p.cx + (x - p.x) * p.c - (z - p.z) * p.s, p.cz + (x - p.x) * p.s + (z - p.z) * p.c];
+/** The plot at (x, z), grown by `pad` metres. */
+export function plotAt(x, z, pad = 0) {
+  for (const p of PLOTS) {
+    if (Math.abs(x - p.x) > p.r + pad || Math.abs(z - p.z) > p.r + pad) continue;
+    const [u, v] = plotLocal(p, x, z);
+    if (u > p.x0 - pad && u < p.x1 + pad && v > p.z0 - pad && v < p.z1 + pad) return p;
   }
-  return h;
+  return null;
 }
 
-/** Height of a bridge deck at (x, z) (road part or raised footpath). */
-export function deckHeight(b, x, z) {
-  const foot = x < b.roadX0 || x > b.roadX1;
-  return (foot ? CURB : 0) + bridgeArch(z);
-}
+// ---- The lake -----------------------------------------------------------------------------------------
 
-/** Island of a roundabout: a raised, planted disc. */
-export const ISLAND_TOP = CURB + 0.12;
+const lakeBox = { x0: Math.min(...LAKE.map((p) => p[0])), x1: Math.max(...LAKE.map((p) => p[0])), z0: Math.min(...LAKE.map((p) => p[1])), z1: Math.max(...LAKE.map((p) => p[1])) };
+/** The shore, smooth: what the lake's corners in the plan stand for. */
+export const SHORE = LAKE.flatMap((p1, i) => {
+  const p0 = LAKE.at(i - 1);
+  const p2 = LAKE[(i + 1) % LAKE.length];
+  const p3 = LAKE[(i + 2) % LAKE.length];
+  return Array.from({ length: 6 }, (_, k) => {
+    const t = k / 6;
+    return [0, 1].map((a) => 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t * t + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * t * t * t));
+  });
+});
+export const LAKE_BOX = { x0: lakeBox.x0 - 8, x1: lakeBox.x1 + 8, z0: lakeBox.z0 - 8, z1: lakeBox.z1 + 8 };
+const LAKE_BED = -2.4;
+export function inLake(x, z) {
+  return x > LAKE_BOX.x0 && x < LAKE_BOX.x1 && z > LAKE_BOX.z0 && z < LAKE_BOX.z1 && inPoly(SHORE, x, z);
+}
+/** The bed of the lake: a beach that slopes down from the shore. */
+const lakeHeight = (x, z) => Math.max(LAKE_BED, CURB - polyDistance(SHORE, x, z) * 0.13);
+
+// ---- Questions about a place ---------------------------------------------------------------------------
 
 /** Height of the walkable/drivable surface. */
 export function groundHeightAt(x, z) {
   if (inForest(x)) return forestHeight(x, z);
-  if (x > H_EXTENT.x1 && inGate(z)) return 0; // the road through the wall
-  if (Math.abs(z - CANAL.z) < CANAL.half && x <= CANAL.x1) {
-    const b = bridgeAt(x, z);
-    if (b) return deckHeight(b, x, z);
-    if (x >= PROMENADE.x0) return CANAL.bed;
-  }
-  if (x < PROMENADE.x0) {
-    if (inPier(x, z)) return pierDeckHeight(x);
-    if (inJetty(x, z)) return JETTY_TOP;
-    return beachHeight(x, z);
-  }
-  if (x < PROMENADE.x1) return CURB;
-  const rb = roundaboutAt(x, z);
-  if (rb) return rb.d <= rb.o.island ? ISLAND_TOP : 0;
   const sq = squareAt(x, z);
   if (sq) return sq === 'island' ? CURB : 0;
-  if (onRoad(x, z)) return 0;
-  return deckAt(x, z) ?? CURB;
+  const i = blockIndex(x, z);
+  if (i < 0) return x < 499 || inGate(z) || inCity(x, z) ? 0 : CURB;
+  const b = BLOCKS[i];
+  if (b.zone === 'lake' && inLake(x, z)) return lakeHeight(x, z);
+  const p = PARKING;
+  if (Math.abs(x - p.x) < p.r && Math.abs(z - p.z) < p.r) return deckAt(...plotLocal(p, x, z)) ?? CURB;
+  return CURB;
 }
+const PARKING = plotOf('parking');
 
 export function waterDepthAt(x, z) {
-  if (inForest(x)) return 0;
-  if (inCanal(x, z) && x >= PROMENADE.x0) return bridgeAt(x, z) ? 0 : WATER_LEVEL - CANAL.bed;
-  if (x >= PROMENADE.x0 || inPier(x, z) || inJetty(x, z)) return 0;
-  return Math.max(0, WATER_LEVEL - beachHeight(x, z));
+  return inLake(x, z) ? Math.max(0, WATER_LEVEL - lakeHeight(x, z)) : 0;
 }
 
 /** Direction that pushes a vehicle out of the water (towards the nearest bank). */
 export function waterExit(x, z) {
-  if (inCanal(x, z) && x > CANAL.x0 + 4) return [0, z < CANAL.z ? -1 : 1];
-  return [1, 0];
+  let best = [1, 0];
+  let bd = Infinity;
+  for (const [px, pz] of SHORE) {
+    const d = Math.hypot(px - x, pz - z);
+    if (d < bd && d > 0.01) (bd = d), (best = [(px - x) / d, (pz - z) / d]);
+  }
+  return best;
+}
+
+const GREEN = new Set(['park', 'lake']);
+/** Lawn (and not the paved part) of a park block, a park plot or the island of the square? */
+function lawnAt(x, z, b) {
+  if (GREEN.has(b.zone)) return inLot(x, z);
+  const p = plotAt(x, z);
+  if (!p || p.type !== 'park') return false;
+  const [u, v] = plotLocal(p, x, z);
+  return u > p.lot.x0 && u < p.lot.x1 && v > p.lot.z0 && v < p.lot.z1;
 }
 
 export function surfaceAt(x, z) {
   if (inForest(x)) return forestSurface(x, z);
-  if (x > H_EXTENT.x1 && inGate(z)) return 'asphalt';
-  if (inCanal(x, z) && x >= PROMENADE.x0) return bridgeAt(x, z) ? (onRoad(x, z) ? 'asphalt' : 'concrete') : 'water';
-  if (x < PROMENADE.x0) return inPier(x, z) ? 'wood' : inJetty(x, z) ? 'concrete' : waterDepthAt(x, z) > 0.05 ? 'water' : 'sand';
-  const rb = roundaboutAt(x, z);
-  if (rb && rb.d <= rb.o.island) return 'grass';
-  if (onRoad(x, z)) return 'asphalt';
-  if (squareAt(x, z)) return squareLawn(x, z) ? 'grass' : 'concrete';
-  const b = blockAt(x, z);
-  if (b && LAWNS.has(b.type) && inRect(b.lot, x, z)) return 'grass';
-  return 'concrete';
+  const sq = squareAt(x, z);
+  if (sq) return sq === 'ring' ? 'asphalt' : squareLawn(x, z) ? 'grass' : 'concrete';
+  const i = blockIndex(x, z);
+  if (i < 0) return x < 499 || inGate(z) || inCity(x, z) ? 'asphalt' : 'concrete';
+  const b = BLOCKS[i];
+  if (b.zone === 'lake' && inLake(x, z)) return lakeHeight(x, z) < WATER_LEVEL - 0.05 ? 'water' : 'sand';
+  return lawnAt(x, z, b) ? 'grass' : 'concrete';
 }
-
-const LAWNS = new Set(['park', 'garden', 'tgarden', 'pitch']);
 
 /** Lawn or path on the island of the Azadi square? (Matches what Azadi.js draws.) */
 export function squareLawn(x, z) {
@@ -394,139 +369,120 @@ export function squareLawn(x, z) {
 /** Paths on the island: rim walk, plaza round the tower, oval loop, the axes and the diagonals. */
 export const SQUARE_PATHS = { rim: 3.5, plaza: 41, loop: 17, loopHalf: 2, axisHalf: 7, diagHalf: 1.8 };
 
-const nameOf = (r, x) => (r.east && x > TEHRAN_X ? r.east : r.name);
-
 /** Name of the nearest road, for the HUD location label. */
 export function streetNameAt(x, z) {
   if (inForest(x)) return STREETS.forest;
-  const rb = roundaboutAt(x, z, 6);
-  if (rb) return rb.o.name;
   if (squareAt(x, z, 6)) return SQUARE.name;
-  let best = null;
-  let bd = 1e9;
-  for (const r of V_ROADS) {
-    const d = Math.abs(x - r.x);
-    if (d < bd && z >= r.s0 - 10 && z <= r.s1 + 10) (bd = d), (best = r.name);
-  }
-  for (const r of H_ROADS) {
-    const d = Math.abs(z - r.z);
-    if (d < bd && x >= r.s0 - 10 && x <= r.s1 + 10) (bd = d), (best = nameOf(r, x));
-  }
-  if (x < PROMENADE.x0) return inPier(x, z) ? PLACES.pier : inJetty(x, z) || Math.abs(z - CANAL.z) < CANAL.half + 3 ? PLACES.jetty : PLACES.beach;
-  return best;
+  if (inLake(x, z)) return PLACES.lake;
+  return streetAt(x, z)?.piece.road.name ?? null;
 }
 
-/** The key in PLACES of the quarter at (x, z). */
+/** The neighbourhoods: { id, name, x, z, rank } (rank 1: always on the map, 3: only close up). */
+export const QUARTERS = MAP_QUARTERS.map((q) => ({ ...q, name: NAMES[q.id] }));
+/** Blocks that belong to one neighbourhood as a whole, however near another one's middle is. */
+const WHOLE = new Set(['airport', 'park', 'lake', 'industry']);
+
+/** The key of the neighbourhood (QUARTERS in names.js) or place (PLACES) at (x, z). */
 export function districtIdAt(x, z) {
   if (inForest(x)) return atLookout(x, z) ? 'lookout' : 'forest';
-  if (x < PROMENADE.x0) return inPier(x, z) ? 'pier' : 'beach';
-  if (roundaboutAt(x, z, 4)) return 'circle';
   if (squareAt(x, z, 8)) return 'square';
-  if (inCanal(x, z)) return 'canal';
-  // On a road or at an intersection: use the closest block.
-  let b = blockAt(x, z);
-  if (!b) {
-    let bd = 24 * 24;
-    for (const k of BLOCKS) {
-      const dx = Math.max(k.x0 - x, 0, x - k.x1);
-      const dz = Math.max(k.z0 - z, 0, z - k.z1);
-      const d = dx * dx + dz * dz;
-      if (d < bd) (bd = d), (b = k);
-    }
+  const b = blockAt(x, z);
+  if (b && WHOLE.has(b.zone)) return b.quarter;
+  let best = null;
+  let bd = Infinity;
+  for (const q of QUARTERS) {
+    const d = (q.x - x) ** 2 + (q.z - z) ** 2;
+    if (d < bd) (bd = d), (best = q);
   }
-  if (!b) return 'outskirts';
-  if (b.district) return b.district;
-  return b.type === 'towers' ? 'downtown' : b.type;
+  return best.id;
 }
 
-/** The quarter's name, as shown to the player. */
-export const districtAt = (x, z) => PLACES[districtIdAt(x, z)] || PLACES.outskirts;
+/** The name of a neighbourhood or place by its key. */
+export const placeName = (id) => NAMES[id] || PLACES[id] || PLACES.outskirts;
+/** The neighbourhood's name, as shown to the player. */
+export const districtAt = (x, z) => placeName(districtIdAt(x, z));
+/** What the houses are like at (x, z): 'city', 'tall', 'bazaar', 'industry', 'airport', 'park', 'lake'. */
+export const zoneAt = (x, z) => blockAt(x, z)?.zone ?? 'city';
 
-/**
- * Shrinks a building footprint so it keeps `pad` metres from every roundabout's outer
- * sidewalk; returns null when too little is left.
- */
-export function fitFootprint(x0, z0, x1, z1, pad = 1.5, min = 8) {
-  for (const o of ROUNDABOUTS) {
-    const R = o.r + SIDEWALK + pad;
-    for (let k = 0; k < 40; k++) {
-      const nx = Math.max(x0, Math.min(o.x, x1));
-      const nz = Math.max(z0, Math.min(o.z, z1));
-      if (Math.hypot(nx - o.x, nz - o.z) >= R) break;
-      // Pull the corner nearest the circle away from it, along both axes.
-      let moved = false;
-      if (o.x <= x0) (x0 += 0.5), (moved = true);
-      else if (o.x >= x1) (x1 -= 0.5), (moved = true);
-      if (o.z <= z0) (z0 += 0.5), (moved = true);
-      else if (o.z >= z1) (z1 -= 0.5), (moved = true);
-      if (!moved) return null; // the lot covers the circle's centre
-      if (x1 - x0 < min || z1 - z0 < min) return null;
-    }
-  }
-  return [x0, z0, x1, z1];
-}
+export { GATES };
 
 // ---- Points of interest -----------------------------------------------------------------------
-const B = (c, r) => getBlock(c, r);
+
+/** A point given in the coordinates of a plot. */
+function on(id, x, z, extra = {}) {
+  const p = plotOf(id);
+  const [px, pz] = plotPoint(p, x, z);
+  const out = { x: px, z: pz, ...extra };
+  if (extra.heading !== undefined) out.heading = extra.heading + p.h;
+  if (extra.face) out.face = [extra.face[0] * p.c + extra.face[1] * p.s, -extra.face[0] * p.s + extra.face[1] * p.c];
+  return out;
+}
+const P = (id) => plotOf(id);
 
 export const POI = {
-  spawn: { x: -4, z: 14, heading: Math.PI },
-  starterCar: { x: 8, z: 19, heading: Math.PI / 2 },
-  hospital: { x: B(3, 4).x0 + 2, z: B(3, 4).cz, heading: -Math.PI / 2 },
-  police: { x: B(3, 0).x0 + 2, z: B(3, 0).cz + 6, heading: -Math.PI / 2 },
-  gas: { x: B(0, 1).cx, z: B(0, 1).cz + 2 },
-  garage: { x: B(3, 2).x0 + 16, z: B(3, 2).cz },
-  store: { x: B(1, 3).x0 + 13, z: B(1, 3).z0 + 2 },
-  parking: { x: B(2, 1).cx, z: B(2, 1).cz },
-  plaza: { x: B(1, 2).cx, z: B(1, 2).cz },
-  pier: { x: -182, z: -60 },
-  arms: { x: B(3, 3).x0 + 13, z: B(3, 3).z1 - 2 },
-  // The player's flat: a green door on the Valiasr side of the apartment block south of the canal,
-  // between two plane trees.
-  home: { x: B(1, 4).lot.x1 + 1.2, z: B(1, 4).z0 + 29.8 },
-  // Clothes boutique on the east side of the market block (shop front faces +x).
-  clothes: { x: B(1, 3).x1 - 2, z: (B(1, 3).lot.z0 + 16 + B(1, 3).lot.z1) / 2 },
-  // Car dealer: a forecourt at the east end of Central Parking with a turntable pad.
-  dealer: { x: B(2, 1).lot.x1 - 7.5, z: B(2, 1).cz },
+  spawn: on('plaza', -4, 14, { heading: Math.PI }),
+  starterCar: on('plaza', 8, 19, { heading: Math.PI / 2 }),
+  hospital: on('hospital', P('hospital').x0 + 2, P('hospital').cz, { heading: -Math.PI / 2 }),
+  police: on('police', P('police').x0 + 2, P('police').cz + 6, { heading: -Math.PI / 2 }),
+  gas: on('gas', P('gas').cx, P('gas').cz + 2),
+  garage: on('garage', P('garage').x0 + 16, P('garage').cz),
+  store: on('market', P('market').x0 + 13, P('market').z0 + 2),
+  parking: on('parking', P('parking').cx, P('parking').cz),
+  plaza: on('plaza', P('plaza').cx, P('plaza').cz),
+  arms: on('arms', P('arms').x0 + 13, P('arms').z1 - 2),
+  // The player's flat: a green door in the apartment block, between two plane trees.
+  home: on('home', P('home').lot.x1 + 1.2, P('home').z0 + 29.8),
+  // Clothes boutique on the side of the market block (shop front faces its +x).
+  clothes: on('market', P('market').x1 - 2, (P('market').lot.z0 + 16 + P('market').lot.z1) / 2),
+  // Car dealer: a forecourt at one end of the car park, with a turntable pad.
+  dealer: on('parking', P('parking').lot.x1 - 7.5, P('parking').cz),
+};
+
+/** The same points in the coordinates of their plots, for the builders. */
+export const LOCAL = {
+  gas: { x: P('gas').cx, z: P('gas').cz + 2 },
+  plaza: { x: P('plaza').cx, z: P('plaza').cz },
+  home: { x: P('home').lot.x1 + 1.2, z: P('home').z0 + 29.8 },
+  dealer: { x: P('parking').lot.x1 - 7.5, z: P('parking').cz },
 };
 
 /** Service zones (interaction triggers). */
 export const SERVICES = [
-  { id: 'gas', kind: 'fuel', x: POI.gas.x, z: POI.gas.z, r: 9, vehicle: true },
-  { id: 'garage', kind: 'repair', x: B(3, 2).x0 + 20, z: B(3, 2).cz, r: 5.5, vehicle: true },
-  { id: 'food', kind: 'shop', x: POI.store.x, z: POI.store.z, r: 2.2, vehicle: false },
-  { id: 'hospital', kind: 'heal', x: POI.hospital.x, z: POI.hospital.z - 8, r: 2.2, vehicle: false },
-  { id: 'arms', kind: 'arms', x: POI.arms.x, z: POI.arms.z, r: 2.4, vehicle: false },
-  { id: 'clothes', kind: 'clothes', x: POI.clothes.x, z: POI.clothes.z, r: 2.6, vehicle: false, face: [1, 0] },
-  { id: 'home', kind: 'home', x: POI.home.x, z: POI.home.z, r: 2.4, vehicle: false },
-  { id: 'dealer', kind: 'dealer', x: POI.dealer.x - 1.2, z: POI.dealer.z + 7.2, r: 2.4, vehicle: false },
+  { id: 'gas', kind: 'fuel', ...POI.gas, r: 9, vehicle: true },
+  { id: 'garage', kind: 'repair', ...on('garage', P('garage').x0 + 20, P('garage').cz), r: 5.5, vehicle: true },
+  { id: 'food', kind: 'shop', ...POI.store, r: 2.2, vehicle: false },
+  { id: 'hospital', kind: 'heal', ...on('hospital', P('hospital').x0 + 2, P('hospital').cz - 8), r: 2.2, vehicle: false },
+  { id: 'arms', kind: 'arms', ...POI.arms, r: 2.4, vehicle: false },
+  { id: 'clothes', kind: 'clothes', ...on('market', P('market').x1 - 2, (P('market').lot.z0 + 16 + P('market').lot.z1) / 2, { face: [1, 0] }), r: 2.6, vehicle: false },
+  { id: 'home', kind: 'home', ...POI.home, r: 2.4, vehicle: false },
+  { id: 'dealer', kind: 'dealer', ...on('parking', LOCAL.dealer.x - 1.2, LOCAL.dealer.z + 7.2), r: 2.4, vehicle: false },
 ];
 
 /** Where the Violet Kings hang out (each spot is nudged to free ground at start-up). */
 export const GANG_TURFS = [
-  { x: B(3, 1).x0 + 3, z: B(3, 1).z1 - 6 },
-  { x: B(2, 4).x1 - 3, z: B(2, 4).z1 - 10 },
+  on('garage', P('garage').x1 - 3, P('garage').z1 - 6),
+  on('park', P('park').x1 - 3, P('park').z1 - 10),
+];
+
+/** Bulletproof vests lying about: behind the police station, at the petrol station, by the hospital. */
+export const VEST_SPOTS = [
+  on('police', P('police').x1 - 5, P('police').z1 - 5),
+  on('gas', P('gas').x0 + 6, P('gas').z1 - 6),
+  on('hospital', P('hospital').x0 + 4, P('hospital').z0 + 6),
 ];
 
 /** Weapons lying around the city (respawn a while after being taken). */
-/** Bulletproof vests lying about: behind the police station, at the petrol station, in Tehran, by the forest road. */
-export const VEST_SPOTS = [
-  { x: B(3, 0).x1 - 5, z: B(3, 0).z1 - 5 },
-  { x: B(0, 1).x0 + 6, z: B(0, 1).z1 - 6 },
-  { x: 300, z: 98 },
-];
-
 export const WEAPON_SPOTS = [
-  { x: B(2, 3).cx + 6, z: B(2, 3).cz + 4, weapon: 'bat' },
-  { x: B(1, 1).x1 - 6, z: B(1, 1).z1 - 6, weapon: 'pistol' },
-  { x: -192, z: -60, weapon: 'smg' },
-  { x: B(3, 2).x1 - 6, z: B(3, 2).z1 - 4, weapon: 'shotgun' },
-  { x: -150, z: 106.2, weapon: 'rifle' }, // end of the south canal jetty
+  { ...on('park', P('park').cx + 6, P('park').cz + 4), weapon: 'bat' },
+  { ...on('home', P('home').x0 + 6, P('home').z1 - 2), weapon: 'pistol' },
+  { x: SQUARE.x + 30, z: SQUARE.z - 34, weapon: 'smg' },
+  { ...on('garage', P('garage').x1 - 2, P('garage').z1 - 4), weapon: 'shotgun' },
+  { x: (LAKE_BOX.x0 + LAKE_BOX.x1) / 2, z: LAKE_BOX.z1 + 4, weapon: 'rifle' }, // on the lake's southern shore
 ];
 
 export const MISSION_STARTS = {
-  race: { x: B(2, 1).cx - 8, z: B(2, 1).z0 + 2 },
-  delivery: { x: B(1, 3).x0 + 26, z: B(1, 3).z0 + 2 },
-  timed: { x: B(0, 1).x1 - 2, z: B(0, 1).z0 + 6 },
-  heat: { x: B(3, 0).x0 + 2, z: B(3, 0).cz - 8 },
+  race: on('parking', P('parking').cx - 8, P('parking').z0 + 2),
+  delivery: on('market', P('market').x0 + 26, P('market').z0 + 2),
+  timed: on('gas', P('gas').x1 - 2, P('gas').z0 + 6),
+  heat: on('police', P('police').x0 + 2, P('police').cz - 8),
 };

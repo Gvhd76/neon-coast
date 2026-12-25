@@ -3,7 +3,6 @@ import { policeAppearance } from '../entities/CharacterModel.js';
 import { Helicopter } from '../entities/Helicopter.js';
 import { PathFollower, steerTo, steerBack, speedControl, obstacleAhead } from './Driver.js';
 import { RNG, clamp, damp, dampAngle, lerp, wrapAngle, formatMoney } from '../core/math.js';
-import { DIRS } from '../world/RoadNetwork.js';
 import { WORLD, roadDistance } from '../world/CityLayout.js';
 import { ROAD_HALF, forestLane, forestRoadDistance, inForest } from '../world/Wilds.js';
 import { t } from '../core/i18n.js';
@@ -232,7 +231,7 @@ export class PoliceSystem {
     const p = this.game.player;
     const out = [];
     for (const n of this.roads.nodes) {
-      if (n.pass || n.ring) continue;
+      if (n.ring) continue;
       const dx = n.x - p.x;
       const dz = n.z - p.z;
       const d = Math.hypot(dx, dz);
@@ -257,7 +256,7 @@ export class PoliceSystem {
     if (!this.places.length) {
       const { x, z } = this.lastKnown;
       this.places.push({ x, z, done: false });
-      const N = this.roads.nodes.filter((n) => !n.pass && !n.ring);
+      const N = this.roads.nodes.filter((n) => !n.ring);
       const score = (n) => {
         const dx = n.x - x;
         const dz = n.z - z;
@@ -376,7 +375,7 @@ export class PoliceSystem {
     let best = null;
     let bd = 1e9;
     for (const n of this.roads.nodes) {
-      if (n.pass || n.ring) continue;
+      if (n.ring) continue;
       const dx = n.x - pv.x;
       const dz = n.z - pv.z;
       const d = Math.hypot(dx, dz);
@@ -389,23 +388,24 @@ export class PoliceSystem {
     let edge = null;
     let bdot = 0.5;
     for (const dir in best.inc) {
-      const [dx, dz] = DIRS[dir];
-      const dot = dx * fx + dz * fz;
-      if (dot > bdot) (bdot = dot), (edge = this.roads.edges[best.inc[dir]]);
+      const e = this.roads.edges[best.inc[dir]];
+      const dot = e.dx * fx + e.dz * fz;
+      if (dot > bdot) (bdot = dot), (edge = e);
     }
     if (!edge) return;
-    const ext = edge.dx !== 0 ? best.hx : best.hz;
-    const back = ext + 9;
-    const cx = best.x - edge.dx * back;
-    const cz = best.z - edge.dz * back;
-    const rx = -edge.dz;
-    const rz = edge.dx;
-    const half = edge.road.type === 'main' ? 8 : 6;
+    // Across it, a little before the crossing.
+    const l = edge.lanes[0];
+    const at = this.roads.laneAt(l, Math.max(0, 1 - 5 / l.len));
+    const rx = -at.dz;
+    const rz = at.dx;
+    const cx = at.x - rx * l.off;
+    const cz = at.z - rz * l.off;
+    const half = edge.road.type === 'minor' ? 6 : 8;
     for (const off of [-half * 0.5, half * 0.5]) {
       const x = cx + rx * off;
       const z = cz + rz * off;
       if (!g.vehicles.isClear(x, z, 3.5) || g.isVisible(x, 1, z, 3) && Math.hypot(x - pv.x, z - pv.z) < 70) continue;
-      const v = g.vehicles.spawn('interceptor', x, z, Math.atan2(edge.dx, edge.dz) + Math.PI / 2 + (off > 0 ? 0.25 : -0.25), { npcDriver: true });
+      const v = g.vehicles.spawn('interceptor', x, z, Math.atan2(at.dx, at.dz) + Math.PI / 2 + (off > 0 ? 0.25 : -0.25), { npcDriver: true });
       const u = this.addUnit(v, 'block');
       u.t = 0;
     }
@@ -926,7 +926,10 @@ export class PoliceSystem {
     if (!u.leaveTo) {
       const p = this.game.player;
       const a = Math.atan2(u.v.x - p.x, u.v.z - p.z);
-      u.leaveTo = { x: clamp(p.x + Math.sin(a) * 180, WORLD.x0 + 50, WORLD.x1 - 40), z: clamp(p.z + Math.cos(a) * 180, WORLD.z0 + 40, WORLD.z1 - 40) };
+      const x = clamp(p.x + Math.sin(a) * 180, WORLD.x0 + 50, WORLD.x1 - 40);
+      const z = clamp(p.z + Math.cos(a) * 180, WORLD.z0 + 40, WORLD.z1 - 40);
+      const n = this.roads.nearestLane(x, z); // (the city's border is not a rectangle)
+      u.leaveTo = { x: n.x, z: n.z };
     }
     return u.leaveTo;
   }

@@ -52,7 +52,6 @@ export class TrafficSystem {
       if (!nearPlayer && g.isVisible(lp.x, 1, lp.z, 4)) continue;
       if (!g.vehicles.isClear(lp.x, lp.z, 11)) continue;
       const e = lp.edge;
-      if (this.roads.nodes[e.to].round && lp.lane !== 0) continue;
       return this.place(forceModel || pickTrafficModel(() => this.rng.next()), e, lp.lane, lp.t, lp.h, lp.x, lp.z);
     }
     return null;
@@ -172,7 +171,6 @@ export class TrafficSystem {
           return this.place('taxi', f, l.k, at, Math.atan2(p.dx, p.dz), p.x, p.z, way);
         }
         const node = this.roads.nodes[f.from];
-        if (node.round) continue;
         for (const dir in node.inc) {
           const k = this.roads.edges[node.inc[dir]];
           const o = !k.ring && this.roads.nextOptions(k).find((q) => q.edge === f);
@@ -354,11 +352,9 @@ export class TrafficSystem {
         ai.lastLane = to;
         continue;
       }
-      // Roundabouts are entered in single file from the inside lane.
-      const lane = R.nodes[pick.edge.to].round ? 0 : R.laneFor(pick.edge, pick.turn, ai.lastLane);
+      const lane = R.laneFor(pick.edge, pick.turn, ai.lastLane);
       const fromLane = pick.turn === 'right' ? ai.lastEdge.lanes.length - 1 : pick.turn === 'left' ? 0 : ai.lastLane;
-      const round = !!R.nodes[ai.lastEdge.to].round;
-      for (const [x2, z2] of R.turnPath(ai.lastEdge, Math.min(fromLane, ai.lastEdge.lanes.length - 1), pick.edge, lane, 6)) ai.follower.push({ x: x2, z: z2, turn: round || pick.turn !== 'straight' });
+      for (const [x2, z2] of R.turnPath(ai.lastEdge, Math.min(fromLane, ai.lastEdge.lanes.length - 1), pick.edge, lane, 6)) ai.follower.push({ x: x2, z: z2, turn: pick.turn !== 'straight' });
       this.follow(ai, pick.edge, pick.edge.lanes[lane]);
       ai.lastEdge = pick.edge;
       ai.lastLane = lane;
@@ -424,7 +420,6 @@ export class TrafficSystem {
       const d = Math.hypot(p.x - v.x, p.z - v.z);
       if (d > 45) break;
       const node = p.stop.node;
-      if (node.pass) continue; // the middle of a bridge, not a junction
       stopIn = d;
       let stop = false;
       if (node.signal) {
@@ -629,32 +624,14 @@ export class TrafficSystem {
   }
 
   intersectionBusy(node, self) {
-    if (node.round) return this.ringBusy(node.round, self);
     if (node.ring) return this.roads.mergeBusy(node, self, this.game.vehicles.list);
     for (const o of this.game.vehicles.list) {
       if (o === self || !o.active || o.speed < 1.2) continue;
-      if (Math.abs(o.x - node.x) < node.hx + 1 && Math.abs(o.z - node.z) < node.hz + 1) {
+      if (Math.hypot(o.x - node.x, o.z - node.z) < node.hx + 3) {
         // Crossing traffic only (not cars ahead going our way).
         const dot = Math.sin(o.h) * Math.sin(self.h) + Math.cos(o.h) * Math.cos(self.h);
         if (dot < 0.6) return true;
       }
-    }
-    return false;
-  }
-
-  /** Yield on entry: is anything circulating towards our entry point? */
-  ringBusy(o, self) {
-    // Angles with north as +90°, counter-clockwise increasing (the way the ring flows).
-    const me = Math.atan2(-(self.z - o.z), self.x - o.x);
-    for (const v of this.game.vehicles.list) {
-      if (v === self || !v.active || v.speed < 1.2) continue;
-      const d = Math.hypot(v.x - o.x, v.z - o.z);
-      if (d > o.r + 0.5 || d < o.island) continue;
-      const a = Math.atan2(-(v.z - o.z), v.x - o.x);
-      let behind = me - a; // how far upstream of our entry it is
-      while (behind < 0) behind += Math.PI * 2;
-      while (behind > Math.PI * 2) behind -= Math.PI * 2;
-      if (behind < 1.9 || behind > Math.PI * 2 - 0.35) return true;
     }
     return false;
   }

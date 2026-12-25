@@ -626,7 +626,7 @@ export class ChaosSystem {
     for (const k of [0, 5, -5, 9, -9, 13, -13]) {
       const x = near.x + near.dx * k;
       const z = near.z + near.dz * k;
-      if (g.vehicles.isClear(x, z, 3.4) && this.roads.nodes.every((n) => Math.abs(n.x - x) > n.hx + 3 || Math.abs(n.z - z) > n.hz + 3)) {
+      if (g.vehicles.isClear(x, z, 3.4) && this.roads.nodes.every((n) => Math.hypot(n.x - x, n.z - z) > n.hx + 3)) {
         spot = { x, z };
         break;
       }

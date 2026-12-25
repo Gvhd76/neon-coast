@@ -1,8 +1,12 @@
 import { inForest, forestWay, wayOut } from './Wilds.js';
-import { V_ROADS, H_ROADS, ROAD_TYPES, ROUNDABOUTS, CANAL, JUNCTIONS, SQUARE_JUNCTIONS, roadHalf, isStreet } from './CityLayout.js';
-import { SQUARE, sqPoint, sqTangent, sqAngle, sqRate, sqQ } from './SquareLayout.js';
+import { ROAD_TYPES, CROSSINGS, STREET_PIECES } from './CityLayout.js';
+import { SQUARE, SQUARE_ARMS, sqPoint, sqTangent, sqAngle, sqRate, sqQ } from './SquareLayout.js';
 
 // Lane graph for AI drivers (traffic, police, racers) and GPS routing. Right-hand traffic.
+//
+// Every piece of street is two edges, one each way, and meets its crossings at any angle. At a
+// crossing an arm goes by the number of its piece (`e.dir`, the keys of `node.out`, `node.inc` and
+// `node.phase`); the ring of the Azadi square is arm 'R'.
 
 export const CROSSWALK_GAP = 0.6; // from intersection box edge to crosswalk
 export const CROSSWALK_W = 3.2;
@@ -12,92 +16,169 @@ export const LANE_START = STOP_LINE + 0.6;
 export const SIGNAL = { green: 11, yellow: 3, red: 1.5 };
 const CYCLE = 2 * (SIGNAL.green + SIGNAL.yellow + SIGNAL.red);
 
-const DIRS = {
-  N: [0, -1],
-  S: [0, 1],
-  E: [1, 0],
-  W: [-1, 0],
-};
-const OPP = { N: 'S', S: 'N', E: 'W', W: 'E' };
-const RIGHT_OF = { N: 'E', E: 'S', S: 'W', W: 'N' };
-const LEFT_OF = { N: 'W', W: 'S', S: 'E', E: 'N' };
-
 export const rightVec = (dx, dz) => [-dz, dx];
 
 /** Clear distance (metres along the ring) between the middle of a mouth and a ring lane's end. */
 const RING_GAP = 18;
+/** The corners of the blocks are round: the crossing reaches a little further than where the kerbs would meet. */
+const ROUND = 2.4;
+const LANE_MIN = 4; // the shortest lane between two crossings
+const STEP = 4; // metres between the points of a bent lane
+const CELL = 40; // squares of the map by which lanes are filed
+
+/** A bent line one can walk along: at(s) = [x, z, dx, dz] at s metres from its start. */
+export class Line {
+  constructor(pts) {
+    this.pts = pts;
+    this.S = [0];
+    for (let i = 1; i < pts.length; i++) this.S.push(this.S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    this.len = this.S[this.S.length - 1];
+  }
+  point(s) {
+    const { S, pts } = this;
+    let i = 1;
+    while (i < S.length - 1 && S[i] < s) i++;
+    const t = (s - S[i - 1]) / (S[i] - S[i - 1] || 1);
+    return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+  }
+  at(s, soft = 3) {
+    const [x, z] = this.point(s);
+    const a = this.point(s - soft);
+    const b = this.point(s + soft);
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [x, z, (b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  }
+}
 
 export class RoadNetwork {
   constructor() {
-    this.nodes = [];
     this.edges = [];
-    for (const { id, v, h } of JUNCTIONS) {
-      const round = ROUNDABOUTS.find((o) => o.x === v.x && o.z === h.z) || null;
-      // Where a road crosses the canal there is no junction: the node only joins the two
-      // halves of the road (on the bridge).
-      const pass = !isStreet(h);
-      this.nodes.push({
-        id,
-        x: v.x,
-        z: h.z,
-        hx: round ? round.r : roadHalf(v),
-        hz: round ? round.r : pass ? CANAL.half : roadHalf(h),
-        vRoad: v,
-        hRoad: h,
-        round,
-        pass,
-        ring: null,
-        out: {},
-        inc: {},
-        signal: false,
-        offset: (id % 5) * 4.3,
-      });
-    }
-    // The four mouths of the Azadi square: nodes on the ring road.
-    for (const { id, arm, road } of SQUARE_JUNCTIONS) {
-      const [x, z] = sqPoint(arm.t, SQUARE.w / 2);
-      this.nodes.push({ id, x, z, hx: SQUARE.w / 2, hz: SQUARE.w / 2, vRoad: road, hRoad: road, round: null, pass: false, ring: arm, out: {}, inc: {}, signal: false, offset: 0 });
-    }
-    const link = (A, B, dir, road) => {
-      const [dx, dz] = DIRS[dir];
-      const [rx, rz] = rightVec(dx, dz);
-      // Lanes run on through canal nodes (bridges); elsewhere they stop short of the junction.
-      const extA = A.pass ? -LANE_START : dx !== 0 ? A.hx : A.hz;
-      const extB = B.pass ? -LANE_START : dx !== 0 ? B.hx : B.hz;
-      const type = ROAD_TYPES[road.type];
-      const lanes = type.lanes.map((off, k) => {
-        const sx = A.x + dx * (extA + LANE_START) + rx * off;
-        const sz = A.z + dz * (extA + LANE_START) + rz * off;
-        const ex = B.x - dx * (extB + LANE_START) + rx * off;
-        const ez = B.z - dz * (extB + LANE_START) + rz * off;
-        return { k, off, sx, sz, ex, ez, len: Math.hypot(ex - sx, ez - sz), pts: null };
-      });
-      this.addEdge({ from: A.id, to: B.id, dir, dx, dz, road, ring: false, speed: type.speed, lanes, length: Math.hypot(B.x - A.x, B.z - A.z) });
-    };
-    // Each road joins the junctions along it, in order.
-    const chain = (list, along, road, fwd, back) => {
-      list.sort((a, b) => a[along] - b[along]);
-      for (let i = 0; i < list.length - 1; i++) {
-        link(list[i], list[i + 1], fwd, road);
-        link(list[i + 1], list[i], back, road);
+    this.nodes = CROSSINGS.map(({ id, x, z, arm }) => {
+      const ring = arm < 0 ? null : { ...SQUARE_ARMS[arm], key: null };
+      const [nx, nz] = ring ? sqPoint(ring.t, SQUARE.w / 2) : [x, z]; // the mouths lie on the ring road
+      return { id, x: nx, z: nz, hx: SQUARE.w / 2, hz: SQUARE.w / 2, ring, arms: [], out: {}, inc: {}, phase: {}, signal: false, offset: ring ? 0 : (id % 5) * 4.3 };
+    });
+    this.pieces = STREET_PIECES.map((p) => ({ ...p, line: new Line(p.pts) }));
+    for (const p of this.pieces) {
+      const L = p.line;
+      for (const [node, s, sign] of [[p.from, 0, 1], [p.to, L.len, -1]]) {
+        const a = L.point(s);
+        const b = L.point(s + sign * Math.min(14, L.len / 2));
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const [dx, dz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        // An arm of a crossing: which piece, the way out along it, how far the crossing reaches.
+        this.nodes[node].arms.push({ key: p.id, piece: p, road: p.road, half: p.road.half, dx, dz, a: Math.atan2(dz, dx), set: 0, tight: false, x0: a[0], z0: a[1] });
       }
-    };
-    const ringNode = (r) => this.nodes.filter((n) => n.ring && n.vRoad === r);
-    for (const r of V_ROADS) chain([...this.nodes.filter((n) => !n.ring && n.vRoad === r), ...ringNode(r)], 'z', r, 'S', 'N');
-    for (const r of H_ROADS) if (isStreet(r)) chain([...this.nodes.filter((n) => !n.ring && n.hRoad === r), ...ringNode(r)], 'x', r, 'E', 'W');
+    }
+    for (const n of this.nodes) this.layCrossing(n);
+    for (const p of this.pieces) this.layPiece(p);
+    for (const n of this.nodes) if (!n.ring) n.hx = n.hz = Math.min(22, Math.max(...n.arms.map((a) => a.set)));
     // The ring itself: one-way, from mouth to mouth.
-    const mouths = this.nodes.filter((n) => n.ring);
+    const mouths = this.nodes.filter((n) => n.ring).sort((a, b) => a.ring.t - b.ring.t);
     mouths.forEach((A, i) => {
       const B = mouths[(i + 1) % mouths.length];
       const mid = SQUARE.w / 2;
       const t0 = A.ring.t + RING_GAP / sqRate(A.ring.t, mid);
       const t1 = A.ring.t + Math.PI / 2 - RING_GAP / sqRate(B.ring.t, mid);
       const lanes = SQUARE.lanes.map((inset, k) => this.curve(k, inset, inset, t0, t1));
-      const [dx, dz] = sqTangent((t0 + t1) / 2, mid);
-      this.addEdge({ from: A.id, to: B.id, dir: 'R', dx, dz, road: SQUARE, ring: true, t0, t1, speed: SQUARE.speed, lanes, length: lanes[1].len + RING_GAP * 2 });
+      const [dx, dz] = sqTangent(t1, mid);
+      const [sdx, sdz] = sqTangent(t0, mid);
+      this.addEdge({ from: A.id, to: B.id, dir: 'R', dx, dz, sdx, sdz, road: SQUARE, ring: true, t0, t1, speed: SQUARE.speed, lanes, length: lanes[1].len + RING_GAP * 2 });
     });
-    for (const n of this.nodes) n.signal = !n.round && !n.pass && !n.ring && Object.keys(n.inc).length >= 3;
+    this.fileLanes();
     this.nearCache = { x: 1e9, z: 1e9, r: 0, list: [] };
+  }
+
+  /** How far a crossing reaches into its arms, and which of them have green together. */
+  layCrossing(n) {
+    const A = n.arms.sort((p, q) => p.a - q.a);
+    if (n.ring) {
+      n.ring.key = A[0].key;
+      n.phase[A[0].key] = 0;
+      return;
+    }
+    if (A.length > 1) {
+      A.forEach((p, i) => {
+        // Where the kerbs of two neighbouring arms would meet.
+        for (const [q, turn] of [[A[(i + 1) % A.length], 1], [A[(i + A.length - 1) % A.length], -1]]) {
+          let f = (q.a - p.a) * turn;
+          while (f <= 0) f += Math.PI * 2;
+          if (f > Math.PI - 0.06) continue;
+          p.set = Math.max(p.set, Math.min(50, (q.half + p.half * Math.cos(f)) / Math.sin(f)));
+        }
+        p.set += A.length > 2 ? ROUND : 0;
+      });
+    }
+    // The two arms most nearly in line go first, the others second.
+    let best = null;
+    for (const p of A) for (const q of A) {
+      const c = p.dx * q.dx + p.dz * q.dz;
+      if (p !== q && (!best || c < best.c)) best = { c, p, q };
+    }
+    for (const p of A) n.phase[p.key] = best && (p === best.p || p === best.q) ? 0 : 1;
+    n.signal = A.length >= 3;
+  }
+
+  /** The two edges of a piece of street, with their lanes. */
+  layPiece(p) {
+    const L = p.line;
+    const arm = (id) => this.nodes[id].arms.find((a) => a.key === p.id);
+    const [A, B] = [arm(p.from), arm(p.to)];
+    // Between two crossings close together both give way a little.
+    const need = A.set + B.set + 2 * LANE_START;
+    const room = L.len - LANE_MIN;
+    const k = Math.min(1, room / need);
+    if (k < 1) for (const a of [A, B]) (a.tight = true), (a.set = (a.set + LANE_START) * k - LANE_START);
+    const s0 = A.set + LANE_START;
+    const s1 = L.len - B.set - LANE_START;
+    const type = ROAD_TYPES[p.road.type];
+    const n = Math.max(1, Math.round((s1 - s0) / STEP));
+    const mid = Array.from({ length: n + 1 }, (_, i) => L.at(s0 + ((s1 - s0) * i) / n));
+    for (const back of [false, true]) {
+      const way = back ? mid.map(([x, z, dx, dz]) => [x, z, -dx, -dz]).reverse() : mid;
+      const lanes = type.lanes.map((off, i) => {
+        const pts = way.map(([x, z, dx, dz]) => [x - dz * off, z + dx * off]);
+        const [a, b] = [pts[0], pts[n]];
+        const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const bend = Math.max(...pts.map((q) => Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / chord));
+        let len = 0;
+        for (let j = 1; j <= n; j++) len += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]);
+        return { k: i, off, sx: a[0], sz: a[1], ex: b[0], ez: b[1], len: bend < 0.05 ? chord : len, pts: bend < 0.05 ? null : pts };
+      });
+      const [, , sdx, sdz] = way[0];
+      const [, , dx, dz] = way[n];
+      this.addEdge({ from: back ? p.to : p.from, to: back ? p.from : p.to, dir: p.id, dx, dz, sdx, sdz, road: p.road, ring: false, speed: type.speed, lanes, length: L.len });
+    }
+  }
+
+  /** Lanes by squares of the map, for nearestLane. */
+  fileLanes() {
+    this.cells = new Map();
+    for (const e of this.edges) {
+      const box = (e.box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+      for (const l of e.lanes) {
+        const pts = l.pts || [[l.sx, l.sz], [l.ex, l.ez]];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const s = { e, l, i, n: pts.length - 1, ax: pts[i][0], az: pts[i][1], vx: pts[i + 1][0] - pts[i][0], vz: pts[i + 1][1] - pts[i][1] };
+          s.len = Math.hypot(s.vx, s.vz);
+          const m = Math.ceil(s.len / 10);
+          let last = null;
+          for (let j = 0; j <= m; j++) {
+            const x = s.ax + (s.vx * j) / m;
+            const z = s.az + (s.vz * j) / m;
+            box.x0 = Math.min(box.x0, x);
+            box.x1 = Math.max(box.x1, x);
+            box.z0 = Math.min(box.z0, z);
+            box.z1 = Math.max(box.z1, z);
+            const key = Math.floor(x / CELL) * 1000 + Math.floor(z / CELL);
+            if (key === last) continue;
+            last = key;
+            if (!this.cells.has(key)) this.cells.set(key, []);
+            this.cells.get(key).push(s);
+          }
+        }
+      }
+    }
   }
 
   addEdge(e) {
@@ -146,10 +227,10 @@ export class RoadNetwork {
     return { x: ax + (bx - ax) * f, z: az + (bz - az) * f, dx: (bx - ax) / d, dz: (bz - az) / d };
   }
 
-  /** 'green' | 'yellow' | 'red' for traffic travelling in `dir` into the node. */
+  /** 'green' | 'yellow' | 'red' for traffic coming into the node by arm `dir`. */
   signalFor(node, dir, t) {
     if (!node.signal) return 'green';
-    const axis = dir === 'N' || dir === 'S' ? 0 : 1;
+    const axis = node.phase[dir];
     let tt = (t + node.offset) % CYCLE;
     if (tt < 0) tt += CYCLE;
     const half = CYCLE / 2;
@@ -162,8 +243,8 @@ export class RoadNetwork {
   }
 
   /**
-   * Seconds left in which pedestrians may start crossing the road of `axis` (0 = north-south road,
-   * 1 = east-west road) at a signalised node; 0 = don't walk. -1 for unsignalled nodes.
+   * Seconds left in which pedestrians may start crossing an arm whose traffic goes in phase `axis`
+   * (node.phase) of a signalised node; 0 = don't walk. -1 for unsignalled nodes.
    */
   pedWindow(node, axis, t) {
     if (!node || !node.signal) return -1;
@@ -185,19 +266,23 @@ export class RoadNetwork {
       // Traffic joins the ring to the right; on the ring it goes on round or leaves to the right.
       const round = this.edges[B.out.R];
       if (!edge.ring) return [{ edge: round, turn: 'right' }];
-      return [{ edge: round, turn: 'straight' }, { edge: this.edges[B.out[B.ring.dir]], turn: 'right' }];
+      return [{ edge: round, turn: 'straight' }, { edge: this.edges[B.out[B.ring.key]], turn: 'right' }];
     }
-    const straight = B.out[edge.dir];
-    if (straight !== undefined) opts.push({ edge: this.edges[straight], turn: 'straight' });
-    if (B.pass) return opts.length ? opts : [{ edge: this.edges[B.out[OPP[edge.dir]]], turn: 'uturn' }];
-    const right = B.out[RIGHT_OF[edge.dir]];
-    if (right !== undefined) opts.push({ edge: this.edges[right], turn: 'right' });
-    const left = B.out[LEFT_OF[edge.dir]];
-    // Left turns only where there is no oncoming traffic (T-junction stems and corners);
-    // a roundabout takes every exit.
-    if (left !== undefined && (straight === undefined || B.round)) opts.push({ edge: this.edges[left], turn: 'left' });
-    if (!opts.length) opts.push({ edge: this.edges[B.out[OPP[edge.dir]]], turn: 'uturn' });
-    return opts;
+    // The other arms, by how far one has to turn (to the right counts positive).
+    const ways = [];
+    for (const k in B.out) {
+      const e = this.edges[B.out[k]];
+      if (e.dir === edge.dir) continue;
+      ways.push({ edge: e, a: Math.atan2(edge.dx * e.sdz - edge.dz * e.sdx, edge.dx * e.sdx + edge.dz * e.sdz) });
+    }
+    if (!ways.length) return [{ edge: this.edges[B.out[edge.dir]], turn: 'uturn' }];
+    const ahead = ways.reduce((p, q) => (Math.abs(q.a) < Math.abs(p.a) ? q : p));
+    const straight = Math.abs(ahead.a) < 0.75 ? ahead : null;
+    if (straight) opts.push({ edge: straight.edge, turn: 'straight' });
+    for (const w of ways) if (w !== straight && w.a > 0) opts.push({ edge: w.edge, turn: 'right' });
+    // Left turns only where there is no oncoming traffic (T-junction stems and corners).
+    if (!straight) for (const w of ways) if (w.a <= 0) opts.push({ edge: w.edge, turn: 'left' });
+    return opts.length ? opts : [{ edge: ahead.edge, turn: 'left' }];
   }
 
   /** Lane index to use on the next edge for a given turn. */
@@ -212,8 +297,6 @@ export class RoadNetwork {
   turnPath(edgeA, laneA, edgeB, laneB, steps = 8) {
     const la = edgeA.lanes[laneA];
     const lb = edgeB.lanes[laneB];
-    const node = this.nodes[edgeA.to];
-    if (node.round) return this.ringPath(node.round, edgeA, la, edgeB, lb);
     if (edgeA.ring && edgeB.ring) {
       // Straight on past a mouth of the square: follow the curve.
       const pts = [];
@@ -226,68 +309,30 @@ export class RoadNetwork {
     const p0z = la.ez;
     const p2x = lb.sx;
     const p2z = lb.sz;
-    let p1x;
-    let p1z;
-    if (edgeA.ring || edgeB.ring) {
-      // Joining or leaving the ring: where the two directions of travel meet.
-      const u = this.laneAt(la, 1);
-      const w = this.laneAt(lb, 0);
-      const det = u.dx * w.dz - u.dz * w.dx;
-      const k = Math.abs(det) < 0.1 ? 8 : ((p2x - p0x) * w.dz - (p2z - p0z) * w.dx) / det;
-      p1x = p0x + u.dx * Math.max(2, Math.min(26, k));
-      p1z = p0z + u.dz * Math.max(2, Math.min(26, k));
-    } else if (edgeA.dir === edgeB.dir) {
-      p1x = (p0x + p2x) / 2;
-      p1z = (p0z + p2z) / 2;
-    } else if (edgeA.dx !== 0) {
-      p1x = p2x;
-      p1z = p0z;
-    } else {
-      p1x = p0x;
-      p1z = p2z;
-    }
+    // Where the two directions of travel meet: once round that corner. Where they do not (straight on
+    // over a crossing, or turning right back) an S or a U that starts and ends in the right direction.
+    const u = this.laneAt(la, 1);
+    const w = this.laneAt(lb, 0);
+    const [vx, vz] = [p2x - p0x, p2z - p0z];
+    const chord = Math.hypot(vx, vz);
+    const det = u.dx * w.dz - u.dz * w.dx;
+    const k = (vx * w.dz - vz * w.dx) / det;
+    const m = (vx * u.dz - vz * u.dx) / -det;
     const pts = [];
-    for (let s = 1; s <= steps; s++) {
-      const t = s / steps;
-      const a = (1 - t) * (1 - t);
-      const b = 2 * (1 - t) * t;
-      const c = t * t;
-      pts.push([a * p0x + b * p1x + c * p2x, a * p0z + b * p1z + c * p2z]);
+    const bend = (h0, h1) => {
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        const q = 1 - t;
+        const [a, b, c, d] = [q * q * q, 3 * q * q * t, 3 * q * t * t, t * t * t];
+        pts.push([a * p0x + b * (p0x + u.dx * h0) + c * (p2x - w.dx * h1) + d * p2x, a * p0z + b * (p0z + u.dz * h0) + c * (p2z - w.dz * h1) + d * p2z]);
+      }
+    };
+    if (Math.abs(det) > 0.1 && k > 0 && m > 0 && k < chord * 2 && m < chord * 2) {
+      bend((k * 2) / 3, (m * 2) / 3);
+      return pts;
     }
-    return pts;
-  }
-
-  /**
-   * Through a roundabout: straight in along the lane, counter-clockwise round the ring (seen
-   * from above, right-hand traffic) and out along the exit lane.
-   */
-  ringPath(o, edgeA, la, edgeB, lb) {
-    const rc = o.lane;
-    // Where the entry and exit lanes meet the circulating lane.
-    const inOff = Math.min(Math.abs(la.off), rc - 1);
-    const outOff = Math.min(Math.abs(lb.off), rc - 1);
-    const ra = Math.sqrt(rc * rc - inOff * inOff);
-    const rb = Math.sqrt(rc * rc - outOff * outOff);
-    const [arx, arz] = rightVec(edgeA.dx, edgeA.dz);
-    const [brx, brz] = rightVec(edgeB.dx, edgeB.dz);
-    const ex = o.x - edgeA.dx * ra + arx * inOff;
-    const ez = o.z - edgeA.dz * ra + arz * inOff;
-    const xx = o.x + edgeB.dx * rb + brx * outOff;
-    const xz = o.z + edgeB.dz * rb + brz * outOff;
-    // Angles measured with north (-z) as +90°: counter-clockwise on the map is increasing.
-    const a0 = Math.atan2(-(ez - o.z), ex - o.x);
-    const a1 = Math.atan2(-(xz - o.z), xx - o.x);
-    let span = a1 - a0;
-    while (span <= 0.25) span += Math.PI * 2;
-    const pts = [[(la.ex + ex) / 2, (la.ez + ez) / 2], [ex, ez]];
-    const n = Math.max(2, Math.ceil((span * rc) / 3.2));
-    for (let k = 1; k < n; k++) {
-      const a = a0 + (span * k) / n;
-      pts.push([o.x + Math.cos(a) * rc, o.z - Math.sin(a) * rc]);
-    }
-    pts.push([xx, xz]);
-    pts.push([(xx + lb.sx) / 2, (xz + lb.sz) / 2]);
-    pts.push([lb.sx, lb.sz]);
+    const reach = chord * (u.dx * w.dx + u.dz * w.dz < 0 ? 0.75 : 0.4);
+    bend(reach, reach);
     return pts;
   }
 
@@ -304,23 +349,31 @@ export class RoadNetwork {
   /** Closest point on any lane: { edge, lane, t, x, z, dx, dz, dist }. filter(edge, lane, dx, dz). */
   nearestLane(x, z, filter = null) {
     let best = null;
-    const seg = (e, l, ax, az, bx, bz, i, n) => {
-      const vx = bx - ax;
-      const vz = bz - az;
-      const len2 = vx * vx + vz * vz;
-      const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / len2));
-      const px = ax + vx * t;
-      const pz = az + vz * t;
-      const d = Math.hypot(px - x, pz - z);
-      if (best && d >= best.dist) return;
-      const len = Math.sqrt(len2);
-      if (filter && !filter(e, l, vx / len, vz / len)) return;
-      best = { edge: e, lane: l.k, t: (i + t) / n, x: px, z: pz, dx: vx / len, dz: vz / len, dist: d };
+    const look = (i, j) => {
+      const list = this.cells.get(i * 1000 + j);
+      if (!list) return;
+      for (const s of list) {
+        const t = Math.max(0, Math.min(1, ((x - s.ax) * s.vx + (z - s.az) * s.vz) / (s.len * s.len)));
+        const px = s.ax + s.vx * t;
+        const pz = s.az + s.vz * t;
+        const d = Math.hypot(px - x, pz - z);
+        if (best && d >= best.dist) continue;
+        if (filter && !filter(s.e, s.l, s.vx / s.len, s.vz / s.len)) continue;
+        best = { edge: s.e, lane: s.l.k, t: (s.i + t) / s.n, x: px, z: pz, dx: s.vx / s.len, dz: s.vz / s.len, dist: d };
+      }
     };
-    for (const e of this.edges) {
-      for (const l of e.lanes) {
-        if (!l.pts) seg(e, l, l.sx, l.sz, l.ex, l.ez, 0, 1);
-        else for (let i = 0; i < l.pts.length - 1; i++) seg(e, l, l.pts[i][0], l.pts[i][1], l.pts[i + 1][0], l.pts[i + 1][1], i, l.pts.length - 1);
+    const ci = Math.floor(x / CELL);
+    const cj = Math.floor(z / CELL);
+    // Squares round (x, z), ring by ring, until nothing further out can be nearer.
+    for (let r = 0; r < 90; r++) {
+      if (best && (r - 1) * CELL - 10 > best.dist) break;
+      if (!r) look(ci, cj);
+      for (let k = -r; r && k <= r; k++) {
+        look(ci + k, cj - r);
+        look(ci + k, cj + r);
+        if (Math.abs(k) === r) continue;
+        look(ci - r, cj + k);
+        look(ci + r, cj + k);
       }
     }
     return best;
@@ -334,7 +387,7 @@ export class RoadNetwork {
     const came = new Map();
     const g = new Map([[fromNode, 0]]);
     const f = new Map([[fromNode, 0]]);
-    const h = (a) => Math.abs(N[a].x - N[toNode].x) + Math.abs(N[a].z - N[toNode].z);
+    const h = (a) => Math.hypot(N[a].x - N[toNode].x, N[a].z - N[toNode].z) * 0.98;
     while (open.size) {
       let cur = -1;
       let bf = Infinity;
@@ -361,11 +414,12 @@ export class RoadNetwork {
 
   edgeBetween(a, b) {
     const A = this.nodes[a];
+    let best = null;
     for (const dir in A.out) {
       const e = this.edges[A.out[dir]];
-      if (e.to === b) return e;
+      if (e.to === b && (!best || e.length < best.length)) best = e;
     }
-    return null;
+    return best;
   }
 
   /**
@@ -466,14 +520,7 @@ export class RoadNetwork {
       c.z = z;
       c.r = r;
       const R = r + 17;
-      c.list = this.edges.filter((e) => {
-        const l = e.lanes[0];
-        const x0 = Math.min(l.sx, l.ex) - (e.ring ? 30 : 0);
-        const x1 = Math.max(l.sx, l.ex) + (e.ring ? 30 : 0);
-        const z0 = Math.min(l.sz, l.ez) - (e.ring ? 30 : 0);
-        const z1 = Math.max(l.sz, l.ez) + (e.ring ? 30 : 0);
-        return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) < R;
-      });
+      c.list = this.edges.filter(({ box }) => Math.hypot(Math.max(box.x0 - x, 0, x - box.x1), Math.max(box.z0 - z, 0, z - box.z1)) < R);
       c.total = c.list.reduce((s, e) => s + e.lanes[0].len * e.lanes.length, 0);
     }
     return c;
@@ -519,5 +566,3 @@ export class RoadNetwork {
     return false;
   }
 }
-
-export { DIRS, OPP, RIGHT_OF, LEFT_OF };

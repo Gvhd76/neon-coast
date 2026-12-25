@@ -4,10 +4,22 @@ import { CURB } from './CityLayout.js';
 import { makeCircle } from '../physics/Collision.js';
 import { rightVec } from './RoadNetwork.js';
 
-const DIRV = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 const ON = { red: new THREE.Color(3.2, 0.25, 0.18), yellow: new THREE.Color(3.0, 1.9, 0.2), green: new THREE.Color(0.3, 3.0, 0.9) };
 const OFF = { red: new THREE.Color(0.18, 0.03, 0.03), yellow: new THREE.Color(0.16, 0.12, 0.02), green: new THREE.Color(0.02, 0.14, 0.06) };
 const ORDER = ['red', 'yellow', 'green'];
+
+/**
+ * Where the traffic of arm `dir` comes to its stop line: a point on the middle of the street with the
+ * way it is going, and how far to the right of that the signal's pole stands (on the pavement).
+ */
+export function approach(node, dir) {
+  const a = node.arms.find((k) => k.key === Number(dir));
+  const L = a.piece.line;
+  const s = Math.max(3, a.set + 2.2);
+  const from = a.piece.from === node.id;
+  const [x, z, dx, dz] = L.at(from ? s : L.len - s);
+  return { x, z, dx: from ? -dx : dx, dz: from ? -dz : dz, lat: a.half + 0.9 };
+}
 
 /**
  * Mast-arm traffic signals at every signalised intersection, one head per approach.
@@ -34,30 +46,28 @@ export class TrafficLights {
       const C = cell(node.x, node.z);
       const { B, slots: lampSlots } = C;
       for (const dir in node.inc) {
-        const [dx, dz] = DIRV[dir];
+        const { dx, dz, x: ox, z: oz, lat } = approach(node, dir);
         const [rx, rz] = rightVec(dx, dz);
-        const along = (dx !== 0 ? node.hx : node.hz) + 0.9;
-        const lat = (dx !== 0 ? node.hz : node.hx) + 0.9;
-        const px = node.x - dx * along + rx * lat;
-        const pz = node.z - dz * along + rz * lat;
+        const px = ox + rx * lat;
+        const pz = oz + rz * lat;
         const H = 5.6;
         B.cylinder(px, CURB, pz, 0.12, 0.15, H, 8, pole);
-        B.box(px, CURB + 0.25, pz, 0.45, 0.5, 0.45, dark);
+        B.box(px, CURB + 0.25, pz, 0.45, 0.5, 0.45, dark, { rotY: Math.atan2(dx, dz) });
         // Arm over the lanes.
         const armLen = lat - 1.2;
         const ax = px - rx * (armLen / 2);
         const az = pz - rz * (armLen / 2);
-        B.box(ax, CURB + H - 0.2, az, Math.abs(rx) * armLen + Math.abs(dx) * 0.14 + 0.02, 0.14, Math.abs(rz) * armLen + Math.abs(dz) * 0.14 + 0.02, pole);
+        B.box(ax, CURB + H - 0.2, az, armLen, 0.14, 0.14, pole, { rotY: Math.atan2(dx, dz) });
         // Head facing the approaching traffic (towards -d).
         const hx = px - rx * (lat * 0.62);
         const hz = pz - rz * (lat * 0.62);
         const hy = CURB + H - 1.0;
         B.box(hx, hy, hz, 0.5, 1.45, 0.5, dark, { rotY: Math.atan2(dx, dz) });
-        B.box(hx - dx * 0.27, hy, hz - dz * 0.27, Math.abs(dz) * 0.7 + 0.05, 1.65, Math.abs(dx) * 0.7 + 0.05, yellow);
+        B.box(hx - dx * 0.27, hy, hz - dz * 0.27, 0.75, 1.65, 0.05, yellow, { rotY: Math.atan2(dx, dz) });
         // A second, smaller head on the pole itself.
         const sx = px - dx * 0.2;
         const sz = pz - dz * 0.2;
-        B.box(sx, CURB + 3.0, sz, 0.36, 1.05, 0.36, dark);
+        B.box(sx, CURB + 3.0, sz, 0.36, 1.05, 0.36, dark, { rotY: Math.atan2(dx, dz) });
         const head = { node, dir, cell: C, lamps: [], state: '' };
         for (let i = 0; i < 3; i++) {
           head.lamps.push(lampSlots.length);

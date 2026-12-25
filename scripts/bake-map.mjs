@@ -7,10 +7,11 @@
 
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
-import { at, WORLD, EDGE, ROADS, SIDE_STREETS, QUARTERS, ZONES, LAKE } from './map/plan.mjs';
+import { at, WORLD, EDGE, ROADS, QUARTERS, ZONES, LAKE } from './map/plan.mjs';
 import { SQUARE, SQUARE_ARMS, sqPoint, sqQ } from '../src/world/SquareLayout.js';
 import { GATES, GATE_HALF } from '../src/world/Wilds.js';
 import { ROAD_TYPES } from '../src/world/roadTypes.js';
+import { PLOT_TYPES, PLOT_WALK, SIDE_OUT } from '../src/world/plotTypes.js';
 
 const C = createRequire(import.meta.url)('clipper-lib');
 const U = 100; // clipper works on whole numbers: centimetres
@@ -20,7 +21,7 @@ const half = (r) => ROAD_TYPES[r.type].width / 2;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const round = (v, k = 100) => Math.round(v * k) / k;
 
-const MERGE = 17; // crossings nearer than this become one
+const MERGE = 36; // crossings nearer than this become one
 const SNAP = 19; // the end of a road this near to another one joins it
 const FILLET = 6; // radius of the corners of the blocks
 const BIG = 11500; // blocks larger than this get a street through them (m²)
@@ -195,7 +196,7 @@ function clip(op, A, B) {
   return out;
 }
 /** The part of the sheet nearer to each quarter than to any other. */
-const seeds = QUARTERS.map(([, , p]) => at(p));
+const seeds = QUARTERS.map(([, p]) => at(p));
 const cells = seeds.map((s) => {
   let p = [[WORLD.x0 - 50, WORLD.z0 - 50], [WORLD.x1 + 50, WORLD.z0 - 50], [WORLD.x1 + 50, WORLD.z1 + 50], [WORLD.x0 - 50, WORLD.z1 + 50]];
   for (const o of seeds) {
@@ -260,7 +261,7 @@ const inside = (p, x, z) => {
   return c;
 };
 
-const quarters = QUARTERS.map(([id, name, p, rank]) => ({ id, name, x: at(p)[0], z: at(p)[1], rank }));
+const quarters = QUARTERS.map(([id, p, rank]) => ({ id, x: at(p)[0], z: at(p)[1], rank }));
 const quarterAt = (x, z) => quarters.reduce((b, q) => (Math.hypot(q.x - x, q.z - z) < Math.hypot(b.x - x, b.z - z) ? q : b));
 const zoneOf = (id) => Object.keys(ZONES).find((k) => ZONES[k].includes(id)) || 'city';
 
@@ -327,7 +328,7 @@ function nearestOut(poly, c, q, w) {
 // ---- Put it together ---------------------------------------------------------------------------------
 
 // (The openings in the wall to the forest are roads too: see blocksOf.)
-const roads = ROADS.map(([id, name, type, pts]) => ({ id, name, type, line: curve(pts.map(at)) }));
+const roads = ROADS.map(([id, type, pts]) => ({ id, type, line: curve(pts.map(at)) }));
 let g = graph(roads);
 let names = 0;
 for (let turn = 0; turn < 12; turn++) {
@@ -344,8 +345,7 @@ for (let turn = 0; turn < 12; turn++) {
     if (!ends) continue;
     // (Not two in one go that end at the same place.)
     if (roads.slice(ROADS.length).some((r) => r.turn === turn && r.line.some((q) => ends.some((e) => dist(e, q) < 44)))) continue;
-    const name = SIDE_STREETS[names % SIDE_STREETS.length];
-    roads.push({ id: `s${names}`, name: `${names < SIDE_STREETS.length ? 'خیابان' : 'کوی'} ${name}`, type: 'minor', line: ends, turn });
+    roads.push({ id: `s${names}`, type: 'minor', line: ends, turn });
     names++;
     added++;
   }
@@ -392,27 +392,87 @@ const blocks = land.map(fromC).map((raw) => {
     const d = g.edges.reduce((k, e) => Math.min(k, nearest(e.pts, lengths(e.pts), m).d - half(e.r)), 1e9);
     return d > 3.2 && sqQ(...m, -3) > 1 ? '2' : '0';
   });
-  return { quarter: q.id, zone: lake ? 'lake' : zoneOf(q.id), area: Math.round(area(p)), cx: round(cx, 10), cz: round(cz, 10), rim: rim.join(''), pts: p.flat().map((v) => round(v)) };
+  return { quarter: q.id, zone: lake ? 'lake' : zoneOf(q.id), area: Math.round(area(p)), cx: round(cx, 10), cz: round(cz, 10), rim: rim.join(''), pts: p.flat().map((v) => round(v)), lot: lotOf(p) };
 });
+/** What a block has inside its pavement. */
+function lotOf(p) {
+  return offset([toC(p)], -PLOT_WALK)
+    .filter((q) => C.Clipper.Area(q) / U / U > 25)
+    .map((q) => simplify([...fromC(q), fromC(q)[0]], 0.12).slice(0, -1).flat().map((v) => round(v, 10)));
+}
+
+// ---- The places of the game: a spot along a street for each ------------------------------------------
+
+const plots = [];
+for (const t of PLOT_TYPES) {
+  const want = quarters.find((q) => q.id === t.near);
+  const [hw, hd] = [(t.x1 - t.x0) / 2, (t.z1 - t.z0) / 2];
+  const [fx, fz] = SIDE_OUT[t.front];
+  const [deep, wide] = fx ? [hw, hd] : [hd, hw];
+  let best = null;
+  blocks.forEach((b, bi) => {
+    if (!['city', 'tall', 'bazaar'].includes(b.zone) || Math.hypot(b.cx - want.x, b.cz - want.z) > 420) return;
+    const p = [];
+    for (let i = 0; i < b.pts.length; i += 2) p.push([b.pts[i], b.pts[i + 1]]);
+    const ring = [...p, p[0]];
+    const S = lengths(ring);
+    for (let s = 0; s < S.at(-1); s += 3) {
+      const i = S.findIndex((v) => v > s) - 1;
+      if (b.rim[i] !== '0') continue;
+      const m = along(ring, S, s);
+      // The line of the kerb over the width of the plot, and the way out to the street.
+      const [u, v] = [along(ring, S, Math.max(0, s - 15)), along(ring, S, Math.min(S.at(-1), s + 15))];
+      const l = dist(u, v);
+      if (l < 28) continue;
+      let out = [(v[1] - u[1]) / l, -(v[0] - u[0]) / l];
+      if (inside(p, m[0] + out[0] * 2, m[1] + out[1] * 2)) out = [-out[0], -out[1]];
+      const c = [m[0] - out[0] * (deep + 0.4), m[1] - out[1] * (deep + 0.4)];
+      const h = Math.atan2(out[0], out[1]) - Math.atan2(fx, fz);
+      const at2 = (x, z) => [c[0] + x * Math.cos(h) + z * Math.sin(h), c[1] - x * Math.sin(h) + z * Math.cos(h)];
+      let ok = true;
+      for (let a = -1; a <= 1.001 && ok; a += 0.2) {
+        for (const q of [at2(a * hw, -hd), at2(a * hw, hd), at2(-hw, a * hd), at2(hw, a * hd)]) {
+          if (!inside(p, ...q)) ok = false;
+          for (const o of plots) {
+            const [dx, dz] = [q[0] - o.x, q[1] - o.z];
+            const [lx, lz] = [dx * Math.cos(o.h) - dz * Math.sin(o.h), dx * Math.sin(o.h) + dz * Math.cos(o.h)];
+            if (Math.abs(lx) < o.hw + 4 && Math.abs(lz) < o.hd + 4) ok = false;
+          }
+        }
+      }
+      // The front is all along the kerb (or nearly).
+      const front = [-0.85, 0, 0.85].map((a) => nearest(ring, S, at2(fx ? fx * hw : a * hw, fx ? a * hd : fz * hd)).d);
+      if (!ok || Math.max(...front) > 3) continue;
+      const score = Math.hypot(c[0] - want.x, c[1] - want.z) + Math.max(...front) * 8;
+      if (!best || score < best.score) best = { score, id: t.id, block: bi, x: c[0], z: c[1], h: Math.atan2(Math.sin(h), Math.cos(h)), hw, hd };
+      void wide;
+    }
+  });
+  if (!best) throw new Error(`no room for ${t.id}`);
+  plots.push(best);
+}
+console.log(plots.map((p) => `${p.id}: ${quarterAt(p.x, p.z).id} ${Math.round(p.x)},${Math.round(p.z)} ${Math.round(p.score)}`).join(' | '));
+
 const usedRoads = roads.filter((r) => g.edges.some((e) => e.r === r));
 const out = {
-  roads: usedRoads.map(({ id, name, type }) => ({ id, name, type })),
+  roads: usedRoads.map(({ id, type }) => ({ id, type })),
   nodes: used.map((n) => (n.sq >= 0 ? [round(n.x), round(n.z), n.sq] : [round(n.x), round(n.z)])),
   edges: g.edges.map((e) => [usedRoads.indexOf(e.r), newId.get(e.a), newId.get(e.b), e.pts.flat().map((v) => round(v))]),
   blocks,
   edge: edge.map(fromC).filter((p) => Math.abs(area(p)) > 5000).map((p) => simplify([...p, p[0]], 0.3).slice(0, -1).flat().map((v) => round(v, 10))),
   lake: shore.flat().map((v) => round(v, 10)),
+  plots: plots.map(({ id, block, x, z, h }) => ({ id, block, x: round(x), z: round(z), h: round(h, 10000) })),
   quarters: quarters.map((q) => ({ ...q, x: round(q.x, 1), z: round(q.z, 1) })),
 };
 const list = (a) => `[\n${a.map((v) => `  ${JSON.stringify(v)},`).join('\n')}\n]`;
 writeFileSync(
   new URL('../src/world/tehranMap.js', import.meta.url),
   `// Made by scripts/bake-map.mjs from scripts/map/plan.mjs. Do not change it by hand: npm run map\n\nexport const MAP_WORLD = ${JSON.stringify(WORLD)};\n${Object.entries(out)
-    .map(([k, v]) => `/** ${{ roads: 'the streets', nodes: 'crossings: [x, z, (arm of the Azadi square)]', edges: 'pieces of street: [road, from, to, [x, z, ...]]', blocks: 'what lies between the streets: outline (x, z, ...), rim = sides on the border', edge: 'the border of the city', lake: 'shore of the lake', quarters: 'neighbourhoods: where the name stands; rank 1 = always shown' }[k]} */\nexport const MAP_${k.toUpperCase()} = ${k === 'lake' ? JSON.stringify(v) : list(v)};\n`)
+    .map(([k, v]) => `/** ${{ roads: 'the streets', nodes: 'crossings: [x, z, (arm of the Azadi square)]', edges: 'pieces of street: [road, from, to, [x, z, ...]]', blocks: 'what lies between the streets: outline (x, z, ...), rim = sides on the border, lot = inside the pavement', plots: 'where the places of plotTypes.js are: middle and turn', edge: 'the border of the city', lake: 'shore of the lake', quarters: 'neighbourhoods: where the name stands; rank 1 = always shown' }[k]} */\nexport const MAP_${k.toUpperCase()} = ${k === 'lake' ? JSON.stringify(v) : list(v)};\n`)
     .join('')}`,
 );
 let len = 0;
 for (const e of g.edges) len += lengths(e.pts).at(-1);
 console.log({ roads: out.roads.length, nodes: out.nodes.length, edges: out.edges.length, blocks: blocks.length, km: round(len / 1000, 10), built: blocks.reduce((s, b) => s + b.area, 0), side: names });
-const empty = quarters.filter((q) => !blocks.some((b) => b.quarter === q.id)).map((q) => q.name);
-if (empty.length) console.log('no block of their own:', empty.join('، '));
+const empty = quarters.filter((q) => !blocks.some((b) => b.quarter === q.id)).map((q) => q.id);
+if (empty.length) console.log('no block of their own:', empty.join(', '));
