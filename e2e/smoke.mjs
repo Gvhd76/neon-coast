@@ -1498,14 +1498,28 @@ try {
     // The street, a car, and the walls round about.
     const down = shoot(p.x, p.y + 1.4, p.z, p.x + 1.5, p.y - 0.2, p.z + 1.5);
     mats.ground = down?.mat;
-    const v = g.vehicles.list.find((o) => o.active && !o.bike && o.bodyMesh.visible);
+    // (A car with nothing between it and the place the shot comes from, 5 m to one side. One that is far
+    // away is not drawn and has nothing to leave a mark on, so it is shown for the shot.)
+    const open = (o, s) => {
+      const [sx, sz] = [Math.cos(o.h) * s, -Math.sin(o.h) * s];
+      const l = Math.hypot(5, 0.15);
+      return C.trace(o.x + sx * 5, o.y + 0.7, o.z + sz * 5, (-sx * 5) / l, -0.15 / l, (-sz * 5) / l, 60, p).vehicle === o;
+    };
+    const cars = g.vehicles.list.filter((o) => o.active && !o.bike);
+    const side = cars.some((o) => open(o, 1)) ? 1 : -1;
+    const v = cars.find((o) => open(o, side));
     if (v) {
-      const sx = Math.cos(v.h);
-      const sz = -Math.sin(v.h);
+      const sx = Math.cos(v.h) * side;
+      const sz = -Math.sin(v.h) * side;
       const cam = g.camera.position.clone();
+      const [shown, near] = [v.root.visible, v.near];
+      v.setVisible(true);
+      v.setDetail(true);
       g.camera.position.set(v.x + sx * 5, 1.5, v.z + sz * 5);
       const h = shoot(v.x + sx * 5, v.y + 0.7, v.z + sz * 5, v.x, v.y + 0.55, v.z);
       mats.car = [h?.mat, !!h?.on];
+      v.setDetail(near);
+      v.setVisible(shown);
       g.camera.position.copy(cam);
     }
     const walls = new Set();
@@ -1550,7 +1564,7 @@ try {
     S.set('quality', was);
     return { mats, before, after, full, kept, gone, cap: I.marks.cap, levels, auto: S.autoLevel };
   });
-  check('impacts know what they meet: ground, car and walls', ['asphalt', 'concrete', 'soil', 'sand', 'wood'].includes(fxs.mats.ground) && (!fxs.mats.car || fxs.mats.car.join() === 'metal,true') && fxs.mats.walls === 'concrete,glass,metal', JSON.stringify(fxs.mats));
+  check('impacts know what they meet: ground, car and walls', ['asphalt', 'concrete', 'soil', 'sand', 'wood'].includes(fxs.mats.ground) && fxs.mats.car?.join() === 'metal,true' && fxs.mats.walls === 'concrete,glass,metal', JSON.stringify(fxs.mats));
   check('marks, tracers and flashes come from pools', fxs.before.join() === fxs.after.join() && fxs.full === fxs.cap, JSON.stringify([fxs.before, fxs.after, fxs.full, fxs.cap]));
   check('bullet marks fade away after a while', fxs.kept === fxs.cap && fxs.gone === 0, `${fxs.kept} ${fxs.gone}`);
   check('three graphics levels, and one chosen by the game', fxs.levels.map((l) => l[0]).join() === `low,medium,high,${fxs.auto}` && fxs.levels[0][1] < fxs.levels[2][1], JSON.stringify(fxs.levels));

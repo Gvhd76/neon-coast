@@ -25,7 +25,7 @@ addStrings('en', {
   m_race_d: 'Street race around the city against three local drivers. Hit every checkpoint and finish in the top three.',
   m_race_s: 'Beat three local drivers around the city',
   m_race_r: '1st {a} · 2nd {b} · 3rd {c}',
-  m_delivery: 'Coastal Courier',
+  m_delivery: 'City Courier',
   m_delivery_d: 'Take the parcel van and deliver the packages across town before time runs out. Every bump damages the cargo and cuts your pay.',
   m_delivery_s: 'Parcels, one van, not much time',
   m_delivery_r: 'Up to {a} + time bonus',

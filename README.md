@@ -1,8 +1,8 @@
 # Neon Coast
 
 A mobile-first open-world 3D game for the browser. Drive, run, fight and cause trouble in
-**Neon Coast**, a 720 × 700 m sun-bleached coastal city cut by a canal, with the district
-«تهران» and its white tower on an oval square in the east. Everything is built in code: the city, the cars, the
+a scaled-down **Tehran** (since v2.0): its real avenues and highways, 88 named neighbourhoods, landmarks
+from the Azadi tower to the bazaar, the mountains in the north and a forest in the east. Everything is built in code: the city, the cars, the
 characters, the textures, the sound effects and the radio music are all generated at runtime.
 There are a few exceptions: the hero himself (since v1.7), a skinned glTF model (`assets/hero.glb`,
 about 6 MB) built by the scripts in `tools/hero` from the CC0 MakeHuman base mesh, and the Persian
@@ -19,7 +19,7 @@ birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesise
 The site is rebuilt and updated automatically on every push to `main`
 (see `.github/workflows/pages.yml`).
 
-- 3D in **Three.js / WebGL** with a day–night cycle, sunset sky, ocean, soft shadows and a
+- 3D in **Three.js / WebGL** with a day–night cycle, sunset sky, mountains, soft shadows and a
   more realistic look since v1.4: HDR post-processing (filmic tone mapping, bloom, colour
   grade, vignette, film grain), occasional rain showers with wet, glossy streets, puddles and
   light reflections, and clear-coated car paint, chrome and clear glass you can see the cabin
@@ -35,6 +35,11 @@ The site is rebuilt and updated automatically on every push to `main`
 > `http://localhost:8080`. نسخهٔ نهایی با `npm run build` در پوشهٔ `dist/` ساخته می‌شود (برای
 > میزبانی روی هر وب‌سرور) و یک فایل تکی `dist-standalone/neon-coast.html` هم ساخته می‌شود که
 > بدون سرور با دوبار کلیک اجرا می‌شود. زبان بازی از منوی تنظیمات بین English و فارسی عوض می‌شود.
+>
+> **تازه‌های نسخهٔ ۲.۰:** نقشهٔ بازی حالا تهران است. خیابان‌ها و بزرگراه‌های اصلی از ولیعصر و انقلاب تا همت و چمران، ۸۸ محلهٔ
+> نام‌دار با ساختمان‌های هم‌حال‌وهوای خودشان، برج میلاد، میدان آزادی، بازار، راه‌آهن، پل طبیعت، فرودگاه مهرآباد، دریاچهٔ
+> چیتگر و کوه‌های شمال شهر. همهٔ مأموریت‌ها، داستان شاپور و کارهای موبایل روی همین خیابان‌ها هستند. ماشین‌ها از سمت راست
+> می‌روند. تاری تصویر هم درست شد: وضوح فقط وقتی کم می‌شود که بازی واقعاً کند باشد و بعد خودش برمی‌گردد.
 >
 > **تازه‌های نسخهٔ ۱.۳۵:** موبایل و کوله‌پشتی. با دکمهٔ موبایل کنار نقشهٔ کوچک می‌شود تاکسی، وانت‌بار یا پیک موتوری کار کرد:
 > سفارش‌ها پشت سر هم و بدون تمام شدن می‌آیند، امتیاز مشتری و انعام دارند و با ماشین یا موتور خودت پولش بیشتر است.
@@ -223,29 +228,29 @@ through its scope.
 ## Features
 
 **City**
-- 20 city blocks between a pier, a beach promenade and the downtown towers:
-  - Ocean Drive, Sunset Boulevard, Palm Street, Central Avenue and side alleys;
-  - **Neon Circle**: a roundabout where Sunset Boulevard meets Central Avenue. Its island has a
-    lawn, flower beds, a fountain and the 17 m glowing *Neon Spire*. Traffic gives way and drives
-    round it counter-clockwise;
-  - **Neon Canal**: a waterway right across the city from the beach. It has stone quays with
-    railings, moored boats, and two jetties with harbour lights at its mouth;
-  - **5 arched bridges** over the canal, with raised footpaths, balustrades, neon strips and lamps;
-  - a park, a central plaza with a fountain, a parking lot and a police station;
-  - Coast Fuel (gas station), Coast Customs (repair and respray), Coast Motors (car showroom,
-    v1.6), Neon Arms (gun shop), a kebab house, the player's home and a hospital.
+- Tehran, scaled down to 2.4 × 1.5 km and drawn by hand (`scripts/map/plan.mjs`, turned into streets and
+  blocks by `npm run map`):
+  - the avenues and highways people know: Valiasr, Enghelab, Azadi, Shariati, Karimkhan, Hemmat,
+    Chamran, Modarres, Navvab, Hakim and more, with signals at any angle, one-way ring roads and squares;
+  - 88 neighbourhoods with their own names, colours, heights and gates (`Quarters.js`), from the villas
+    of the north to the workshops of the south-west; about 2,600 houses (`TownPlan.js`);
+  - landmarks (`Sites.js`, `Landmarks.js`, `SkyMarks.js`): the Azadi and Milad towers, the bazaar, the
+    railway station, the City Theatre, the university, the Tabiat bridge, the stadium, Ekbatan,
+    the airport, the bus terminal, shrines and mosques, the lake of Chitgar;
+  - mountains all along the north, a forest with dirt tracks in the east;
+  - a petrol station, a repair shop, a car showroom, a gun shop, a kebab house, a clothing shop, the player's
+    home, a police station and a hospital.
 - Varied procedural buildings, both modern and art-deco, with lit windows at night.
-- Wide streets (v1.6.1): four-lane main roads 20 m across and two-lane side streets 15 m across,
-  with a bigger Neon Circle. The kerbs are kept fairly clear: street lamps and trees every 30 m,
+- Wide streets: highways, four-lane avenues and two-lane streets. The kerbs are kept fairly clear: street lamps and trees every 30 m,
   and only a few benches, bins, planters and hydrants, set back towards the buildings.
-- Street furniture: palms, street lamps, benches, hydrants, bins, signs and billboards.
+- Street furniture: plane trees, street lamps, benches, hydrants, bins, signs and billboards.
 - Shop, hotel and landmark signs all face the street (v1.5 fixes signs that faced the wall).
 - Natural-looking vegetation (v1.4.1): trees with branches and full, clumpy crowns shaded dark
   underneath and lighter on top; palms with arched, feathered fronds; leafy bushes and planters.
   Distant trees and palms switch to lighter versions.
 - Traffic lights with real signal phases. AI traffic follows the lanes, stops at red lights,
   pulls over for sirens and honks at you.
-- Pedestrians walk the sidewalks and use crosswalks when the walk signal is on. They also sit on
+- Pedestrians walk the sidewalks (never through a wall, which a test checks) and use crosswalks when the walk signal is on. They also sit on
   benches, dodge cars, flinch at your horn, flee from danger and get knocked over.
 
 **Main character (v1.7)**
@@ -272,14 +277,14 @@ through its scope.
   arm hair. His chest hair, brows (hair by hair) and muscle shading are painted into a large
   texture, his thick swept-back hair is a volume covered in locks, hair and beard are matte, and
   a warm rim light picks him out at night. The picture itself appears on the start screen and as the HUD portrait.
-- **Coast Threads** (پوشاک ساحل), the clothing shop in the market block (the T-shirt on the
+- **Coast Threads** (پوشاک ساحل), the clothing shop (the T-shirt on the
   map): press the hand button at the door to open the fitting room. The camera circles the hero
   while you try things on. There are 7 slots (top, jacket, trousers, shoes, hat, glasses,
   extras) and 37 items (30 to buy), from tees, polos, a Hawaiian shirt, a flannel, a hoodie and a suit
   to leather, suede, denim and bomber jackets, cargo shorts, oxfords, caps, a fedora,
   sunglasses, a watch and a chain. Buy once, then wear or swap for free. The wardrobe and outfit
   are saved with the game.
-- **Coast Motors** (نمایشگاه ساحل, v1.6), the car showroom at the east end of Central Parking
+- **Coast Motors** (نمایشگاه ساحل, v1.6), the car showroom beside the car park
   (the square car symbol on the map): press the hand button by the kiosk. The car stands on a neon
   turntable; ◀ ▶ step through 12 cars, dragging turns the car (it also turns slowly by itself),
   bars compare top speed, acceleration, handling and brakes, and the swatches repaint it. Buy
@@ -534,9 +539,9 @@ through its scope.
 - Spend it on fuel, repair and respray, snacks and healing.
 - 4 missions with briefings, timers, a GPS route, checkpoints, five levels each and saved records:
   1. **Neon Sprint**: a city race against 3 AI drivers. The prize depends on your finishing place.
-  2. **Coastal Courier**: deliver parcels to 3 drop-offs against the clock. Crashing damages
+  2. **City Courier**: deliver parcels to 3 drop-offs against the clock. Crashing damages
      the cargo and lowers the pay.
-  3. **Sunset Rush**: a timed drive along the coast for a gold, silver or bronze medal.
+  3. **Sunset Rush**: a timed drive through the old centre for a gold, silver or bronze medal.
   4. **Hot Pursuit**: start with 3 stars and shake the police off.
 - Story missions (v1.18). People of the town offer them beside their marker. The first three are jobs with
   five levels, the others the chapters of one story, each opening the next: someone called Shapour is squeezing the shopkeepers. Each has save points, starts again at
@@ -601,7 +606,7 @@ through its scope.
   few attack at the same time; the others wait for their turn.
 - Short Persian lines over people's heads (`src/ai/Talk.js`); all of them are in
   `src/config/dialogue.js`, sorted by situation, ready to be changed.
-- Home (v1.16): the green door on Valiasr Street, south of the canal. Rest there to save, get
+- Home (v1.16): the green door on Valiasr Street. Rest there to save, get
   your health back and let eight hours pass.
 - Fullscreen in landscape (with an orientation lock where the browser allows it). On a portrait
   screen the whole game is turned to landscape by `ui/Viewport.js`, which also maps touches,
@@ -670,9 +675,10 @@ src/
   main.js              boot: settings, i18n, Game, service worker
   core/                EventBus, Settings (presets), SaveSystem, storage, i18n, math
   game/                Engine (renderer + adaptive res), World (sky/sun/time), Game (orchestrator)
-  world/               CityLayout and SquareLayout (data), CityBuilder, ChunkStream, Quarters (the newer
-                       blocks), Azadi (tower and square), Landmarks (roundabout, canal, bridges),
-                       RoadNetwork, TrafficLights, Props, Materials, Textures, MeshBuilder, Sky, Ocean
+  world/               tehranMap (baked by scripts/map), CityLayout, TownPlan (houses, kerbs, street furniture),
+                       RoadNetwork, SquareLayout, CityBuilder, Houses, Quarters, Streets, Sites, Landmarks,
+                       SkyMarks, Airport, Azadi, Lake, Outskirts, Forest, ChunkStream, TrafficLights,
+                       Props, Materials, Textures, MeshBuilder, Sky
   physics/             Collision (OBB/circle), PhysicsWorld (grid, raycast, character/vehicle)
   entities/            Character, CharacterModel, CharacterAnimator, Player, Helicopter
   vehicles/            VehicleCatalog (specs), VehicleModels, Vehicle (physics), VehicleManager
@@ -683,7 +689,8 @@ src/
   missions/            Mission (base), MissionSystem, Race/Delivery/Timed/Heat, Markers,
                        StoryMission (plays a data file), steps (what a stage can be), Actor (people
                        with a part), props (food box, crates), stops (kerbs);
-                       data/: one file for each story mission, people (looks), remarks
+                       courses (ways of the race and the timed drive); data/: one file for each story
+                       mission, places (of the other free jobs), levels, people (looks), remarks
   systems/             VehicleEffects (lights, damage FX), EconomySystem
   fx/                  Particles, SkidMarks
   audio/               Audio (WebAudio engine & SFX), Radio (procedural music)
@@ -697,7 +704,7 @@ tools/sounds/          cuts the recorded sound effects (sounds.mp3 + sounds.json
 tools/hero/            Python pipeline that builds hero.glb (body, rig, textures, hair cards),
                        preview.mjs for quick renders of the hero
 docs/                  HERO_PIPELINE.md (the hero model, its limits, the Blender workflow)
-scripts/               build.mjs, dev.mjs, icons.mjs
+scripts/               build.mjs, dev.mjs, icons.mjs; map/: the plan of Tehran and what turns it into data
 tests/                 unit tests (node --test)
 e2e/                   smoke.mjs: plays the built game in headless Chromium with touch input
 licenses/              third-party licence texts
@@ -729,7 +736,7 @@ licenses/              third-party licence texts
 - **Physics** is a custom, lightweight 2.5D solver, chosen to suit mobile devices:
   - oriented boxes and circles on a spatial grid;
   - arcade tyre model with a fixed 60 Hz step and sleeping bodies;
-  - height only where it matters: jumping, the beach slope, the pier, the bridge arches and the canal.
+  - height only where it matters: jumping, the lake shore, the car park's ramps and the forest hills.
 
   A full 3D physics engine would cost too much CPU on phones for a city of this size.
 - **Strings** live in `core/i18n.js`. Feature modules add their own with `addStrings('en'|'fa', {...})`.
@@ -764,7 +771,7 @@ licenses/              third-party licence texts
 Known bugs, their causes and status are listed in [BUGS.md](BUGS.md) (in Persian).
 
 ```bash
-npm test           # unit tests: physics, gearbox, city layout, canal/bridges/roundabout, road and walk graphs
+npm test           # unit tests: physics, gearbox, city layout, the Tehran map, road and walk graphs
 npm run build && npm run e2e   # end-to-end smoke test in headless Chromium (Playwright)
 PORTRAIT=1 npm run e2e         # the same test on a portrait screen (game turned to landscape)
 ```

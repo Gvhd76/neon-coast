@@ -25,6 +25,7 @@ export const PLACES = {
   lake: 'دریاچهٔ چیتگر',
   square: 'میدان آزادی',
   outskirts: 'بیرون شهر',
+  mountains: 'رشته‌کوه البرز',
   // شرق شهر
   forest: 'جنگل سپیدار',
   lookout: 'بام جنگل',
