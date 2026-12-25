@@ -458,7 +458,7 @@ try {
   check('mission starts and seats the player on the grid', await game(() => __game.missions.activeId === 'race' && __game.player.state === 'drive'));
   await gameSleep(4);
   const cash0 = await game(() => __game.money);
-  for (let i = 0; i < 13; i++) {
+  for (let i = 0; i < 15; i++) {
     await game(() => {
       const m = __game.missions.active;
       if (!m) return;

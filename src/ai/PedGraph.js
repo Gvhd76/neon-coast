@@ -1,4 +1,4 @@
-import { BLOCKS, PLOTS, SHORE, SQUARE_PATHS, LOCAL, blockAt, onRoad, plotAt, plotPoint } from '../world/CityLayout.js';
+import { BLOCKS, EDGE, PLOTS, SHORE, SQUARE_PATHS, LOCAL, blockAt, onRoad, plotAt, plotPoint } from '../world/CityLayout.js';
 import { SQUARE, SQUARE_ZEBRAS, sqRay } from '../world/SquareLayout.js';
 import { KERBS, Outline, townHouses, zebrasOf } from '../world/TownPlan.js';
 import { theRoads } from '../world/RoadNetwork.js';
@@ -9,15 +9,46 @@ import { theRoads } from '../world/RoadNetwork.js';
 
 export const WALK_INSET = 2.0; // sidewalk centre line, metres from the block edge
 const STEP = 24; // metres between two nodes of a ring
+/** How far a walk keeps from the wall at the edge of the town, metres. */
+const WALL = 1;
 const STEPS = Array.from({ length: 19 }, (_, i) => (i + 1) / 20);
 
 /** How busy each kind of block, and each place in it, is (relative pedestrian density). */
 const ZONES = { city: 1, tall: 1, bazaar: 2, industry: 0.35, airport: 0.4, park: 1.1, lake: 1.3 };
 const PLACES = { plaza: 1.8, shops: 1.5, park: 1.4, gas: 0.6, parking: 0.6, garage: 0.6, police: 0.7 };
 
+/** Does the step p -> q pass the wall round the town, or come closer to it than WALL? */
+function throughEdge(p, q) {
+  for (let i = 0; i < EDGE.length; i++) {
+    const [ax, az] = EDGE[i];
+    const [bx, bz] = EDGE[(i + 1) % EDGE.length];
+    if (Math.max(ax, bx) + WALL < Math.min(p.x, q.x) || Math.min(ax, bx) - WALL > Math.max(p.x, q.x) || Math.max(az, bz) + WALL < Math.min(p.z, q.z) || Math.min(az, bz) - WALL > Math.max(p.z, q.z)) continue;
+    const side = (x, z, x0, z0, x1, z1) => (x1 - x0) * (z - z0) - (z1 - z0) * (x - x0);
+    if (side(p.x, p.z, ax, az, bx, bz) * side(q.x, q.z, ax, az, bx, bz) < 0 && side(ax, az, p.x, p.z, q.x, q.z) * side(bx, bz, p.x, p.z, q.x, q.z) < 0) return true;
+    const near = (x, z, x0, z0, x1, z1) => {
+      const l = (x1 - x0) ** 2 + (z1 - z0) ** 2 || 1;
+      const t = Math.min(1, Math.max(0, ((x - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / l));
+      return Math.hypot(x0 + (x1 - x0) * t - x, z0 + (z1 - z0) * t - z) < WALL;
+    };
+    if (near(p.x, p.z, ax, az, bx, bz) || near(q.x, q.z, ax, az, bx, bz) || near(ax, az, p.x, p.z, q.x, q.z)) return true;
+  }
+  return false;
+}
+
 export class PedGraph {
   constructor() {
     this.roads = theRoads();
+    const houses = townHouses();
+    const grid = new Map();
+    for (const h of houses) {
+      const r = Math.hypot(h.w, h.d) / 2 + 1;
+      for (let i = Math.floor((h.x - r) / 40); i <= (h.x + r) / 40; i++) for (let j = Math.floor((h.z - r) / 40); j <= (h.z + r) / 40; j++) {
+        const k = i * 1000 + j;
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(h);
+      }
+    }
+    this.inHouse = (x, z, pad = 0.4) => (grid.get(Math.floor(x / 40) * 1000 + Math.floor(z / 40)) || []).some((h) => Math.abs((x - h.x) * Math.cos(h.h) - (z - h.z) * Math.sin(h.h)) < h.w / 2 + pad && Math.abs((x - h.x) * Math.sin(h.h) + (z - h.z) * Math.cos(h.h)) < h.d / 2 + pad);
     this.nodes = [];
     this.edges = [];
     this.nearCache = { x: 1e9, z: 1e9, list: [], total: 0 };
@@ -77,8 +108,8 @@ export class PedGraph {
         if (takes.length || !onRoad(x, z)) pts.push({ x, z, takes });
       }
     });
-    // Where a step still cuts a corner (a few very sharp ones), nobody goes round it.
-    const open = (p, q) => p !== q && !STEPS.some((f) => onRoad(p.x + (q.x - p.x) * f, p.z + (q.z - p.z) * f));
+    // Where a step still cuts a corner (a few very sharp ones) or a wall, nobody goes that way.
+    const open = (p, q) => p !== q && !throughEdge(p, q) && !STEPS.some((f) => onRoad(p.x + (q.x - p.x) * f, p.z + (q.z - p.z) * f) || this.inHouse(p.x + (q.x - p.x) * f, p.z + (q.z - p.z) * f, 0.1));
     for (let i = pts.length - 1; i >= 0; i--) {
       if (!pts[i].takes.length && !open(pts[i], pts[(i + 1) % pts.length]) && !open(pts[i], pts.at(i - 1))) pts.splice(i, 1);
     }
@@ -106,7 +137,11 @@ export class PedGraph {
       const b = K.at(s + (j + 1) * len, WALK_INSET);
       const m = K.at(s + (j + 0.5) * len, WALK_INSET);
       if (len > 6 && Math.hypot((a[0] + b[0]) / 2 - m[0], (a[1] + b[1]) / 2 - m[1]) > 1.8) return false;
-      for (const f of [0.2, 0.5, 0.8]) if (onRoad(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)) return false;
+      for (const f of [0.2, 0.5, 0.8]) {
+        const x = a[0] + (b[0] - a[0]) * f;
+        const z = a[1] + (b[1] - a[1]) * f;
+        if (onRoad(x, z) || this.inHouse(x, z, 0.1)) return false;
+      }
     }
     return true;
   }
@@ -147,9 +182,7 @@ export class PedGraph {
     for (const b of BLOCKS) this.rings.set(b.id, this.blockRing(b, stops[b.id]));
     this.buildSquare();
 
-    const houses = townHouses();
-    const inHouse = (x, z) => houses.some((h) => Math.abs((x - h.x) * Math.cos(h.h) - (z - h.z) * Math.sin(h.h)) < h.w / 2 + 0.4 && Math.abs((x - h.x) * Math.sin(h.h) + (z - h.z) * Math.cos(h.h)) < h.d / 2 + 0.4);
-    const free = (a, b) => [0.25, 0.5, 0.75].every((f) => !inHouse(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f));
+    const free = (a, b) => [0.25, 0.5, 0.75].every((f) => !this.inHouse(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f));
     for (const p of PLOTS) {
       if (p.type !== 'plaza' && p.type !== 'park') continue;
       const edge = this.plotRing(p, WALK_INSET);
@@ -215,7 +248,7 @@ export class PedGraph {
       this.link(rim[i], loop[i]);
       this.link(loop[i], plaza[i]);
     }
-    for (const i of [0, 12]) this.link(rim[i], loop[i]);
+    for (const i of [6, 18]) this.link(rim[i], loop[i]);
     const c = this.addNode(SQUARE.x, SQUARE.z, 'square');
     for (const i of [0, 6, 12, 18]) this.link(plaza[i], c);
     // Zebra crossings over the ring.

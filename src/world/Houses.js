@@ -4,7 +4,7 @@ import { TEHRAN_SHOPS } from './Signs.js';
 import { cooler } from './StreetLife.js';
 import { CURB, BLOCKS } from './CityLayout.js';
 import { rectPoly } from './CityBuilder.js';
-import { townHouses } from './TownPlan.js';
+import { KERBS, townHouses } from './TownPlan.js';
 import { styleOf } from './Quarters.js';
 
 // The houses of the city, on the footprints TownPlan.js has laid out. Each is drawn straight, in a
@@ -52,12 +52,18 @@ function drawHouse(city, h) {
     else if (S.towers === 'office' && h.floors > 8 && big) city.tower(b, x0, z0, x1, z1, 10 + h.floors * 3.4, r.int(0, 3));
     else if (h.floors > 8 && big) homesTower(city, b, x0, z0, x1, z1, h.floors, opts);
     else rectHouse(city, b, x0, z0, x1, z1, h.floors, opts);
-    if (h.alley && S.gate) alleyGate(city, S.gate, h.alley < 0 ? x0 - h.gap : x1, z1, h.gap);
+    const left = h.alley < 0 ? x0 - h.gap : x1;
+    if (h.alley && S.gate && gateFits(h, left - cx, z1 - cz - 0.7)) alleyGate(city, S.gate, left, z1, h.gap);
     if (S.garden && h.kind === 'street' && !h.shops && !h.ends[0] && !h.ends[1]) frontGarden(city, x0, x1, z1);
   });
 }
 
 const HEDGE = ['#4f7a3a', '#5d8a42', '#3f6b35'];
+
+/** Do both posts of the gate (`left`, z: from the middle of the house) leave the pavement free? */
+function gateFits(h, left, z) {
+  return [left + 0.3, left + h.gap - 0.3].every((x) => KERBS[h.block].nearest(h.x + x * Math.cos(h.h) + z * Math.sin(h.h), h.z - x * Math.sin(h.h) + z * Math.cos(h.h)).d > 4);
+}
 
 /** What stands where an alley leaves the street: open, so that one can walk in. x = its left side. */
 function alleyGate(city, kind, x, z, gap) {

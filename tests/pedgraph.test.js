@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PedGraph } from '../src/ai/PedGraph.js';
 import { RoadNetwork } from '../src/world/RoadNetwork.js';
-import { onRoad, waterDepthAt } from '../src/world/CityLayout.js';
+import { inCity, onRoad, waterDepthAt } from '../src/world/CityLayout.js';
 
 const g = new PedGraph();
 const roads = new RoadNetwork();
@@ -46,7 +46,14 @@ test('walkways stay off the roads and out of the lake; crossings span one road',
       if (e.cross.ring) continue; // the zebras over the Azadi ring
       assert.ok(Math.hypot((A.x + B.x) / 2 - rn.x, (A.z + B.z) / 2 - rn.z) < 45, 'next to its crossing');
       assert.ok(e.len < 40, `${e.len}`);
-    } else if (roadSamples) cut++;
+    } else {
+      if (roadSamples) cut++;
+      for (let i = 0; i <= 20; i++) {
+        const x = A.x + ((B.x - A.x) * i) / 20;
+        const z = A.z + ((B.z - A.z) * i) / 20;
+        assert.ok(inCity(x, z) && !g.inHouse(x, z, 0), `through a wall at ${x.toFixed(1)},${z.toFixed(1)}`);
+      }
+    }
   }
   assert.equal(cut, 0);
 });

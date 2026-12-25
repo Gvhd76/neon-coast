@@ -320,7 +320,7 @@ export const VEST = {
 export const MISSIONS = {
   race: { aiPace: 0.54 }, // aiPace: rivals' share of their top speed
   delivery: { legBase: 20, legSpeed: 10.5, startBonus: 12, softHit: 2.5, damage: 4.5 },
-  timed: { start: 15, legSpeed: 15, legBase: 1.8, gold: 68, silver: 82 },
+  timed: { start: 15, legSpeed: 15, legBase: 1.8, gold: 72, silver: 88 },
 };
 
 // ------------------------------------------------------------------ مرحله‌های شغل‌های آزاد / levels of the free jobs

@@ -16,7 +16,7 @@ export class TimedMission extends Mission {
   start() {
     const g = this.game;
     const { track, start, gates } = course('timed');
-    this.gates = gates;
+    this.checkpoints = gates;
     this.from = { ...track.at(start) };
     this.car = this.playerCar('vortex', this.from.x, this.from.z, this.from.h, { color: '#ff9f1c' });
     g.camRig.snapBehind?.(this.from.h);
@@ -31,10 +31,10 @@ export class TimedMission extends Mission {
 
   showTarget() {
     const i = this.index;
-    const [x, z] = this.gates[i];
-    const last = i === this.gates.length - 1;
-    const n = this.gates[i + 1];
-    const next = n ? { x: n[0], z: n[1], r: CP_R, kind: i + 1 === this.gates.length - 1 ? 'finish' : 'checkpoint', after: this.gates[i + 2] ? { x: this.gates[i + 2][0], z: this.gates[i + 2][1] } : null } : null;
+    const [x, z] = this.checkpoints[i];
+    const last = i === this.checkpoints.length - 1;
+    const n = this.checkpoints[i + 1];
+    const next = n ? { x: n[0], z: n[1], r: CP_R, kind: i + 1 === this.checkpoints.length - 1 ? 'finish' : 'checkpoint', after: this.checkpoints[i + 2] ? { x: this.checkpoints[i + 2][0], z: this.checkpoints[i + 2][1] } : null } : null;
     this.target(x, z, CP_R, last ? { x: x, z: z - 1 } : next, last ? 'finish' : 'checkpoint');
   }
 
@@ -50,12 +50,12 @@ export class TimedMission extends Mission {
     } else {
       this.outT = 0;
       g.hud.setObjective(t('objTimed'));
-      const [cx, cz] = this.gates[this.index];
+      const [cx, cz] = this.checkpoints[this.index];
       if (Math.hypot(this.car.x - cx, this.car.z - cz) < CP_R) {
         this.index++;
-        if (this.index >= this.gates.length) return this.finish();
+        if (this.index >= this.checkpoints.length) return this.finish();
         // Bonus time for the next leg.
-        const [nx, nz] = this.gates[this.index];
+        const [nx, nz] = this.checkpoints[this.index];
         const bonus = Math.round((Math.hypot(nx - cx, nz - cz) / MISSIONS.timed.legSpeed + MISSIONS.timed.legBase) * this.haste * 10) / 10;
         this.timeLeft += bonus;
         g.audio?.play('checkpoint');
@@ -66,7 +66,7 @@ export class TimedMission extends Mission {
     this.timeLeft -= dt;
     if (this.timeLeft <= 0) return this.fail('failTime');
     g.hud.setMissionTimer(formatTime(this.timeLeft), this.timeLeft < 5);
-    g.hud.setMissionExtra(`${t('checkpoint')} ${Math.min(this.index + 1, this.gates.length)}/${this.gates.length}  ·  ${formatTime(this.t)}`);
+    g.hud.setMissionExtra(`${t('checkpoint')} ${Math.min(this.index + 1, this.checkpoints.length)}/${this.checkpoints.length}  ·  ${formatTime(this.t)}`);
   }
 
   finish() {

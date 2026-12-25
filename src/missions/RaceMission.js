@@ -26,7 +26,7 @@ const CP_R = 9.5;
 export class RaceMission extends Mission {
   start() {
     const g = this.game;
-    // Round Haft-e Tir: Karimkhan, Chamran, Hemmat and back down Modarres.
+    // Round Haft-e Tir: Karimkhan, Valiasr, Enghelab, Chamran, Hemmat and back down Modarres.
     const { track, start, gates } = course('race');
     const grid = GRID.map(([back, side]) => beside(track, start - back, side));
     const line = grid[0];
@@ -51,7 +51,7 @@ export class RaceMission extends Mission {
       v.driver = ai;
       return ai;
     });
-    this.gates = gates;
+    this.checkpoints = gates;
     this.cpIndex = 0;
     this.countdown = 3.6;
     this.lastCount = 4;
@@ -63,16 +63,16 @@ export class RaceMission extends Mission {
 
   showTarget() {
     const i = this.cpIndex;
-    const [x, z] = this.gates[i];
-    const last = i === this.gates.length - 1;
-    const nx = this.gates[i + 1];
-    const next = nx ? { x: nx[0], z: nx[1], r: CP_R, kind: i + 1 === this.gates.length - 1 ? 'finish' : 'checkpoint', after: this.gates[i + 2] ? { x: this.gates[i + 2][0], z: this.gates[i + 2][1] } : null } : null;
+    const [x, z] = this.checkpoints[i];
+    const last = i === this.checkpoints.length - 1;
+    const nx = this.checkpoints[i + 1];
+    const next = nx ? { x: nx[0], z: nx[1], r: CP_R, kind: i + 1 === this.checkpoints.length - 1 ? 'finish' : 'checkpoint', after: this.checkpoints[i + 2] ? { x: this.checkpoints[i + 2][0], z: this.checkpoints[i + 2][1] } : null } : null;
     this.target(x, z, CP_R, last ? { x: x + 1, z } : next, last ? 'finish' : 'checkpoint');
   }
 
   progressOf(cp, x, z) {
-    if (cp >= this.gates.length) return 1e6;
-    const [cx, cz] = this.gates[cp];
+    if (cp >= this.checkpoints.length) return 1e6;
+    const [cx, cz] = this.checkpoints[cp];
     return cp * 1000 - Math.hypot(cx - x, cz - z);
   }
 
@@ -105,10 +105,10 @@ export class RaceMission extends Mission {
     // Player checkpoints.
     if (p.vehicle === this.car) {
       this.outT = 0;
-      const [cx, cz] = this.gates[this.cpIndex];
+      const [cx, cz] = this.checkpoints[this.cpIndex];
       if (Math.hypot(this.car.x - cx, this.car.z - cz) < CP_R) {
         this.cpIndex++;
-        if (this.cpIndex >= this.gates.length) return this.finish();
+        if (this.cpIndex >= this.checkpoints.length) return this.finish();
         g.audio?.play('checkpoint');
         this.showTarget();
       }
@@ -127,7 +127,7 @@ export class RaceMission extends Mission {
     for (const r of this.racers) if (r.done || this.progressOf(r.cp, r.v.x, r.v.z) > pp) pos++;
     this.pos = pos;
     g.hud.setMissionTimer(formatTime(this.t));
-    g.hud.setMissionExtra(`${t('position')} ${pos}/4  ·  ${t('checkpoint')} ${Math.min(this.cpIndex + 1, this.gates.length)}/${this.gates.length}`);
+    g.hud.setMissionExtra(`${t('position')} ${pos}/4  ·  ${t('checkpoint')} ${Math.min(this.cpIndex + 1, this.checkpoints.length)}/${this.checkpoints.length}`);
     if (p.vehicle === this.car) g.hud.setObjective(t('objRace'));
   }
 
@@ -140,10 +140,10 @@ export class RaceMission extends Mission {
       return;
     }
     r.time += dt;
-    const [cx, cz] = this.gates[r.cp];
+    const [cx, cz] = this.checkpoints[r.cp];
     if (Math.hypot(v.x - cx, v.z - cz) < CP_R + 3) {
       r.cp++;
-      if (r.cp >= this.gates.length) {
+      if (r.cp >= this.checkpoints.length) {
         r.done = true;
         this.finished++;
         return;
@@ -174,8 +174,8 @@ export class RaceMission extends Mission {
     // Hopelessly stuck and out of sight: put it back on the course.
     r.lost = v.speed < 2 ? (r.lost || 0) + dt : 0;
     if (r.lost > 7 && !this.game.isVisible(v.x, 1, v.z, 3)) {
-      const prev = r.cp > 0 ? this.gates[r.cp - 1] : this.path[0];
-      const [nx, nz] = this.gates[r.cp];
+      const prev = r.cp > 0 ? this.checkpoints[r.cp - 1] : this.path[0];
+      const [nx, nz] = this.checkpoints[r.cp];
       const h = Math.atan2(nx - prev[0], nz - prev[1]);
       v.x = prev[0] + Math.sin(h) * 6;
       v.z = prev[1] + Math.cos(h) * 6;
