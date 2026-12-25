@@ -5,7 +5,7 @@ import numpy as np
 from rig import B
 
 # How far the forms stand out (1 = as written below).
-AMOUNT = 1.0
+AMOUNT = 0.8
 
 
 def sstep(a, b, x):
@@ -34,7 +34,7 @@ def forms(P, N, acc, JT):
     H = np.zeros(len(P))
     trunk = g['trunk']
     # Lean belly: flatter in front, the waist drawn in.
-    H -= 0.009 * np.exp(-(ax / 0.1) ** 4) * sstep(0.97, 1.05, y) * (1 - sstep(1.2, 1.27, y)) * front * trunk
+    H -= 0.006 * np.exp(-(ax / 0.1) ** 4) * sstep(0.97, 1.05, y) * (1 - sstep(1.2, 1.27, y)) * front * trunk
     H -= 0.003 * np.exp(-((y - 1.08) / 0.07) ** 2) * sstep(0.08, 0.13, ax) * trunk
     # The groove down the breastbone and the furrow of the spine.
     H -= 0.006 * np.exp(-(x / 0.014) ** 2) * sstep(1.26, 1.3, y) * (1 - sstep(1.39, 1.44, y)) * front * trunk

@@ -383,7 +383,7 @@ export class PedMind {
       case 'confront': {
         face(a.x, a.z);
         const reach = pl.inVehicle ? 2.7 : 1.4;
-        if (!pl.alive || d > 14 || (pl.inVehicle && pl.vehicle.speed > 6)) {
+        if (!pl.alive || d > 14 || (pl.ride && pl.ride.speed > 6)) {
           a.t = a.end;
           return [0, 0];
         }

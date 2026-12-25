@@ -16,7 +16,8 @@ REG = {
     'brow': (0, 832, 1024, 96, 8),
     'lash': (0, 928, 1024, 96, 1),
 }
-HAIR_RGB = np.array([60, 42, 30])
+LOOSE = 0   # strands hanging over the forehead
+HAIR_RGB = np.array([50, 36, 27])
 
 
 def strip_uv(name, k):
@@ -66,16 +67,16 @@ def atlas(seed=3):
         for j in order:
             at = (j + 0.5 + r.normal(0, 0.25)) / n * w
             size = 0.62 * w / n
-            tone = r.uniform(0.5, 1.2)
-            warm = np.array([20, 12, 6]) * r.uniform(0, 1)
+            tone = r.uniform(0.66, 1.12)
+            warm = np.array([14, 8, 4]) * r.uniform(0, 1)
             L0 = h * r.uniform(0.6, 1.0) * (1 - 0.35 * abs(at / w - 0.5))
             ph, wav, amp, drift = r.uniform(0, 6.28), r.uniform(0.6, 1.5), curl * w * r.uniform(0.4, 1.0), r.normal(0, 0.13) * w
-            for _ in range(11):
+            for _ in range(17):
                 off = r.normal(0, 0.55) * size
                 L = L0 * r.uniform(0.72, 1.0)
                 up = r.uniform(0, 0.09) * h  # (they do not all start at one line)
                 base = np.clip(HAIR_RGB * tone * r.uniform(0.8, 1.22) + warm, 0, 255)
-                close = r.uniform(0.6, 0.95)
+                close = r.uniform(0.3, 0.75)
                 pts = []
                 for i in range(19):
                     t = i / 18
@@ -83,9 +84,9 @@ def atlas(seed=3):
                     pts.append(((x0 + np.clip(x, 1, w - 1)) * S, (y0 + 4 + up + t * max(L - up - 6, 4)) * S))
                 for i in range(18):
                     t = i / 18
-                    c = np.clip(base * (0.55 + 0.7 * t), 0, 255)
+                    c = np.clip(base * (0.62 + 0.5 * t), 0, 255)
                     d.line([pts[i], pts[i + 1]], fill=(int(c[0]), int(c[1]), int(c[2]), int(255 * (1 - 0.5 * max(0, t - 0.7) / 0.3))),
-                           width=max(1, int(round(1.5 * S * (1 - 0.6 * t)))))
+                           width=max(1, int(round(1.05 * S * (1 - 0.5 * t)))))
 
     for name, (x0, y0, w, h, n) in REG.items():
         sw = w / n
@@ -240,14 +241,14 @@ def build_cards(ctx, painter_cls, hat=False, seed=5):
         side = np.clip((abs(q[0]) - 0.03) / 0.04, 0, 1)
         f = np.array([0.35 * (1 - side), 0.0, -1.0]) * (1 - 0.65 * back) + np.array([0, -1.0, 0]) * (0.1 + 1.3 * back + 0.75 * side)
         if q[2] > 0.04 and q[1] > 0.02:
-            f += np.array([0.3, 0.5 * (1 - t), 0])   # (the front rises before it falls back)
+            f += np.array([0.3, 0.3 * (1 - t), 0])   # (the front rises before it falls back)
         return f
 
     def on_ear(p):
         return abs(p[0]) > 0.06 and p[1] < 1.657 and 0.004 < p[2] < 0.07
 
     # An under layer lying close, a full layer, and loose locks that break the outline.
-    layers = [(420, 0.010, 0.017, (0.045, 0.075), 0.15), (300, 0.014, 0.027, (0.055, 0.09), 0.3), (90, 0.016, 0.030, (0.05, 0.075), 0.5)]
+    layers = [(560, 0.007, 0.012, (0.05, 0.08), 0.12), (470, 0.010, 0.019, (0.06, 0.095), 0.22), (130, 0.012, 0.024, (0.05, 0.08), 0.42)]
     temple = np.clip((np.abs(pos[:, 0]) - 0.03) / 0.01, 0, 1) * np.clip((pos[:, 2] - hc[2] - 0.03) / 0.01, 0, 1)
     roots_all = sample_region(pos, tris, np.clip(scalp - 0.35 - 0.6 * temple, 0, 1) * (pt.g['head'] > 0.5), 3000, rnd)
     for li, (cnt, h0, h1, (lmin, lmax), wild) in enumerate(layers):
@@ -271,17 +272,17 @@ def build_cards(ctx, painter_cls, hat=False, seed=5):
             if any(on_ear(p) for p in pts):
                 continue
             sd = sides_for(pts, nrms, rnd.normal(0, 0.2 + 0.25 * li))
-            w0 = rnd.uniform(0.009, 0.015) * (0.7 + 0.3 * high)
+            w0 = rnd.uniform(0.008, 0.0125) * (0.7 + 0.3 * high)
             widths = w0 * (1 - 0.5 * np.linspace(0, 1, len(pts)) ** 1.5)
             _, _, vi = surf.near(root[None])
             hair.ribbon(pts, nrms, sd, widths, strip_uv('long', rnd.integers(0, 10)), vi[0], surf)
     # A few loose strands over the forehead (as in the reference), not under a hat.
     if not hat:
-        for k in range(9):
-            x0 = rnd.uniform(-0.045, 0.02)
+        for k in range(LOOSE):
+            x0 = rnd.uniform(-0.04, 0.015)
             root = np.array([x0, 1.73, 0.105])
             ff = lambda p, n, t, sx=rnd.uniform(0.3, 1.2): np.array([sx, -0.9 + 0.5 * t, 0.3])
-            lift = lambda t: 0.009 + 0.006 * np.sin(t * np.pi * 0.8) - 0.006 * t
+            lift = lambda t: 0.006 + 0.004 * np.sin(t * np.pi * 0.8) - 0.0065 * t
             pts, nrms = grow(surf, root, ff, rnd.uniform(0.028, 0.042), 5, lift, rnd)
             sd = sides_for(pts, nrms, rnd.normal(0, 0.4))
             widths = rnd.uniform(0.007, 0.011) * (1 - 0.6 * np.linspace(0, 1, len(pts)))
@@ -296,7 +297,7 @@ def build_cards(ctx, painter_cls, hat=False, seed=5):
         beard = pt.beard_mask() * outer(ctx)
         mouth = pt.mouth
         bflow = beard_flow(mouth)
-        for root in sample_region(pos, tris, np.clip(beard - 0.6, 0, 1), 950, rnd):
+        for root in sample_region(pos, tris, np.clip(beard - 0.78, 0, 1), 850, rnd):
             q = root - mouth
             chin = np.clip((-q[1] - 0.015) / 0.03, 0, 1) * np.clip(1 - abs(q[0]) / 0.06, 0, 1)
             mous = abs(q[0]) < 0.034 and q[1] > 0.004
@@ -304,7 +305,7 @@ def build_cards(ctx, painter_cls, hat=False, seed=5):
             h1 = (0.0025 + 0.0045 * chin) * rnd.uniform(0.7, 1.15)
             lift = lambda t, b=h1: 0.0008 + b * np.sin(min(1, t * 1.5) * np.pi / 2)
             pts, nrms = grow(surf, root, lambda p, n, t: bflow(p, n), L, 2, lift, rnd, wild=0.3)
-            if any(((p - mouth)[0] / 0.025) ** 2 + ((p - mouth)[1] / 0.0095) ** 2 < 1 and (p - mouth)[2] > -0.02 for p in pts):
+            if any(((p - mouth)[0] / 0.025) ** 2 + ((p - mouth)[1] / 0.0095) ** 2 < 1 and (p - mouth)[2] > -0.02 for p in pts) or min(p[1] for p in pts) < 1.526:
                 continue
             sd = sides_for(pts, nrms, rnd.normal(0, 0.2))
             widths = rnd.uniform(0.004, 0.006) * (1 - 0.45 * np.linspace(0, 1, len(pts)))
@@ -316,14 +317,14 @@ def build_cards(ctx, painter_cls, hat=False, seed=5):
     brow = pt.brow_mask()
     for sg, eye in ((1, pt.eyeL), (-1, pt.eyeR)):
         bm = brow * (np.sign(pos[:, 0]) == sg)
-        roots = sample_region(pos, tris, np.clip(bm - 0.3, 0, 1), 110, rnd)
+        roots = sample_region(pos, tris, np.clip(bm - 0.6, 0, 1), 16, rnd)
         for root in roots:
             u = (abs(root[0]) - 0.012) / 0.05
             ff = lambda p, n, t, u=u, sg=sg: np.array([sg * (0.35 + 0.9 * np.clip(u, 0, 1)), 0.85 * (1 - np.clip(u, 0, 1)) - 0.45 * np.clip(u, 0, 1), 0])
             lift = lambda t: 0.0008 + 0.0008 * t
             pts, nrms = grow(surf, root, ff, rnd.uniform(0.007, 0.011), 2, lift, rnd, wild=0.2)
             sd = sides_for(pts, nrms, rnd.normal(0, 0.15))
-            widths = np.full(len(pts), 0.0024)
+            widths = np.full(len(pts), 0.0018)
             _, _, vi = surf.near(root[None])
             face.ribbon(pts, nrms, sd, widths, strip_uv('brow', rnd.integers(0, 8)), vi[0], surf)
     return hair, face
@@ -447,7 +448,7 @@ def shell_texture(layouts, seed=9):
         n = int(density * len(ys))
         k = r.integers(0, len(ys), n)
         mv = msk[ys[k], xs[k]]
-        keep = r.random(n) < np.clip(mv * 1.05, 0, 1) ** 2.4
+        keep = r.random(n) < np.clip(mv * 1.05, 0, 1) ** (2.4 if tufts > 0.3 else 3.4)
         ys, xs, mv = ys[k][keep], xs[k][keep], mv[keep]
         n = len(ys)
         yy, xx = ys + r.random(n), xs + r.random(n)

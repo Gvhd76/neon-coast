@@ -11,8 +11,8 @@ from pose import Retarget
 from rig import BONES, PARENT, B, top4
 from glb import GLB, FLOAT, SHORT, UBYTE, USHORT
 
-HAIR_RGB_B = (66, 46, 33)
-BEARD_RGB = (76, 53, 38)
+HAIR_RGB_B = (52, 37, 28)
+BEARD_RGB = (58, 41, 31)
 HEADJ = {'eye.L', 'eye.R', 'jaw', 'head', 'oris01', 'oris05', 'oris03.L', 'oris03.R', 'levator06.L',
          'levator06.R', 'oculi01.L', 'oculi01.R', 'neck01', 'neck03'}
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -72,9 +72,9 @@ def eye_material(g):
     im = np.array(Image.open('/home/user/makehumancommunity/makehuman/makehuman/data/eyes/materials/brown_eye.png').convert('RGB')).astype(np.float32)
     lum = im.mean(-1, keepdims=True)
     iris = ((im[..., 0] > im[..., 1] * 1.35) & (lum[..., 0] < 170)).astype(np.float32)[..., None]
-    tint = np.array([1.22, 0.98, 0.68])
-    im = im * (1 - iris) + np.clip(lum * tint * 1.5 + 14, 0, 255) * iris
-    im = np.clip(im * np.where(iris > 0, 1.0, 0.93), 0, 255).astype(np.uint8)
+    tint = np.array([1.28, 0.88, 0.56])  # (a warm dark brown: the sky mirrored in it takes the red out)
+    im = im * (1 - iris) + np.clip(lum * tint * 1.7 + 8, 0, 255) * iris
+    im = np.clip(im * np.where(iris > 0, 1.0, np.array([0.88, 0.85, 0.82])), 0, 255).astype(np.uint8)
     b = io.BytesIO()
     Image.fromarray(im).resize((512, 512), Image.LANCZOS).save(b, 'JPEG', quality=88)
     t = g.image(b.getvalue(), 'image/jpeg', 'eye')
@@ -90,7 +90,9 @@ def skin_material(g):
     a = g.image(encode(os.path.join(tex, 'skin_albedo.png'), 'jpeg', 86), 'image/jpeg', 'skin_albedo')
     n = g.image(encode(os.path.join(tex, 'skin_normal.png'), 'jpeg', 92, flipg=True), 'image/jpeg', 'skin_normal')
     r = g.image(encode(os.path.join(tex, 'skin_orm.png'), 'jpeg', 88), 'image/jpeg', 'skin_orm')
-    return g.material({'name': 'skin', 'pbrMetallicRoughness': {'baseColorTexture': {'index': a}, 'metallicFactor': 0,
+    # (The tile of fine skin rides along as the occlusion texture; the game's skin shader takes it from there.)
+    m = g.image(encode(os.path.join(tex, 'skin_micro.png'), 'jpeg', 88, size=384), 'image/jpeg', 'skin_micro')
+    return g.material({'name': 'skin', 'occlusionTexture': {'index': m}, 'pbrMetallicRoughness': {'baseColorTexture': {'index': a}, 'metallicFactor': 0,
                                                                'roughnessFactor': 1, 'metallicRoughnessTexture': {'index': r}},
                        'normalTexture': {'index': n, 'scale': 1}})
 
@@ -177,10 +179,12 @@ def main():
     from expr import table, CHANNELS
     fid, moves = table(r, rt.R[B['head']])
     # (Below zero: inside the mouth, where the shader makes it dark.)
-    from face import outer
+    from face import outer, C as HC
     lm_ = json.loads(str(np.load(os.path.join(OUT, 'ctx.npz'))['lm']))
     q = posed - (np.array(lm_['oris01____head']) + np.array(lm_['oris05____head'])) / 2
-    inside = ~outer({'pos': posed}) & (np.abs(q[:, 0]) < 0.034) & (q[:, 1] > -0.042) & (q[:, 1] < 0.013) & (q[:, 2] > -0.1)
+    inside = ~outer({'pos': posed}) & (np.abs(q[:, 0]) < 0.034) & (q[:, 1] > -0.042) & (q[:, 1] < 0.02) & (q[:, 2] > -0.125)
+    # (And the back of the throat: nothing on the outside comes that close to the middle of the head.)
+    inside |= (np.linalg.norm(posed - HC, axis=1) < 0.06) & (np.abs(q[:, 0]) < 0.04) & (np.abs(q[:, 1] + 0.01) < 0.04)
     print('inside the mouth', inside.sum())
     code = np.where(inside, -fid - 0.25, fid)
     face_id = lambda i: {'_FID': (code[i].astype(np.float32), FLOAT, 1, False)}
@@ -228,11 +232,11 @@ def main():
     sb = shell_base(ctx, pv.scalp_mask() * (pv.g['head'] > 0.3), sflow, scalp_uv, 1, skull=True)
     q = bb_['P'] - mouth
     chin = np.clip((-q[:, 1] - 0.012) / 0.035, 0, 1) * np.clip(1 - np.abs(q[:, 0]) / 0.065, 0, 1)
-    hb = (0.0032 + 0.006 * chin) * np.clip((bb_['vmask'] - 0.35) * 1.6, 0.06, 1) * (0.85 + 0.3 * (0.5 + 0.5 * _vn(bb_['P'], 70, 78)))
+    hb = (0.0026 + 0.0045 * chin) * np.clip((bb_['vmask'] - 0.35) * 1.6, 0.06, 1) * (0.85 + 0.3 * (0.5 + 0.5 * _vn(bb_['P'], 70, 78)))
     qh = sb['P'] - hc
     top = np.clip((qh[:, 1] - 0.0) / 0.075, 0, 1)
     hs = (0.005 + 0.007 * top) * np.clip((sb['vmask'] - 0.1) * 1.4, 0.12, 1) * (0.72 + 0.56 * (0.5 + 0.5 * _vn(sb['P'], 45, 77)))
-    stex = shell_texture([(bb_, 0.34, (0.35, 1.0), BEARD_RGB, 14.0, 0.4), (sb, 0.3, (0.5, 1.0), HAIR_RGB_B, 20.0, 1.0)])
+    stex = shell_texture([(bb_, 0.3, (0.3, 1.0), BEARD_RGB, 20.0, 0.18), (sb, 0.3, (0.45, 1.0), HAIR_RGB_B, 26.0, 0.5)])
     stex.save(os.path.join(OUT, 'tex', 'shell.png'))
     bb = io.BytesIO(); stex.save(bb, 'WEBP', quality=84, alpha_quality=88, exact=True, method=6)
     # (The face map rides along as this material's emissive texture; the game gives it to the skin.)

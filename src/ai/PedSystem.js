@@ -600,6 +600,7 @@ export class PedSystem {
     const dz = pl.z - ch.z;
     const d = Math.hypot(dx, dz) || 1;
     const inCar = pl.inVehicle;
+    const ride = pl.ride;
     const giveUp = !pl.alive || pl.state === 'busted' || d > 45 || (p.fightT > 30 && d > 10) || (inCar && w.kind !== 'gun' && d > 4);
     if (giveUp || !combat) {
       this.endFight(p);
@@ -674,13 +675,13 @@ export class PedSystem {
       }
       s.guard = false;
       s.recoil = Math.max(0, (s.recoil || 0) - dt * 6);
-      const py = inCar ? pl.vehicle.y + 0.9 : pl.ch.y + 1.25;
+      const py = ride ? ride.y + 0.9 : pl.ch.y + 1.25;
       s.aimPitch = Math.atan2(py - (ch.y + 1.36), d);
       p.losT = (p.losT || 0) - dt;
       if (p.losT <= 0) {
         p.losT = 0.4;
         const eye = eyeOf(p, ch);
-        p.los = combat.clearShot(eye.x, ch.y + 1.4, eye.z, pl.x, py, pl.z, inCar ? pl.vehicle : p.cover?.v || null);
+        p.los = combat.clearShot(eye.x, ch.y + 1.4, eye.z, pl.x, py, pl.z, ride || p.cover?.v || null);
       }
       // Keep a fighting distance; close in without a clear shot.
       const want = p.los ? (d > 16 ? 1 : d < 5 ? -1 : 0) : 1;
@@ -700,8 +701,8 @@ export class PedSystem {
       const facing = (!c || c.ready) && Math.abs(wrapAngle(ch.heading - p.faceH)) < 0.35;
       if (p.los && facing && p.atkCd <= 0 && d < w.range * 0.85) {
         p.atkCd = w.rate * (w.id === 'smg' ? 1 : 1) + 0.7 + this.rng.next() * 0.8;
-        const moving = (inCar ? pl.vehicle.speed : pl.ch.horizontalSpeed) > 3;
-        combat.npcShoot(ch, w, { x: pl.x, y: py, z: pl.z, ch: pl.ch, v: inCar ? pl.vehicle : null, moving }, 'gang', p.cover?.v || null);
+        const moving = (ride ? ride.speed : pl.ch.horizontalSpeed) > 3;
+        combat.npcShoot(ch, w, { x: pl.x, y: py, z: pl.z, ch: pl.ch, v: ride, moving }, 'gang', p.cover?.v || null);
       }
     } else {
       s.aim = 0;

@@ -652,7 +652,7 @@ function hats(C) {
     // Visor: curved, a little down at the sides.
     const yb = cut[1] - 0.004;
     const R = section(body, rg, yb, hz, 36, 0.01);
-    const span = 1.15;
+    const span = 0.86;
     sheet(
       mb,
       16,
@@ -660,7 +660,7 @@ function hats(C) {
       (s, t) => {
         const a = (s * 2 - 1) * span;
         const r0 = R(a) + off + 0.002;
-        const len = 0.072 * Math.cos(a * 0.85) ** 0.7;
+        const len = 0.072 * Math.cos(a * 1.62) ** 0.6;
         const r = r0 + len * t;
         const dip = 0.016 * t * t * Math.cos(a) ** 2 + 0.01 * (Math.abs(a) / span) ** 2 * t;
         return [Math.sin(a) * r, yb - dip - 0.006 * t, hz + Math.cos(a) * r];
@@ -670,6 +670,24 @@ function hats(C) {
       g,
       () => head,
       [0, 1, 0],
+    );
+    // The band over the visor: it closes the front, where the crown follows the coarse mesh of the head.
+    const R1 = section(body, rg, yb + 0.018, hz, 36, 0.01);
+    const R2 = section(body, rg, yb + 0.034, hz, 36, 0.01);
+    sheet(
+      mb,
+      20,
+      4,
+      (s, t) => {
+        const a = (s * 2 - 1) * 1.29;
+        const r = (t < 0.5 ? lerp(R(a), R1(a), t * 2) : lerp(R1(a), R2(a), t * 2 - 1)) + off + 0.0022 - 0.003 * sstep(0.75, 1, t);
+        return [Math.sin(a) * r, yb - 0.002 + 0.036 * t, hz + Math.cos(a) * r];
+      },
+      0.002,
+      () => col,
+      g,
+      () => head,
+      null,
     );
     // Button on top.
     const tp = [0, top + off + 0.012, (lm.headMin[2] + lm.headMax[2]) / 2 - 0.012];

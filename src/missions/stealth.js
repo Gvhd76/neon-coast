@@ -133,12 +133,12 @@ function watch(m, a, reach, dt, share = 1) {
   const pl = g.player;
   const ch = a.ch;
   const d = dist(ch, pl);
-  const riding = pl.inVehicle;
+  const riding = pl.ride;
   if (inView(ch.x, ch.z, ch.heading, pl.x, pl.z, { range: riding ? reach * 1.4 : reach, near: 2.2, cos: 0.42 })) {
     a.seeT = (a.seeT || 0) - dt;
     if (a.seeT <= 0) {
       a.seeT = 0.15;
-      a.sees = g.combat.clearShot(ch.x, ch.y + 1.6, ch.z, pl.x, (riding ? pl.vehicle.y : pl.ch.y) + 1.05, pl.z, riding ? pl.vehicle : null);
+      a.sees = g.combat.clearShot(ch.x, ch.y + 1.6, ch.z, pl.x, (riding ? riding.y : pl.ch.y) + 1.05, pl.z, riding);
     }
     if (a.sees) {
       // Somebody who just stands there, some way off, is any passer-by.

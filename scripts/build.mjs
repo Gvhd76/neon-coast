@@ -29,7 +29,7 @@ function thirdPartyNotices() {
     .filter((f) => f.endsWith('.txt'))
     .sort()
     .map((f) => `==== ${f.replace(/\.txt$/, '')} ====\n\n${readFileSync(join(dir, f), 'utf8').trim()}\n`);
-  return `Neon Coast includes the following third-party software, fonts and assets.\nAll other game code, models, textures, sounds and music are original and generated at runtime.\nThe Persian voices (assets/voices.mp3) were made by tools/voice with text-to-speech voices whose recordings are in the public domain (CC0).\nThe sound effects in assets/sounds.mp3 were cut by tools/sounds from "SFXMint CC0 Sound Effects" (https://huggingface.co/datasets/flreey/sfxmint-cc0-sound-effects), public domain (CC0 1.0), made with Stability AI's Stable Audio 3.\nThe hero model (assets/hero.glb) was built by tools/hero from the CC0 MakeHuman base mesh, targets, rig and eye texture.\n\n${parts.join('\n')}`;
+  return `Neon Coast includes the following third-party software, fonts and assets.\nAll other game code, models, textures, sounds and music are original and generated at runtime.\nThe Persian voices (assets/voices.mp3) were made by tools/voice with text-to-speech voices whose recordings are in the public domain (CC0).\nThe sound effects in assets/sounds.mp3 were cut by tools/sounds from "SFXMint CC0 Sound Effects" (https://huggingface.co/datasets/flreey/sfxmint-cc0-sound-effects), public domain (CC0 1.0), made with Stability AI's Stable Audio 3.\nThe hero model (assets/hero.glb) was built by tools/hero from the CC0 MakeHuman base mesh, targets, rig, eye texture and two of its CC0 photographic skin textures.\n\n${parts.join('\n')}`;
 }
 
 function listFiles(dir) {

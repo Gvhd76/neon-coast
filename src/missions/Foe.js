@@ -79,7 +79,7 @@ export class Foe extends Actor {
     } else if (!pl.alive || pl.state === 'busted') {
       this.calm(S);
     } else {
-      const v = pl.inVehicle ? pl.vehicle : null;
+      const v = pl.ride;
       let f = { ch: pl.ch, x: pl.x, z: pl.z, y: v ? v.y + 0.9 : pl.ch.y + 1.2, v, d: Math.hypot(pl.x - ch.x, pl.z - ch.z), player: true };
       if (this.wait) {
         if (f.d > this.wait && !this.hurt) {

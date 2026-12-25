@@ -1049,7 +1049,7 @@ export class ChaosSystem {
       add(b.ped.ch, b.ped.ch.x, b.ped.ch.z, b.ped.ch.y + 1.2, null, st === 'down' || st === 'knocked' ? 8 : 0);
     }
     // The player, when they have picked a fight with this side.
-    if (a.hate && pl.alive && pl.state !== 'busted' && dist(ch, pl) < 40) add(pl.ch, pl.x, pl.z, pl.inVehicle ? pl.vehicle.y + 0.9 : pl.ch.y + 1.2, pl.inVehicle ? pl.vehicle : null, -2);
+    if (a.hate && pl.alive && pl.state !== 'busted' && dist(ch, pl) < 40) add(pl.ch, pl.x, pl.z, pl.ride ? pl.ride.y + 0.9 : pl.ch.y + 1.2, pl.ride, -2);
     return best;
   }
 

@@ -59,6 +59,10 @@ export class Player {
   get inVehicle() {
     return this.state === 'drive' || this.state === 'enter' || this.state === 'exit';
   }
+  /** The vehicle they are in. (Walking up to one counts as `inVehicle` already, but there is none yet.) */
+  get ride() {
+    return this.inVehicle ? this.vehicle : null;
+  }
   get driving() {
     return this.state === 'drive' ? this.vehicle : null;
   }
@@ -126,6 +130,7 @@ export class Player {
       this.ch.teleport(p.x, p.z, v.h);
     }
     this.state = 'dead';
+    this.standUp();
     this.t = 0;
     this.ch.vx = this.ch.vz = 0;
     this.game.bus.emit('player-dead');
@@ -134,6 +139,7 @@ export class Player {
   surrender() {
     if (this.state === 'drive' || this.state === 'enter' || this.state === 'exit') this.forceExitVehicle();
     this.state = 'busted';
+    this.standUp();
     this.t = 0;
     this.ch.vx = this.ch.vz = 0;
   }
@@ -143,6 +149,7 @@ export class Player {
     if (this.state === 'dead') return;
     if (this.inVehicle) return;
     this.state = 'knocked';
+    this.standUp();
     this.t = 0;
     this.ch.vx = vx;
     this.ch.vz = vz;
@@ -348,6 +355,7 @@ export class Player {
   tryEnter() {
     const v = this.game.vehicles.nearestEnterable(this.ch.x, this.ch.z, 6.5);
     if (!v) return false;
+    this.standUp(); // (out from behind the cover as well)
     this.target = v;
     this.state = 'enter';
     this.phase = 'approach';

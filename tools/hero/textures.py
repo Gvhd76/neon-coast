@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out')
 SIZE = 2048
 rng = np.random.default_rng(7)
-MUSCLE = 1.9  # how deep the muscles are cut (1.32 and before: 1)
+MUSCLE = 1.55  # how deep the muscles are cut
 
 
 # ----------------------------------------------------------------------------------------- noise
@@ -167,6 +167,8 @@ class Painter:
         # Thinner beside the tuft under the lower lip.
         d = ((np.abs(x) - 0.015) / 0.008) ** 2 + ((y - 1.5585) / 0.006) ** 2
         m = m * (1 - 0.25 * np.exp(-d) * (z > 0.1))
+        # (The throat behind the jaw lies in the same directions as the jaw itself.)
+        m = m * sstep(0.25, 0.5, self.g['head'])
         return np.clip(m * (1 - self.lip_mask() * 1.2), 0, 1)
 
     def lip_mask(self):
@@ -196,94 +198,74 @@ class Painter:
             x = q[..., 0] * sg
             y, z = q[..., 1], q[..., 2]
             # Brow arch over each eye: inner end low, thicker, tail thinner and lower.
-            u = (x - 0.012) / 0.05
-            arch = 0.0215 + 0.006 * np.sin(np.clip(u, 0, 1) * np.pi * 0.9) - 0.006 * np.clip(u - 0.75, 0, 1) * 4
-            thick = 0.0046 - 0.0024 * np.clip(u, 0, 1) - 0.0008 * (1 - sstep(0.0, 0.2, u))
+            u = (x - 0.0105) / 0.05
+            arch = 0.0165 + 0.0042 * np.sin(np.clip(u, 0, 1) * np.pi * 0.9) - 0.006 * np.clip(u - 0.75, 0, 1) * 4
+            thick = 0.0041 - 0.0021 * np.clip(u, 0, 1) - 0.0008 * (1 - sstep(0.0, 0.2, u))
             d = np.abs(y - arch) / thick
-            out = out + (1 - sstep(0.6, 1.1, d)) * sstep(-0.06, 0.14, u) * (1 - sstep(0.95, 1.08, u)) * sstep(0.0, 0.02, z + 0.01)
+            out = out + (1 - sstep(0.6, 1.1, d)) * sstep(-0.08, 0.26, u) * (1 - sstep(0.88, 1.08, u)) * sstep(0.0, 0.02, z + 0.01)
         return np.clip(out, 0, 1) * np.clip(self.g['head'], 0, 1)
 
     # -- albedo ----------------------------------------------------------------------------------
     def albedo(self, ao, hair=None, face=None):
+        import photo
         P, N = self.P, self.N
-        base = np.array([170, 116, 82], dtype=np.float64) / 255  # warm olive tan
-        col = np.broadcast_to(base, P.shape).copy()
-        # Large blotches, warm/cool shifts and small freckle-scale variation.
-        n1 = fbm(P, 9, 4, 1)
-        n2 = fbm(P, 30, 3, 5)
-        n3 = vnoise(P, 260, 9)
-        col *= (1 + 0.05 * n1 + 0.025 * n2 + 0.018 * n3)[..., None]
-        col[..., 0] *= 1 + 0.03 * fbm(P, 6, 3, 11)
-        col[..., 2] *= 1 - 0.03 * fbm(P, 7, 3, 13)
-        red = np.array([1.05, 0.93, 0.92])
         head = np.clip(self.g['head'], 0, 1)
-        q = self.head_local()
-        # Cheeks, nose, ears and lids warmer/redder.
-        cheek = 0
+        # Real skin, from photographs (photo.py). The face map has more texels than they do.
+        lab = np.array(photo.sample(self.M['UV'], fine=0.7) if 'UV' in self.M else photo.skin(), dtype=np.float64)
+        lip = self.lip_mask()
+        # (The photographed lips are a pink mouth: browner, duller. And no shaved head under his hair.)
+        lab[..., 1] = lab[..., 1] * (1 - 0.42 * lip) + 13.0 * 0.42 * lip
+        lab[..., 2] = lab[..., 2] * (1 - 0.5 * lip) + 14.0 * 0.5 * lip
+        # (The photographs' own shadow over the eyes would lie under the game's.)
+        if head.any():
+            for e in (self.eyeL, self.eyeR):
+                m = np.exp(-(((P[..., 0] - e[0]) / 0.024) ** 2 + ((P[..., 1] - e[1] - 0.009) / 0.011) ** 2)) * (P[..., 2] > e[2]) * head
+                hole = (1 - sstep(0.7, 1.0, ((P[..., 0] - e[0]) / 0.0185) ** 2 + ((P[..., 1] - e[1]) / 0.0075) ** 2)) * head
+                lab += hole[..., None] * (np.array(photo.TONE) + [-3.0, 3.0, -2.0] - lab)  # (closed, the lids show this)
+                lab += m[..., None] * ((np.array(photo.TONE) + [-1.0, 0.5, -3.0]) - lab) * 0.8
+            # Where his head is shaved in the photographs (temples, behind the ears) the skin is dark and red.
+            m = np.maximum(1 - sstep(0.0, 0.03, P[..., 2]), sstep(0.05, 0.062, np.abs(P[..., 0])) * sstep(1.635, 1.65, P[..., 1])) * head * (1 - self.ear_mask())
+            lab += m[..., None] * (np.array(photo.TONE) + [-1.5, 0.5, 0.0] - lab) * 0.65
+            m = self.ear_mask() * head
+            lab[..., 1] += m * (15.0 - lab[..., 1]) * 0.5
+        # Sun: face, neck, forearms and hands are browner than what a shirt covers.
+        sun = np.clip(head + self.g['neck'] * 0.8 + self.g['farm'] * 0.8 + self.g['hand'] * 0.7, 0, 1)
+        lab += sun[..., None] * [-1.2, -0.6, 1.2]
+        # Large, slow shifts of tone, a mottling of a few millimetres (blood under the skin) and the pores.
+        lab[..., 0] += 1.3 * fbm(P, 11, 3, 1) + 0.9 * fbm(P, 190, 2, 5)
+        lab[..., 1] += 1.2 * fbm(P, 60, 3, 11) + 0.8 * vnoise(P, 260, 12)
+        if face:
+            q = self.head_local()
+            oily = np.exp(-((np.abs(q[..., 0]) - 0.012) / 0.03) ** 2) * sstep(-0.07, -0.03, q[..., 1]) * (1 - sstep(0.03, 0.06, q[..., 1]))
+            pore = sstep(0.3, 0.75, vnoise(P, 900, 61))
+            lab[..., 0] -= (1.0 + 2.2 * oily) * pore * (1 - lip)
+            lab[..., 0] += 0.7 * fbm(P, 520, 2, 62)
+        col = photo.to_rgb(lab)
+        # The lash line, and the fold of the lid over it.
         for e in (self.eyeL, self.eyeR):
-            d = np.linalg.norm(P - (e + np.array([0, -0.028, 0.012]) + np.array([np.sign(e[0]) * 0.012, 0, 0])), axis=-1)
-            cheek = cheek + np.exp(-(d / 0.022) ** 2)
-        nose = np.exp(-(np.linalg.norm(P - (self.nose + [0, 0.012, 0.012]), axis=-1) / 0.016) ** 2)
-        ear = np.exp(-((np.abs(q[..., 0]) - 0.072) / 0.01) ** 2) * sstep(-0.05, -0.02, q[..., 1]) * (1 - sstep(0.01, 0.03, q[..., 1]))
-        flush = np.clip(0.5 * cheek + 0.55 * nose + 0.4 * ear, 0, 1) * head
-        col = col * (1 - flush[..., None] * 0.35) + col * red * flush[..., None] * 0.35
-        # Darker, cooler around the eye sockets; lighter forehead.
-        for e in (self.eyeL, self.eyeR):
-            d = np.linalg.norm((P - e) * [1, 1.3, 1], axis=-1)
-            k = np.exp(-(d / 0.024) ** 2) * head
-            col *= (1 - 0.05 * k)[..., None]
-            col[..., 2] *= 1 + 0.04 * k
-            # The lash line, and the fold of the lid over it.
-            sx = np.sign(e[0])
-            u = (P[..., 0] - e[0]) * sx
-            for dy, w, a in ((0.0052, 0.0011, 0.45), (0.0105, 0.0014, 0.13), (-0.0062, 0.0011, 0.15)):
+            u = (P[..., 0] - e[0]) * np.sign(e[0])
+            for dy, w, a in ((0.0052, 0.0011, 0.32), (0.0105, 0.0014, 0.1), (-0.0062, 0.0009, 0.18)):
                 line = e[1] + dy * (1 - (np.clip(u + 0.001, -0.016, 0.018) / 0.0185) ** 2) - 0.0012
                 m = np.exp(-((P[..., 1] - line) / w) ** 2) * (1 - sstep(0.012, 0.0175, np.abs(u + 0.001))) * (P[..., 2] > e[2]) * head
                 col *= (1 - a * m)[..., None]
-            # Tired skin under the eye, a hollow under the cheekbone.
-            m = np.exp(-(u / 0.015) ** 2 - ((P[..., 1] - e[1] + 0.0165) / 0.0055) ** 2) * (P[..., 2] > e[2]) * head
-            col = col * (1 - m[..., None] * np.array([0.05, 0.06, 0.04]))
-            m = np.exp(-((u - 0.026) / 0.016) ** 2 - ((P[..., 1] - e[1] + 0.05 - (u - 0.026) * 0.45) / 0.011) ** 2) * head
-            col *= (1 - 0.12 * m)[..., None]
-        # Lips.
-        lip = self.lip_mask()
-        lipc = np.array([134, 84, 70]) / 255 * (1 + 0.06 * fbm(P, 120, 2, 21))[..., None]
-        col = col * (1 - lip[..., None] * 0.42) + lipc * lip[..., None] * 0.42
+        # The line between the lips, and their fine cracks.
         qm = P - self.mouth
-        # (Drier and darker than a painted mouth; the line between the lips, the shade under them.)
-        col *= (1 - lip * 0.14)[..., None]
-        for dy, w, a in ((0.0004, 0.0011, 0.42), (-0.0125, 0.0035, 0.16)):
-            m = np.exp(-((qm[..., 1] - dy - 6 * qm[..., 0] ** 2) / w) ** 2) * (1 - sstep(0.018, 0.027, np.abs(qm[..., 0]))) * sstep(-0.02, -0.005, qm[..., 2]) * head
-            col *= (1 - a * m)[..., None]
-        # Knuckles, elbows and knees a touch darker and redder; palms and soles paler.
-        hand = np.clip(self.g['hand'], 0, 1)
-        knuck = hand * sstep(0.3, 0.9, vnoise(P, 90, 31) * 0.5 + 0.5) * 0.3
-        col *= (1 - 0.06 * knuck)[..., None]
-        palm = 0
-        for sg, side in ((1, 'L'), (-1, 'R')):
-            pd = np.array([-sg * 0.98, 0, 0.2])
-            palm = palm + sstep(0.15, 0.6, N @ pd) * (np.sign(P[..., 0]) == sg)
-        palm = palm * hand
-        col = col * (1 - palm[..., None] * 0.35) + np.array([200, 146, 116]) / 255 * palm[..., None] * 0.35
-        # Nipples and areolae.
-        for sg in (1, -1):
-            c = self.nipple(sg)
-            d = np.linalg.norm(P - c, axis=-1)
-            k = 1 - sstep(0.008, 0.014, d)
-            col = col * (1 - k[..., None] * 0.55) + np.array([140, 86, 70]) / 255 * k[..., None] * 0.55
+        m = np.exp(-((qm[..., 1] - 0.0004 - 6 * qm[..., 0] ** 2) / 0.0011) ** 2) * (1 - sstep(0.018, 0.027, np.abs(qm[..., 0]))) * sstep(-0.02, -0.005, qm[..., 2]) * head
+        col *= (1 - 0.4 * m)[..., None]
+        col *= (1 - 0.1 * lip * sstep(0.1, 0.6, vnoise(P * [1, 0.15, 1], 900, 21)))[..., None]
         # Under beard and hair the skin is only shaded a little: the hairs themselves are drawn on it,
         # one by one (in the face map), so the edges thin out like real ones and nothing looks painted.
         beard, scalp, brow = self.beard_mask(), self.scalp_mask(), self.brow_mask()
         dark = np.array([52, 36, 26]) / 255
         lay = lambda c, k, to: c * (1 - k[..., None]) + to * k[..., None]
-        col = lay(col, np.clip(beard - 0.15, 0, 1) ** 1.5 * (0.5 if face else 0.7), dark * 1.25)
+        col = lay(col, np.clip(beard - 0.15, 0, 1) ** 1.5 * (0.45 if face else 0.7), dark * 1.25)
         col = lay(col, np.clip(self.beard_mask(wide=True), 0, 1) * 0.1, np.array([96, 74, 62]) / 255)
         col = lay(col, scalp ** 1.5 * 0.8, dark)
-        col = lay(col, brow * (0.25 if face else 0.7), dark * 1.2)
+        col = lay(col, brow * (0.16 if face else 0.7), dark * 1.2)
         if face:
             col = lay(col, face['hairs'] * 0.75, dark)
             col = lay(col, face['beard'] * 0.8, dark * (1 + 0.35 * vnoise(P, 500, 45))[..., None])
-            col = lay(col, face['brows'] * 0.85, dark * 0.9)
+            col = lay(col, face['brows'] * 0.95, dark * 0.7)
         # Moles.
         rng = np.random.default_rng(7)
         for k in range(26):
@@ -293,22 +275,22 @@ class Painter:
                 continue
             d = np.linalg.norm(P - c, axis=-1)
             r = rng.uniform(0.0012, 0.0024)
-            m = (1 - sstep(r * 0.6, r, d)) * rng.uniform(0.35, 0.6)
+            m = (1 - sstep(r * 0.5, r, d)) * rng.uniform(0.25, 0.5)
             col = col * (1 - m[..., None]) + np.array([92, 58, 42]) / 255 * m[..., None]
         # Veins (subtle blue-green under the skin) on forearms, hands, biceps.
         vein = self.veins()[0]
-        col = col * (1 - vein[..., None] * 0.18) + np.array([120, 120, 128]) / 255 * vein[..., None] * 0.18
+        col = col * (1 - vein[..., None] * 0.1) + np.array([118, 122, 120]) / 255 * vein[..., None] * 0.1
         # Body hair: chest, happy trail, forearms, shins.
         if hair is not None:
             hc = np.array([38, 27, 20]) / 255
             col = col * (1 - hair[..., None] * 0.7) + hc * hair[..., None] * 0.7
-        # The valleys between the muscles are darker and redder, the crests a touch lighter.
+        # The valleys between the muscles are a little darker and redder (their shape is in the normal map).
         if getattr(self, 'muscle', None) is not None:
             lo = sstep(0.0004, 0.0045, -self.muscle)
             hi = np.clip(self.muscle / 0.004, 0, 1)
-            col *= 1 - lo[..., None] * np.array([0.15, 0.18, 0.19]) + hi[..., None] * 0.06
+            col *= 1 - lo[..., None] * np.array([0.07, 0.09, 0.095]) + hi[..., None] * 0.02
         # Ambient occlusion in the folds.
-        col *= (0.6 + 0.4 * ao)[..., None]
+        col *= (0.68 + 0.32 * ao)[..., None]
         return np.clip(col, 0, 1)
 
     def nipple(self, sg):
@@ -620,6 +602,8 @@ def main():
     n[~mask] = [0, 0, 1]
     n, _ = dilate(n.astype(np.float32), mask, 12)
     Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)).save(os.path.join(OUT, 'tex', 'skin_normal.png'))
+    import micro
+    micro.main()
     # Roughness: oilier T-zone and lips, drier palms and elbows.
     rough = 0.52 + 0.05 * fbm(pt.P, 40, 2, 81) + 0.05 * np.clip(-pt.muscle / 0.003, 0, 1)
     q = pt.head_local()

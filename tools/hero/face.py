@@ -6,6 +6,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from raster import raster, dilate
+from rig import B
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out')
@@ -36,25 +37,36 @@ def scalp_uv(p):
 def outer(ctx, slack=0.01):
     """Vertices on the outside of the head (not the mouth cavity, nostrils or eye sockets)."""
     pos = ctx['pos']
+    # (Measured on the head alone: seen from its middle, the neck and shoulders lie behind the jaw.)
+    own = pos[:, 1] > 1.5
+    if 'acc' in ctx:
+        own &= ctx['acc'][:, B['head']] > 0.5
     r = np.linalg.norm(pos - C, axis=1)
     uv = face_uv(pos)
     k = (np.clip(uv, 0, 0.999) * [64, 32]).astype(int)
     far = np.zeros((66, 34))
-    np.maximum.at(far, (k[:, 0], k[:, 1]), np.where(pos[:, 1] > 1.5, r, 0))
-    return r > far[k[:, 0], k[:, 1]] - slack
+    np.maximum.at(far, (k[:, 0], k[:, 1]), np.where(own, r, 0))
+    out = r > far[k[:, 0], k[:, 1]] - slack
+    # (At the corner of the jaw the ear lobe lies further out: there the way the skin faces tells.)
+    return out | ((np.abs(pos[:, 0]) > 0.045) & (((pos - C) * ctx['nrm']).sum(1) > 0.0)) if 'nrm' in ctx else out
 
 
 def face_maps(ctx, groups_of):
     """Position, normal and bone groups per texel of the face map, and the size of a texel step."""
     pos, nrm, tris = ctx['pos'], ctx['nrm'], ctx['tris']
-    t = tris[(pos[tris][:, :, 1].min(1) > 1.44)]
+    # (Only the head's own piece of the body's layout: the rest lies further out and would cover the neck.
+    # The skin shader draws the line at the same place, FACE_GLSL.)
+    at = ctx['vt'][ctx['ttris']].mean(1)
+    up = (pos[tris][:, :, 1].min(1) > 1.44) & (at[:, 0] > 0.63) & ((at[:, 0] > 0.765) | (at[:, 1] < 0.75))
+    t, tt = tris[up], ctx['ttris'][up]
     uv = face_uv(pos)
     span = np.ptp(uv[t][:, :, 0], axis=1)
-    t = t[span < 0.4]
-    t = t[np.argsort(np.linalg.norm(pos[t].mean(1) - C, axis=1))]  # (the outermost is drawn last)
+    t, tt = t[span < 0.4], tt[span < 0.4]
+    o = np.argsort(np.linalg.norm(pos[t].mean(1) - C, axis=1))
+    t, tt = t[o], tt[o]  # (the outermost is drawn last)
     px = uv[t] * [W, H]
     names, G = groups_of(ctx['acc'])
-    img, mask, tid = raster(px, np.concatenate([pos, nrm, G], 1)[t], W)
+    img, mask, tid = raster(px, np.concatenate([np.concatenate([pos, nrm, G], 1)[t], ctx['vt'][tt]], 2), W)
     img, mask, tid = img[:H], mask[:H], tid[:H]
     p0, p1, p2 = (pos[t[:, i]] for i in range(3))
     e1, e2 = p1 - p0, p2 - p0
@@ -64,7 +76,7 @@ def face_maps(ctx, groups_of):
     Tu = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) / det[:, None]
     Tv = (e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) / det[:, None]
     k = np.clip(tid, 0, None)
-    return dict(P=img[..., :3], N=img[..., 3:6], G=img[..., 6:], mask=mask, tid=tid, tris=t,
+    return dict(P=img[..., :3], N=img[..., 3:6], G=img[..., 6:-2], UV=img[..., -2:], mask=mask, tid=tid, tris=t,
                 Tu=Tu[k] * mask[..., None], Tv=Tv[k] * mask[..., None], names=np.array(names), px=px)
 
 
@@ -128,12 +140,12 @@ def paint(ctx, ao_v):
     def bflow(p, n):
         u = np.clip((abs(p[0]) - 0.013) / 0.045, 0, 1)
         return np.array([np.sign(p[0]) * (0.35 + 0.9 * u), 0.85 * (1 - u) - 0.45 * u, 0])
-    brows = strokes(M, 300 * brow ** 1.4, bflow, lambda p: 0.0066, r, tone=(90, 235))
+    brows = strokes(M, 330 * brow ** 1.4, bflow, lambda p: 0.0064, r, tone=(140, 255))
 
     def sflow(p, n):
         return np.array([np.sign(p[0]) * 0.15, 0.25 if p[2] > 0.1 else -0.7, -0.8])
     hairs = strokes(M, 150 * np.clip(pt.scalp_mask(wide=True), 0, 1) ** 1.5, sflow, lambda p: 0.006, r)
-    col = pt.albedo(ao, None, face=dict(beard=np.clip(full + fine * 0.75, 0, 1), brows=brows, hairs=hairs))
+    col = pt.albedo(ao, None, face=dict(beard=np.clip(full + fine * 0.75, 0, 1) * (1 - pt.lip_mask()), brows=brows, hairs=hairs))
     col, _ = dilate(col.astype(np.float32), M['mask'], 10)
     im = Image.fromarray((col * 255).astype(np.uint8))
     im.save(os.path.join(OUT, 'tex', 'face_albedo.png'))

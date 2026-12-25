@@ -173,17 +173,27 @@ const SKIN_LIGHT = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
   'reflectedLight.directSpecular += dotNL * directLight.color *',
 );
 
+// Close up, skin is a net of fine furrows and pores (tools/hero/micro.py: slopes in red and green, depth in
+// blue). They scatter a highlight that would otherwise lie on it as on wax; far away the mipmaps are flat.
+const MICRO_NORMAL = THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy = ( mapN.xy + 2.0 * skinMicro.xy - 1.0 ) * normalScale;');
+// Skin mirrors less than plastic does (2.8 % straight on, not 4 %); and nothing shines behind the lips.
+const SKIN_SHINE = '#include <lights_physical_fragment>\n\tmaterial.specularColor *= 0.7 * ( 1.0 - vInside );\n\tmaterial.specularColorBlended *= 0.7 * ( 1.0 - vInside );\n\tmaterial.specularF90 *= 1.0 - vInside;';
+
 // The face has a texture of its own, laid out by direction from the middle of the head (tools/hero/face.py):
 // longitude 125 degrees either side of the nose, latitude 80 below to 60 above the horizon.
 const FACE_GLSL = `
 uniform sampler2D uFace;
+uniform sampler2D uMicro;
+vec3 skinMicro;
 varying float vInside;
 varying vec3 vRest;
 vec3 faceColor(vec3 c) {
 	vec3 q = vRest - vec3(0.0, 1.60, 0.045);
 	float th = degrees(atan(q.x, q.z)), ph = degrees(atan(q.y, length(q.xz)));
 	vec3 f = texture2D(uFace, vec2(0.5 + th / 250.0, (60.0 - ph) / 140.0)).rgb;
-	float k = step(1.5, vRest.y) * (1.0 - smoothstep(100.0, 112.0, abs(th))) * smoothstep(-62.0, -56.0, ph) * (1.0 - smoothstep(48.0, 56.0, ph));
+	// (Only on the head's own piece of the body's layout.)
+	float own = step(0.63, vMapUv.x) * max(step(0.765, vMapUv.x), step(0.25, vMapUv.y));
+	float k = own * step(1.44, vRest.y) * (1.0 - smoothstep(100.0, 112.0, abs(th))) * smoothstep(-62.0, -56.0, ph) * (1.0 - smoothstep(48.0, 56.0, ph));
 	c = mix(c, f, k);
 	// (Behind the lips it is dark.)
 	return mix(c, vec3(0.035, 0.009, 0.008), smoothstep(0.1, 0.8, vInside));
@@ -197,6 +207,8 @@ function makeMaterials(part, lm, joints) {
   const face = src('beard').emissiveMap;
   face.wrapS = face.wrapT = THREE.ClampToEdgeWrapping;
   face.anisotropy = 4;
+  const micro = skinSrc.aoMap;
+  micro.anisotropy = 4;
   // Skin: albedo, tangent-space normal (glTF convention, green up), roughness from the ORM map.
   const skin = new THREE.MeshStandardMaterial({
     name: 'hero-skin',
@@ -213,6 +225,7 @@ function makeMaterials(part, lm, joints) {
     sh.uniforms.uFist = HERO_FIST;
     sh.uniforms.uGrip = HERO_GRIP;
     sh.uniforms.uFace = { value: face };
+    sh.uniforms.uMicro = { value: micro };
     faceUniforms(sh);
     sh.uniforms.uBendL = HERO_BEND.left;
     sh.uniforms.uBendR = HERO_BEND.right;
@@ -225,14 +238,16 @@ function makeMaterials(part, lm, joints) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <lights_physical_pars_fragment>', SKIN_LIGHT)
       .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\n${FACE_GLSL}`)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n\tdiffuseColor.rgb = faceColor(diffuseColor.rgb);')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n\tskinMicro = texture2D(uMicro, vMapUv * 48.0).xyz;\n\tdiffuseColor.rgb = faceColor(diffuseColor.rgb) * (0.88 + 0.15 * skinMicro.z);')
+      .replace('#include <normal_fragment_maps>', MICRO_NORMAL)
+      .replace('#include <lights_physical_fragment>', SKIN_SHINE)
       // Rain makes skin glossier; a faint warm glow stands in for light scattered under the skin.
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor *= 1.0 - 0.42 * uWet;')
-      .replace('#include <emissivemap_fragment>', `${rimChunk('(0.25 + 0.75 * diffuseColor.r)')}\n\ttotalEmissiveRadiance += diffuseColor.rgb * vec3(0.045, 0.016, 0.008);`);
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = (roughnessFactor + 0.22 * (0.8 - skinMicro.z)) * (1.0 - 0.42 * uWet);')
+      .replace('#include <emissivemap_fragment>', `${rimChunk('(0.25 + 0.75 * diffuseColor.r) * (1.0 - vInside)')}\n\ttotalEmissiveRadiance += diffuseColor.rgb * vec3(0.045, 0.016, 0.008);`);
   };
   skin.customProgramCacheKey = () => 'nc-hero-skin';
 
-  const eye = new THREE.MeshStandardMaterial({ name: 'hero-eye', map: src('eyes').map, roughness: 0.06, metalness: 0, envMapIntensity: 0.8 });
+  const eye = new THREE.MeshStandardMaterial({ name: 'hero-eye', map: src('eyes').map, roughness: 0.07, metalness: 0, envMapIntensity: 0.4 });
   // The eyeballs turn in their sockets; the lids and lashes shade the top of them, and the corners.
   eye.onBeforeCompile = (sh) => {
     sh.uniforms.uGaze = HERO_FACE.gaze;
@@ -259,7 +274,7 @@ vec3 gazeTurn(vec3 v) {
 
   // Fur shells (beard, stubble, short hair): each layer keeps the strands taller than it.
   const shellSrc = src('beard');
-  const shell = new THREE.MeshStandardMaterial({ name: 'hero-shell', map: shellSrc.map, roughness: 0.8, metalness: 0, envMapIntensity: 0.85 });
+  const shell = new THREE.MeshStandardMaterial({ name: 'hero-shell', map: shellSrc.map, roughness: 0.8, metalness: 0, envMapIntensity: 0.6 });
   shell.onBeforeCompile = (sh) => {
     addRim(sh);
     sh.vertexShader = sh.vertexShader
@@ -290,7 +305,7 @@ vec3 gazeTurn(vec3 v) {
     side: THREE.DoubleSide,
     roughness: 0.7,
     metalness: 0,
-    envMapIntensity: 0.85,
+    envMapIntensity: 0.6,
   });
   hair.onBeforeCompile = (sh) => {
     addRim(sh);
