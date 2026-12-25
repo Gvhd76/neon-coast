@@ -5,7 +5,7 @@ import { VOICE, AUDIO } from '../config/tuning.js';
 import { SOUND } from '../config/weapons.js';
 import { rotor, squeal, drops, surf } from './Loops.js';
 import { clamp } from '../core/math.js';
-import { surfaceAt } from '../world/CityLayout.js';
+import { surfaceAt, LAKE_BOX } from '../world/CityLayout.js';
 import { FIRES } from '../world/ForestPlaces.js';
 import { t as tr } from '../core/i18n.js';
 
@@ -653,7 +653,7 @@ export class AudioSystem {
     this.hear(this.heliLoop, playing ? hk * 0.26 : 0, 0.4);
     // Ambience.
     const night = g.world.night;
-    const beach = clamp((-70 - p.x) / 45, 0, 1);
+    const beach = clamp(1 - Math.hypot(Math.max(LAKE_BOX.x0 - p.x, 0, p.x - LAKE_BOX.x1), Math.max(LAKE_BOX.z0 - p.z, 0, p.z - LAKE_BOX.z1)) / 45, 0, 1) * 0.5;
     // In the forest the city fades away; there are more birds, and wind in the leaves.
     const wild = clamp((p.x - 525) / 60, 0, 1);
     this.level(this.hush.loop, 0.022, 0.8);
@@ -1318,7 +1318,7 @@ export class AudioSystem {
   footstep(speed, x, z) {
     if (!this.ctx || this.ctx.state !== 'running' || this.game.state !== 'playing') return;
     const ground = surfaceAt(x, z);
-    const surf = this.game.player.ch.y > 0.3 && x < -110 ? 'wood' : STEPS[ground] || 'hard';
+    const surf = STEPS[ground] || 'hard';
     this.play('step-' + surf, undefined, undefined, clamp(0.06 + speed * 0.025, 0.05, 0.25));
   }
 

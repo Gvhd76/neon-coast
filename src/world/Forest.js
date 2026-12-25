@@ -3,7 +3,8 @@ import { MeshBuilder, col } from './MeshBuilder.js';
 import { foliage, crownLumps } from './Props.js';
 import { signUV } from './Signs.js';
 import { makeCircle, makeOBB } from '../physics/Collision.js';
-import { FOREST, GRID, MASK, GATES, GATE_HALF, ROAD_HALF, TRACK_HALF, LOOKOUT, CLEARINGS, FOREST_ROAD, wilds, landHeight, forestHeight, forestRoadDistance, trackDistance, forestTrees } from './Wilds.js';
+import { outskirts } from './Outskirts.js';
+import { FOREST, GRID, MASK, GATES, GATE_HALF, ROAD_HALF, TRACK_HALF, LOOKOUT, CLEARINGS, FOREST_ROAD, wilds, forestHeight, forestRoadDistance, trackDistance, forestTrees } from './Wilds.js';
 import { buildHaunts, Fires } from './ForestPlaces.js';
 import { FOREST_LOOK as F, LOOK } from '../config/tuning.js';
 
@@ -88,47 +89,59 @@ export class Forest {
     return m;
   }
 
-  /** One coarse mesh round the north, east and south; its inner edge hides under the finer ground. */
+  /** One coarse mesh round the city and the forest, in tiles; its inner edge hides under the finer ground. */
   buildMountains(mat) {
-    const S = 22;
-    const x0 = -192;
-    const z0 = -924;
-    const nx = 74;
-    const nz = 84;
-    const y = (x, z) => {
-      // In the forest itself the finer ground is what one sees: stay below it.
-      if (x < FOREST.x0 && Math.abs(z) < 352) return -6;
-      const h = landHeight(x, z);
-      return x > GRID.x0 - 30 && x < GRID.x0 + GRID.nx * GRID.cell && Math.abs(z) < 392 ? h - 5 : h;
+    const S = 24;
+    const x0 = -2424;
+    const z0 = -1416;
+    const nx = 160;
+    const nz = 114;
+    const w = nx + 1;
+    const H = new Float32Array(w * (nz + 1));
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) H[i + j * w] = outskirts(x0 + i * S, z0 + j * S);
+    // In the forest itself the finer ground is what one sees: stay below it.
+    const gx1 = GRID.x0 + GRID.nx * GRID.cell;
+    const y = (i, j) => {
+      const x = x0 + i * S;
+      return x > GRID.x0 - 4 && x < gx1 && Math.abs(z0 + j * S) < 392 ? H[i + j * w] - 5 : H[i + j * w];
     };
-    const pos = new Float32Array((nx + 1) * (nz + 1) * 3);
-    const nor = new Float32Array(pos.length);
-    let k = 0;
-    for (let j = 0; j <= nz; j++) {
-      for (let i = 0; i <= nx; i++, k += 3) {
-        const x = x0 + i * S;
-        const z = z0 + j * S;
-        pos.set([x, y(x, z), z], k);
-        const e = S * 0.6;
-        const gx = (landHeight(x + e, z) - landHeight(x - e, z)) / (2 * e);
-        const gz = (landHeight(x, z + e) - landHeight(x, z - e)) / (2 * e);
-        const l = Math.hypot(gx, 1, gz);
-        nor.set([-gx / l, 1 / l, -gz / l], k);
+    this.mountains = [];
+    const T = 20;
+    for (let tj = 0; tj < nz; tj += T) {
+      for (let ti = 0; ti < nx; ti += T) {
+        const a = Math.min(T, nx - ti);
+        const b = Math.min(T, nz - tj);
+        const pos = [];
+        const nor = [];
+        for (let j = tj; j <= tj + b; j++) {
+          for (let i = ti; i <= ti + a; i++) {
+            pos.push(x0 + i * S, y(i, j), z0 + j * S);
+            const g = (p, q) => Math.max(-2, H[Math.min(nx, Math.max(0, p)) + Math.min(nz, Math.max(0, q)) * w]);
+            const gx = (g(i + 1, j) - g(i - 1, j)) / (2 * S);
+            const gz = (g(i, j + 1) - g(i, j - 1)) / (2 * S);
+            const l = Math.hypot(gx, 1, gz);
+            nor.push(-gx / l, 1 / l, -gz / l);
+          }
+        }
+        const idx = [];
+        for (let j = 0; j < b; j++) {
+          for (let i = 0; i < a; i++) {
+            const xa = x0 + (ti + i) * S;
+            const za = z0 + (tj + j) * S;
+            // Nothing under the forest or the city.
+            if (xa > GRID.x0 && xa + S < gx1 - S && za > -392 + S && za + S < 392 - S) continue;
+            const c = i + j * (a + 1);
+            const q = [c, c + 1, c + a + 1, c + a + 2];
+            if (q.every((k) => pos[k * 3 + 1] < -0.3)) continue;
+            idx.push(c, c + a + 1, c + 1, c + 1, c + a + 1, c + a + 2);
+          }
+        }
+        if (!idx.length) continue;
+        const m = this.mesh(new Float32Array(pos), new Float32Array(nor), idx, mat);
+        m.name = 'mountains';
+        this.mountains.push(m);
       }
     }
-    const idx = [];
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
-        const xa = x0 + i * S;
-        const za = z0 + j * S;
-        // Nothing under the city or the forest.
-        if (xa + S < GRID.x0 + GRID.nx * GRID.cell - S && za > (xa + S > FOREST.x0 ? -392 + S : -352) && za + S < (xa + S > FOREST.x0 ? 392 - S : 352)) continue;
-        const a = i + j * (nx + 1);
-        idx.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2);
-      }
-    }
-    this.mountains = this.mesh(pos, nor, idx, mat);
-    this.mountains.name = 'mountains';
   }
 
   // ---- trees ------------------------------------------------------------------------------------
@@ -724,6 +737,12 @@ vec3 landBump;`,
   vec3 wood = mix(vec3(0.018, 0.040, 0.014), vec3(0.085, 0.135, 0.040), smoothstep(0.3, 0.72, crowns.g)) * (0.75 + 0.5 * big.r);
   c = mix(c, wood, far);
   bump = mix(bump, 0.9, far);
+  // Round the city: dry hills with a little green in the hollows.
+  float dry = 1.0 - smoothstep(500.0, 620.0, vLand.x);
+  vec3 steppe = mix(vec3(0.215, 0.175, 0.105), vec3(0.345, 0.290, 0.190), mid.g * 0.6 + fine.g * 0.4);
+  steppe = mix(steppe, vec3(0.135, 0.165, 0.062), smoothstep(0.58, 0.74, big.r * 0.6 + crowns.g * 0.4) * 0.8);
+  c = mix(c, steppe, dry);
+  far = max(far, dry);
   float line = vLand.y + (big.g - 0.5) * 90.0 + (mid.r - 0.5) * 46.0;
   float bare = smoothstep(104.0, 150.0, line);
   vec3 alp = mix(vec3(0.125, 0.125, 0.060), vec3(0.205, 0.180, 0.105), mid.g);

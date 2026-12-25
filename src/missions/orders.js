@@ -1,5 +1,6 @@
 import { GIGS } from '../config/tuning.js';
-import { PEOPLE, PLACES } from '../config/names.js';
+import { PEOPLE, PLACES, QUARTERS as AREAS } from '../config/names.js';
+import { POI, QUARTERS, streetAt } from '../world/CityLayout.js';
 import { THANKS, fare, load, unload } from './data/levels.js';
 import courier from './data/courier.js';
 import { routeLength } from './stops.js';
@@ -13,18 +14,13 @@ export const GIG_KINDS = ['vanet', 'taxi', 'courier'];
 /** What the work can be done with; the first is what is lent to whoever has none. */
 export const GIG_RIDES = { taxi: ['cab', 'taxi'], vanet: ['vanet'], courier: ['peyk', 'parvaneh', 'sahra', 'tondbad'] };
 
-/** Kerbs all over the city where somebody can wait: [x, z, place (config/names.js)]. */
-export const POINTS = [
-  [-8, -20, 'plaza'], [-16, -154, 'downtown'], [154, -116, 'police'], [97, 128, 'hospital'], [-107, -60, 'gas'],
-  [-107, 52, 'hotels'], [-72, -154, 'hotels'], [-107, -144, 'hotels'], [-90, -110, 'hotels'], [-72, 26, 'hotels'],
-  [60, -284, 'north'], [98, -312, 'north'], [-16, -266, 'north'], [148, -342, 'north'], [-85, -342, 'north'],
-  [120, -196, 'industry'], [180, -202, 'industry'],
-  [202, -116, 'yards'], [202, -4, 'yards'], [180, -24, 'yards'], [196, 30, 'yards'], [202, 116, 'yards'],
-  [68, 166, 'dockside'], [180, 166, 'dockside'], [-107, 172, 'dockside'],
-  [43, 278, 'south'], [154, 220, 'south'], [-30, 304, 'south'], [98, 248, 'south'], [88, 284, 'south'], [-46, 220, 'south'],
-  [397, -112, 'square'], [236, -154, 'square'], [361, 80, 'square'], [506, -116, 'square'],
-  [418, 136, 'tehran'], [494, 248, 'tehran'], [436, 98, 'tehran'], [460, -278, 'tehran'], [344, 304, 'tehran'],
-];
+/** A kerb in the middle of a neighbourhood: [x, z, its key in config/names.js]. */
+function kerbOf(q) {
+  const s = streetAt(q.x, q.z);
+  return [Math.round(s.x), Math.round(s.z), q.id];
+}
+/** Kerbs all over the city where somebody can wait (not the square itself, nor the forest). */
+export const POINTS = QUARTERS.filter((q) => q.id !== 'square' && q.id !== 'sorkheh').map(kerbOf);
 
 /**
  * The passengers. `calm` ones say nothing special; the others have something on their mind:
@@ -51,7 +47,8 @@ export const MOODS = { rush: { haste: 0.88, tender: 1, pay: 1.15 }, care: { hast
 const EATERS = ['karimi', 'nima', 'haddad', 'kaveh', 'sabouri', 'davoud', 'sharifi', 'hotelier', 'mahin'];
 export const DISHES = ['آش', 'قرمه‌سبزی', 'کباب', 'جوجه', 'عدسی', 'چلوکباب', 'سوپ', 'فسنجان', 'کوفته', 'حلیم', 'ساندویچ', 'پیتزا', 'دیزی'];
 /** Where the food comes from: the kebab house more often than not. */
-export const KITCHENS = [[-6, 40, 'mart'], [-6, 40, 'mart'], [196, 30, 'yards'], [361, 80, 'square'], [98, -312, 'north'], [98, 248, 'south'], [436, 98, 'tehran']];
+const MART = [Math.round(POI.store.x), Math.round(POI.store.z), 'mart'];
+export const KITCHENS = [MART, MART, ...POINTS.filter(([, , id]) => ['tajrish', 'sattarkhan', 'narmak', 'naziabad', 'saadatabad', 'tehransar', 'shahrrey', 'tehranpars', 'daryacheh'].includes(id))];
 const LOADERS = ['jalal', 'haddad', 'ghorban'];
 const BUYERS = ['yousef', 'sharifi', 'hotelier', 'haddad', 'kaveh'];
 
@@ -128,4 +125,4 @@ export function stagesOf(order) {
 }
 
 export const customer = (who) => PEOPLE[who];
-export const placeOf = (p, shops) => PLACES[p.place] || shops[p.place];
+export const placeOf = (p, shops) => AREAS[p.place] || PLACES[p.place] || shops[p.place];

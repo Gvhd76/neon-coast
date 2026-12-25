@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { col } from './MeshBuilder.js';
 import { makeOBB, makeCircle } from '../physics/Collision.js';
 import { RNG } from '../core/math.js';
-import { V_ROADS, H_ROADS, JUNCTIONS, CURB, TEHRAN_X, isStreet, roadHalf } from './CityLayout.js';
+import { CURB } from './CityLayout.js';
+import { rightVec } from './RoadNetwork.js';
+import { approach } from './TrafficLights.js';
+import { guideBoards } from './Guides.js';
 import { SHOP_KIND } from './Signs.js';
 
 // What makes the streets Iranian: goods laid out in front of the shops, newspaper kiosks, street
-// vendors, the water channel (jooy) along the kerb, coolers on the roofs, street name plates and
-// overhead direction signs. All of it uses its own random numbers (seeded by position), so the rest
-// of the city stays exactly where it was.
+// vendors, coolers on the roofs, street name plates and overhead direction signs. Goods and vendors use
+// their own random numbers (seeded by position), so that they do not disturb those of the houses.
 
 const C = {
   wood: col('#8a5a32'),
@@ -253,171 +255,58 @@ export function coolers(city, D, x0, z0, x1, z1, top) {
   for (let i = 0; i < n; i++) cooler(D, r.range(x0 + 1.4, x1 - 2.2), top, r.range(z0 + 1.4, z1 - 1.4), r.int(0, 2));
 }
 
-// ---- The water channel ---------------------------------------------------------------------------
-
-const JOOY_ROADS = new Set(['palm', 'central', 'sunset', 'azadiE', 'marina', 'north', 'bahar', 'kajN', 'kajS', 'sarvN', 'sarvS', 'yasN', 'yasS']);
-const NO_JOOY = new Set(['gas', 'garage', 'parking', 'police', 'hospital', 'industry', 'square']);
-/** Width of the band of pavement that holds the channel, and the channel inside it. */
-export const JOOY = { band: 1.42, v0: 0.97, v1: 1.42, water: 0.02 };
-
-/** The road along a side ('x0', 'x1', 'z0', 'z1') of a block. */
-export function roadAlong(b, side) {
-  if (side[0] === 'x') return V_ROADS.find((r) => Math.abs(Math.abs(b[side] - r.x) - roadHalf(r)) < 0.05 && b.cz > r.s0 && b.cz < r.s1);
-  return H_ROADS.find((r) => Math.abs(Math.abs(b[side] - r.z) - roadHalf(r)) < 0.05 && b.cx > r.s0 && b.cx < r.s1);
-}
-
-export function hasJooy(b, side) {
-  if (NO_JOOY.has(b.type) || b.quay === side) return false;
-  const r = roadAlong(b, side);
-  return !!r && JOOY_ROADS.has(r.id);
-}
-
-/** Plane trees line the main streets and all of Tehran. */
-export function hasPlanes(b, side) {
-  if (b.cx > TEHRAN_X) return true;
-  const r = roadAlong(b, side);
-  return !!r && ['central', 'palm', 'sunset', 'marina'].includes(r.id);
-}
-
-/** A strip of a block's side: s along it, v inwards from the kerb. */
-function strip(b, side, s0, s1, v0, v1) {
-  if (side === 'z0') return [s0, b.z0 + v0, s1, b.z0 + v1];
-  if (side === 'z1') return [s0, b.z1 - v1, s1, b.z1 - v0];
-  if (side === 'x0') return [b.x0 + v0, s0, b.x0 + v1, s1];
-  return [b.x1 - v1, s0, b.x1 - v0, s1];
-}
-
-/** The kerb band of a side from s0 to s1, with the channel sunk in it and covers to cross it. */
-export function jooyBand(city, b, side, s0, s1, paving) {
-  const P = city.paver;
-  const G = city.ground;
-  const flat = (B, a0, a1, v0, v1, y, c, uv) => {
-    const [x0, z0, x1, z1] = strip(b, side, a0, a1, v0, v1);
-    B.flat(x0, z0, x1, z1, y, c, uv);
-  };
-  const { v0, v1, water } = JOOY;
-  const a0 = s0 + 5;
-  const a1 = s1 - 5;
-  if (a1 - a0 < 6) return flat(P, s0, s1, 0, v1, CURB, paving, 4);
-  flat(P, s0, s1, 0, v0, CURB, paving, 4);
-  flat(P, s0, a0, v0, v1, CURB, paving, 4);
-  flat(P, a1, s1, v0, v1, CURB, paving, 4);
-  // Bed and water, walls facing each other across it.
-  flat(G, a0, a1, v0, v1, water, col('#6fa3a6'));
-  flat(G, a0, a1, v0 + 0.13, v0 + 0.2, water + 0.004, col('#c4dedc'));
-  const [x0, z0, x1, z1] = strip(b, side, a0, a1, v0, v1);
-  const wall = col('#8f8a80');
-  const y0 = water;
-  if (side[0] === 'z') {
-    G.quad([x0, y0, z0], [x1, y0, z0], [x1, CURB, z0], [x0, CURB, z0], wall);
-    G.quad([x1, y0, z1], [x0, y0, z1], [x0, CURB, z1], [x1, CURB, z1], wall);
-  } else {
-    G.quad([x0, y0, z1], [x0, y0, z0], [x0, CURB, z0], [x0, CURB, z1], wall);
-    G.quad([x1, y0, z0], [x1, y0, z1], [x1, CURB, z1], [x1, CURB, z0], wall);
-  }
-  // Covers: concrete slabs and iron grates by turns.
-  const M = city.markings;
-  let k = 0;
-  for (let s = a0 + 4; s < a1 - 3; s += 9.5, k++) {
-    if (k % 2) {
-      flat(M, s, s + 1.1, v0 - 0.05, v1 + 0.05, CURB + 0.012, col('#2b2e32'));
-      for (let i = 0; i < 5; i++) flat(M, s + 0.08 + i * 0.21, s + 0.18 + i * 0.21, v0 - 0.02, v1 + 0.02, CURB + 0.016, col('#7b8187'));
-    } else flat(M, s, s + 2.4, v0 - 0.1, v1 + 0.1, CURB + 0.014, col('#b5aea2'));
-  }
-}
-
-/** What is left of a band between s and the ring of a roundabout, `far` metres along at the kerb. */
-export function bandEnd(city, b, side, s, o, paving) {
-  const horiz = side[0] === 'z';
-  const edge = b[side];
-  const inward = side[1] === '0' ? 1 : -1;
-  const c = horiz ? o.x : o.z;
-  const from = Math.sign(s - c);
-  const pts = [];
-  const push = (a, e) => pts.push(horiz ? [a, e] : [e, a]);
-  push(s, edge);
-  for (let i = 0; i <= 3; i++) {
-    const e = edge + (inward * JOOY.band * i) / 3;
-    const d = e - (horiz ? o.z : o.x);
-    push(c + from * Math.sqrt(Math.max(0, o.r * o.r - d * d)), e);
-  }
-  push(s, edge + inward * JOOY.band);
-  city.paver.poly(pts, CURB, paving, 4);
-}
-
 // ---- Street name plates and direction signs --------------------------------------------------------
 
-const PLATE_ID = { kajN: 'kaj', kajS: 'kaj', sarvN: 'sarv', sarvS: 'sarv', yasN: 'yas', yasS: 'yas', azadiE: 'azadi' };
-const streetSign = (r, x) => `st_${r.id === 'sunset' && x > TEHRAN_X ? 'azadi' : PLATE_ID[r.id] || r.id}`;
-
-/** Two plates (one per street) on the traffic light poles at opposite corners of each crossing. */
-export function streetPlates(city) {
-  for (const j of JUNCTIONS) {
-    if (!isStreet(j.h) || !isStreet(j.v)) continue;
-    const arms = (j.v.c0 < j.h.z) + (j.v.c1 > j.h.z) + (j.h.c0 < j.v.x) + (j.h.c1 > j.v.x);
-    if (arms < 3) continue; // no traffic lights, no pole
-    const { x } = j.v;
-    const { z } = j.h;
-    const ox = roadHalf(j.v) + 0.9;
-    const oz = roadHalf(j.h) + 0.9;
-    if (city.roundabout(x, z)) continue;
-    const box = [x - ox - 1, z - oz - 1, x + ox + 1, z + oz + 1];
-    city.geoJob(box, () => {
-      for (const s of [-1, 1]) {
-        const px = x + s * ox;
-        const pz = z + s * oz;
+/** Two plates (the street and the one it crosses) on two of the traffic light poles of each crossing. */
+export function streetPlates(city, roads) {
+  for (const n of roads.nodes) {
+    if (!n.signal) continue;
+    const list = [n.arms[0], n.arms[Math.floor(n.arms.length / 2)]].map((a) => {
+      const { x, z, dx, dz, lat } = approach(n, a.key);
+      const [rx, rz] = rightVec(dx, dz);
+      // The street on the right hand: whichever arm goes most nearly that way.
+      const side = n.arms.filter((k) => k !== a).reduce((p, q) => (q.dx * rx + q.dz * rz > p.dx * rx + p.dz * rz ? q : p));
+      return { px: x + rx * lat, pz: z + rz * lat, plates: [[-dx, -dz, a.road.id, 0], [rx, rz, side.road.id, 0.52]] };
+    });
+    const xs = list.map((k) => k.px);
+    const zs = list.map((k) => k.pz);
+    city.geoJob([Math.min(...xs) - 1, Math.min(...zs) - 1, Math.max(...xs) + 1, Math.max(...zs) + 1], () => {
+      for (const { px, pz, plates } of list) {
         const D = city.chunk(px, pz).details;
         const y = CURB + 3.95;
-        for (const [dx, dz, id, dy] of [[1, 0, streetSign(j.h, x), 0.52], [0, 1, streetSign(j.v, x), 0]]) {
+        for (const [ux, uz, id, dy] of plates) {
           // Each plate runs along its street, pointing away from the crossing.
-          const cx = px + dx * s * 0.86;
-          const cz = pz + dz * s * 0.86;
-          D.box(cx, y + dy + 0.21, cz, dx ? 1.56 : 0.05, 0.46, dz ? 1.56 : 0.05, C.metal);
-          for (const f of [-1, 1]) city.sign(cx, y + dy, cz, dz * f, dx * f, id, 0.42, 1.5, false);
+          const cx = px + ux * 0.86;
+          const cz = pz + uz * 0.86;
+          D.box(cx, y + dy + 0.21, cz, 1.56, 0.46, 0.05, C.metal, { rotY: Math.atan2(-uz, ux) });
+          for (const f of [-1, 1]) city.sign(cx, y + dy, cz, -uz * f, ux * f, `st_${id}`, 0.42, 1.5, false);
         }
       }
     });
   }
 }
 
-/** [sign, point the traffic is heading for, its direction, metres before that point]. */
-const GUIDE_POSTS = [
-  ['enqelabEast', -36, -32, 1, 0, 38],
-  ['circleEast', 92, -32, 1, 0, 32],
-  ['squareEast', 208, -32, 1, 0, 26],
-  ['enqelabWest', 160, -32, -1, 0, 26],
-  ['circleWest', 28, -32, -1, 0, 44],
-  ['valiasrSouth', 28, -96, 0, 1, 32],
-  ['valiasrNorth', 28, 32, 0, -1, 34],
-  ['baharNorth', 208, -32, 0, -1, 40],
-  ['baharSouth', 208, -32, 0, 1, 40],
-  ['saheliSouth', -100, -96, 0, 1, 34],
-  ['forestEast', 500, -32, 1, 0, 30],
-  ['forestSouth', 500, 208, 1, 0, 26],
-];
-
+/** The boards over the highways (Guides.js). */
 export function guideSigns(city) {
-  for (const [id, tx, tz, dx, dz, back] of GUIDE_POSTS) {
-    const road = dx ? H_ROADS.find((r) => r.z === tz && tx - dx * 5 > r.s0 && tx - dx * 5 < r.s1) : V_ROADS.find((r) => r.x === tx && tz - dz * 5 > r.s0 && tz - dz * 5 < r.s1);
-    const half = roadHalf(road);
+  for (const { id, x, z, dx, dz, half } of guideBoards()) {
     // The post stands on the pavement to the right of the traffic, the board hangs over its lanes.
-    const rx = -dz;
-    const rz = dx;
-    const px = tx - dx * back + rx * (half + 0.6);
-    const pz = tz - dz * back + rz * (half + 0.6);
+    const [rx, rz] = rightVec(dx, dz);
+    const px = x + rx * (half + 0.6);
+    const pz = z + rz * (half + 0.6);
     const reach = Math.min(half + 0.4, 6.4);
     const H = 5.4;
+    const rot = Math.atan2(dx, dz);
     city.job([Math.min(px, px - rx * reach) - 1, Math.min(pz, pz - rz * reach) - 1, Math.max(px, px - rx * reach) + 1, Math.max(pz, pz - rz * reach) + 1], () => {
       const D = city.chunk(px, pz).details;
       const steel = col('#7f878e');
       D.cylinder(px, CURB, pz, 0.12, 0.17, H + 2.2, 8, steel);
-      for (const y of [H + 0.5, H + 1.7]) D.box(px - (rx * reach) / 2, CURB + y, pz - (rz * reach) / 2, Math.abs(rx) * reach + 0.12, 0.12, Math.abs(rz) * reach + 0.12, steel);
+      for (const y of [H + 0.5, H + 1.7]) D.box(px - (rx * reach) / 2, CURB + y, pz - (rz * reach) / 2, reach, 0.12, 0.12, steel, { rotY: rot });
       const w = 4.2;
       const mid = reach - w / 2;
       const bx = px - rx * mid;
       const bz = pz - rz * mid;
       const h = (w * 186) / 380;
-      D.box(bx + dx * 0.02, CURB + H + h / 2, bz + dz * 0.02, Math.abs(rx) * w + Math.abs(dx) * 0.08, h, Math.abs(rz) * w + Math.abs(dz) * 0.08, col('#5a6167'));
+      D.box(bx + dx * 0.02, CURB + H + h / 2, bz + dz * 0.02, w, h, 0.08, col('#5a6167'), { rotY: rot });
       city.sign(bx - dx * 0.04, CURB + H, bz - dz * 0.04, -dx, -dz, `to_${id}`, h, w, false);
       const c = city.physics.addStatic(makeCircle(px, pz, 0.2, CURB, CURB + H, 'prop'));
       c.noRay = true;

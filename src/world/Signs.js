@@ -1,4 +1,6 @@
-import { SHOPS, STREETS, PLACES, GAME } from '../config/names.js';
+import { SHOPS, PLACES, GAME } from '../config/names.js';
+import { ROADS } from './CityLayout.js';
+import { guideBoards } from './Guides.js';
 
 // Every sign in town, painted once into a single texture. The words come from config/names.js; here
 // are only the colours, what kind of shop hangs under each sign, and the packing. Canvas text joins
@@ -104,22 +106,6 @@ export const TEHRAN_SHOPS = [
   'fa_shirini', 'fa_daru', 'fa_ketab', 'fa_mobile', 'fa_pushak', 'fa_farsh', 'fa_bastani', 'fa_ajil', 'fa_gol', 'fa_eynak', 'fa_khoshk', 'fa_tala', 'fa_abzar', 'fa_amlak', 'fa_resto', 'fa_piraye',
 ];
 
-/** Overhead direction signs: rows of [arrow, place]. Where each one stands is in StreetLife.js. */
-export const GUIDES = {
-  enqelabEast: [['up', 'circle'], ['up', 'square'], ['left', 'downtown']],
-  circleEast: [['up', 'square'], ['left', 'police'], ['right', 'hospital']],
-  squareEast: [['up', 'square'], ['left', 'north'], ['right', 'south']],
-  enqelabWest: [['up', 'circle'], ['up', 'beach'], ['left', 'hospital']],
-  circleWest: [['up', 'beach'], ['right', 'downtown'], ['left', 'apartments']],
-  valiasrSouth: [['up', 'circle'], ['up', 'park'], ['right', 'pier']],
-  valiasrNorth: [['up', 'circle'], ['up', 'north'], ['right', 'square']],
-  baharNorth: [['up', 'tehran'], ['right', 'square'], ['left', 'circle']],
-  baharSouth: [['up', 'south'], ['left', 'square'], ['right', 'circle']],
-  saheliSouth: [['up', 'pier'], ['left', 'circle'], ['up', 'beach']],
-  forestEast: [['up', 'forest'], ['up', 'lookout']],
-  forestSouth: [['up', 'forest'], ['up', 'mountains']],
-};
-
 /** Places the signposts in the forest point to. */
 export const WAYS = ['camp', 'hut', 'graves', 'cave', 'spring', 'plane'];
 
@@ -178,9 +164,9 @@ function items(measure) {
   for (const id in STYLES) board(id, SHOPS[id], ...STYLES[id]);
   board('neoncoast', GAME.title, '#ff4f81');
   // Street name plates: white on blue.
-  for (const id in STREETS) {
+  for (const { id, name } of ROADS) {
     const font = `700 30px ${FONT}`;
-    const w = measure(STREETS[id], font) + 34;
+    const w = measure(name, font) + 34;
     add(`st_${id}`, w, 48, (g) => {
       g.fillStyle = '#ffffff';
       g.fillRect(0, 0, w, 48);
@@ -188,7 +174,7 @@ function items(measure) {
       g.fillRect(3, 3, w - 6, 42);
       g.font = font;
       g.fillStyle = '#ffffff';
-      g.fillText(STREETS[id], w / 2, 25);
+      g.fillText(name, w / 2, 25);
     });
   }
   // Over the gates of the forest: carved, cream on wood.
@@ -217,8 +203,7 @@ function items(measure) {
     });
   }
   // Direction signs: white on green.
-  for (const id in GUIDES) {
-    const rows = GUIDES[id];
+  for (const { id, rows } of guideBoards()) {
     const h = rows.length * 58 + 12;
     add(`to_${id}`, 380, h, (g) => {
       g.fillStyle = '#ffffff';
@@ -226,14 +211,14 @@ function items(measure) {
       g.fillStyle = '#0b6b3f';
       g.fillRect(4, 4, 372, h - 8);
       g.fillStyle = '#ffffff';
-      rows.forEach(([dir, place], i) => {
+      rows.forEach(([dir, name], i) => {
         const y = 6 + 58 * i + 29;
         if (i) g.fillRect(14, y - 30, 352, 1.5);
         // The arrow sits on the side it points to; straight on goes to the right, where reading starts.
         const ax = dir === 'left' ? 38 : 342;
         arrow(g, ax, y, 19, dir);
         g.font = `700 32px ${FONT}`;
-        g.fillText(PLACES[place], dir === 'left' ? 214 : 166, y + 2, 270);
+        g.fillText(name, dir === 'left' ? 214 : 166, y + 2, 270);
       });
     });
   }
@@ -292,4 +277,4 @@ export function signUV(id) {
 }
 
 /** Every text on the signs (for the tests). */
-export const signTexts = () => [['gate_forest', PLACES.forest], ...WAYS.map((id) => [`way_${id}`, PLACES[id]]), ...Object.keys(STYLES).map((id) => [id, SHOPS[id]]), ...Object.entries(STREETS), ...Object.values(GUIDES).flatMap((rows) => rows.map(([, p]) => [p, PLACES[p]]))];
+export const signTexts = () => [['gate_forest', PLACES.forest], ...WAYS.map((id) => [`way_${id}`, PLACES[id]]), ...Object.keys(STYLES).map((id) => [id, SHOPS[id]]), ...ROADS.map((r) => [`st_${r.id}`, r.name]), ...guideBoards().flatMap((b) => b.rows.map(([, name], i) => [`to_${b.id}_${i}`, name]))];

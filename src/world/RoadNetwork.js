@@ -566,3 +566,7 @@ export class RoadNetwork {
     return false;
   }
 }
+
+let one = null;
+/** The streets of the city (made once; signs, houses and drivers all read the same ones). */
+export const theRoads = () => (one ??= new RoadNetwork());

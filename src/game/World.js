@@ -2,13 +2,13 @@ import { createMaterials } from '../world/Materials.js';
 import { CityBuilder } from '../world/CityBuilder.js';
 import { Props } from '../world/Props.js';
 import { Sky } from '../world/Sky.js';
-import { Ocean } from '../world/Ocean.js';
+import { Lake } from '../world/Lake.js';
 import { Forest } from '../world/Forest.js';
-import { RoadNetwork } from '../world/RoadNetwork.js';
+import { theRoads } from '../world/RoadNetwork.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld.js';
 
 /**
- * The static world: materials, collision, city geometry, props, road graph, sky and ocean.
+ * The static world: materials, collision, city geometry, props, road graph, sky and lake.
  * Also owns the time of day.
  */
 export class World {
@@ -16,7 +16,7 @@ export class World {
     this.engine = engine;
     this.settings = settings;
     this.physics = new PhysicsWorld();
-    this.roads = new RoadNetwork();
+    this.roads = theRoads();
     this.hours = 20.4;
     this.daySpeed = 1 / 60; // game hours per real second (24 min day)
     this.time = 0;
@@ -35,7 +35,7 @@ export class World {
     onProgress(0.9);
     this.sky = new Sky(scene, renderer);
     for (const k in this.mats.sky) this.mats.sky[k].value = this.sky.uniforms[k].value;
-    this.ocean = new Ocean(scene);
+    this.lake = new Lake(scene);
     this.applyQuality();
     onProgress(0.95);
   }
@@ -59,7 +59,7 @@ export class World {
     const q = this.settings.preset;
     this.sky.update(dt, this.hours, focus, this.time, this.engine.camera);
     this.mats.setNight(this.sky.night);
-    this.ocean.update(dt, this.time, this.sky, this.engine.camera.position.x);
+    this.lake.update(this.time, this.sky, camPos, q.drawDistance);
     this.city.update(dt, this.time, camPos.x, camPos.z, q);
     this.props.update(dt, camPos.x, camPos.z, q);
     this.forest.update(this.engine.camera, q, this.sky, this.time);

@@ -3,7 +3,7 @@ import { MeshBuilder, col } from './MeshBuilder.js';
 import { beamGeometry } from './Materials.js';
 import { makeOBB, makeCircle } from '../physics/Collision.js';
 import { RNG } from '../core/math.js';
-import { groundHeightAt, roundaboutAt, squareAt, inCanal, bridgeAt } from './CityLayout.js';
+import { groundHeightAt, squareAt } from './CityLayout.js';
 
 // ---- Prop geometry ------------------------------------------------------------------------------
 
@@ -465,8 +465,8 @@ export class Props {
   add(type, x, z, rot = 0, opts = {}) {
     const T = this.types[type];
     if (!T) throw new Error(`unknown prop ${type}`);
-    // Street furniture never lands on a roundabout's ring or in the canal.
-    if (!opts.force && (roundaboutAt(x, z, 0.8) || squareAt(x, z, 0.4) === 'ring' || (inCanal(x, z) && !bridgeAt(x, z)))) return null;
+    // Street furniture never lands on the ring of the square.
+    if (!opts.force && squareAt(x, z, 0.4) === 'ring') return null;
     const y = opts.y ?? groundHeightAt(x, z);
     const scale = opts.scale ?? 1;
     const rec = { type, x, y, z, rot, scale, broken: false, brokenAt: 0, matrix: new Float32Array(16), color: opts.color ? new THREE.Color(opts.color) : null, collider: null };

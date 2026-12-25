@@ -71,20 +71,20 @@ addStrings('fa', {
 
 const GUN_IDS = ORDER.filter((id) => WEAPONS[id].kind === 'gun');
 
-// The alley: a strip of open sand north of the canal, shooting north along the shore.
-const LINE = { x: -119.8, z: 312 }; // where the player stands
-const ALLEY = { x0: -123.6, x1: -116.6, z0: 246, z1: 317 };
-const LANES = [-121.9, -118.4, -121.2, -119.2]; // x of each dummy, nearest first
+// The alley: a strip of the apron of the airport, shooting north.
+const LINE = { x: -1020, z: 212 }; // where the player stands
+const ALLEY = { x0: LINE.x - 3.8, x1: LINE.x + 3.2, z0: LINE.z - 66, z1: LINE.z + 5 };
+const LANES = [-2.1, 1.4, -1.4, 0.6].map((x) => LINE.x + x); // x of each dummy, nearest first
 
 /** x, z, width, height, depth, material: low ones to crouch behind, tall ones to stand behind. */
 const COVERS = [
-  [-122.7, 311, 1.7, 0.95, 0.42, 'stone'],
-  [-117.4, 311, 1.15, 2.25, 0.36, 'stone'],
-  [-117.3, 302, 1.1, 1.0, 1.1, 'wood'],
-  [-123.0, 300.5, 1.2, 2.3, 1.0, 'steel'],
-  [-117.4, 288, 1.7, 0.95, 0.42, 'stone'],
-  [-123.0, 280, 1.1, 1.0, 1.1, 'wood'],
-];
+  [-2.9, -1.0, 1.7, 0.95, 0.42, 'stone'],
+  [2.4, -1.0, 1.15, 2.25, 0.36, 'stone'],
+  [2.5, -10.0, 1.1, 1.0, 1.1, 'wood'],
+  [-3.2, -11.5, 1.2, 2.3, 1.0, 'steel'],
+  [2.4, -24.0, 1.7, 0.95, 0.42, 'stone'],
+  [-3.2, -32.0, 1.1, 1.0, 1.1, 'wood'],
+].map(([x, z, ...rest]) => [LINE.x + x, LINE.z + z, ...rest]);
 
 const DUMMY_LOOK = {
   ...POLICE_LOOK,

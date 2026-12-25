@@ -49,7 +49,7 @@ import { MODEL_DEFS } from '../vehicles/VehicleModels.js';
 import { NightLights } from './NightLights.js';
 import { formatMoney } from '../core/i18n.js';
 import { MAP_PLACES } from '../ui/MapPlaces.js';
-import { POI, districtAt, streetNameAt } from '../world/CityLayout.js';
+import { MAP_ID, POI, districtAt, streetNameAt, inReach, waterDepthAt } from '../world/CityLayout.js';
 import { PRICES, RIDING } from '../config/tuning.js';
 
 const START_MONEY = PRICES.startMoney;
@@ -374,7 +374,8 @@ export class Game {
     p.health = data?.health ?? 100;
     this.lastCar = null;
     for (const v of [...this.vehicles.list]) if (v.stray || v.ownedCar) this.vehicles.remove(v);
-    const pos = data?.pos || POI.spawn;
+    // (Saved on an older map: that spot is somewhere else now.)
+    const pos = (data?.map === MAP_ID && data.pos) || POI.spawn;
     p.spawn(pos.x, pos.z, pos.heading ?? Math.PI);
     if (data?.car) {
       // Bring the player's last car back, parked next to them.
@@ -400,11 +401,12 @@ export class Game {
     const v = p.vehicle || this.lastCar;
     const pos = p.state === 'drive' && p.vehicle ? { x: p.vehicle.x, z: p.vehicle.z, heading: p.vehicle.h } : { x: p.ch.x, z: p.ch.z, heading: p.ch.heading };
     // Never save inside the water or a dead/busted state; fall back to the plaza spawn.
-    const safe = p.alive && p.state !== 'busted' && pos.x > -112;
+    const safe = p.alive && p.state !== 'busted' && inReach(pos.x, pos.z) && waterDepthAt(pos.x, pos.z) < 0.3;
     const data = {
       money: Math.round(this.money),
       health: Math.max(30, Math.round(p.health)),
       hours: this.world.hours,
+      map: MAP_ID,
       pos: safe ? pos : POI.spawn,
       stats: { ...this.statsData },
       car: v && !v.wrecked && v.active ? { model: v.model, color: v.color, fuel: v.fuel, health: v.health, own: !!v.ownedCar } : null,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SERVICES, groundHeightAt, waterDepthAt, onRoad } from '../world/CityLayout.js';
+import { SERVICES, QUARTERS, groundHeightAt, waterDepthAt, onRoad, inWorld } from '../world/CityLayout.js';
 import { pointInCollider } from '../physics/Collision.js';
 import { t, addStrings, num } from '../core/i18n.js';
 import { formatMoney } from '../core/math.js';
@@ -51,21 +51,24 @@ addStrings('fa', {
   stopCar: 'ماشین را نگه دار',
 });
 
-/** Candidate hiding places; each is nudged to the nearest free spot at start-up. */
+/** Neighbourhoods with hidden money; each spot is nudged to the nearest free ground at start-up. */
 const STASH_SPOTS = [
-  [-195, -45, 400],
-  [-144, 104, 200],
-  [-150, -186, 250],
-  [-112, 194, 150],
-  [50, 53, 200],
-  [-23.5, 16, 150],
-  [0, -192, 300],
-  [104, -192, 250],
-  [192, 4, 300],
-  [192, 130, 350],
-  [-40, 192, 250],
-  [124, 192, 300],
-];
+  ['darband', 400],
+  ['tajrish', 200],
+  ['kan', 250],
+  ['ekbatan', 150],
+  ['valiasr', 200],
+  ['bazaar', 150],
+  ['shahrrey', 300],
+  ['yaftabad', 250],
+  ['tehranpars', 300],
+  ['afsarieh', 350],
+  ['vanak', 250],
+  ['vardavard', 300],
+].map(([id, value]) => {
+  const q = QUARTERS.find((k) => k.id === id);
+  return [q.x, q.z, value];
+});
 
 /**
  * Money sinks and sources: the gas station, the garage (repair, respray, clears the wanted
@@ -134,7 +137,7 @@ export class EconomySystem {
   freeSpot(x, z) {
     const phys = this.game.physics;
     const ok = (px, pz) => {
-      if (onRoad(px, pz) || waterDepthAt(px, pz) > 0.1 || Math.abs(px) > 196 || Math.abs(pz) > 196) return false;
+      if (onRoad(px, pz) || waterDepthAt(px, pz) > 0.1 || !inWorld(px, pz, 2)) return false;
       const list = phys.queryStatic(px - 1.2, pz - 1.2, px + 1.2, pz + 1.2, []);
       for (const c of list) if (c.yMax > groundHeightAt(px, pz) + 0.35 && !c.noCharacter && pointInCollider(c, px, pz, 0.9)) return false;
       return true;

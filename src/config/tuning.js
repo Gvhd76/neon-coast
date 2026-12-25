@@ -315,6 +315,8 @@ export const VEST = {
 };
 
 // ------------------------------------------------------------------ مأموریت‌ها / missions
+/** نقشه‌ی تهران: تا مأموریت‌ها به خیابان‌های تازه نیامده‌اند بسته‌اند.   Closed until they are moved to the new streets. */
+export const MISSIONS_OPEN = false;
 export const MISSIONS = {
   race: { aiPace: 0.54 }, // aiPace: rivals' share of their top speed
   delivery: { legBase: 20, legSpeed: 8.6, startBonus: 12, softHit: 2.5, damage: 4.5 },

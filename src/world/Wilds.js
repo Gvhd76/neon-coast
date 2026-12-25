@@ -83,6 +83,19 @@ export function landHeight(x, z) {
   return h;
 }
 
+/**
+ * The land round the city, `d` metres outside its wall: the Alborz begin at the last streets in the
+ * north; west and south there are only low, dry hills.
+ */
+export function hills(x, z, d) {
+  if (d <= 5) return 0;
+  const north = smooth(40, -420, z);
+  const o = d - 5;
+  const foot = (3 + 9 * north) * (1 - Math.exp(-o / 22)) + noise(x / 19, z / 19) * Math.min(3.5, o * 0.12);
+  const far = o < 420 ? smooth(6, 420, o) : 1 - 0.35 * smooth(420, 900, o);
+  return foot + (0.045 + 0.95 * north) * far * (0.5 + 0.75 * noise(z / 330 + 11.2, x / 330)) * (120 + 330 * ridges(x / 265 + 4.2, z / 265));
+}
+
 // ---- Road, tracks and clearings ------------------------------------------------------------------
 
 /** Points the forest road passes through: from Azadi Street up to the lookout, round, and back. */

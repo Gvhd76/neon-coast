@@ -17,7 +17,7 @@ import { Lines } from '../ai/Mind.js';
 import { STEPS } from './steps.js';
 import { Actor } from './Actor.js';
 import { standSpot } from './stops.js';
-import { JOBS, POLICE, REWARDS, STORY, VEST, VOICE } from '../config/tuning.js';
+import { JOBS, MISSIONS_OPEN, POLICE, REWARDS, STORY, VEST, VOICE } from '../config/tuning.js';
 import { BEAST_NAMES, PEOPLE, PLACES, STREETS } from '../config/names.js';
 
 addStrings('en', {
@@ -510,6 +510,7 @@ export class MissionSystem {
   /** 'locked' (a chapter that has not appeared yet), 'ready', 'active' or 'done' (a job: every level). */
   state(id) {
     if (this.activeId === id) return 'active';
+    if (!MISSIONS_OPEN) return 'locked';
     const { job, after } = MISSIONS[id];
     if (job) return this.levelsWon(id) >= JOBS.levels ? 'done' : 'ready';
     if (this.records[id]?.done) return 'done';

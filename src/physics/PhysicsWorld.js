@@ -195,14 +195,14 @@ export class PhysicsWorld {
   vehicleBounds(v) {
     const x0 = WORLD.x0 + 3;
     const x1 = REACH.x1;
-    const pad = v.x > FOREST.x0 ? 7 : 3; // in the forest the slopes begin earlier
-    const z0 = WORLD.z0 + pad;
-    const z1 = WORLD.z1 - pad;
+    const wild = v.x > FOREST.x0; // (in the forest the slopes begin earlier)
+    const z0 = wild ? FOREST.z0 + 7 : WORLD.z0 + 3;
+    const z1 = wild ? FOREST.z1 - 7 : WORLD.z1 - 3;
     if (v.x > x1) this.staticContact(v, -1, 0, v.x - x1, v.x + 1, v.z, null);
     if (v.z > z1) this.staticContact(v, 0, -1, v.z - z1, v.x, v.z + 1, null);
     if (v.z < z0) this.staticContact(v, 0, 1, z0 - v.z, v.x, v.z - 1, null);
     if (v.x < x0) this.staticContact(v, 1, 0, x0 - v.x, v.x - 1, v.z, null);
-    // Water: push back east (the ocean is to the west).
+    // Water: push back to the nearest shore.
     const fx = v.x + Math.sin(v.h) * v.halfLength * 0.8;
     const fz = v.z + Math.cos(v.h) * v.halfLength * 0.8;
     const d1 = waterDepthAt(fx, fz);
@@ -305,13 +305,13 @@ export class PhysicsWorld {
     const r = ch.radius;
     let nx = ch.x + ch.vx * dt;
     let nz = ch.z + ch.vz * dt;
-    const edge = nx > FOREST.x0 ? 6 : 2;
+    const [z0, z1] = nx > FOREST.x0 ? [FOREST.z0 + 6, FOREST.z1 - 6] : [WORLD.z0 + 2, WORLD.z1 - 2];
     // Deep water and the world edge block movement; test axes separately so we slide.
     if (waterDepthAt(nx, ch.z) > 1.05 || nx < WORLD.x0 + 2 || nx > REACH.x1) {
       nx = ch.x;
       ch.vx = 0;
     }
-    if (waterDepthAt(nx, nz) > 1.05 || nz < WORLD.z0 + edge || nz > WORLD.z1 - edge) {
+    if (waterDepthAt(nx, nz) > 1.05 || nz < z0 || nz > z1) {
       nz = ch.z;
       ch.vz = 0;
     }

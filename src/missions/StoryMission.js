@@ -4,7 +4,7 @@ import { Actor, prepareStoryCast } from './Actor.js';
 import { PROPS } from './props.js';
 import { kerbStop, routeLength } from './stops.js';
 import { STORY } from '../config/tuning.js';
-import { PLACES, SHOPS, STREETS } from '../config/names.js';
+import { PLACES, QUARTERS, SHOPS, STREETS } from '../config/names.js';
 import { groundHeightAt } from '../world/CityLayout.js';
 import { inForest } from '../world/Wilds.js';
 import { formatTime } from '../core/math.js';
@@ -218,7 +218,7 @@ export class StoryMission extends Mission {
 
   /** Fills in the place of a stage (or of one of its stops): names always come from config/names.js. */
   words(goal, s) {
-    const place = s.place ? PLACES[s.place] : s.street ? STREETS[s.street] : s.shop ? SHOPS[s.shop] : '';
+    const place = s.place ? QUARTERS[s.place] || PLACES[s.place] : s.street ? STREETS[s.street] : s.shop ? SHOPS[s.shop] : '';
     return words(goal).replace('{place}', place);
   }
 

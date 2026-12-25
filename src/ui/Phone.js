@@ -1,8 +1,8 @@
-import { GIG_KINDS, GIG_RIDES, customer } from '../missions/orders.js';
+import { GIG_KINDS, GIG_RIDES, customer, placeOf } from '../missions/orders.js';
 import { symbolSVG } from './Symbols.js';
 import { ICONS } from './icons.js';
 import { GIGS } from '../config/tuning.js';
-import { APPS, PLACES, SHOPS } from '../config/names.js';
+import { APPS, SHOPS } from '../config/names.js';
 import { VEHICLES } from '../vehicles/VehicleCatalog.js';
 import { addStrings, formatMoney, getLanguage, num, t } from '../core/i18n.js';
 
@@ -80,7 +80,7 @@ const ART = { pack: ICONS.pack, map: ICONS.map, missions: ICONS.flag };
 /** The sea at dusk with the mountains behind it: the picture on the phone. */
 const WALLPAPER = `<svg class="ph-wall" viewBox="0 0 640 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="phSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1446"/><stop offset=".55" stop-color="#8c2f6d"/><stop offset="1" stop-color="#ff9a5a"/></linearGradient><linearGradient id="phSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c2566a"/><stop offset="1" stop-color="#1d1a4d"/></linearGradient></defs><path fill="url(#phSky)" d="M0 0h640v220H0z"/><circle cx="452" cy="176" r="34" fill="#ffe2a0"/><path fill="#3b1f5c" d="M0 208l70-62 44 30 66-78 58 66 40-26 72 62 60-34 78 42 72-30 80 30v30H0z"/><path fill="#24133f" d="M0 214l120-34 110 28 130-22 140 26 140-20v38H0z"/><path fill="url(#phSea)" d="M0 214h640v106H0z"/><g stroke="#ffd9a0" stroke-width="2" opacity=".5"><path d="M418 226h68M404 238h96M430 250h46M414 264h74"/></g></svg>`;
 
-const spot = (p) => PLACES[p.place] || SHOPS[p.place];
+const spot = (p) => placeOf(p, SHOPS);
 
 /** The mobile phone: the way to endless work, and a short cut to the other panels. */
 export class Phone {

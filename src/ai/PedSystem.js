@@ -10,7 +10,7 @@ import { PedGraph } from './PedGraph.js';
 import { RNG, clamp, damp, dampAngle, wrapAngle } from '../core/math.js';
 import { MELEE, AI } from '../config/tuning.js';
 import { HEALTH } from '../config/weapons.js';
-import { groundHeightAt, waterDepthAt, PROMENADE, SERVICES, GANG_TURFS } from '../world/CityLayout.js';
+import { groundHeightAt, waterDepthAt, zoneAt, LAKE_BOX, SERVICES, GANG_TURFS } from '../world/CityLayout.js';
 
 const RUN = 5.0;
 const NEAR_LOD = 26; // full face and clothing detail inside this distance
@@ -59,10 +59,11 @@ export class PedSystem {
   }
 
   // ------------------------------------------------------------------ pool & spawning
-  /** Which kinds of people fit a place: beachgoers by the sea, office workers downtown. */
+  /** Which kinds of people fit a place: people in light clothes by the lake, office workers among the towers. */
   lookHint(x, z) {
-    const beach = Math.max(0, Math.min(1, (PROMENADE.x1 + 40 - x) / 50));
-    const city = Math.max(0, 1 - Math.hypot(x - 20, z + 50) / 110);
+    const off = Math.hypot(Math.max(LAKE_BOX.x0 - x, 0, x - LAKE_BOX.x1), Math.max(LAKE_BOX.z0 - z, 0, z - LAKE_BOX.z1));
+    const beach = Math.max(0, 1 - off / 40);
+    const city = { tall: 0.9, city: 0.35, bazaar: 0.5 }[zoneAt(x, z)] ?? 0;
     const hosp = SERVICES.find((s) => s.kind === 'heal');
     const medic = hosp ? Math.max(0, 1 - Math.hypot(x - hosp.x, z - hosp.z) / 45) : 0;
     return { beach, city: city * (1 - beach), medic };

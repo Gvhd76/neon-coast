@@ -22,6 +22,8 @@ const pairs = (flat) => {
   return out;
 };
 
+/** Which map this is: positions in saved games are only good on the map they were saved on. */
+export const MAP_ID = 'tehran';
 export const WORLD = MAP_WORLD;
 export const WORLD_CENTER = { x: (WORLD.x0 + WORLD.x1) / 2, z: (WORLD.z0 + WORLD.z1) / 2 };
 /** Everything one can reach: the city and, east of its wall, the forest. */
@@ -299,7 +301,7 @@ export function inLake(x, z) {
   return x > LAKE_BOX.x0 && x < LAKE_BOX.x1 && z > LAKE_BOX.z0 && z < LAKE_BOX.z1 && inPoly(SHORE, x, z);
 }
 /** The bed of the lake: a beach that slopes down from the shore. */
-const lakeHeight = (x, z) => Math.max(LAKE_BED, CURB - polyDistance(SHORE, x, z) * 0.13);
+export const lakeHeight = (x, z) => Math.max(LAKE_BED, CURB - polyDistance(SHORE, x, z) * 0.13);
 
 // ---- Questions about a place ---------------------------------------------------------------------------
 

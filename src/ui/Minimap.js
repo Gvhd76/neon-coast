@@ -1,14 +1,16 @@
 import { drawSymbol, spread } from './Symbols.js';
-import { surfaceAt, WORLD, WORLD_CENTER, V_ROADS, H_ROADS, BLOCKS, ROUNDABOUTS, BRIDGES, CANAL, PROMENADE, districtIdAt, inWorld, isStreet, FOREST } from '../world/CityLayout.js';
-import { GRID, landHeight, forestHeight, forestRoadDistance, trackDistance, forestTrees, FOREST_ROAD, FOREST_TRACKS, LOOKOUT, HAUNTS, CLEARINGS } from '../world/Wilds.js';
+import { WORLD, WORLD_CENTER, STREET_PIECES, BLOCKS, PLOTS, EDGE, SHORE, LAKE_BOX, QUARTERS, plotPoint, FOREST } from '../world/CityLayout.js';
+import { outskirts } from '../world/Outskirts.js';
+import { GRID, forestHeight, forestRoadDistance, trackDistance, forestTrees, FOREST_ROAD, FOREST_TRACKS, LOOKOUT, HAUNTS, CLEARINGS } from '../world/Wilds.js';
 import { PLACES } from '../config/names.js';
 import { SQUARE, sqPoint } from '../world/SquareLayout.js';
+import { Outline } from '../world/TownPlan.js';
 import { obbCorners } from '../physics/Collision.js';
 
 const PAD = 40; // metres of surroundings on the map image
 const X0 = WORLD.x0 - PAD;
 const Z0 = WORLD.z0 - PAD;
-const PPM = 1.75; // pixels per metre in the base image
+const PPM = 1.1; // pixels per metre in the base image
 /** The map goes on east of the city: over the forest to the peaks. */
 const EAST = 1130;
 const W = Math.ceil((EAST - X0) * PPM);
@@ -25,7 +27,11 @@ const SURF_COLORS = {
   asphalt: '#4b505a',
 };
 
-const OUTSIDE = '#8f9a86';
+const OUTSIDE = '#b3a98c';
+/** Neighbouring neighbourhoods get different ones of these, so that one sees where each ends. */
+const TINTS = ['#ded3bd', '#e6cfb4', '#d3d9c0', '#d6cde0', '#cbdbe2', '#e6cbcb', '#e4ddb6'];
+const LOTS = { park: '#8cc27c', lake: '#a9cd88', airport: '#c2c9d3', industry: '#c8c0b0' };
+const ROAD_LINES = { highway: ['#f0b84a', 3.4], main: ['#f2e3b0', 1.8], minor: ['rgba(255, 255, 255, 0.3)', 0.8] };
 const pxX = (x) => (x - X0) * PPM;
 const pxZ = (z) => (z - Z0) * PPM;
 
@@ -40,52 +46,40 @@ export class MapRenderer {
     this.base.width = W;
     this.base.height = H;
     const g = this.base.getContext('2d');
-    // Ground surfaces (2 m cells).
-    const cell = 2;
-    for (let z = Z0; z < WORLD.z1 + PAD; z += cell) {
-      for (let x = X0; x < WORLD.x1; x += cell) {
-        const out = !inWorld(x + 1, z + 1);
-        let s = surfaceAt(x + 1, z + 1);
-        if (out && s !== 'water') s = 'outside';
-        g.fillStyle = s === 'outside' ? OUTSIDE : SURF_COLORS[s];
-        g.fillRect(pxX(x), pxZ(z), cell * PPM + 0.5, cell * PPM + 0.5);
-      }
-    }
+    g.fillStyle = OUTSIDE;
+    g.fillRect(0, 0, W, H);
     paintWilds(g);
-    // Road centre lines.
+    const shape = (pts, color) => {
+      g.fillStyle = color;
+      g.beginPath();
+      pts.forEach(([x, z], i) => (i ? g.lineTo(pxX(x), pxZ(z)) : g.moveTo(pxX(x), pxZ(z))));
+      g.closePath();
+      g.fill();
+    };
+    shape(EDGE, SURF_COLORS.asphalt);
+    const ids = QUARTERS.map((q) => q.id);
+    for (const b of BLOCKS) {
+      shape(b.pts, SURF_COLORS.concrete);
+      for (const l of b.lots) shape(l, LOTS[b.zone] || TINTS[(ids.indexOf(b.quarter) * 3) % TINTS.length]);
+    }
+    shape(SHORE, SURF_COLORS.sand);
+    const shore = new Outline(SHORE);
+    shape(shore.S.slice(0, -1).map((k) => shore.at(k, 3.4)), SURF_COLORS.water);
+    for (const p of PLOTS) {
+      if (p.type !== 'park') continue;
+      const { x0, x1, z0, z1 } = p.lot;
+      shape([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map((q) => plotPoint(p, ...q)), SURF_COLORS.grass);
+    }
+    // Middle lines, by the size of the street.
+    g.lineCap = g.lineJoin = 'round';
+    for (const type of ['minor', 'main', 'highway']) {
+      [g.strokeStyle, g.lineWidth] = ROAD_LINES[type];
+      g.beginPath();
+      for (const p of STREET_PIECES) if (p.road.type === type) p.pts.forEach(([x, z], i) => (i ? g.lineTo(pxX(x), pxZ(z)) : g.moveTo(pxX(x), pxZ(z))));
+      g.stroke();
+    }
     g.strokeStyle = 'rgba(255, 214, 90, 0.55)';
     g.lineWidth = 1;
-    for (const r of V_ROADS) {
-      g.beginPath();
-      g.moveTo(pxX(r.x), pxZ(r.s0));
-      g.lineTo(pxX(r.x), pxZ(r.s1));
-      g.stroke();
-    }
-    for (const r of H_ROADS) {
-      if (!isStreet(r)) continue;
-      g.beginPath();
-      g.moveTo(pxX(r.s0), pxZ(r.z));
-      g.lineTo(pxX(r.s1), pxZ(r.z));
-      g.stroke();
-    }
-    // Roundabouts: the ring's centre line over the straight ones, and the island.
-    for (const o of ROUNDABOUTS) {
-      g.fillStyle = SURF_COLORS.asphalt;
-      g.beginPath();
-      g.arc(pxX(o.x), pxZ(o.z), o.r * PPM, 0, Math.PI * 2);
-      g.fill();
-      g.beginPath();
-      g.arc(pxX(o.x), pxZ(o.z), (o.island + o.r) * 0.5 * PPM, 0, Math.PI * 2);
-      g.stroke();
-      g.fillStyle = SURF_COLORS.grass;
-      g.beginPath();
-      g.arc(pxX(o.x), pxZ(o.z), o.island * PPM, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#ff3c8e';
-      g.beginPath();
-      g.arc(pxX(o.x), pxZ(o.z), 2.4 * PPM, 0, Math.PI * 2);
-      g.fill();
-    }
     // The Azadi square: smooth kerbs, the ring's middle lane and the water on the axis.
     const oval = (inset, width, color) => {
       g.save();
@@ -107,14 +101,9 @@ export class MapRenderer {
     g.stroke();
     g.fillStyle = SURF_COLORS.water;
     for (const s of [-74, 46]) g.fillRect(pxX(SQUARE.x + s), pxZ(SQUARE.z - 2.7), 28 * PPM, 5.4 * PPM);
-    // Bridge parapets over the canal.
-    g.fillStyle = '#e9e2d6';
-    for (const b of BRIDGES) {
-      for (const x of [b.x0, b.x1 - 0.8]) g.fillRect(pxX(x), pxZ(CANAL.z - CANAL.half), 0.8 * PPM + 0.5, CANAL.half * 2 * PPM);
-    }
     // Building footprints from the collision world.
     const c = new Float32Array(8);
-    g.lineWidth = 1.5;
+    g.lineWidth = 0.8;
     for (const col of physics.grid.all) {
       if (col.tag !== 'building' || col.kind !== 0) continue;
       if (col.yMax - col.yMin < 2.5) continue;
@@ -124,9 +113,9 @@ export class MapRenderer {
       for (let i = 2; i < 8; i += 2) g.lineTo(pxX(c[i]), pxZ(c[i + 1]));
       g.closePath();
       const tall = col.yMax > 30;
-      g.fillStyle = tall ? '#8792a3' : '#a5adb9';
+      g.fillStyle = tall ? 'rgba(120, 130, 150, 0.85)' : 'rgba(150, 150, 158, 0.6)';
       g.fill();
-      g.strokeStyle = '#6c7584';
+      g.strokeStyle = 'rgba(90, 96, 112, 0.7)';
       g.stroke();
     }
     // The tower, as a plan of its four legs.
@@ -142,37 +131,17 @@ export class MapRenderer {
       g.fill();
       g.stroke();
     }
-    // One label per district, in the middle of its blocks.
-    this.labels = [];
-    const at = new Map();
-    for (const b of BLOCKS) {
-      if (b.square) continue;
-      const id = districtIdAt(b.cx, b.cz);
-      if (!at.has(id)) at.set(id, []);
-      at.get(id).push(b);
-    }
-    for (const [id, list] of at) {
-      const text = PLACES[id];
-      // Tehran is on both sides of its square.
-      const parts = id === 'tehran' ? [list.filter((b) => b.cz < SQUARE.z), list.filter((b) => b.cz > SQUARE.z)] : [list];
-      for (const part of parts) {
-        if (!part.length) continue;
-        const mx = part.reduce((s, b) => s + b.cx, 0) / part.length;
-        const mz = part.reduce((s, b) => s + b.cz, 0) / part.length;
-        const b = part.reduce((p, q) => (Math.hypot(q.cx - mx, q.cz - mz) < Math.hypot(p.cx - mx, p.cz - mz) ? q : p));
-        this.labels.push({ x: b.cx, z: b.cz, text });
-      }
-    }
-    this.labels.push({ x: SQUARE.x, z: SQUARE.z - SQUARE.b - 8, text: SQUARE.name });
-    for (const o of ROUNDABOUTS) this.labels.push({ x: o.x, z: o.z - o.r - 6, text: o.name });
-    this.labels.push({ x: 60, z: CANAL.z, text: PLACES.canal });
-    this.labels.push({ x: 640, z: 60, text: PLACES.forest }, { x: LOOKOUT.x, z: LOOKOUT.z + 22, text: PLACES.lookout }, { x: 1000, z: -40, text: PLACES.mountains });
-    for (const h of HAUNTS) this.labels.push({ x: h.x, z: h.z + 14, text: PLACES[h.id], minor: true });
-    CLEARINGS.forEach((c, i) => this.labels.push({ x: c.x, z: c.z + 16, text: PLACES[['spring', 'plane'][i]], minor: true }));
+    // The names of the neighbourhoods. `from` = how far one has to zoom in to see one.
+    this.labels = QUARTERS.map((q) => ({ x: q.x, z: q.id === 'square' ? SQUARE.z - SQUARE.b - 10 : q.z, text: q.name, rank: q.rank, from: [0, 0, 1, 2][q.rank] }));
+    const add = (x, z, id, rank, from) => this.labels.push({ x, z, text: PLACES[id], rank, from });
+    add((LAKE_BOX.x0 + LAKE_BOX.x1) / 2, (LAKE_BOX.z0 + LAKE_BOX.z1) / 2, 'lake', 2, 1);
+    add(640, 60, 'forest', 1, 0);
+    add(1000, -40, 'mountains', 1, 0);
+    add(LOOKOUT.x, LOOKOUT.z + 22, 'lookout', 2, 1);
+    for (const h of HAUNTS) add(h.x, h.z + 14, h.id, 3, 2);
+    CLEARINGS.forEach((c, i) => add(c.x, c.z + 16, ['spring', 'plane'][i], 3, 2));
     // Where names would cover each other the first in this list wins.
-    const first = ['square', 'circle', 'downtown', 'apartments', 'hotels', 'police', 'parking'].map((id) => PLACES[id]);
-    const rank = (l) => (first.includes(l.text) ? first.indexOf(l.text) : first.length);
-    this.labels.sort((a, b) => rank(a) - rank(b));
+    this.labels.sort((a, b) => a.rank - b.rank);
   }
 
   /**
@@ -186,11 +155,11 @@ export class MapRenderer {
     ctx.rotate(rot);
     ctx.scale(scale / PPM, scale / PPM);
     ctx.translate(-pxX(cx), -pxZ(cz));
-    // Land goes on past the edge of the picture everywhere but at sea.
+    // Land goes on past the edge of the picture.
     ctx.fillStyle = OUTSIDE;
-    ctx.fillRect(pxX(PROMENADE.x0), -900, W + 1800, H + 1800);
+    ctx.fillRect(-1800, -1800, W + 3600, H + 3600);
     ctx.fillStyle = '#dfe3e6'; // snow
-    ctx.fillRect(W - 2, -900, 1800, H + 1800);
+    ctx.fillRect(W - 2, pxZ(FOREST.z0), 1800, (FOREST.z1 - FOREST.z0) * PPM);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.base, 0, 0);
     ctx.restore();
@@ -214,16 +183,25 @@ function paintWilds(g) {
   c.height = h;
   const k = c.getContext('2d');
   const img = k.createImageData(w, h);
-  const y = (x, z) => (x < GRID.x0 + GRID.nx * GRID.cell - 8 ? forestHeight(x, z) : landHeight(x, z));
-  const S = 3;
+  const S = 4;
+  // Heights in the corners of the cells.
+  const n1 = Math.ceil(w / S) + 2;
+  const E = [];
+  for (let j = 0; j < h / S + 1; j++) {
+    for (let i = 0; i < n1; i++) {
+      const [x, z] = [x0 + i * S, Z0 + j * S];
+      E.push(x < GRID.x0 + GRID.nx * GRID.cell - 8 && Math.abs(z) < 384 ? forestHeight(x, z) : outskirts(x, z));
+    }
+  }
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * Math.min(1, Math.max(0, t)));
   for (let j = 0; j < h; j += S) {
     for (let i = 0; i < w; i += S) {
-      const x = x0 + i;
+      const o = i / S + (j / S) * n1;
+      const e = E[o];
+      const light = Math.min(1.25, Math.max(0.55, 0.98 + (E[o + 1] - e) * 0.052 + ((E[o + n1] ?? e) - e) * 0.052));
       const z = Z0 + j;
-      const e = y(x, z);
-      const light = Math.min(1.25, Math.max(0.55, 0.98 + (y(x + 7, z) - e) * 0.03 + (y(x, z + 7) - e) * 0.03));
-      let q = mix([126, 168, 98], [98, 140, 82], e / 60);
+      const dry = Math.min(1, Math.max(0, (Math.abs(z) - 350) / 60));
+      let q = mix(mix([126, 168, 98], [98, 140, 82], e / 60), [179, 169, 140], dry);
       q = mix(q, [156, 146, 126], (e - 85) / 60);
       q = mix(q, [246, 249, 252], (e - 200) / 45);
       for (let b = 0; b < S && j + b < h; b++) {
@@ -404,7 +382,7 @@ export class Minimap {
     ctx.beginPath();
     ctx.arc(s / 2, s / 2, s / 2 - 1, 0, Math.PI * 2);
     ctx.clip();
-    ctx.fillStyle = '#2f84ad';
+    ctx.fillStyle = OUTSIDE;
     ctx.fillRect(0, 0, s, s);
     // Zoom out with speed.
     const scale = (1.25 - Math.min(0.55, state.speed * 0.012)) * dpr;

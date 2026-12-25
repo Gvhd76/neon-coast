@@ -569,7 +569,7 @@ export class Menus {
     const ctx = c.getContext('2d');
     const w = c.width;
     const h = c.height;
-    ctx.fillStyle = '#2f84ad';
+    ctx.fillStyle = '#b3a98c';
     ctx.fillRect(0, 0, w, h);
     const zoom = this.mapZoom || 1;
     const scale = Math.min(w / MAP_VIEW.w, h / MAP_VIEW.h) * zoom;
@@ -586,8 +586,6 @@ export class Menus {
     // District labels: the ones that fit without covering each other or an icon.
     const st = this.game.mapState();
     ctx.save();
-    const size = Math.round((zoom > 1 ? 11 : 8.5) * dpr);
-    ctx.font = `700 ${size}px "Vazirmatn", sans-serif`;
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 2.5 * dpr;
@@ -604,7 +602,11 @@ export class Menus {
     this.mapBlinks = marks.some((b) => b.state === 'active');
     const taken = at.map((p) => [p.x - r, p.y - r, p.x + r, p.y + r]);
     for (const l of this.game.mapRenderer.labels) {
+      if (scale / dpr < [0, 0.42, 0.8][l.from]) continue;
       const p = project(l.x, l.z);
+      if (p.x < 0 || p.y < 0 || p.x > w || p.y > h) continue;
+      const size = Math.round((zoom > 1 ? 11 : 8.5) * dpr * [0, 1.25, 1, 0.9][l.rank]);
+      ctx.font = `700 ${size}px "Vazirmatn", sans-serif`;
       const text = l.text;
       const half = ctx.measureText(text).width / 2 + 3 * dpr;
       for (const dy of [0, 13 * dpr, -13 * dpr, 22 * dpr, -20 * dpr, 30 * dpr]) {
