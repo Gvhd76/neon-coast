@@ -64,6 +64,10 @@ const AIR_G = 19;
 /** Softness (body units) of the pelvis drop the leg IK asks for when a foot is far ahead or behind. */
 const SOFT_DROP = 0.025;
 const DROP_CAP = 0.08;
+/** The longest way a foot stays down under the body (body units). */
+const STANCE_MAX = 0.96;
+/** Gait cycles per second of a run at v (m/s). */
+const runCadence = (v) => Math.max(1.38, 1.47 + 0.096 * (v - 4.4));
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 const _D = new THREE.Vector3();
@@ -232,6 +236,7 @@ export class CharacterAnimator {
     this.fresh = true;
     this.key = { mode: '', atk: null, atkT: 0, guard: false, gesture: null, aim: false, weapon: null, grip: false };
     this.exact = true; // the pose is shown as computed (clips), not eased towards
+    this.drop = 0; // how far the pelvis has come down for the legs to reach
     this.legsW = 0;
     // Setting off, stopping, turning, taking a hit, getting up.
     this.startT = 9;
@@ -730,17 +735,22 @@ export class CharacterAnimator {
     // cadence is whatever makes the planted foot move backwards exactly at the walking speed.
     // (A slightly quicker, shorter step when walking keeps the pelvis from dipping at each
     // footfall.)
-    const S = (0.8 + 0.55 * v - 0.012 * v * v) * lerp(0.88, 1, run) * (1 - 0.2 * low);
+    // Running keeps its rhythm whatever the speed: round a corner the steps get short, not slow (a
+    // slow run hangs in the air with both knees bent).
+    const walkS = (0.8 + 0.55 * v - 0.012 * v * v) * 0.88 * (1 - 0.2 * low);
+    const cadence = lerp(v / walkS, runCadence(v), run);
+    const S = Math.max(0.2, v / cadence);
     // (A little faster or slower when the planted foot trails or leads its place in the cycle.)
-    if (v > 0.02) this.phase01 = (this.phase01 + (v / S) * (1 + this.phErr) * dt) % 1;
+    if (v > 0.02) this.phase01 = (this.phase01 + cadence * (1 + this.phErr) * dt) % 1;
     this.phase = this.phase01 * TAU;
     // Stance share of the cycle: 60 % walking, about a third running, less when sprinting.
-    const beta = lerp(lerp(0.6, 0.3, run), 0.23, sprint);
+    // (Never longer than the legs can span: getting up to speed the foot lets go early.)
+    const beta = Math.min(lerp(lerp(0.6, 0.3, run), 0.23, sprint), STANCE_MAX / S);
     const half = (S * beta) / 2;
     const back = lerp(0.12, 0.2, run);
     const a0 = lerp(-0.3, -0.06, run);
     const aOff = lerp(0.5, 0.8, run);
-    const lift = lerp(0.07, 0.25, run) + 0.12 * sprint + 0.05 * low;
+    const lift = lerp(0.07, 0.34, run) + 0.1 * sprint + 0.05 * low;
     this.fight += (this.fightTo - this.fight) * (1 - Math.exp(-9 * dt));
     this.fightTo = 0;
     const pinned = !!this.owner && !this.lite;
@@ -1131,6 +1141,8 @@ export class CharacterAnimator {
           const u = (ph - beta) / (1 - beta);
           if (f.mode !== 'swing') {
             f.mode = 'swing';
+            // (Speeding up shortens the stance: the foot may be well into its swing already.)
+            f.capture = true;
             f.sx = f.wx - tx;
             f.sz = f.wz - tz;
             f.sYaw = f.yaw;
@@ -1186,7 +1198,7 @@ export class CharacterAnimator {
         f.op = f.pitch - pitch;
         f.od = f.d - d;
       } else {
-        const k = Math.exp(-16 * dt);
+        const k = Math.exp(-(f.mode === 'swing' ? 10 : 16) * dt);
         f.oy *= k;
         f.op *= k;
         f.od *= k;
@@ -1281,7 +1293,8 @@ export class CharacterAnimator {
       // Past a few centimetres the foot rather stops short of the ground for a moment.
       const cap = DROP_CAP - SOFT_DROP * Math.log1p(Math.exp((DROP_CAP - drop) / SOFT_DROP));
       drop = Math.min(drop, Math.max(0, cap));
-      if (drop <= 0) break;
+      drop = this.drop += (Math.max(0, drop) - this.drop) * (dt > 0 ? 1 - Math.exp(-22 * dt) : 1);
+      if (drop <= 1e-4) break;
       hips.position.y -= drop * w;
     }
     _Mi.copy(_Mh).invert();

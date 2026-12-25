@@ -261,7 +261,7 @@ export class Player {
     let to = speed;
     if (speed > 0 && !aiming) {
       const off = Math.abs(wrapAngle(Math.atan2(dx, dz) - ch.heading));
-      to *= 1 - 0.75 * clamp((off - 0.5) / 1.6, 0, 1);
+      to *= 1 - 0.6 * clamp((off - 0.5) / 1.6, 0, 1);
       const k = clamp(1.25 - off, 0, 1); // (nearly straight: exactly where the stick points)
       dx = lerp(Math.sin(ch.heading), dx, k);
       dz = lerp(Math.cos(ch.heading), dz, k);
