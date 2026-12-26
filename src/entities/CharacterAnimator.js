@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { GAIT } from '../config/tuning.js';
+import { GAIT, SWAY } from '../config/tuning.js';
 import { poseFall } from './Falls.js';
 import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp, wrapAngle } from '../core/math.js';
-import { HERO_FIST, HERO_GRIP, HERO_BEND } from './HeroModel.js';
+import { HERO_FIST, HERO_GRIP, HERO_BEND, HERO_BREATH } from './HeroModel.js';
 import { FaceMotion } from './HeroFace.js';
 import { GunHold } from './GunHold.js';
 import { WheelHold } from './WheelHold.js';
 import { seatPose, SIT_HIP_Y } from './SeatPose.js';
 import { HOLD } from '../config/weapons.js';
-import { BAT_READY, BREATH, GLANCE, GUARD, HIT, JUMP, LAND, LEAP, RISE, START, STOP, STRIKES, WEIGHT, gait, swingHeight, swingTravel, FIDGETS } from './Motion.js';
+import { BAT_READY, BLOCK, BREATH, GLANCE, GUARD, HIT, JOLT, JUMP, LAND, LEAP, RISE, SLIP, START, STOP, STRIKES, WEIGHT, gait, swingHeight, swingTravel, FIDGETS } from './Motion.js';
 
 // Animation: keyframed clips (Motion.js) for the gaits, strikes and reactions, laid over each
 // other and over solvers that keep feet on the ground and hands on what they hold. Changing from
@@ -219,6 +219,11 @@ export class CharacterAnimator {
     this.fidgetOut = 1;
     this.fight = 0; // 0..1: fighting stance (left foot forward, knees soft)
     this.fightTo = 0;
+    this.block = 0; // 0..1: behind the raised forearms
+    this.lungT = Math.random() * 4; // where in a breath, and how deep it is (0..1)
+    this.lung = 0;
+    this.joltT = 9; // since a blow landed on them
+    this.sway = { x: 0, vx: 0, z: 0, vz: 0, gas: 0, brake: 0, clutch: 0 }; // sitting in a moving car: thrown forward, to the side
     this.heel = 0; // back heel coming up behind a right-hand punch
     this.heelF = 0; // ... and the front one behind a left hook
     // Crossfade between states: what is left of the old pose, per bone (turn axis, angle and its
@@ -306,6 +311,11 @@ export class CharacterAnimator {
     this.curlL = this.curlR = 0.3;
   }
 
+  /** A blow is caught on the forearms. */
+  jolt() {
+    this.joltT = 0;
+  }
+
   /**
    * A blow (or a bullet) lands: (dx, dz) is where it pushes in the world, power about 1 for a
    * punch, twist -1..1 turns the head and shoulders (+ : towards their left). For a bullet: the
@@ -359,6 +369,13 @@ export class CharacterAnimator {
     this.airT += dt;
     this.riseT += dt;
     this.hitT += dt;
+    this.joltT += dt;
+    // Breathing: faster and deeper after a run.
+    const puffed = this.face?.breath || 0;
+    this.lungT += dt * (1 + 1.9 * puffed);
+    this.lung = BREATH.at(this.lungT);
+    this.block += ((s.block ? 1 : 0) - this.block) * (1 - Math.exp(-18 * dt));
+    if (s.mode === 'sit' || s.mode === 'ride') this.swing(s.car, dt);
     // How fast they turn on the spot or in a curve (rad/s, + left), smoothed.
     const hd = this.owner ? this.owner.heading : 0;
     const tr = this.prevH === null || dt <= 0 ? 0 : clamp(wrapAngle(hd - this.prevH) / dt, -7, 7);
@@ -374,6 +391,7 @@ export class CharacterAnimator {
         break;
       case 'sit':
         this.poseSit(s, 1);
+        this.poseSway(s);
         if (s.gripL) this.poseWheel(s.gripL, s.gripR);
         else if (s.passenger) this.poseHandsOnLap();
         break;
@@ -414,6 +432,7 @@ export class CharacterAnimator {
       else if (s.aim) this.poseAim(s);
       else if (s.gesture) this.poseGesture(s);
       else if (s.guard) bat = this.poseGuard();
+      if (s.dodge > 0) this.poseDodge(s);
       if (this.hitT < 0.7) this.poseHit();
       // Leaning out of cover, to the right (+) or the left.
       const n = s.lean || 0;
@@ -429,6 +448,17 @@ export class CharacterAnimator {
     // Hands: a fist in a fight or round the bat, relaxed otherwise (round a gun: GunHold).
     if (this.weapon && !gun) this.curlR = 1.45;
     if (!this.lite) this.poseHands();
+    if (this.mesh.userData.hero && this.owner) {
+      // The face, and the head going after the eyes.
+      const f = (this.face ||= new FaceMotion());
+      f.update(dt, s, this);
+      const T = this.tgt;
+      const k = this.fidgetT === null ? 1 : 0.4;
+      T[B.neck * 3 + 1] += f.headX * 0.4 * k;
+      T[B.head * 3 + 1] += f.headX * 0.6 * k;
+      T[B.head * 3] -= f.headY * 0.7 * k;
+      T[B.neck * 3] -= f.headY * 0.3 * k;
+    }
     this.distributeSpine();
 
     // Clips are shown as they are; aiming, driving and gestures ease towards their pose.
@@ -454,7 +484,6 @@ export class CharacterAnimator {
       if (gun.away && gun.pivot.visible) gun.putAway(dt);
       else gun.solve(dt, s);
     } else if (this.weapon) this.settleWeapon(dt);
-    if (this.mesh.userData.hero && this.owner) (this.face ||= new FaceMotion()).update(dt, s, this);
     // Driving: the hands on the wheel.
     if (!this.lite && (this.wheel || s.rim)) (this.wheel ||= new WheelHold(this)).solve(dt, s, s.mode === 'sit' && !!s.rim);
   }
@@ -632,6 +661,8 @@ export class CharacterAnimator {
       const bend = (b) => clamp(Math.abs(this.bones[b].rotation.x) / 1.5, 0, 1);
       HERO_BEND.left.value.set(bend(B.lowerArmL), bend(B.lowerLegL), bend(B.upperLegL));
       HERO_BEND.right.value.set(bend(B.lowerArmR), bend(B.lowerLegR), bend(B.upperLegR));
+      const deep = 0.75 + 0.75 * (this.face?.breath || 0);
+      HERO_BREATH.value.set(this.lung * deep, BREATH.at(this.lungT - 0.3) * deep);
       const w = this.gun ? 0 : this.weapon ? 0.88 : 1;
       f.x += (clamp((cl - 0.9) / 0.5, 0, 1) * w - f.x) * 0.3;
       f.y += (clamp((cr - 0.9) / 0.5, 0, 1) * w - f.y) * 0.3;
@@ -859,7 +890,7 @@ export class CharacterAnimator {
     const add = this.tgt;
     // Idle: breathing, shoulders rising with each breath, glancing around.
     if (idle > 0) {
-      const br = (BREATH.at(this.time) - 0.4) * 2 * idle;
+      const br = (this.lung - 0.4) * 2 * (1 + 0.7 * (this.face?.breath || 0)) * idle;
       add[B.spine3 * 3] -= br * 0.012;
       add[B.chest * 3] -= br * 0.012;
       add[B.clavL * 3 + 2] += br * 0.03;
@@ -989,7 +1020,7 @@ export class CharacterAnimator {
   /** The player's own character, left standing for a while with empty hands, does not stay still. */
   fidget(dt, s, idle) {
     if (!this.mesh.userData.hero || !this.owner || this.lite) return;
-    const busy = idle < 0.95 || this.weapon || s.gesture || s.guard || s.aim || s.atk || s.reachK > 0 || s.duck > 0.01 || s.prep > 0 || s.limp > 0.05 || this.hitT < 1;
+    const busy = idle < 0.95 || this.weapon || s.gesture || s.guard || s.aim || s.atk || s.reachK > 0 || s.duck > 0.01 || s.prep > 0 || s.limp > 0.05 || s.mood || this.hitT < 1;
     if (busy) this.stillT = 0;
     else this.stillT += dt;
     if (this.fidgetT === null) {
@@ -1470,6 +1501,43 @@ export class CharacterAnimator {
     this.hipY = this.sitHipY * a;
   }
 
+  /** The weight of a body in a car that brakes, pulls away and corners, and the feet on its pedals. */
+  swing(v, dt) {
+    const W = this.sway;
+    const d = Math.min(dt, 1 / 30);
+    const on = v && v.driver === 'player' && !v.sleeping;
+    const [k, c] = SWAY.spring;
+    const m = SWAY.max;
+    W.vx += (((on ? clamp(-v.aLong, -m, m) : 0) - W.x) * k - W.vx * c) * d;
+    W.x += W.vx * d;
+    W.vz += (((on ? clamp(v.aLat, -m, m) : 0) - W.z) * k - W.vz * c) * d;
+    W.z += W.vz * d;
+    const f = 1 - Math.exp(-14 * d);
+    W.gas += ((on ? clamp(v.throttle, 0, 1) : 0) - W.gas) * f;
+    W.brake += ((on ? clamp(v.brake, 0, 1) : 0) - W.brake) * f;
+    W.clutch += ((on && v.shiftT > 0 ? 1 : 0) - W.clutch) * f;
+  }
+
+  /** ... on top of the pose in the seat. */
+  poseSway(s) {
+    const T = this.tgt;
+    const W = this.sway;
+    const x = W.x * (W.x > 0 ? SWAY.brake : SWAY.gas);
+    const hz = W.z * SWAY.head[1];
+    T[B.spine * 3] += x;
+    T[B.chest * 3] += x * 0.3;
+    T[B.spine * 3 + 2] += W.z * SWAY.roll;
+    T[B.neck * 3] += W.x * SWAY.head[0] * 0.4;
+    T[B.head * 3] += W.x * SWAY.head[0] * 0.6 - x * 0.6;
+    T[B.head * 3 + 2] -= hz + W.z * SWAY.roll * 0.6; // (eyes level, and into the bend)
+    if (s.passenger) return;
+    const [gas, brake, clutch] = SWAY.pedal;
+    T[B.footR * 3] += gas * W.gas + brake * W.brake;
+    T[B.upperLegR * 3 + 2] += 0.07 * W.brake;
+    T[B.footL * 3] += clutch * W.clutch;
+    T[B.upperLegL * 3] -= 0.05 * W.clutch;
+  }
+
   /**
    * Both hands on the steering wheel: grip points come in the character's own frame (the group
    * that sits in the seat) and go through the chest frame to the arm IK.
@@ -1501,6 +1569,16 @@ export class CharacterAnimator {
     this.set(B.spine, lean * 0.5 + 0.12 + 0.3 * mid);
     this.set(B.neck, -lean * 0.4 - 0.05);
     this.set(B.head, -lean * 0.5 - 0.1 * mid, -(s.steer || 0) * 0.3);
+    if (k === 1) {
+      // Braking pushes up from the bars, the throttle tucks in; in a bend the body goes with the machine and the head stays upright.
+      const W = this.sway;
+      const T = this.tgt;
+      const up = Math.atan2(W.z, 9.8);
+      T[B.spine * 3] -= clamp(W.x * 0.012, -0.09, 0.12);
+      T[B.head * 3] += clamp(W.x * 0.012, -0.09, 0.12) * 0.8;
+      T[B.spine * 3 + 2] -= 0.1 * up;
+      T[B.head * 3 + 2] += 0.45 * up;
+    }
     const lo = this.loco;
     lo.active = true;
     lo.hipX = lo.hipZ = 0;
@@ -1797,6 +1875,13 @@ export class CharacterAnimator {
     // Light on the feet while waiting.
     const b = BREATH.at(this.time * 2.6);
     this.loco.hipY -= 0.014 * b;
+    const k = bat ? 0 : this.block;
+    const j = JOLT.at(Math.min(0.34, this.joltT)) * (0.4 + 0.6 * k);
+    const T = this.tgt;
+    T[B.spine * 3] += BLOCK.spine * k - 0.16 * j;
+    T[B.hips * 3 + 1] += BLOCK.hips * k;
+    this.loco.hipY += BLOCK.y * k - 0.03 * j;
+    this.loco.hipZ -= 0.05 * j;
     this.fighterFrame();
     if (bat) {
       const g = BAT_READY.grip;
@@ -1805,13 +1890,33 @@ export class CharacterAnimator {
       _v3[2] = g[2];
       this.holdBat(_v3, BAT_READY.dir);
     } else {
-      const l = GUARD.handL;
-      this.handTo(B.upperArmL, [l[0], l[1] - 0.014 * b, l[2]], GUARD.poleL);
-      const r = GUARD.handR;
-      this.handTo(B.upperArmR, [r[0], r[1] - 0.01 * b, r[2]], GUARD.poleR);
+      const at = (a, c, i) => lerp(a[i], c[i], k);
+      const hand = (up, a, c, p, q, sink) => this.handTo(up, [at(a, c, 0), at(a, c, 1) - sink * b * (1 - k), at(a, c, 2) - 0.045 * j], [at(p, q, 0), -1, at(p, q, 2)]);
+      hand(B.upperArmL, GUARD.handL, BLOCK.handL, GUARD.poleL, BLOCK.poleL, 0.014);
+      hand(B.upperArmR, GUARD.handR, BLOCK.handR, GUARD.poleR, BLOCK.poleR, 0.01);
+      T[B.clavL * 3 + 2] += 0.14 * k;
+      T[B.clavR * 3 + 2] -= 0.14 * k;
     }
     this.faceFront();
+    T[B.head * 3] += 0.16 * k - 0.12 * j;
     return bat;
+  }
+
+  /** Out of the way of a blow: the head goes first, the knees take the body down and across. */
+  poseDodge(s) {
+    const k = SLIP.at(clamp(s.dodge, 0, 1));
+    const T = this.tgt;
+    const x = s.dodgeX || 0;
+    const z = s.dodgeZ || 0;
+    const lo = this.loco;
+    lo.hipY -= (0.1 + 0.06 * Math.abs(x) + 0.08 * Math.max(0, z)) * k;
+    lo.hipX += 0.05 * x * k;
+    T[B.hips * 3] += (0.05 * Math.abs(x) + 0.14 * z) * k;
+    T[B.spine * 3] += (0.04 * Math.abs(x) + 0.26 * z) * k;
+    T[B.spine * 3 + 2] -= 0.3 * x * k;
+    T[B.chest * 3 + 2] -= 0.12 * x * k;
+    T[B.head * 3 + 2] += 0.2 * x * k;
+    T[B.head * 3] -= 0.22 * z * k;
   }
 
   /** A strike from Motion.js, t seconds in. The legs drive it when standing, and walk on when not. */

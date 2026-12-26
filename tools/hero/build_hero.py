@@ -98,32 +98,50 @@ def skin_material(g):
 
 
 def cluster_mesh(pos, nrm, vt, tris, ttris, cell):
+    """A coarser mesh: the vertices in a cell that hang together become one. Where the texture has a seam
+    the vertex is there once for each side, in the same place, so that no gap opens along the seam."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    box = np.floor(pos / cell).astype(np.int64)
+    e = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
+    e = e[(box[e[:, 0]] == box[e[:, 1]]).all(1)]
+    _, pc = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(pos),) * 2), directed=False)
+    used = np.unique(tris)
+    npc = pc.max() + 1
+    Pp = np.zeros((npc, 3)); np.add.at(Pp, pc[used], pos[used]); Pp /= np.maximum(np.bincount(pc[used], minlength=npc), 1)[:, None]
+    d = np.full(len(pos), np.inf); d[used] = np.linalg.norm(pos[used] - Pp[pc[used]], axis=1)
+    rp = np.zeros(npc, np.int64)
+    order = used[np.argsort(-d[used])]
+    rp[pc[order]] = order
+    # Islands of the texture: what is joined by triangles in it.
+    te = np.concatenate([ttris[:, [0, 1]], ttris[:, [1, 2]]])
+    _, isl = connected_components(coo_matrix((np.ones(len(te)), (te[:, 0], te[:, 1])), shape=(len(vt),) * 2), directed=False)
     pairs = np.stack([tris.reshape(-1), ttris.reshape(-1)], 1)
     uniq, inv = np.unique(pairs, axis=0, return_inverse=True)
     vi, ti = uniq[:, 0], uniq[:, 1]
-    cp, cu = pos[vi], vt[ti]
-    key = np.concatenate([np.floor(cp / cell).astype(np.int64), np.floor(cu / 0.03).astype(np.int64)], 1)
+    # (An island can meet itself along a seam: far apart in the texture is apart.)
+    key = np.stack([pc[vi], isl[ti], np.zeros(len(vi), np.int64)], 1)
+    _, c0 = np.unique(key, axis=0, return_inverse=True)
+    c0 = c0.reshape(-1)
+    U0 = vt[ti]
+    lo = np.full((c0.max() + 1, 2), np.inf); np.minimum.at(lo, c0, U0)
+    hi = np.full((c0.max() + 1, 2), -np.inf); np.maximum.at(hi, c0, U0)
+    wide = (hi - lo).max(1)[c0] > 0.06
+    ax = np.argmax(hi - lo, 1)[c0]
+    mid = ((hi + lo) / 2)[c0, ax]
+    key[:, 2] = wide & (U0[np.arange(len(vi)), ax] > mid)
     ukey, cid = np.unique(key, axis=0, return_inverse=True)
     cid = cid.reshape(-1)
     nc = len(ukey)
-    cnt = np.bincount(cid, minlength=nc)[:, None]
-    P = np.zeros((nc, 3)); np.add.at(P, cid, cp); P /= cnt
-    U = np.zeros((nc, 2)); np.add.at(U, cid, cu); U /= cnt
-    rep = np.zeros(nc, np.int64)
-    d = np.linalg.norm(cp - P[cid], axis=1)
-    order = np.argsort(-d)
-    rep[cid[order]] = vi[order]
+    U = np.zeros((nc, 2)); np.add.at(U, cid, U0); U /= np.bincount(cid, minlength=nc)[:, None]
+    P, rep = Pp[ukey[:, 0]], rp[ukey[:, 0]]
     tri = cid[inv.reshape(-1, 3)]
-    ok = (tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])
-    tri = tri[ok]
-    _, first = np.unique(np.sort(tri, 1), axis=0, return_index=True)
+    at = ukey[:, 0][tri]
+    tri = tri[(at[:, 0] != at[:, 1]) & (at[:, 1] != at[:, 2]) & (at[:, 0] != at[:, 2])]
+    _, first = np.unique(np.sort(ukey[:, 0][tri], 1), axis=0, return_index=True)
     tri = tri[np.sort(first)]
-    N = vertex_normals(P, tri)
-    # Clusters on UV seams share positions with their twins: average normals by position.
-    keyp = np.floor(P / 1e-5).astype(np.int64)
-    _, pid = np.unique(keyp, axis=0, return_inverse=True)
-    acc = np.zeros((pid.max() + 1, 3)); np.add.at(acc, pid.reshape(-1), N)
-    N = acc[pid.reshape(-1)]; N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    # Normals by place, not by side of the seam.
+    N = vertex_normals(Pp, ukey[:, 0][tri])[ukey[:, 0]]
     U[:, 1] = 1 - U[:, 1]
     return P, N, U, tri, rep
 
@@ -139,6 +157,45 @@ def hero_landmarks(ctx, rt):
             'chin': f('jaw____tail'), 'top': round(float(head[:, 1].max()), 5),
             'headMin': [round(float(x), 5) for x in head.min(0)], 'headMax': [round(float(x), 5) for x in head.max(0)],
             'handY': -0.34}
+
+
+def mouth_parts(base, r, mouth):
+    """Positions, triangles, kind (0 hollow, 1 upper teeth, 2 lower teeth) and base vertex of each vertex."""
+    P, T, F, U = [], [], [], []
+    for kind, name in ((1, 'helper-upper-teeth'), (2, 'helper-lower-teeth')):
+        fi = base.group_faces(name)
+        vs = sorted({v for i in fi for v in base.faces[i]})
+        at = {v: len(P) + k for k, v in enumerate(vs)}
+        # (A little further back than there, the lower row lower: behind lips that lie loosely on each other.)
+        P += list(r['to_game'](base.v[vs]) + np.array([0, -0.0065 if kind == 2 else -0.001, -0.0045]))
+        F += [kind] * len(vs)
+        U += vs
+        for i in fi:
+            f = [at[v] for v in base.faces[i]]
+            T += [[f[0], f[k], f[k + 1]] for k in range(1, len(f) - 1)]
+    # The hollow: the inside of half an egg behind the teeth, its opening to the front.
+    n0, nu, nv = len(P), 14, 6
+    teeth = np.array(P)
+    c = np.array([0, mouth[1] - 0.006, teeth[:, 2].max() - 0.012])
+    for j in range(nv + 1):
+        for i in range(nu):
+            a, b = 2 * np.pi * i / nu, 0.5 * np.pi * j / nv
+            P.append(c + np.array([0.029 * np.cos(a) * np.cos(b), 0.021 * np.sin(a) * np.cos(b), -0.045 * np.sin(b)]))
+            F.append(0)
+            U.append(-1)
+    for j in range(nv):
+        for i in range(nu):
+            a, b = n0 + j * nu + i, n0 + j * nu + (i + 1) % nu
+            T += [[a, a + nu, b], [b, a + nu, b + nu]]
+    P, T = np.array(P), np.array(T)
+    # (Seen from the front: every face of the hollow turns to its axis.)
+    k = np.array(F)[T[:, 0]] == 0
+    n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    inward = (n * (c - np.array([0, 0, 0.02]) - P[T].mean(1))).sum(1)
+    flip = k & (inward < 0)
+    T[flip] = T[flip][:, ::-1]
+    print('mouth', teeth.min(0).round(4), teeth.max(0).round(4), 'at', mouth.round(4))
+    return P, T, np.array(F), U
 
 
 def main():
@@ -176,7 +233,7 @@ def main():
     skin = {'joints': nodes, 'inverseBindMatrices': g.accessor(ibm, FLOAT, 16), 'skeleton': nodes[0]}
     g.j['skins'].append(skin)
     mat = skin_material(g)
-    from expr import table, CHANNELS
+    from expr import table, rows, CHANNELS
     fid, moves = table(r, rt.R[B['head']])
     # (Below zero: inside the mouth, where the shader makes it dark.)
     from face import outer, C as HC
@@ -188,7 +245,22 @@ def main():
     print('inside the mouth', inside.sum())
     code = np.where(inside, -fid - 0.25, fid)
     face_id = lambda i: {'_FID': (code[i].astype(np.float32), FLOAT, 1, False)}
-    prims = [g.primitive(posed[vi], nrm[vi], uv, tri, ji[vi], jw[vi], mat, extra=face_id(vi))]
+    # What an open mouth shows: a dark hollow, and two rows of teeth (MakeHuman's helper mesh), of which the
+    # lower one goes down with the jaw. (_FID ends in .25: a tooth; -.25: the hollow.)
+    mP, mT, mF, mU = mouth_parts(base, r, (np.array(lm_['oris01____head']) + np.array(lm_['oris05____head'])) / 2)
+    lower = [v for u, v in zip(mF, mU) if u == 2]
+    extra_rows = rows(r, rt.R[B['head']], lower)
+    mFid = np.where(mF == 0, -0.25, 0.25).astype(np.float32)
+    mFid[mF == 2] = len(moves) + np.arange(len(lower)) + 0.25
+    moves = np.concatenate([moves, extra_rows])
+    mN = vertex_normals(mP, mT)
+    nv0 = len(vi)
+    mj = np.zeros((len(mP), 4), np.uint16); mj[:, 0] = B['head']
+    mw = np.zeros((len(mP), 4), np.float32); mw[:, 0] = 1
+    at_uv = uv[np.nonzero(inside[vi])[0][0]]
+    prims = [g.primitive(np.concatenate([posed[vi], mP]), np.concatenate([nrm[vi], mN]), np.concatenate([uv, np.tile(at_uv, (len(mP), 1))]),
+                         np.concatenate([tri, mT + nv0]), np.concatenate([ji[vi], mj]), np.concatenate([jw[vi], mw]), mat,
+                         extra={'_FID': (np.concatenate([code[vi], mFid]).astype(np.float32), FLOAT, 1, False)})]
     names = ['body']
     # Eyes (MakeHuman CC0 high-poly eye proxy, cornea shell dropped: the eyeball itself is glossy).
     eP, eVT, eF, eFT, _ = load_proxy(base, 'eyes/high-poly/high-poly.mhclo')

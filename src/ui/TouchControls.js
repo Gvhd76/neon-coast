@@ -283,6 +283,14 @@ export class TouchControls {
     if (this._fireIcon === icon) return;
     this._fireIcon = icon;
     this.el.querySelector('.tb-fire').innerHTML = ICONS[icon];
+    this.el.querySelector('.tb-aim').innerHTML = kind === 'gun' ? ICONS.aim : ICONS.guard;
+  }
+
+  /** With fists or the bat the aim button is the guard, and only there while there is a fight. */
+  setFight(on) {
+    if (this._fight === on) return;
+    this._fight = on;
+    this.el.dataset.fight = on ? '1' : '';
   }
 
   /** The reload button: hidden with a full magazine, flashing when it runs low ('' = no gun). */

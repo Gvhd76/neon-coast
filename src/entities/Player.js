@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { Character } from './Character.js';
 import { PLAYER_LOOK } from './CharacterModel.js';
+import { HeroMood } from './HeroMood.js';
 import { setHeroDetail } from './HeroModel.js';
 import { clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math.js';
 import { rideFeet } from './RidePose.js';
 import { groundHeightAt, waterDepthAt } from '../world/CityLayout.js';
 import { pointInCollider, pointInOBB } from '../physics/Collision.js';
-import { FOOT, VEST } from '../config/tuning.js';
+import { FOOT, MELEE, VEST } from '../config/tuning.js';
 import { CROUCH } from '../config/weapons.js';
 import { TakeCover } from './TakeCover.js';
 
@@ -48,6 +49,7 @@ export class Player {
     this.lunge = 0; // forward step towards a melee target
     this.crouched = false;
     this.hide = new TakeCover(this); // behind cover
+    this.mind = new HeroMood(game);
   }
 
   get x() {
@@ -199,6 +201,7 @@ export class Player {
       const lod = this.game.settings.preset.heroLod || 0;
       setHeroDetail(ch.mesh, ch.look, ch.attached && !ch.attached.bike && !this.game.camRig?.cockpitOn ? lod + 1 : lod);
     }
+    this.mind.update(dt);
     ch.animate(dt);
     if (!ch.attached) ch.sync(dt);
   }
@@ -283,12 +286,35 @@ export class Player {
       vx += Math.sin(ch.heading) * this.lunge;
       vz += Math.cos(ch.heading) * this.lunge;
     }
+    // Out of the way of a blow: one quick step where the stick points, or back.
+    const D = MELEE.dodge;
+    if (this.dodge) {
+      const u = (this.dodge.t += dt) / D.dur;
+      if (u >= 1 || !ch.grounded) (this.dodge = null), (this.dodgeT = D.again);
+      else {
+        const v = D.speed * Math.cos((u * Math.PI) / 2);
+        vx = this.dodge.x * v;
+        vz = this.dodge.z * v;
+      }
+    } else if (this.dodgeT > 0) this.dodgeT -= dt;
+    else if (aiming && !low && ch.grounded && input.pressed('jump') && this.game.combat?.fighting) {
+      const h = ch.heading;
+      this.dodge = { t: 0, x: mag > 0.2 ? dx : -Math.sin(h), z: mag > 0.2 ? dz : -Math.cos(h) };
+      this.game.audio?.play('swish', ch.x, ch.z);
+    }
+    const st = ch.animState;
+    st.dodge = this.dodge ? Math.max(0.001, this.dodge.t / D.dur) : 0;
+    if (this.dodge) {
+      const h = ch.heading;
+      st.dodgeX = this.dodge.x * Math.cos(h) - this.dodge.z * Math.sin(h);
+      st.dodgeZ = this.dodge.x * Math.sin(h) + this.dodge.z * Math.cos(h);
+    }
     const flying = !ch.grounded;
     const sink = ch.vy;
     this.physicsStep(dt, vx, vz, ch.grounded ? (aiming ? 12 : 16) : 2.5);
     // A short crouch before take-off (anticipation), then the jump.
     if (flying && ch.grounded && sink < -2) this.game.audio?.play('land', undefined, undefined, clamp(-sink / 9, 0.3, 1.2));
-    this.jumpAsk = input.pressed('jump') && !low && !rise ? FOOT.jumpEarly : Math.max(0, (this.jumpAsk || 0) - dt);
+    this.jumpAsk = input.pressed('jump') && !low && !rise && !this.dodge ? FOOT.jumpEarly : Math.max(0, (this.jumpAsk || 0) - dt);
     if (this.jumpAsk > 0 && ch.grounded && !(this.jumpPrep > 0)) {
       this.jumpAsk = 0;
       this.jumpPrep = this.jumpLen = lerp(FOOT.jumpPrep[0], FOOT.jumpPrep[1], clamp((pace - 1) / 2, 0, 1));
@@ -726,6 +752,7 @@ export class Player {
     } else v.horn = input.held('horn');
     this.seatSync();
     this.ch.animState.steer = v.steerCur;
+    this.ch.animState.car = v; // (how it brakes and corners shows in the body)
     this.seatPose(v);
     if (input.pressed('enter')) this.exitVehicle();
   }

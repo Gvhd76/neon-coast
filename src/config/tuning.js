@@ -177,6 +177,18 @@ export const GAIT = {
   leanMax: 0.055, // و بیشترین مقدارش (رادیان، حدود ۳ درجه)
 };
 
+// ------------------------------------------------------------------ بدن در ماشین / the body in a car
+/** What braking, acceleration and corners do to whoever sits in a car (radians per m/s²). */
+export const SWAY = {
+  brake: 0.012, // خم شدن به جلو با ترمز
+  gas: 0.0045, // فرورفتن در صندلی با گاز
+  roll: 0.0085, // کج شدن به بیرون پیچ
+  head: [0.011, 0.012], // سر: پس و پیش، و به داخل پیچ
+  spring: [58, 8], // سفتی و میرایی
+  max: 13, // بیشترین شتابی که حساب می‌شود (متر بر مجذور ثانیه)
+  pedal: [0.16, 0.2, 0.2], // حرکت مچ پا روی گاز، ترمز، کلاچ (رادیان)
+};
+
 // ------------------------------------------------------------------ مبارزه / melee
 //  dur, hit: length of the move and the moment it lands (s); next: when the following blow of the
 //  combo may start; dmg: share of the weapon's damage; knock: chance factor of a knock-down;
@@ -185,11 +197,15 @@ export const GAIT = {
 export const MELEE = {
   fist: ['jabL', 'jabR', 'hook'], //                       ترکیب مشت: چپ، راست، هوک
   bat: ['batR', 'batL', 'batDown'], //                     ترکیب چوب: راست، چپ، بالا به پایین
+  finish: { hook: ['hook', 'upper'] }, //                  ضربهٔ آخر مشت یک‌درمیان هوک و آپرکات است
+  block: { share: 0.3, push: 0.35, arc: 0.2, show: 5 }, // گارد بسته: سهم آسیبی که رد می‌شود، هل خوردن، تا چه زاویه‌ای از روبه‌رو، دکمه‌اش چند ثانیه می‌ماند
+  dodge: { dur: 0.44, speed: 4.4, safe: [0.04, 0.34], again: 0.25, near: 3.2 }, // جاخالی: طول، سرعت گام، لحظه‌هایی که ضربه نمی‌خورد، فاصله تا بعدی، حریف نزدیک‌تر از این
   comboWindow: 0.55, // time after a move in which the next one still continues the combo
   moves: {
     jabL: { dur: 0.44, hit: 0.16, next: 0.3, dmg: 0.9, knock: 0, push: 1.1, stop: 0.045, shake: 0.05, twist: -0.25 },
     jabR: { dur: 0.54, hit: 0.2, next: 0.38, dmg: 1.2, knock: 0.8, push: 1.8, stop: 0.06, shake: 0.08, twist: 0.35 },
     hook: { dur: 0.64, hit: 0.245, next: 0.56, dmg: 1.7, knock: 9, push: 2.6, stop: 0.085, shake: 0.13, twist: 1 },
+    upper: { dur: 0.7, hit: 0.275, next: 0.6, dmg: 1.7, knock: 9, push: 1.6, stop: 0.09, shake: 0.14, twist: 0.15 },
     batR: { dur: 0.8, hit: 0.31, next: 0.58, dmg: 0.85, knock: 0.7, push: 2.6, stop: 0.075, shake: 0.12, twist: -0.8 },
     batL: { dur: 0.8, hit: 0.3, next: 0.58, dmg: 0.9, knock: 0.8, push: 2.6, stop: 0.075, shake: 0.12, twist: 0.8 },
     batDown: { dur: 0.92, hit: 0.345, next: 0.8, dmg: 1.35, knock: 9, push: 1.6, stop: 0.105, shake: 0.18, twist: 0 },
@@ -212,9 +228,9 @@ export const PRICES = {
   // (قیمت اسلحه و فشنگ در weapons.js است)          (guns and ammunition: weapons.js)
   vest: 900, //                                                       جلیقه‌ی ضدگلوله
   clothes: {
-    teeWhite: 0, teeBlack: 60, tankGrey: 45, poloNavy: 90, hawaiian: 120, flannel: 130, hoodie: 160, openShirt: 0, joggers: 0, joggersGrey: 60,
-    shirtWhite: 180, suit: 650, leather: 450, suede: 380, denim: 300, bomber: 340, jeansBlack: 120,
-    chinos: 110, cargoShorts: 70, slacks: 200, sneakersWhite: 140, sneakersBlack: 140, oxfords: 240, sandals: 40,
+    teeWhite: 0, teeBlack: 60, tankBlack: 0, tankGrey: 45, poloNavy: 90, hawaiian: 120, flannel: 130, hoodie: 160, openShirt: 0, joggers: 0, joggersGrey: 60,
+    shirtWhite: 180, suit: 650, leather: 450, suede: 380, denim: 300, bomber: 340, jeansBlack: 0,
+    chinos: 110, cargoShorts: 70, slacks: 200, sneakersWhite: 140, sneakersBlack: 0, oxfords: 240, sandals: 40,
     capBlack: 50, capRed: 50, beanie: 45, fedora: 160, sunglasses: 90, roundGlasses: 70, watch: 150,
     chain: 400, chainWatch: 520,
   },
@@ -576,4 +592,8 @@ export const FACE = {
   lid: 0.1, // پلک بالا در حالت عادی چقدر پایین است (۰ تا ۱)
   tire: 5, // بعد از چند ثانیه دوِ سریع کاملاً به نفس‌نفس می‌افتد
   rest: 7, // و بعد از چند ثانیه نفسش جا می‌آید
+  mood: [6, 2.2, 16], // سرعت آمدن و رفتن حالت چهره، و آمدنِ تعجب
+  look: [0.75, 0.75, 1.35], // سر چه سهمی از نگاه را دنبال می‌کند، بیشترین چرخش سر، و تا چه زاویه‌ای به کسی نگاه می‌کند (رادیان)
+  see: 7, // تا این فاصله (متر) نگاهش به آدم‌ها می‌افتد
+  low: 28, // جان کمتر از این: درد در چهره می‌ماند
 };

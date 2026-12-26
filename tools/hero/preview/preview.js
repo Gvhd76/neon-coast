@@ -44,7 +44,7 @@ for (const m of heroMaterials()) {
   m.envMap = env;
   m.needsUpdate = true;
 }
-const look = { ...PLAYER_LOOK, ...JSON.parse(q.get('look') || '{}') };
+const look = { ...PLAYER_LOOK, top: 'bare', bottomColor: '#1e2b45', shoes: 'boots', shoeColor: '#3a2618', ...JSON.parse(q.get('look') || '{}') };
 const t0 = performance.now();
 const mesh = createHeroMesh(look, +(q.get('lod') || 0));
 window.__buildMs = performance.now() - t0;

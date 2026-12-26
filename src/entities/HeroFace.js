@@ -4,10 +4,23 @@ import { FACE } from '../config/tuning.js';
 // The hero's face is alive: he blinks, his eyes wander, he narrows them over a gun, bares his teeth
 // at a blow, pants after a sprint. The head has a single bone, so all of this happens in the vertex
 // shader: a small table (assets/hero.glb, made by tools/hero/expr.py) says how far each vertex of the
-// head goes for every expression, and the expressions are mixed by the seven numbers below.
+// head goes for every expression, and the expressions are mixed by the numbers below.
 
-export const MOVES = ['blink', 'squint', 'brows', 'open', 'smile', 'pain', 'round'];
+export const MOVES = ['blink', 'squint', 'brows', 'open', 'smile', 'pain', 'round', 'frown', 'press', 'worry', 'wide'];
 const M = Object.fromEntries(MOVES.map((n, i) => [n, i]));
+
+/** What each state of mind does to the face (`lid`: how far the upper lids hang). */
+export const MOODS = {
+  neutral: {},
+  smile: { smile: 0.85, brows: 0.12 },
+  anger: { frown: 1, squint: 0.3, press: 0.45 },
+  pain: { pain: 0.85, worry: 0.35, open: 0.04 },
+  fear: { worry: 1, wide: 0.8, brows: 0.3, open: 0.28 },
+  surprise: { brows: 1, wide: 0.75, open: 0.5 },
+  fatigue: { worry: 0.4, open: 0.08, lid: 0.26 },
+  focus: { squint: 0.62, frown: 0.2, press: 0.3 },
+};
+const NAMES = Object.keys(MOODS);
 
 /** Shared by the hero's materials: how much of each expression, and where the eyes look (right, up; radians). */
 export const HERO_FACE = { moves: { value: new Float32Array(MOVES.length) }, gaze: { value: new THREE.Vector2() }, table: { value: null }, on: { value: 0 } };
@@ -64,7 +77,11 @@ export class FaceMotion {
     this.time = 0;
     this.painT = 9;
     this.moodT = 4;
-    this.mood = 0;
+    this.idle = null; // what crosses his mind while he stands about
+    this.mood = 'neutral';
+    this.feel = new Float32Array(NAMES.length); // how much of each mood shows
+    this.headX = this.headY = 0; // the head following the eyes (radians, left and up)
+    this.farX = 0; // how far off he looks in his idle moments
   }
 
   /** s: the animation state; a: the animator (turning, blows, breath). */
@@ -79,14 +96,12 @@ export class FaceMotion {
     this.breath += clamp01(dt / (pace > this.breath ? FACE.tire : FACE.rest)) * (pace > this.breath ? 1 : -1) * (pace > this.breath ? pace : 1);
     this.breath = clamp01(this.breath);
     if (this.breath > 0.02) {
-      const puff = 0.5 + 0.5 * Math.sin(this.time * (5.5 + 5 * this.breath));
+      const puff = 1 - (a?.lung ?? 0.5); // (out through the mouth)
       to[M.open] += this.breath * (0.16 + 0.24 * puff);
       to[M.brows] += this.breath * 0.18 * puff;
     }
-    // A gun or fists up: eyes narrowed, brows down.
     const aim = s.aim ? 1 : 0;
     const fight = s.guard ? 1 : 0;
-    to[M.squint] += Math.max(aim * 0.75, fight * 0.65);
     // Throwing himself into a blow, a jump or a landing.
     const hard = s.atk ? 1 : s.mode === 'air' ? 0.45 : a.landT < 0.3 ? 0.6 * a.landK : 0;
     if (hard) {
@@ -109,28 +124,55 @@ export class FaceMotion {
     // Standing about: now and then a thought crosses the face.
     const calm = !aim && !fight && !hard && !down && !dead && this.breath < 0.2;
     if ((this.moodT -= dt) < 0) {
-      this.mood = calm ? [0, 1, 2, 3][Math.floor(rnd() * 4)] : 0;
-      this.moodT = this.mood ? 1.2 + rnd() * 1.6 : 3 + rnd() * 5;
+      this.idle = calm ? [null, 'surprise', 'smile', 'focus'][Math.floor(rnd() * 4)] : null;
+      this.moodT = this.idle ? 1.2 + rnd() * 1.6 : 3 + rnd() * 5;
     }
-    if (calm && this.mood === 1) to[M.brows] += 0.45;
-    if (calm && this.mood === 2) to[M.smile] += 0.4;
-    if (calm && this.mood === 3) to[M.squint] += 0.35;
+    // One mood at a time, and each melts into the next: a start is quick, the rest takes its time.
+    this.mood = dead ? 'neutral' : aim ? 'focus' : s.mood || (fight ? 'anger' : down ? 'pain' : this.breath > 0.4 ? 'fatigue' : (calm && this.idle) || 'neutral');
+    let lids = 0;
+    for (let i = 0; i < NAMES.length; i++) {
+      const n = NAMES[i];
+      const on = n === this.mood ? (n === this.idle && calm ? 0.55 : 1) : 0;
+      this.feel[i] = damp(this.feel[i], on, on > this.feel[i] ? FACE.mood[n === 'surprise' ? 2 : 0] : FACE.mood[1], dt);
+      const f = this.feel[i];
+      if (f < 0.004) continue;
+      const mix = MOODS[n];
+      for (const k in mix) k === 'lid' ? (lids += mix[k] * f) : (to[M[k]] += mix[k] * f);
+    }
     if (dead) {
       to.fill(0);
       to[M.open] = 0.18;
     }
     for (let i = 0; i < w.length; i++) w[i] = damp(w[i], Math.min(1.1, to[i]), to[i] > w[i] ? 16 : 6, dt);
-    // The eyes go first: towards a turn, else from one thing to the next in quick jumps.
+    // The eyes go first, in quick jumps from one thing to the next: to somebody (s.lookAt), towards a turn, or
+    // here and there. What is more than a glance aside the head goes after, and the eyes give way again.
+    const T = !dead && !down && s.lookAt;
+    const o = a.owner;
+    let tx = 0;
+    let ty = 0;
+    if (T && o) {
+      tx = Math.atan2(T.x - o.x, T.z - o.z) - o.heading;
+      tx = Math.atan2(Math.sin(tx), Math.cos(tx));
+      ty = Math.atan2(T.y - (o.y + 1.62), Math.hypot(T.x - o.x, T.z - o.z));
+      if (Math.abs(tx) > FACE.look[2]) tx = ty = 0; // (behind him)
+    }
     if ((this.nextLook -= dt) < 0) {
       this.nextLook = 0.5 + rnd() * rnd() * 3.5;
-      const far = aim || fight ? 0.03 : 0.2;
+      const far = aim || fight ? 0.03 : tx ? 0.05 : calm && rnd() < 0.3 ? 0.62 : 0.2;
       this.lookX = (rnd() * 2 - 1) * far;
-      this.lookY = (rnd() * 2 - 1) * far * 0.35;
-      if (!aim && Math.abs(this.lookX - this.gx) > 0.16 && rnd() < 0.5) this.nextBlink = 0;
+      this.lookY = (rnd() * 2 - 1) * Math.min(0.2, far) * 0.35;
+      if (!aim && Math.abs(this.lookX - this.farX) > 0.16 && rnd() < 0.5) this.nextBlink = 0;
+      this.farX = this.lookX;
     }
     const turn = Math.max(-0.35, Math.min(0.35, (a.turnSm || 0) * 0.16));
-    this.gx = damp(this.gx, dead ? 0 : this.lookX + turn, 30, dt);
-    this.gy = damp(this.gy, dead ? -0.1 : this.lookY, 30, dt);
+    const x = dead ? 0 : tx + this.lookX + turn;
+    const y = dead ? -0.1 : ty + this.lookY;
+    const follow = !aim && !dead && !down && !hard;
+    const past = (v, m) => Math.sign(v) * Math.max(0, Math.abs(v) - m);
+    this.headX = damp(this.headX, follow ? Math.max(-FACE.look[1], Math.min(FACE.look[1], past(x - turn, 0.12) * FACE.look[0])) : 0, 5, dt);
+    this.headY = damp(this.headY, follow ? Math.max(-0.4, Math.min(0.35, past(y, 0.08) * FACE.look[0])) : 0, 5, dt);
+    this.gx = damp(this.gx, Math.max(-0.5, Math.min(0.5, x - this.headX)), 30, dt);
+    this.gy = damp(this.gy, Math.max(-0.35, Math.min(0.3, y - this.headY)), 30, dt);
     // Blinks: a sixth of a second, sometimes two in a row, rarer over the sights.
     this.blinkT += dt;
     if ((this.nextBlink -= dt) < 0) {
@@ -143,10 +185,10 @@ export class FaceMotion {
     if (dead) lid = Math.max(lid, clamp01((this.deadT = (this.deadT || 0) + dt) - 0.6));
     else this.deadT = 0;
     // The upper lid follows the eye down.
-    const rest = Math.max(0, FACE.lid - this.gy * 0.8);
+    const rest = Math.max(0, FACE.lid + lids - this.gy * 0.8);
     const out = (this.out = HERO_FACE.moves.value);
     out.set(w);
-    out[M.blink] = Math.max(lid, Math.min(1, rest + 0.12 * this.breath)) * (1 - 0.35 * Math.min(1, w[M.squint]) * (1 - lid));
+    out[M.blink] = Math.max(lid, Math.min(1, rest)) * (1 - 0.35 * Math.min(1, w[M.squint]) * (1 - lid));
     HERO_FACE.gaze.value.set(this.gx, this.gy);
   }
 }

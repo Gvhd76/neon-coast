@@ -303,7 +303,8 @@ svg {
   bottom: calc(var(--sb) + 120px * var(--s));
   display: none;
 }
-.touch[data-weapon='gun'][data-mode='foot'] .tb-aim {
+.touch[data-weapon='gun'][data-mode='foot'] .tb-aim,
+.touch[data-weapon='melee'][data-fight='1'][data-mode='foot'] .tb-aim {
   display: grid;
 }
 /* Loading: small, on an outer ring round the fire button. */

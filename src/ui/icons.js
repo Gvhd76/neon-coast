@@ -11,6 +11,7 @@ export const ICONS = {
   aim: s('<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/><path d="M12 3v2M12 19v2"/>'),
   rifle: s('<path d="M2 9h14l2-2h4v3h-2l-1 1H9"/><path d="M9 11l-.5 6H6l.8-6"/><path d="M12 11l1.5 5h2l-1-5"/><path d="M2 9v3h3"/><path d="M8 7h4"/>'),
   sniper: s('<path d="M1 11h21"/><path d="M8 8h8"/><rect x="9" y="6" width="6" height="2" rx="1"/><path d="M1 11l1 3h4l2-3"/><path d="M11 11l-.5 4H9"/><path d="M14 11v3"/>'),
+  guard: s('<path d="M12 3l7 2.5v6c0 4.6-3 8-7 9.5-4-1.5-7-4.9-7-9.5v-6z"/><path d="M12 7v10"/>'),
   vest: s('<path d="M8 3l1 3a3 3 0 006 0l1-3 3 1.5-.5 5.5 1 3v8h-15v-8l1-3L5 4.5z"/><path d="M8 14h8M8 17.5h8"/>'),
   crosshair: s('<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
   // somebody on their haunches; the same behind a wall

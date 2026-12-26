@@ -172,6 +172,7 @@ export class Actor {
     if (this.act === 'sit') {
       S.mode = 'sit';
       S.passenger = true;
+      S.car = v;
     } else {
       const inside = smooth(this.act === 'in' ? k : 1 - k);
       const d = this.door(v);

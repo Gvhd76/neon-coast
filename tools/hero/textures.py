@@ -212,9 +212,12 @@ class Painter:
         ax, y, z = np.abs(P[..., 0]), P[..., 1], P[..., 2]
         # Hairline: nape, round the ears, sideburns, temples, forehead.
         line = np.interp(z, [-0.05, -0.02, 0.0, 0.014, 0.024, 0.05, 0.062, 0.076, 0.09, 0.11, 0.13, 0.15],
-                         [1.55, 1.553, 1.572, 1.612, 1.66, 1.664, 1.648, 1.65, 1.684, 1.699, 1.709, 1.711])
+                         [1.55, 1.552, 1.562, 1.585, 1.64, 1.664, 1.648, 1.65, 1.684, 1.699, 1.709, 1.711])
         line = line + 0.0035 * vnoise(P, 90, 15)
         m = sstep(line - (0.014 if wide else 0.004), line + (0.006 if wide else 0.009), y)
+        # At the nape and behind the ears the hair is cut to a fade, not to a line.
+        fade = sstep(line - 0.022, line + 0.016, y + 0.003 * vnoise(P, 260, 16))
+        m = np.where(z < 0.02, m + (np.minimum(fade, 1) - m) * (1 - sstep(0.0, 0.02, z)), m)
         return m * np.clip(self.g['head'] + 0.5 * self.g['neck'], 0, 1) * (1 - self.ear_mask())
 
     def brow_mask(self):

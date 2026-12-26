@@ -131,6 +131,8 @@ export class CombatSystem {
     this.atkT = -1;
     this.atkName = null;
     this.move = null; // the strike being thrown (MELEE.moves)
+    this.blocking = false; // the guard is up
+    this.fightT = 0; // how much longer the button for it is there
     this.queued = false;
     this.impact = null;
     this.gunfireT = 0;
@@ -602,12 +604,24 @@ export class CombatSystem {
       g.fx?.burst('hit', x, at ? at.y : ch.y + ch.height * 0.6, z, at ? 5 : 3, { vx: dx * 1.5, vz: dz * 1.5 });
       return g.beasts.hurt(a.ref, amount, dx, dz, byPlayer);
     }
+    // Fists and bats: stepped aside from, or caught on the forearms.
+    let im = this.impact;
+    if (p && im && (kind === 'melee' || kind === 'bat')) {
+      this.fightT = MELEE.block.show;
+      const D = MELEE.dodge.safe;
+      if (p.dodge && p.dodge.t > D[0] && p.dodge.t < D[1]) return false;
+      if (this.blocking && -(dx * Math.sin(ch.heading) + dz * Math.cos(ch.heading)) > MELEE.block.arc) {
+        amount *= MELEE.block.share;
+        knock = false;
+        im = { push: im.push * MELEE.block.push, power: im.power * 0.3, twist: im.twist * 0.3 };
+        ch.anim?.jolt?.();
+      }
+    }
     // A bullet that hits the vest leaves no wound.
     if (a.kind === 'dummy') g.fx?.burst('dust', x, y, z, 2, { spread: 0.15 });
     else if (p?.armor > 0 && (zone === 'chest' || zone === 'belly')) g.fx?.burst('sparks', x, y, z, 3);
     else g.fx?.burst('hit', x, y, z, at?.head ? 8 : at ? 5 : 3, { vx: dx * 1.5, vz: dz * 1.5 });
     // The body reacts to where the blow came from, unless it goes down.
-    const im = this.impact;
     if (!a.down) {
       ch.anim?.hit?.(dx, dz, im ? im.power : 0.8, im ? im.twist : (this.rng.next() - 0.5) * 0.8, zone, at?.side || 0);
       if (im && ch.grounded && !ch.attached) {
@@ -628,6 +642,7 @@ export class CombatSystem {
       if (g.settings.get('vibration')) navigator.vibrate?.(25);
       g.hud.flashHurt?.();
     }
+    return true;
   }
 
   /**
@@ -723,6 +738,7 @@ export class CombatSystem {
     this.blaze(w.id, mx, my, mz, bx, by, bz);
     this.eject(w, shooterCh, mx, my, mz, fx, fz);
     g.audio?.play(w.id, mx, mz);
+    g.bus.emit('gunshot', { x: mx, z: mz, mine: byPlayer });
     if (byPlayer) this.reportGunfire(mx, mz);
     else g.peds?.panic(mx, mz, 30, 7);
     return hitLiving;
@@ -1131,6 +1147,7 @@ export class CombatSystem {
       s.wall = 0;
       s.atk = null;
       s.guard = false;
+      s.block = this.blocking = false;
       s.moveX = 0;
       s.moveZ = 1;
       this.target = null;
@@ -1139,6 +1156,8 @@ export class CombatSystem {
       this.setAiming(false);
       return;
     }
+    this.fightT = Math.max(0, this.fightT - dt);
+    g.touch?.setFight?.(this.fightT > 0);
     // Reloading (the animator plays it from the progress).
     if (this.reloadT > 0) {
       this.reloadT -= dt;
@@ -1272,6 +1291,13 @@ export class CombatSystem {
     }
   }
 
+  /** In a fight, close enough to need to get out of the way (Player: the jump button dodges). */
+  get fighting() {
+    const p = this.game.player.ch;
+    const t = this.target;
+    return this.weapon.kind === 'melee' && (this.blocking || (!!t && Math.hypot(t.ch.x - p.x, t.ch.z - p.z) < MELEE.dodge.near));
+  }
+
   /** Not aiming: guns fire at the auto-aimed target (less accurately); fists and the bat fight. */
   updateHip(dt, w, attack) {
     const g = this.game;
@@ -1279,7 +1305,18 @@ export class CombatSystem {
     const ch = p.ch;
     const s = ch.animState;
     const input = g.input;
-    if (attack) {
+    // Empty hands or a bat: the aim button puts the guard up.
+    if (w.kind === 'melee' && attack) this.fightT = MELEE.block.show;
+    this.blocking = w.kind === 'melee' && !attack && !this.move && ch.grounded && (input.held('aim') || input.held('aimHold'));
+    s.block = this.blocking;
+    if (this.blocking) {
+      this.fightT = MELEE.block.show;
+      this.aimT = 0.5;
+      if ((this.retargetT -= dt) <= 0) {
+        this.retargetT = 0.25;
+        this.target = this.pickTarget(w);
+      }
+    } else if (attack) {
       if (input.pressed('attack') || !this.target || this.retargetT <= 0) {
         this.retargetT = 0.25;
         this.target = this.blind || (w.kind === 'gun' && !g.settings.get('aimAssist')) ? null : this.pickTarget(w);
@@ -1343,6 +1380,9 @@ export class CombatSystem {
       this.combo = mv || this.comboT > 0 ? (this.combo + 1) % list.length : 0;
       this.queued = false;
       this.atkName = list[this.combo];
+      // The last blow of a combination is not always the same one.
+      const ends = MELEE.finish[this.atkName];
+      if (ends) this.atkName = ends[(this.ends = (this.ends ?? -1) + 1) % ends.length];
       mv = this.move = MELEE.moves[this.atkName];
       this.atkT = 0;
       this.aimT = Math.max(this.aimT, 1.4);
@@ -1412,8 +1452,9 @@ export class CombatSystem {
       const pz = h.dz - fx * side;
       const pl = Math.hypot(px, pz) || 1;
       this.impact = { push: mv.push * (byPlayer ? 1 : 0.7), power: (w.id === 'bat' ? 1.25 : 0.75) + mv.dmg * 0.25, twist: mv.twist };
-      this.damage(h.a, w.dmg * mv.dmg * power, px / pl, pz / pl, byPlayer, w.id === 'bat' ? 'bat' : 'melee', knock);
+      const met = this.damage(h.a, w.dmg * mv.dmg * power, px / pl, pz / pl, byPlayer, w.id === 'bat' ? 'bat' : 'melee', knock);
       this.impact = null;
+      if (met === false) continue; // (thin air)
       g.audio?.play(w.id === 'bat' ? 'bat' : 'punch', h.a.ch.x, h.a.ch.z);
       if (i === 0 && (byPlayer || h.a.kind === 'player')) {
         g.hitStop = Math.max(g.hitStop || 0, mv.stop);

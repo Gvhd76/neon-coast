@@ -103,6 +103,8 @@ export const HERO_FIST = { value: new THREE.Vector2() };
 /** Fingers round a grip: closed up side by side (x left, y right), bend of their last joint (z left, w right). */
 export const HERO_GRIP = { value: new THREE.Vector4() };
 /** How far his joints are bent (0..1): elbow, knee, hip, on the left and right side. */
+/** The air in his chest and belly (0..1, more after a run). */
+export const HERO_BREATH = { value: new THREE.Vector2() };
 export const HERO_BEND = { left: { value: new THREE.Vector3() }, right: { value: new THREE.Vector3() } };
 
 // The skeleton turns all fingers as one group at the knuckles. A fist also needs the two joints
@@ -163,6 +165,18 @@ vec3 flex(vec3 p, vec3 n) {
 }
 `;
 
+// Breathing: the ribs widen and the belly rises, in the skin and in whatever lies on it (rest pose).
+const BREATH_PARS = `
+uniform vec2 uBreath;
+vec3 breathe(vec3 p, vec3 n) {
+	float trunk = 1.0 - smoothstep(0.15, 0.2, abs(p.x));
+	float c = (p.y - 1.27) / 0.105;
+	float b = (p.y - 1.04) / 0.085;
+	float front = smoothstep(-0.2, 0.7, n.z);
+	return n * trunk * (0.0055 * uBreath.x * exp(-c * c) * (0.3 + 0.7 * front) + 0.0065 * uBreath.y * exp(-b * b) * front);
+}
+`;
+
 // Light goes a little way through skin and comes out again red: past the edge of the shadow it fades
 // out warm instead of stopping (each colour wraps round by its own share).
 const SKIN_LIGHT = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
@@ -187,8 +201,11 @@ uniform sampler2D uFace;
 uniform sampler2D uMicro;
 vec3 skinMicro;
 varying float vInside;
+varying float vTooth;
 varying vec3 vRest;
 vec3 faceColor(vec3 c) {
+	// (Teeth: ivory, in the shade of the lips, darker towards the back.)
+	if (vTooth > 0.5) return vec3(0.24, 0.205, 0.155) * smoothstep(0.09, 0.14, vRest.z);
 	vec3 q = vRest - vec3(0.0, 1.60, 0.045);
 	float th = degrees(atan(q.x, q.z)), ph = degrees(atan(q.y, length(q.xz)));
 	vec3 f = texture2D(uFace, vec2(0.5 + th / 250.0, (60.0 - ph) / 140.0)).rgb;
@@ -231,11 +248,12 @@ function makeMaterials(part, lm, joints) {
     sh.uniforms.uBendL = HERO_BEND.left;
     sh.uniforms.uBendR = HERO_BEND.right;
     sh.uniforms.uArm = { value: arm };
+    sh.uniforms.uBreath = HERO_BREATH;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRest;\nvarying float vInside;\n${FACE_PARS}`)
-      .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${FIST_PARS}\n${FLEX_PARS}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRest;\nvarying float vInside;\nvarying float vTooth;\n${FACE_PARS}`)
+      .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${FIST_PARS}\n${FLEX_PARS}\n${BREATH_PARS}`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tvec3 fistPos = position;\n\tfist(fistPos, objectNormal);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvRest = position;\n\tvInside = step(fid, -0.1);\n\ttransformed = flex(fistPos, objectNormal) + faceMove();');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvRest = position;\n\tvInside = step(fid, -0.1);\n\tvTooth = fid > 0.0 && fract(fid) > 0.2 ? 1.0 : 0.0;\n\ttransformed = flex(fistPos, objectNormal) + faceMove() + breathe(position, objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <lights_physical_pars_fragment>', SKIN_LIGHT)
       .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\n${FACE_GLSL}`)
@@ -244,7 +262,7 @@ function makeMaterials(part, lm, joints) {
       .replace('#include <lights_physical_fragment>', SKIN_SHINE)
       // Rain makes skin glossier; a faint warm glow stands in for light scattered under the skin.
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = (roughnessFactor + 0.22 * (0.8 - skinMicro.z)) * (1.0 - 0.42 * uWet);')
-      .replace('#include <emissivemap_fragment>', `${rimChunk('(0.25 + 0.75 * diffuseColor.r) * (1.0 - vInside)')}\n\ttotalEmissiveRadiance += diffuseColor.rgb * vec3(0.045, 0.016, 0.008);`);
+      .replace('#include <emissivemap_fragment>', `${rimChunk('(0.25 + 0.75 * diffuseColor.r) * (1.0 - vInside) * (1.0 - vTooth) * (1.0 - smoothstep(1.5, 1.56, vRest.y) * mix(0.55, 0.93, smoothstep(0.045, 0.085, vRest.z)))')}\n\ttotalEmissiveRadiance += diffuseColor.rgb * vec3(0.045, 0.016, 0.008);`);
   };
   skin.customProgramCacheKey = () => 'nc-hero-skin';
 
@@ -371,9 +389,11 @@ function clothMaterial(src) {
     sh.uniforms.uWrinkle = { value: wrinkleTexture() };
     sh.uniforms.uBendL = HERO_BEND.left;
     sh.uniforms.uBendR = HERO_BEND.right;
+    sh.uniforms.uBreath = HERO_BREATH;
     sh.vertexShader = sh.vertexShader
+      .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${BREATH_PARS}`)
       .replace('#include <common>', '#include <common>\nattribute vec4 gar;\nattribute vec4 pat;\nattribute float edge;\nattribute vec4 crs;\nuniform vec3 uBendL;\nuniform vec3 uBendR;\nvarying float vCrs;\nvarying vec4 vGar;\nvarying vec4 vPat;\nvarying float vEdge;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGar = gar;\n\tvPat = pat;\n\tvEdge = edge;\n\tvCrs = dot(crs.xyz, position.x > 0.0 ? uBendL : uBendR) + crs.w * 0.14;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGar = gar;\n\tvPat = pat;\n\tvEdge = edge;\n\tvCrs = dot(crs.xyz, position.x > 0.0 ? uBendL : uBendR) + crs.w * 0.14;\n\ttransformed += breathe(position, objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D uDetail;\nuniform sampler2D uWrinkle;\nvarying float vCrs;\nvarying vec4 vGar;\nvarying vec4 vPat;\nvarying float vEdge;')
       .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\n${CLOTH_GLSL}`)
@@ -743,7 +763,7 @@ function mapCover(from, to, cover) {
 }
 
 /** The body, without the triangles hidden under opaque clothes. */
-function bodyChunk(body, cover, firm) {
+function bodyChunk(body, cover, firm, tuck = 0) {
   const { idx, wid } = body;
   const keep = [];
   for (let t = 0; t < idx.length; t += 3) {
@@ -760,6 +780,8 @@ function bodyChunk(body, cover, firm) {
   if (body.fid) ch.fid = body.fid;
   ch.idx.set(keep);
   ch.ni = keep.length;
+  // (The coarsest body stands out here and there from clothes cut on a finer one: its skin draws back under them.)
+  if (tuck) for (let v = 0; v < n; v++) if (cover[wid[v]]) for (let a = 3 * v; a < 3 * v + 3; a++) ch.pos[a] -= body.N[a] * tuck;
   if (firm) for (let v = 0; v < n; v++) if (firm[body.wid[v]] > 0) firmSkin(ch, v, firm[body.wid[v]]);
   return ch;
 }
@@ -870,7 +892,7 @@ export function heroGeometry(look, lod = 0) {
   const layers = (L, set) => (lod === 0 ? null : (s) => set.includes(Math.round(s * L)));
   const L1 = lod === 1;
   const chunks = [
-    bodyChunk(body, outfit.cover, outfit.firm),
+    bodyChunk(body, outfit.cover, outfit.firm, tailor !== body ? 0.01 : 0),
     partChunk('eyes', MAT.eye),
     partChunk('beard', MAT.shell, layers(4, L1 ? [2, 4] : [2])),
     hat ? partChunk('scalpHat', MAT.shell, layers(4, L1 ? [1, 3] : [2])) : partChunk('scalp', MAT.shell, layers(6, L1 ? [2, 5] : [3])),

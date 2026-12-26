@@ -1165,7 +1165,7 @@ function buckle(C, pelvis, P) {
 // sl: sleeve ease [upper, lower]; neck: size of the neck hole; vee: bottom of a V opening.
 export const TOPS = {
   tee: { hem: 0.9, sleeve: 'short', ease: [0.01, 0.022, 0.03], fall: 0.12, sl: [0.018, 0.027], neck: 1, band: 1, rough: 0.94, fold: 0.55, pat: 3, seam: 2, amp: 1 },
-  tank: { hem: 0.905, sleeve: 'none', ease: [0.007, 0.012, 0.022], fall: 0.16, sl: [0.01, 0.01], neck: 1.3, scoop: 1.36, rough: 0.94, fold: 0.45, pat: 3, seam: 2, amp: 0.8 },
+  tank: { hem: 0.905, sleeve: 'none', ease: [0.007, 0.012, 0.022], fall: 0.16, sl: [0.01, 0.01], neck: 1.04, scoop: 1.375, rough: 0.94, fold: 0.45, pat: 3, seam: 0, amp: 0.8 },
   polo: { hem: 0.905, sleeve: 'short', ease: [0.01, 0.02, 0.028], fall: 0.12, sl: [0.017, 0.024], neck: 1, vee: [1.375, 0.35], collar: 'polo', rough: 0.88, fold: 0.5, pat: 3, seam: 2, placket: 1, amp: 0.9 },
   hawaiian: { hem: 0.89, sleeve: 'short', ease: [0.011, 0.026, 0.038], fall: 0.05, sl: [0.022, 0.03], neck: 1.05, vee: [1.31, 0.62], collar: 'camp', rough: 0.72, fold: 0.6, pat: 2, seam: 2, placket: 2, amp: 1.2 },
   flannel: { hem: 0.875, tail: 0.035, sleeve: 'long', ease: [0.011, 0.024, 0.034], fall: 0.08, sl: [0.018, 0.018], cuff: 0.055, neck: 1, vee: [1.385, 0.42], collar: 'shirt', rough: 0.95, fold: 0.7, pat: 1, seam: 2, placket: 2, amp: 1.1 },
@@ -1450,6 +1450,14 @@ export function cutTop(C, T, o) {
         W[i + at[l]] += W[i + at[h]];
         W[i + at[h]] = 0;
       }
+      // A cloth without sleeves hangs from the shoulders: a raised arm pulls it along only a little.
+      if (T.sleeve === 'none')
+        for (const [u, c] of [[B.upperArmL, B.chest], [B.upperArmR, B.chest]]) {
+          if (at[u] === undefined || at[c] === undefined) continue;
+          const m = W[i + at[u]] * lerp(0.92, 0.05, sstep(1.2, 1.28, G.p[3 * k + 1]));
+          W[i + at[u]] -= m;
+          W[i + at[c]] += m;
+        }
       // A short sleeve stays on the upper arm when the elbow bends.
       if (T.sleeve === 'short')
         for (const [l, u] of [[B.lowerArmL, B.upperArmL], [B.lowerArmR, B.upperArmR]]) {
@@ -1494,10 +1502,21 @@ export function cutTop(C, T, o) {
   if (T.vee) fs.push((x, y, z) => (z < 0.03 ? 1 : Math.max((T.vee[0] - y) * 0.8, Math.abs(x) - Math.max(0, y - T.vee[0]) * T.vee[1])));
   if (T.sleeve === 'none') {
     if (T.kind === 'vest') fs.push((x, y) => lerp(0.2, 0.12, sstep(1.09, 1.24, y)) - Math.abs(x));
-    else fs.push((x, y) => (y < 1.2 ? 1 : lerp(0.172, 0.118, sstep(1.235, 1.36, y)) - Math.abs(x)));
+    // The armhole: an even curve from the strap down under the arm. Nothing is left of the sleeve.
+    else
+      fs.push((x, y, z, part) => {
+        if (part === PART.armL || part === PART.armR) return -0.012;
+        // By the height of the strap over the shoulder, by the direction round the ribs at the side.
+        const strap = 0.137 - Math.abs(x);
+        const u = clamp((1.31 - y) / 0.13, 0, 1);
+        const half = 0.64 * Math.sqrt(1 - u * u);
+        const side = (Math.abs(Math.atan2(Math.abs(x), z - CZ) - Math.PI / 2) - half) * 0.17 + Math.max(0, 1.18 - y);
+        return lerp(side, strap, sstep(1.25, 1.33, y));
+      });
     fs.push((x, y, z) => {
       const low = z > CZ ? T.scoop : 1.42;
-      return Math.max(low - y, Math.abs(x) - 0.068 * Math.sqrt(clamp((y - low) / 0.05, 0, 1)));
+      if (T.kind === 'vest') return Math.max(low - y, Math.abs(x) - 0.068 * Math.sqrt(clamp((y - low) / 0.05, 0, 1)));
+      return Math.max(low - y, Math.abs(x) - 0.094 * Math.sqrt(clamp((y - low) / 0.1, 0, 1)));
     });
   }
   let R = cuts(G, fs, false);

@@ -23,6 +23,7 @@ addStrings('en', {
   c_bare: 'Shirtless',
   c_teeWhite: 'White T-shirt',
   c_teeBlack: 'Black T-shirt',
+  c_tankBlack: 'Black tank top',
   c_tankGrey: 'Grey tank top',
   c_poloNavy: 'Navy polo',
   c_hawaiian: 'Flowered shirt',
@@ -77,6 +78,7 @@ addStrings('fa', {
   c_bare: 'بدون پیراهن',
   c_teeWhite: 'تی‌شرت سفید',
   c_teeBlack: 'تی‌شرت مشکی',
+  c_tankBlack: 'رکابی مشکی',
   c_tankGrey: 'رکابی طوسی',
   c_poloNavy: 'پولوشرت سرمه‌ای',
   c_hawaiian: 'پیراهن گل‌دار',
@@ -130,6 +132,7 @@ export const CLOTHES = [
   item('bare', 'top', '#c98f6a', { top: 'bare', sleeves: 'short' }),
   item('teeWhite', 'top', '#f1efe8', { top: 'tee', topColor: '#f1efe8', sleeves: 'short' }),
   item('teeBlack', 'top', '#1d1e22', { top: 'tee', topColor: '#1d1e22', sleeves: 'short' }),
+  item('tankBlack', 'top', '#17181b', { top: 'tank', topColor: '#17181b', sleeves: 'short' }),
   item('tankGrey', 'top', '#8d9096', { top: 'tank', topColor: '#8d9096', sleeves: 'short' }),
   item('poloNavy', 'top', '#22324f', { top: 'polo', topColor: '#22324f', sleeves: 'short' }),
   item('hawaiian', 'top', '#e0614a', { top: 'hawaiian', topColor: '#e0614a', sleeves: 'short' }),
@@ -176,7 +179,10 @@ export const CLOTHES = [
 ];
 
 const BY_ID = new Map(CLOTHES.map((c) => [c.id, c]));
-const DEFAULTS = { top: 'bare', jacket: 'noJacket', bottom: 'jeans', shoes: 'boots', hat: 'noHat', glasses: 'noGlasses', acc: 'noAcc' };
+// He is a man in a black tank top, dark trousers and dark shoes.
+const DEFAULTS = { top: 'tankBlack', jacket: 'noJacket', bottom: 'jeansBlack', shoes: 'sneakersBlack', hat: 'noHat', glasses: 'noGlasses', acc: 'noAcc' };
+// What he started in before v2.4: a save that still has exactly this gets the new outfit, once.
+const FIRST = { ...DEFAULTS, top: 'bare', bottom: 'jeans', shoes: 'boots' };
 const DEFAULT_KEY = SLOTS.map((s) => DEFAULTS[s]).join('|');
 
 /** The hero's look with the given worn items (slot -> item id) applied. */
@@ -328,7 +334,7 @@ export class WardrobeSystem {
 
   // ------------------------------------------------------------------ system hooks
   serialize() {
-    return { wardrobe: { owned: [...this.owned], worn: { ...this.worn } } };
+    return { wardrobe: { owned: [...this.owned], worn: { ...this.worn }, v: 2 } };
   }
 
   load(data) {
@@ -336,9 +342,10 @@ export class WardrobeSystem {
     this.reset();
     if (w) {
       for (const id of w.owned || []) if (BY_ID.has(id)) this.owned.add(id);
+      const untouched = !w.v && w.worn && SLOTS.every((slot) => w.worn[slot] === FIRST[slot]);
       for (const slot of SLOTS) {
         const id = w.worn?.[slot];
-        if (id && this.owned.has(id) && BY_ID.get(id).slot === slot) this.worn[slot] = id;
+        if (!untouched && id && this.owned.has(id) && BY_ID.get(id).slot === slot) this.worn[slot] = id;
       }
     }
     this.apply();

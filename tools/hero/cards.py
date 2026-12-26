@@ -271,6 +271,9 @@ def build_cards(ctx, painter_cls, hat=False, seed=5):
             pts, nrms = grow(surf, root, flow, L, 6, lift, rnd, wild=wild)
             if any(on_ear(p) for p in pts):
                 continue
+            # (Nothing lies loose on the forehead, below the hairline.)
+            if any(p[2] > 0.09 and p[1] < np.interp(p[2], [0.09, 0.11, 0.13, 0.15], [1.684, 1.7, 1.71, 1.712]) for p in pts):
+                continue
             sd = sides_for(pts, nrms, rnd.normal(0, 0.2 + 0.25 * li))
             w0 = rnd.uniform(0.008, 0.0125) * (0.7 + 0.3 * high)
             widths = w0 * (1 - 0.5 * np.linspace(0, 1, len(pts)) ** 1.5)
@@ -424,11 +427,14 @@ def shell_layers(sb, layers, hmax, comb, lift_curve=lambda s: s):
     remap = -np.ones(len(sb['P']), np.int64); remap[used] = np.arange(len(used))
     tri = remap[sb['tri']]
     P0, N0, F, H = sb['P'][used], sb['N'][used], sb['flow'][used], hmax[used]
+    # Towards the edge of the region the strands get shorter by what the vertex itself says: the texture is laid
+    # out by direction, and round the corner of the jaw it would grow the beard on the neck as well.
+    thin = 0.75 * np.clip(1 - sb['vmask'][used] / 0.4, 0, 1)
     out = []
     for li in range(layers):
         s = (li + 1) / layers
         P = P0 + N0 * (H * lift_curve(s))[:, None] + F * (H * comb * s * s)[:, None]
-        out.append((P, N0, sb['uv'][used], np.full(len(used), s, np.float32), sb['vi'][used], tri))
+        out.append((P, N0, sb['uv'][used], (s + thin).astype(np.float32), sb['vi'][used], tri))
     return out
 
 
