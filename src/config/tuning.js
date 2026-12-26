@@ -166,6 +166,17 @@ export const FOOT = {
   gain: [13, 17], // شتاب گرفتن و ایستادن (متر بر مجذور ثانیه)
 };
 
+// ------------------------------------------------------------------ راه رفتن / gait
+export const GAIT = {
+  width: [0.057, 0.04], // فاصله‌ی هر پا از خط وسط بدن: راه رفتن، دویدن (متر)     each foot from the middle line
+  stand: 0.1, // همان، در حالت ایستاده                                            the same, standing still
+  knee: [0.06, 0], // چقدر زانو رو به بیرون خم می‌شود: ایستاده، در حرکت             how far the knees point outwards
+  side: [0.05, 0.075], // پای روی زمین حداکثر این‌قدر از جایش کنار می‌ماند، بعد دوباره برداشته می‌شود (راه، دو)
+  pivot: 0.3, // پنجه‌ی پای روی زمین حداکثر این‌قدر از جهت بدن جا می‌ماند (رادیان)  how far a planted foot stays turned away
+  lean: [0.004, 0.012], // کج شدن بدن در پیچ به ازای هر رادیان بر ثانیه (راه، دو)      banking into a turn
+  leanMax: 0.055, // و بیشترین مقدارش (رادیان، حدود ۳ درجه)
+};
+
 // ------------------------------------------------------------------ مبارزه / melee
 //  dur, hit: length of the move and the moment it lands (s); next: when the following blow of the
 //  combo may start; dmg: share of the weapon's damage; knock: chance factor of a knock-down;

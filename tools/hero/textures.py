@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out')
 SIZE = 2048
 rng = np.random.default_rng(7)
-MUSCLE = 1.7  # how deep the muscles are cut
+MUSCLE = 2.5  # how deep the muscles are cut
 
 
 # ----------------------------------------------------------------------------------------- noise
@@ -321,9 +321,9 @@ class Painter:
             col = col * (1 - hair[..., None] * 0.7) + hc * hair[..., None] * 0.7
         # The valleys between the muscles are a little darker and redder (their shape is in the normal map).
         if getattr(self, 'muscle', None) is not None:
-            lo = sstep(0.0004, 0.0045, -self.muscle)
+            lo = sstep(0.0004, 0.005, -self.muscle)
             hi = np.clip(self.muscle / 0.004, 0, 1)
-            col *= 1 - lo[..., None] * np.array([0.13, 0.165, 0.175]) + hi[..., None] * 0.025
+            col *= 1 - lo[..., None] * np.array([0.165, 0.2, 0.21]) + hi[..., None] * 0.04
         # Ambient occlusion in the folds.
         col *= (0.68 + 0.32 * ao)[..., None]
         return np.clip(col, 0, 1)
@@ -395,19 +395,19 @@ class Painter:
                 yy = yc + (0.005 if sg < 0 else 0) + 0.002 * np.sin(i * 2.1 + sg)
                 xc = sg * (0.037 + 0.002 * i)
                 e = (np.abs(x - xc) / hw) ** 2.6 + (np.abs(y - yy - 0.006 * ((x - xc) / hw) ** 2) / hh) ** 2.6
-                H += 0.0025 * np.exp(-1.6 * e) * abz
+                H += 0.003 * np.exp(-1.6 * e) * abz
         e = (x / 0.075) ** 2 + ((y - 1.04) / 0.045) ** 2
         H += 0.0016 * np.exp(-1.4 * e) * abz
-        H += -0.0013 * np.exp(-(x / 0.006) ** 2) * sstep(1.06, 1.1, y) * (1 - sstep(1.27, 1.3, y)) * abz
+        H += -0.0016 * np.exp(-(x / 0.007) ** 2) * sstep(1.06, 1.1, y) * (1 - sstep(1.27, 1.3, y)) * abz
         # Outer edge of the six-pack (linea semilunaris) as a gentle valley into the obliques.
         semi = 0.083 + 0.01 * sstep(1.25, 1.06, y) - 0.015 * sstep(1.06, 0.97, y)
-        H += -0.0011 * np.exp(-((ax - semi) / 0.011) ** 2) * abz * sstep(0.98, 1.04, y) * (1 - sstep(1.26, 1.3, y))
+        H += -0.0014 * np.exp(-((ax - semi) / 0.011) ** 2) * abz * sstep(0.98, 1.04, y) * (1 - sstep(1.26, 1.3, y))
         # Pectoral lower edge and the sternum groove.
         pec = torso * front
         H += -0.0014 * np.exp(-(x / 0.007) ** 2) * sstep(1.27, 1.3, y) * (1 - sstep(1.40, 1.44, y)) * pec
         # (A straight, narrow line under a flat muscle, not a round shadow; faint towards the breastbone.)
         dy = y - pec_edge(ax)
-        H += -0.0014 * np.exp(-(dy / np.where(dy > 0, 0.008, 0.015)) ** 2) * sstep(0.012, 0.05, ax) * (1 - sstep(0.125, 0.168, ax)) * pec
+        H += -0.0017 * np.exp(-(dy / np.where(dy > 0, 0.008, 0.015)) ** 2) * sstep(0.012, 0.05, ax) * (1 - sstep(0.125, 0.168, ax)) * pec
         # The upper head of the chest muscle parts from the lower one, from the breastbone out to the arm;
         # its fibres run out towards the shoulder.
         for sg in (1, -1):
@@ -441,11 +441,11 @@ class Painter:
             el = self.JT[B['lowerArm' + side]]
             onside = (np.sign(x) == sg)
             arm = np.clip(self.g['uarm'] + self.g['torso'] * 0.5, 0, 1) * onside
-            g, _ = groove(P, [sh + [sg * 0.01, 0.03, 0.06], sh + [sg * 0.04, -0.08, 0.05], sh + [sg * 0.05, -0.13, 0.01]], 0.012, 0.0021)
+            g, _ = groove(P, [sh + [sg * 0.01, 0.03, 0.06], sh + [sg * 0.04, -0.08, 0.05], sh + [sg * 0.05, -0.13, 0.01]], 0.018, 0.0021)
             H += g * arm
-            g, _ = groove(P, [sh + [sg * 0.02, 0.02, -0.06], sh + [sg * 0.045, -0.09, -0.05], sh + [sg * 0.055, -0.13, -0.01]], 0.012, 0.0019)
+            g, _ = groove(P, [sh + [sg * 0.02, 0.02, -0.06], sh + [sg * 0.045, -0.09, -0.05], sh + [sg * 0.055, -0.13, -0.01]], 0.018, 0.002)
             H += g * arm
-            g, _ = groove(P, [sh + [sg * 0.058, -0.13, 0.0], el + [sg * 0.045, 0.03, 0.0]], 0.006, 0.0012)
+            g, _ = groove(P, [sh + [sg * 0.058, -0.13, 0.0], el + [sg * 0.045, 0.03, 0.0]], 0.01, 0.0013)
             H += g * arm
             # Triceps horseshoe on the back of the arm.
             g, _ = groove(P, [sh + [sg * 0.02, -0.17, -0.048], sh + [sg * 0.035, -0.2, -0.05], sh + [sg * 0.05, -0.17, -0.045]], 0.006, 0.0012)
@@ -459,7 +459,7 @@ class Painter:
         # The back: broad, soft forms (narrow lines there look like scars). The furrow of the spine between its
         # two cords, the muscles on and beside the shoulder blade, the long lats, and the diamond of the trapezius.
         bk = torso * back
-        H += -0.0022 * np.exp(-(x / 0.012) ** 2) * sstep(0.98, 1.05, y) * (1 - sstep(1.42, 1.48, y)) * bk
+        H += -0.0019 * np.exp(-(x / 0.015) ** 2) * sstep(0.98, 1.05, y) * (1 - sstep(1.42, 1.48, y)) * bk
         H += 0.0024 * np.exp(-((ax - 0.032) / 0.014) ** 2) * sstep(0.97, 1.03, y) * (1 - sstep(1.14, 1.26, y)) * bk
         for sg in (1, -1):
             on = sstep(-0.006, 0.01, x * sg) * bk
@@ -467,9 +467,9 @@ class Painter:
             H += 0.0018 * swell(P, sg * 0.135, 1.296, 0.045, 0.02, sg * 0.5) * on
             H += 0.0016 * swell(P, sg * 0.047, 1.35, 0.024, 0.06, sg * 0.15) * on
             H += 0.002 * swell(P, sg * 0.1, 1.19, 0.034, 0.085, sg * -0.42) * on
-            g, _ = flat_groove(P, curve([[sg * 0.15, 1.405], [sg * 0.095, 1.375], [sg * 0.055, 1.3], [sg * 0.03, 1.22], [sg * 0.01, 1.16]]), 0.014, 0.0017)
+            g, _ = flat_groove(P, curve([[sg * 0.15, 1.405], [sg * 0.095, 1.375], [sg * 0.055, 1.3], [sg * 0.03, 1.22], [sg * 0.01, 1.16]]), 0.02, 0.0013)
             H += g * on
-            g, _ = flat_groove(P, curve([[sg * 0.15, 1.12], [sg * 0.11, 1.09], [sg * 0.07, 1.055], [sg * 0.05, 1.02]]), 0.014, 0.0013)
+            g, _ = flat_groove(P, curve([[sg * 0.15, 1.12], [sg * 0.11, 1.09], [sg * 0.07, 1.055], [sg * 0.05, 1.02]]), 0.018, 0.0011)
             H += g * on
             H += -0.0012 * swell(P, sg * 0.045, 1.005, 0.011, 0.011, 0) * on
         # Obliques: three slanting bands that slot into the ribs, and the edge of the rib cage.

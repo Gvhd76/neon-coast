@@ -5,8 +5,8 @@ import numpy as np
 from rig import B
 
 # How far the forms stand out (1 = as written below).
-AMOUNT = 0.8
-PEC = 0.0135  # thickness of the chest plates (m, before AMOUNT)
+AMOUNT = 1.05
+PEC = 0.0103  # thickness of the chest plates (m, before AMOUNT)
 
 
 def pec_edge(ax):

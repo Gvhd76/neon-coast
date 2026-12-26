@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GAIT } from '../config/tuning.js';
 import { poseFall } from './Falls.js';
 import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp, wrapAngle } from '../core/math.js';
@@ -246,6 +247,7 @@ export class CharacterAnimator {
     this.topV = 0;
     this.riseT = 9;
     this.turnSm = 0;
+    this.turnSlow = 0;
     this.prevH = null;
     this.hitT = 9;
     this.hitX = this.hitZ = this.hitTwist = this.hitK = 0;
@@ -362,6 +364,7 @@ export class CharacterAnimator {
     const tr = this.prevH === null || dt <= 0 ? 0 : clamp(wrapAngle(hd - this.prevH) / dt, -7, 7);
     this.prevH = hd;
     this.turnSm += (tr - this.turnSm) * (1 - Math.exp(-9 * dt));
+    this.turnSlow += (this.turnSm - this.turnSlow) * (1 - Math.exp(-5 * dt));
     const upright = s.mode === 'locomotion' || s.mode === 'air';
     const gun = this.gun;
     if (gun) gun.think(dt, s, upright);
@@ -791,13 +794,13 @@ export class CharacterAnimator {
         const sd = LEGS[i].sd;
         this.footAt(i === 0 ? fL : fR, half, beta, a0, aOff, lift, run, _fo, back);
         const L = lo.legs[i];
-        const gw = sd * lerp(0.105, 0.078, run);
+        const gw = sd * lerp(GAIT.width[0], GAIT.width[1], run);
         const gx = gw * Math.cos(legYaw) + mx * _fo.z;
         const gz = -gw * Math.sin(legYaw) + mz * _fo.z;
         // (Crouching: one foot ahead, the other on its ball.)
         const up = i === 1 ? 0.72 * low : 0;
         this.ankleFrom(0, up, _fa);
-        L.x = lerp(sd * lerp(0.112, 0.15, low), gx, moving);
+        L.x = lerp(sd * lerp(GAIT.stand, 0.15, low), gx, moving);
         L.z = lerp(sd * lerp(0.018, 0.21, low) + (up ? _fa.z : 0), gz, moving);
         L.y = lerp(up ? _fa.y : ANKLE_H, _fo.y, moving);
         L.pitch = lerp(up, _fo.pitch, moving);
@@ -812,6 +815,7 @@ export class CharacterAnimator {
     const G = (n, f = fL) => gait(n, f, run, sprint) * moving;
     this.turnFor(dt, moving);
     const turn = this.turnSm;
+    for (const L of lo.legs) L.knee = lerp(lerp(GAIT.knee[0], 0.14, Math.max(low, this.fight)), GAIT.knee[1], moving * (1 - low));
     lo.hipY = G('y') - 0.05 * this.fight * idle;
     this.softDrop = lerp(SOFT_DROP, 0.003, idle * (1 - this.fight) * (1 - low));
     // (All the weight on one leg: that hip is out and up, the shoulders lean back over it.)
@@ -819,16 +823,17 @@ export class CharacterAnimator {
     lo.hipX = G('x') + 0.042 * rest;
     const hipYaw = G('yaw') * amz + legYaw * 0.65 - 0.07 * rest;
     const hipRoll = G('roll') + 0.075 * rest;
-    this.toeOut = lerp(0.2, 0.08, Math.max(moving, low));
+    this.toeOut = lerp(0.15, 0.06, Math.max(moving, low));
     this.set(B.hips, 0.04 * run, hipYaw, hipRoll);
     // Shoulders turn against the pelvis (right shoulder forward with the left foot); the torso
     // leans into speed and into acceleration, and leads into turns.
-    const lead = clamp(turn * 0.055, -0.26, 0.26);
+    const lead = clamp(turn * 0.035, -0.14, 0.14);
     const twist = G('twist') * amz;
     const lean = G('lean') * (mz < -0.3 ? -0.4 : 1);
     this.set(B.spine, lean, twist - hipYaw + lead, -hipRoll * (0.85 + 0.45 * idle));
     this.rootPitch = clamp(this.accSm * 0.02, -0.08, 0.1) * moving;
-    this.rootRoll = -clamp(turn * lerp(0.012, 0.045, run), -0.2, 0.2) * moving;
+    // (Only a curve that lasts tips them inwards, and only a little: a change of direction is a turn, not a fall.)
+    this.rootRoll = -clamp(this.turnSlow * lerp(GAIT.lean[0], GAIT.lean[1], run), -GAIT.leanMax, GAIT.leanMax) * moving;
     // Arms swing against the legs, the forward arm bending more at the elbow.
     const aw = 0.55 + 0.45 * amz;
     const bulk = (this.bulk - 1) * 0.5;
@@ -1096,7 +1101,7 @@ export class CharacterAnimator {
         for (let i = 0; i < 2; i++) {
           const f = this.feet[i];
           this.footAt(i === 0 ? this.phase01 : (this.phase01 + 0.5) % 1, half, beta, a0, aOff, lift, run, _fo, back);
-          const gw = LEGS[i].sd * lerp(0.105, 0.078, run);
+          const gw = LEGS[i].sd * lerp(GAIT.width[0], GAIT.width[1], run);
           const nx = (gw * Math.cos(this.legYaw) + mx * _fo.g) * sc;
           const nz = (-gw * Math.sin(this.legYaw) + mz * _fo.g) * sc;
           f.wx = o.x + nx * cs + nz * sn;
@@ -1104,13 +1109,14 @@ export class CharacterAnimator {
         }
       }
     }
+    const lim = lerp(GAIT.side[0], GAIT.side[1], run) * sc;
     let err = 0;
     let stances = 0;
     for (let i = 0; i < 2; i++) {
       const sd = LEGS[i].sd;
       const f = this.feet[i];
       const L = lo.legs[i];
-      const gx = sd * (lerp(0.105, 0.078, run) + 0.035 * this.low);
+      const gx = sd * (lerp(GAIT.width[0], GAIT.width[1], run) + 0.035 * this.low);
       let y = ANKLE_H;
       let pitch = 0;
       let d = 0; // ankle ahead of the foot's place on the ground, along the direction of travel
@@ -1138,6 +1144,18 @@ export class CharacterAnimator {
             f.wx = tx + (ex / e) * max;
             f.wz = tz + (ez / e) * max;
           }
+          // The body turned away from it: the foot is picked up and put down under the hips again, turned the
+          // new way (left where it was, the knee would swing out and the whole body tip over the foot).
+          const wx = mx * cs + mz * sn; // the walk's direction in the world
+          const wz = mz * cs - mx * sn;
+          const off = (f.wx - tx) * wz - (f.wz - tz) * wx;
+          const over = off - clamp(off, -lim, lim);
+          const ease = 1 - Math.exp(-17 * dt);
+          f.wx -= wz * over * ease;
+          f.wz += wx * over * ease;
+          const yo = wrapAngle(o.heading + this.legYaw - f.yaw);
+          f.yaw += (yo - clamp(yo, -GAIT.pivot, GAIT.pivot)) * ease;
+          y += Math.min(0.045, Math.abs(over) * 0.4);
           err += (ex * cs - ez * sn) * mx + (ex * sn + ez * cs) * mz;
           stances++;
         } else {
@@ -1159,7 +1177,7 @@ export class CharacterAnimator {
         }
       } else {
         // (Crouching: the left foot well ahead, the right one behind, on its ball.)
-        const nx = sd * lerp(lerp(0.112, 0.13, this.fight), 0.15, this.low) * sc;
+        const nx = sd * lerp(lerp(GAIT.stand, 0.13, this.fight), 0.15, this.low) * sc;
         const nz = (sd * lerp(lerp(0.018, 0.17, this.fight), 0.21, this.low) - 0.02 * this.low) * sc;
         const tx = o.x + nx * cs + nz * sn;
         const tz = o.z - nx * sn + nz * cs;
@@ -1218,7 +1236,7 @@ export class CharacterAnimator {
       L.toe = toe;
       f.off = clamp(wrapAngle(f.yaw - o.heading), -1.1, 1.1);
       L.yaw = sd * this.toeOut + f.off;
-      L.kneeYaw = f.off * 0.8;
+      L.kneeYaw = clamp(f.off * 0.5, -0.35, 0.35);
       L.ground = this.groundAt ? this.groundAt(L.x, L.z) : 0;
     }
     // A planted foot behind its place speeds the cadence up, one ahead of it slows it down.
@@ -1232,8 +1250,8 @@ export class CharacterAnimator {
     for (let i = 0; i < 2; i++) {
       const f = this.feet[i];
       const sd = LEGS[i].sd * sc;
-      f.wx = x + sd * 0.112 * Math.cos(heading) + sd * 0.018 * Math.sin(heading);
-      f.wz = z - sd * 0.112 * Math.sin(heading) + sd * 0.018 * Math.cos(heading);
+      f.wx = x + sd * GAIT.stand * Math.cos(heading) + sd * 0.018 * Math.sin(heading);
+      f.wz = z - sd * GAIT.stand * Math.sin(heading) + sd * 0.018 * Math.cos(heading);
       f.yaw = heading;
       f.mode = 'plant';
       f.y = ANKLE_H;
