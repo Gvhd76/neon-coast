@@ -70,3 +70,12 @@ test('everything the customers say has been recorded for the jobs of the story',
   for (const r of RIDERS) for (const text of [r.hello, r.bye]) if (text) assert.ok(said.has(`${r.who}|${text}`), text);
   for (const o of some('courier', 60)) assert.ok(said.has(`${o.who}|${o.bye}`), `${o.who}: ${o.bye}`);
 });
+
+test('an order never begins where they already stand', () => {
+  for (const kind of GIG_KINDS)
+    for (const [x, z] of [...KITCHENS, ...POINTS])
+      for (let i = 0; i < 12; i++) {
+        const o = makeOrder(kind, { rng, roads, x, z });
+        assert.ok(Math.hypot(o.from.x - x, o.from.z - z) > 45, `${kind} at ${x},${z}`);
+      }
+});

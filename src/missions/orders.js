@@ -85,7 +85,10 @@ export function makeOrder(kind, { rng, roads, x, z, night = false, not = [] }) {
   const G = GIGS[kind];
   const pool = (kind === 'courier' ? KITCHENS : POINTS).map(at);
   // Somewhere near, but not always the nearest.
-  const near = pool.map((p) => [Math.hypot(p.x - x, p.z - z) + rng.range(0, kind === 'courier' ? 260 : 140), p]).filter(([d]) => d > 45).sort((a, b) => a[0] - b[0]);
+  const near = pool
+    .filter((p) => Math.hypot(p.x - x, p.z - z) > 45) // (not where they already stand)
+    .map((p) => [Math.hypot(p.x - x, p.z - z) + rng.range(0, kind === 'courier' ? 260 : 140), p])
+    .sort((a, b) => a[0] - b[0]);
   const from = near[0][1];
   // Not too far, not too near: the first that suits, else the one that comes closest to it.
   let to = null;
