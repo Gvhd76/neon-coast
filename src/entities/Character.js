@@ -12,6 +12,10 @@ import { WOUND } from '../config/weapons.js';
 let floorHook = null;
 export const setFloorHook = (fn) => (floorHook = fn);
 
+/** The physics world, for what lies on the map: steps and platforms under the feet. */
+let footing = null;
+export const setFooting = (physics) => (footing = physics);
+
 /** A physical humanoid (player, pedestrian or police officer). */
 export class Character {
   constructor(scene, look, opts = {}) {
@@ -62,7 +66,8 @@ export class Character {
     const sn = Math.sin(h);
     const wx = this.x + (lx * c + lz * sn) * k;
     const wz = this.z + (-lx * sn + lz * c) * k;
-    return ((floorHook?.(wx, wz, this.y) ?? groundHeightAt(wx, wz)) - this.visY) / k;
+    const g = groundHeightAt(wx, wz);
+    return ((floorHook?.(wx, wz, this.y) ?? footing?.footing(wx, wz, this.y, g) ?? g) - this.visY) / k;
   };
 
   get horizontalSpeed() {

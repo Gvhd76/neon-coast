@@ -359,6 +359,20 @@ export class PhysicsWorld {
     ch.floor = floor;
   }
 
+  /**
+   * What a foot at (x, z) finds under it, for somebody who stands at height y: the ground, or the
+   * steps, terraces and platforms one can walk up. (Beyond an edge the foot does not reach down.)
+   */
+  footing(x, z, y, ground) {
+    let h = ground;
+    const list = this.grid.query(x - 0.05, z - 0.05, x + 0.05, z + 0.05, LIST);
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c.noCharacter && c.yMax > h && c.yMax <= y + STEP_UP && pointInCollider(c, x, z, 0)) h = c.yMax;
+    }
+    return ground < y - 0.6 ? Math.max(h, y - STEP_UP) : h;
+  }
+
   /** Pushes a character out of vehicles. Reports hits by moving vehicles. */
   collideCharacterVehicles(ch) {
     const vs = this.vehicles;

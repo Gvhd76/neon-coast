@@ -20,7 +20,7 @@ import { HUD } from '../ui/HUD.js';
 import { Menus } from '../ui/Menus.js';
 import { TouchControls } from '../ui/TouchControls.js';
 import { viewport } from '../ui/Viewport.js';
-import { Character } from '../entities/Character.js';
+import { Character, setFooting } from '../entities/Character.js';
 import * as CharacterModel from '../entities/CharacterModel.js';
 import { loadHeroAsset, heroMaterials, prepareHero, HERO_WET } from '../entities/HeroModel.js';
 import { WEAPONS, createWeaponMesh, holdWeapon, wearGuns, showGun, showWorn, setWeaponEnvMap } from '../combat/Weapons.js';
@@ -117,6 +117,7 @@ export class Game {
       this.camera = this.engine.camera;
       this.world = new World(this.engine, this.settings);
       this.physics = this.world.physics;
+      setFooting(this.physics);
       await this.world.build('Russo One', (p) => this.menus.setProgress(p));
       const q = this.settings.preset;
       warmVehicleModels();

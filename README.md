@@ -21,6 +21,9 @@ birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesise
 > **تازه‌های نسخهٔ ۲٫۳:** راه رفتن اصلاح شده: زانوها رو به جلو خم می‌شوند، پاها نزدیک هم قدم برمی‌دارند و
 > موقع پیچیدن بدن صاف می‌ماند (عددها در `GAIT` در `src/config/tuning.js`). خطوط عضلات لوطی هم عمیق‌تر و واضح‌تر است.
 
+> **تازه‌های نسخهٔ ۲٫۴:** لوطی از نو پرداخت شده: رکابی مشکی و شلوار و کفش تیره، هشت حالت چهره، نگاه و سر هماهنگ، نفس کشیدن سینه و شکم،
+> مو و ریش پُرتر. در دعوا گارد، جاخالی و آپرکات دارد، در ماشین و روی موتور با ترمز، گاز و پیچ تکان می‌خورد و پاهایش روی پله و سکو می‌نشیند.
+
 The site is rebuilt and updated automatically on every push to `main`
 (see `.github/workflows/pages.yml`).
 
@@ -215,6 +218,8 @@ npm run build      # dist/ (PWA) + dist-standalone/neon-coast.html (single file)
 | Enter / exit a vehicle | Door button (appears next to cars) | F or Enter |
 | Interact (shops, services, missions) | Hand button (appears when available) | E |
 | Punch / swing / shoot | Fire button (crosshair when a gun is out); slide the thumb on it to aim while shooting | J or X |
+| Guard (fists or bat in a fight) | Shield button, held (takes the place of the aim button) | K, or hold the right mouse button |
+| Dodge (fists or bat in a fight) | Jump button; the joystick gives the direction, without it a step back | Space |
 | Aim (over the shoulder; scope on the sniper) | Aim button (appears when a gun is out) | K, or hold the right mouse button |
 | Reload | Small button above the aim button (hidden with a full magazine, gold when it runs low) | R (on foot) |
 | Switch weapon | The gun in the top right corner | Q or Tab |

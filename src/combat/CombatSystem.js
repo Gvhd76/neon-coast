@@ -608,6 +608,10 @@ export class CombatSystem {
     let im = this.impact;
     if (p && im && (kind === 'melee' || kind === 'bat')) {
       this.fightT = MELEE.block.show;
+      if (!this.toldFight && WEAPONS[p.ch.weaponId]?.kind !== 'gun') {
+        this.toldFight = true;
+        g.hud.toast(t('fightHint'), 'info', 3600);
+      }
       const D = MELEE.dodge.safe;
       if (p.dodge && p.dodge.t > D[0] && p.dodge.t < D[1]) return false;
       if (this.blocking && -(dx * Math.sin(ch.heading) + dz * Math.cos(ch.heading)) > MELEE.block.arc) {

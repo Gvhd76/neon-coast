@@ -168,12 +168,14 @@ vec3 flex(vec3 p, vec3 n) {
 // Breathing: the ribs widen and the belly rises, in the skin and in whatever lies on it (rest pose).
 const BREATH_PARS = `
 uniform vec2 uBreath;
-vec3 breathe(vec3 p, vec3 n) {
-	float trunk = 1.0 - smoothstep(0.15, 0.2, abs(p.x));
+// (By place alone, not by the normal: skin, both sides of the cloth and its edges move as one.)
+vec3 breathe(vec3 p) {
+	float trunk = 1.0 - smoothstep(0.1, 0.2, abs(p.x));
 	float c = (p.y - 1.27) / 0.105;
 	float b = (p.y - 1.04) / 0.085;
-	float front = smoothstep(-0.2, 0.7, n.z);
-	return n * trunk * (0.0055 * uBreath.x * exp(-c * c) * (0.3 + 0.7 * front) + 0.0065 * uBreath.y * exp(-b * b) * front);
+	float front = smoothstep(-0.06, 0.09, p.z);
+	vec3 d = normalize(vec3(0.6 * p.x, 0.0, p.z + 0.015) + vec3(0.0, 0.0, 1e-4));
+	return d * trunk * (0.0055 * uBreath.x * exp(-c * c) * (0.25 + 0.75 * front) + 0.0065 * uBreath.y * exp(-b * b) * front);
 }
 `;
 
@@ -205,7 +207,7 @@ varying float vTooth;
 varying vec3 vRest;
 vec3 faceColor(vec3 c) {
 	// (Teeth: ivory, in the shade of the lips, darker towards the back.)
-	if (vTooth > 0.5) return vec3(0.24, 0.205, 0.155) * smoothstep(0.09, 0.14, vRest.z);
+	if (vTooth > 0.5) return vec3(0.16, 0.135, 0.1) * smoothstep(0.09, 0.14, vRest.z);
 	vec3 q = vRest - vec3(0.0, 1.60, 0.045);
 	float th = degrees(atan(q.x, q.z)), ph = degrees(atan(q.y, length(q.xz)));
 	vec3 f = texture2D(uFace, vec2(0.5 + th / 250.0, (60.0 - ph) / 140.0)).rgb;
@@ -253,7 +255,7 @@ function makeMaterials(part, lm, joints) {
       .replace('#include <common>', `#include <common>\nvarying vec3 vRest;\nvarying float vInside;\nvarying float vTooth;\n${FACE_PARS}`)
       .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${FIST_PARS}\n${FLEX_PARS}\n${BREATH_PARS}`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tvec3 fistPos = position;\n\tfist(fistPos, objectNormal);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvRest = position;\n\tvInside = step(fid, -0.1);\n\tvTooth = fid > 0.0 && fract(fid) > 0.2 ? 1.0 : 0.0;\n\ttransformed = flex(fistPos, objectNormal) + faceMove() + breathe(position, objectNormal);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvRest = position;\n\tvInside = step(fid, -0.1);\n\tvTooth = fid > 0.0 && fract(fid) > 0.2 ? 1.0 : 0.0;\n\ttransformed = flex(fistPos, objectNormal) + faceMove() + breathe(position);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <lights_physical_pars_fragment>', SKIN_LIGHT)
       .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\n${FACE_GLSL}`)
@@ -393,7 +395,7 @@ function clothMaterial(src) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${BREATH_PARS}`)
       .replace('#include <common>', '#include <common>\nattribute vec4 gar;\nattribute vec4 pat;\nattribute float edge;\nattribute vec4 crs;\nuniform vec3 uBendL;\nuniform vec3 uBendR;\nvarying float vCrs;\nvarying vec4 vGar;\nvarying vec4 vPat;\nvarying float vEdge;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGar = gar;\n\tvPat = pat;\n\tvEdge = edge;\n\tvCrs = dot(crs.xyz, position.x > 0.0 ? uBendL : uBendR) + crs.w * 0.14;\n\ttransformed += breathe(position, objectNormal);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGar = gar;\n\tvPat = pat;\n\tvEdge = edge;\n\tvCrs = dot(crs.xyz, position.x > 0.0 ? uBendL : uBendR) + crs.w * 0.14;\n\ttransformed += breathe(position);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D uDetail;\nuniform sampler2D uWrinkle;\nvarying float vCrs;\nvarying vec4 vGar;\nvarying vec4 vPat;\nvarying float vEdge;')
       .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\n${CLOTH_GLSL}`)
