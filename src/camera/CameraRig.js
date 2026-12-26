@@ -3,7 +3,7 @@ import { clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math.js';
 import { groundHeightAt } from '../world/CityLayout.js';
 import { segmentVsObb } from '../physics/Collision.js';
 import { B } from '../entities/CharacterModel.js';
-import { CAMERA as C } from '../config/tuning.js';
+import { CAMERA as C, FOOT } from '../config/tuning.js';
 import { COVER, CROUCH } from '../config/weapons.js';
 
 const _cm = new THREE.Matrix4();
@@ -24,8 +24,8 @@ export class CameraRig {
     this.physics = physics;
     this.settings = settings;
     this.yaw = Math.PI;
-    this.pitch = 0.32;
-    this.dist = 5.2;
+    this.pitch = C.footPitch;
+    this.dist = C.foot;
     this.target = new THREE.Vector3();
     this.pos = new THREE.Vector3(0, 10, 10);
     this.lookOffset = 0;
@@ -60,6 +60,7 @@ export class CameraRig {
     this.room = null; // indoors: { y0, y1, dist }, floor, ceiling and how far back one may go
     this.low = 0; // how far down the hero is (0..1, eased)
     this.shoulder = 1; // over which shoulder one looks (+1 right, -1 left, eased)
+    this.over = C.footSide; // the same with the usual view past his shoulder (m)
     this.aside = 0; // how far the view moves over to see past the end of a cover
   }
 
@@ -85,7 +86,7 @@ export class CameraRig {
     this.aimMode = false;
     this.aimHelp = null;
     this.yaw = this.aimYaw;
-    this.pitch = clamp(0.3 - this.aimPitch * 0.8, -0.3, 1.15);
+    this.pitch = clamp(C.footPitch - this.aimPitch * 0.8, -0.3, 1.15);
     this.idle = 0;
     this.blendT = 0.3;
     this.smoothPos.copy(this.camera.position);
@@ -378,11 +379,16 @@ export class CameraRig {
       const moving = ch.horizontalSpeed > 1.2;
       // (Behind cover the view stays put, so that left on the stick stays left.)
       if (moving && this.idle > 1.4 && !player.hide.on && !player.hide.run) this.yaw = dampAngle(this.yaw, ch.heading, 1.3, dt);
-      this.dist = damp(this.dist, this.room ? this.room.dist : this.far ? 7.2 : 5.0, 4, dt);
-      // (Behind cover: moved over to the side one would look round.)
-      tx = ch.x - Math.cos(this.yaw) * this.aside;
-      ty = ch.visY + 1.55 - this.low * CROUCH.camera;
-      tz = ch.z + Math.sin(this.yaw) * this.aside;
+      const run = clamp((ch.horizontalSpeed - 3) / (FOOT.sprint - 3), 0, 1);
+      this.dist = damp(this.dist, this.room ? this.room.dist : (this.far ? C.footFar : C.foot) + C.footRun * run, 4, dt);
+      // Past his shoulder, so that he does not stand in front of where he is going. (Behind cover:
+      // moved over to the side one would look round.)
+      const side = C.footSide * clamp(this.camera.aspect / 1.4, 0.25, 1); // (less on a phone held upright)
+      const over = clamp(this.aside + (player.hide.on ? 0 : side), -0.45, 0.45);
+      this.over = damp(this.over, player.state === 'foot' ? over : 0, 5, dt);
+      tx = ch.x - Math.cos(this.yaw) * this.over;
+      ty = ch.visY + C.footHeight - this.low * CROUCH.camera;
+      tz = ch.z + Math.sin(this.yaw) * this.over;
       if (player.state === 'dead' || player.state === 'busted') {
         this.yaw += dt * 0.25;
         this.dist = damp(this.dist, 7.5, 1.5, dt);

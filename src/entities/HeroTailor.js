@@ -899,9 +899,9 @@ function asCloth(ch, pat = 0, fold = 0) {
 // ------------------------------------------------------------------ trousers
 // ease: [seat, thigh, shin]; hem: opening radius; fall: how straight the leg hangs.
 const BOTTOMS = {
-  jeans: { ease: [0.015, 0.017, 0.02], hem: 0.073, fall: 0.17, rough: 0.92, fold: 0.75, pat: 4, seam: 1, amp: 1 },
-  chinos: { ease: [0.016, 0.018, 0.022], hem: 0.074, fall: 0.15, rough: 0.82, fold: 0.6, pat: 6, seam: 2, amp: 0.9 },
-  pants: { ease: [0.017, 0.02, 0.025], hem: 0.078, fall: 0.12, rough: 0.6, fold: 0.35, pat: 0, seam: 0, amp: 0.65 },
+  jeans: { ease: [0.014, 0.015, 0.016], hem: 0.0655, fall: 0.19, rough: 0.92, fold: 0.75, pat: 4, seam: 1, amp: 1 },
+  chinos: { ease: [0.015, 0.016, 0.018], hem: 0.066, fall: 0.15, rough: 0.82, fold: 0.6, pat: 6, seam: 2, amp: 0.9 },
+  pants: { ease: [0.016, 0.018, 0.02], hem: 0.07, fall: 0.12, rough: 0.6, fold: 0.35, pat: 0, seam: 0, amp: 0.65 },
   shorts: { ease: [0.018, 0.026, 0.03], hem: 0.115, fall: 0.06, rough: 0.88, fold: 0.6, pat: 6, seam: 2, amp: 0.9, short: true },
   joggers: { ease: [0.02, 0.024, 0.028], hem: 0.058, fall: 0.14, rough: 0.96, fold: 0.55, pat: 3, seam: 2, amp: 1.35, cuff: true },
 };
@@ -1069,7 +1069,8 @@ export function cutTrousers(C, hiddenAbove) {
   const col = rgb(look.bottomColor);
   if (hiddenAbove) without(G, hiddenAbove);
   const o = { color: col, rough: F.rough, fold: F.fold, pat: F.pat, flag: flags(F.seam) };
-  C.put('trousers', pack(G, { ...o, wall: 0.003, turn: 0.022 }));
+  // (No turned-in band on a long leg: over the instep it stood out in front of the hem.)
+  C.put('trousers', pack(G, { ...o, wall: 0.003, turn: F.short ? 0.022 : 0 }));
   const sew = (fs, x) => {
     const P = cuts(G, fs, true);
     if (P.tri.length) C.put('trousers', pack(P, { ...o, turn: 0, wall: 0.004, lift: 0.0016, flag: flags(3), ...x }));

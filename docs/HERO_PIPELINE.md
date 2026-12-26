@@ -30,10 +30,11 @@
 
 ```bash
 cd tools/hero
-python3 textures.py                                    # پختن بافت پوست (~۳ دقیقه)
+python3 textures.py                                    # پختن بافت پوست (~۵ دقیقه؛ با BODY=1 فقط تنه و دست و پا)
 CLOTH=1 python3 -c "import textures; textures.cloth()" # بافت جزئیات و normal لباس
 python3 build_hero.py > out/build.log 2>&1             # ساخت GLB (~۱۰ ثانیه)
 cp out/hero.glb ../../public/assets/hero.glb
+# اگر شکل بدن (body.py یا sculpt.py) عوض شد: اول build_hero.py، بعد textures.py، بعد دوباره build_hero.py
 node preview.mjs p1 front,back,side,face               # رندر سریع از زاویه‌های مختلف (~۸ ثانیه)
 node preview.mjs seat front "measure=seat"             # اندازهٔ نشستن برای SeatPose.js
 ```
@@ -45,11 +46,11 @@ node preview.mjs seat front "measure=seat"             # اندازهٔ نشست
 - `photo.py` و `data/` عکس‌های پوست واقعی (CC0)، ترکیبشان و رساندنشان به رنگ زیتونی قهرمان؛ `TONE` رنگ میانگین پوست است
 - `micro.py` کاشی کوچک بافت ریز پوست (شیارها و منافذ) که در shader روی normal map می‌نشیند
 - `face.py` نقشهٔ جداگانهٔ صورت (۲۰۴۸×۱۰۲۴، چیده‌شده بر اساس جهت از وسط سر) و بافت تارهای ریش و پوست سر. پوست صورت در shader از روی جای نقطه در ژست استراحت خوانده می‌شود (`FACE_GLSL` در `src/entities/HeroModel.js`)، پس اگر `C`، `TH` یا `PH` را عوض کردید همان‌جا هم عوض کنید
-- `sculpt.py` عضله‌ها: برآمدگی و شیارهای واقعی روی مش (سینه، سرشانه، زیربغل، شکم، پشت، بازو، ساعد)؛ `AMOUNT` شدت کل است و `MUSCLE` در `textures.py` عمق همان عضله‌ها در normal map
+- `sculpt.py` عضله‌ها: برآمدگی و شیارهای واقعی روی مش (سینه، سرشانه، زیربغل، شکم، پشت، بازو، ساعد)؛ `AMOUNT` شدت کل است. سینه (`PEC` و `pec_edge`) عمداً پهن و تخت است و بلندترین نقطه‌اش پایین نیست؛ بیشتر کردن `PEC` زود حالت زنانه می‌دهد و `MUSCLE` در `textures.py` عمق همان عضله‌ها در normal map
 - `expr.py` حالت‌های صورت: هفت حرکت (پلک، تنگ کردن چشم، ابرو بالا، دهان باز، لبخند، درد، لب جمع) از unitهای CC0 خود MakeHuman، به‌صورت یک جدول کوچک داخل `hero.glb`. ترتیبشان باید با `MOVES` در `src/entities/HeroFace.js` یکی باشد (تست واحد دارد)
 - `cards.py` hair cardها و shellها
 - `build_hero.py` نوشتن GLB
-- `preview/` و `preview.mjs` رندر پیش‌نمایش با همان کد بازی
+- `preview/` و `preview.mjs` رندر پیش‌نمایش با همان کد بازی (نماهای تازه: `chest,trap,shoe,shoeside`؛ جای نور با `sun=x,y,z`)
 
 ## ۴. چرا انیمیشن رویه‌ای (procedural) حفظ شد
 

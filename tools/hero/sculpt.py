@@ -1,11 +1,17 @@
 """Stage 2b: the muscles. MakeHuman's own muscle sliders give a strong but smooth body; these forms are
-laid over it in the rest pose, in metres along the surface normal: chest plates, shoulder caps, lats, a lean
-waist, upper arms and forearms. The finer relief (abs, serratus, separations, veins) is in textures.py."""
+laid over it in the rest pose, in metres along the surface normal: flat chest plates, shoulder caps, lats, a lean
+belly, upper arms and forearms. The finer relief (abs, serratus, separations, veins) is in textures.py."""
 import numpy as np
 from rig import B
 
 # How far the forms stand out (1 = as written below).
 AMOUNT = 0.8
+PEC = 0.0135  # thickness of the chest plates (m, before AMOUNT)
+
+
+def pec_edge(ax):
+    """Height of the lower edge of the chest: nearly straight, turning up into the armpit."""
+    return np.interp(ax, [0.0, 0.02, 0.045, 0.08, 0.105, 0.13, 0.155, 0.175], [1.284, 1.272, 1.265, 1.266, 1.273, 1.287, 1.308, 1.33])
 
 
 def sstep(a, b, x):
@@ -33,11 +39,10 @@ def forms(P, N, acc, JT):
     front, back = sstep(-0.1, 0.45, N[:, 2]), sstep(-0.1, 0.45, -N[:, 2])
     H = np.zeros(len(P))
     trunk = g['trunk']
-    # Lean belly: flatter in front, the waist drawn in.
-    H -= 0.006 * np.exp(-(ax / 0.1) ** 4) * sstep(0.97, 1.05, y) * (1 - sstep(1.2, 1.27, y)) * front * trunk
-    H -= 0.003 * np.exp(-((y - 1.08) / 0.07) ** 2) * sstep(0.08, 0.13, ax) * trunk
+    # Lean belly: flatter in front.
+    H -= 0.008 * np.exp(-(ax / 0.1) ** 4) * sstep(0.97, 1.05, y) * (1 - sstep(1.2, 1.27, y)) * front * trunk
     # The groove down the breastbone and the furrow of the spine.
-    H -= 0.006 * np.exp(-(x / 0.014) ** 2) * sstep(1.26, 1.3, y) * (1 - sstep(1.39, 1.44, y)) * front * trunk
+    H -= 0.002 * np.exp(-(x / 0.012) ** 2) * sstep(1.26, 1.3, y) * (1 - sstep(1.39, 1.44, y)) * front * trunk
     H -= 0.007 * np.exp(-(x / 0.018) ** 2) * sstep(0.99, 1.06, y) * (1 - sstep(1.4, 1.47, y)) * back * trunk
     for sd, sg in (('L', 1), ('R', -1)):
         on = sstep(-0.004, 0.012, x * sg)
@@ -45,11 +50,16 @@ def forms(P, N, acc, JT):
         body = trunk * on
         sh, el, wr = JT[B['upperArm' + sd]], JT[B['lowerArm' + sd]], JT[B['hand' + sd]]
         at = lambda c: [c[0] * sg, c[1], c[2]]
-        # Chest: a broad plate with a full lower edge that runs up into the armpit.
-        low = 1.262 + 0.05 * sstep(0.1, 0.19, x * sg) + 0.01 * np.exp(-(ax / 0.025) ** 2)
-        plate = np.exp(-(np.abs((x * sg - 0.095) / 0.088)) ** 3.2) * sstep(low - 0.006, low + 0.03, y) * (1 - sstep(1.36, 1.43, y))
-        H += 0.013 * plate * front * np.clip(body + 0.5 * arm * on, 0, 1)
-        H -= 0.0045 * np.exp(-((y - low + 0.008) / 0.011) ** 2) * sstep(0.02, 0.05, ax) * (1 - sstep(0.15, 0.18, ax)) * front * body
+        # Chest: a man's: a flat, square plate from the breastbone to the armpit, as thick under the collar
+        # bone as below, that ends in a low straight edge. (No fullness that hangs over the ribs.)
+        low = pec_edge(ax)
+        plate = sstep(0.005, 0.024, x * sg) * (1 - sstep(0.135, 0.178, ax)) * sstep(low - 0.006, low + 0.022, y) * (1 - sstep(1.395, 1.452, y))
+        H += PEC * (0.66 + 0.34 * sstep(1.27, 1.355, y)) * plate * front * np.clip(body + 0.5 * arm * on, 0, 1)
+        # The hollow between the chest and the shoulder, under the outer end of the collar bone.
+        H -= 0.003 * bump(P, at([0.15, 1.405, 0.07]), [0.014, 0.03, 0.04]) * front * body
+        # The ribs under it and the flank stand out, so that the chest is no shelf over a hollow.
+        H += 0.011 * bump(P, at([0.075, 1.232, 0.1]), [0.075, 0.04, 0.06]) * front * body
+        H += 0.012 * bump(P, at([0.135, 1.13, 0.0]), [0.04, 0.075, 0.11], 1.3) * body
         # Lats: the V from the armpit to the waist.
         H += 0.011 * bump(P, at([0.16, 1.215, -0.03]), [0.05, 0.11, 0.065], 1.2) * body
         # Trapezius up to the neck, and the shoulder blades.

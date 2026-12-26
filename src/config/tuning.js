@@ -134,6 +134,12 @@ export const CHAOS = {
 
 // ------------------------------------------------------------------ دوربین / camera
 export const CAMERA = {
+  foot: 2.7, // فاصله‌ی دوربین از لوطی وقتی پیاده است (متر)   how far it stays behind him on foot (m)
+  footFar: 4.5, // همان، با دکمه‌ی دوربین دور                  the same with the far view
+  footRun: 0.45, // این‌قدر عقب‌تر در دوِ سریع                  metres further back at a sprint
+  footSide: 0.4, // دوربین کمی از شانه‌ی راست نگاه می‌کند، تا جلوی او دیده شود   to the right of him (m)
+  footHeight: 1.4, // نقطه‌ای از بدن که دوربین به آن نگاه می‌کند (متر)   the height it looks at (m)
+  footPitch: 0.16, // زاویه‌ی نگاه از بالا در شروع (رادیان)       how far it looks down at first (rad)
   fovFoot: 62,
   fovDrive: 62,
   fovSpeed: 20, // extra degrees at fovSpeedAt                        باز شدن دید در سرعت
@@ -420,7 +426,7 @@ export const STREET_LIFE = {
 export const HOME = {
   restHours: 8,
   tea: { heal: 25, every: 3 }, // چای سماور: چقدر جان می‌دهد، و هر چند ساعت بازی یک بار     health of a glass, and hours until the next
-  camera: 3.1, // فاصله‌ی دوربین داخل خانه (متر)     how far the camera stays behind the hero in here (m)
+  camera: 2.5, // فاصله‌ی دوربین داخل خانه (متر)     how far the camera stays behind the hero in here (m)
   fade: 0.28, // ثانیه‌ی تاریک شدن صفحه هنگام ورود و خروج     seconds the picture takes to go dark and to come back
 };
 

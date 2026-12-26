@@ -236,6 +236,7 @@ export class CharacterAnimator {
     this.fresh = true;
     this.key = { mode: '', atk: null, atkT: 0, guard: false, gesture: null, aim: false, weapon: null, grip: false };
     this.exact = true; // the pose is shown as computed (clips), not eased towards
+    this.softDrop = SOFT_DROP; // over how much of a shortfall that begins (m)
     this.drop = 0; // how far the pelvis has come down for the legs to reach
     this.legsW = 0;
     // Setting off, stopping, turning, taking a hit, getting up.
@@ -812,6 +813,7 @@ export class CharacterAnimator {
     this.turnFor(dt, moving);
     const turn = this.turnSm;
     lo.hipY = G('y') - 0.05 * this.fight * idle;
+    this.softDrop = lerp(SOFT_DROP, 0.003, idle * (1 - this.fight) * (1 - low));
     // (All the weight on one leg: that hip is out and up, the shoulders lean back over it.)
     const rest = shift * (1 - this.fight) * (1 - low);
     lo.hipX = G('x') + 0.042 * rest;
@@ -1279,18 +1281,20 @@ export class CharacterAnimator {
       if (pass === 1) break;
       // How far each leg falls short, eased (soft-plus) and combined with a smooth maximum, so
       // the pelvis glides down and up again instead of jerking at every footfall.
+      // (Standing still nothing jerks, and the same softness would leave the knees bent for good.)
+      const soft = this.softDrop;
       const need = [0, 0];
       for (let i = 0; i < 2; i++) {
         const leg = LEGS[i];
         const L = lo.legs[i];
         _P.copy(rest[leg.up]).applyMatrix4(_Mh);
         _T.set(L.x, L.y + L.ground, L.z);
-        const reach = (rest[leg.lo].length() + rest[leg.foot].length()) * 0.995;
-        const x = (_P.distanceTo(_T) - reach) / SOFT_DROP;
-        need[i] = SOFT_DROP * (x > 20 ? x : Math.log1p(Math.exp(x))) * this.legW[i];
+        const reach = (rest[leg.lo].length() + rest[leg.foot].length()) * lerp(0.998, 0.995, soft / SOFT_DROP);
+        const x = (_P.distanceTo(_T) - reach) / soft;
+        need[i] = soft * (x > 20 ? x : Math.log1p(Math.exp(x))) * this.legW[i];
       }
       const dd = need[0] - need[1];
-      let drop = (need[0] + need[1] + Math.sqrt(dd * dd + SOFT_DROP * SOFT_DROP)) / 2 - SOFT_DROP * 0.5;
+      let drop = (need[0] + need[1] + Math.sqrt(dd * dd + soft * soft)) / 2 - soft * 0.5;
       // Past a few centimetres the foot rather stops short of the ground for a moment.
       const cap = DROP_CAP - SOFT_DROP * Math.log1p(Math.exp((DROP_CAP - drop) / SOFT_DROP));
       drop = Math.min(drop, Math.max(0, cap));

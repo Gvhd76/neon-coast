@@ -16,18 +16,21 @@ MACRO = dict(gender=1.0, age=0.56, muscle=1.0, weight=0.5, height=0.55, proporti
              race={'caucasian': 0.82, 'african': 0.06, 'asian': 0.12})
 
 DETAILS = [
-    ('torso/torso-vshape-incr.target', 0.38),
+    # (A man's trunk: broad and straight. Too much V and a drawn-in waist over the hips make an
+    # hourglass, and MakeHuman's pectoral slider makes round breasts: the chest is made in sculpt.py.)
+    ('torso/torso-vshape-incr.target', 0.3),
     ('torso/torso-muscle-dorsi-incr.target', 0.3),
-    ('torso/torso-muscle-pectoral-incr.target', 0.45),
+    ('torso/torso-muscle-pectoral-decr.target', 0.6),
+    ('measure/measure-waist-circ-incr.target', 0.22),
     ('stomach/stomach-pregnant-decr.target', 0.35),
     ('stomach/stomach-tone-incr.target', 0.8),
-    ('hip/hip-scale-horiz-decr.target', 0.12),
-    ('buttocks/buttocks-volume-decr.target', 0.3),
+    ('hip/hip-scale-horiz-decr.target', 0.4),
+    ('buttocks/buttocks-volume-decr.target', 0.45),
     ('armslegs/l-upperleg-fat-decr.target', 0.35),
     ('armslegs/r-upperleg-fat-decr.target', 0.35),
     ('armslegs/l-hand-fingers-distance-decr.target', 0.7),
     ('armslegs/r-hand-fingers-distance-decr.target', 0.7),
-    ('neck/neck-scale-horiz-incr.target', 0.35),
+    ('neck/neck-scale-horiz-incr.target', 0.5),
     ('neck/neck-scale-depth-incr.target', 0.2),
     ('chin/chin-width-incr.target', 0.4),
     ('chin/chin-prominent-incr.target', 0.25),

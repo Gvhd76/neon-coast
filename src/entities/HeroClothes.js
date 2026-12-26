@@ -368,9 +368,9 @@ function shellPiece(body, inc, o) {
 
 // ------------------------------------------------------------------ shoes
 const SHOES = {
-  boots: { top: 0.185, off: 0.0085, sole: 0.024, soleCol: '#1e1712', rough: 0.5, fold: 0.6, welt: 0.005, laces: true },
-  sneakers: { top: 0.105, off: 0.009, sole: 0.03, soleCol: null, rough: 0.72, fold: 0.45, welt: 0.006, laces: true },
-  dress: { top: 0.082, off: 0.0055, sole: 0.015, soleCol: '#141210', rough: 0.2, fold: 0.25, welt: 0.003, laces: false },
+  boots: { top: 0.185, off: 0.0085, sole: 0.024, soleCol: '#1e1712', rough: 0.5, fold: 0.6, welt: 0.004, heel: 0.012, weltCol: () => rgb('#3a291c'), laces: true },
+  sneakers: { top: 0.105, off: 0.009, sole: 0.03, soleCol: null, rough: 0.72, fold: 0.45, welt: 0.004, heel: 0.0, weltCol: (c) => scale3(c, 0.9), laces: true },
+  dress: { top: 0.082, off: 0.0055, sole: 0.015, soleCol: '#141210', rough: 0.2, fold: 0.25, welt: 0.002, heel: 0.01, weltCol: (c) => c, laces: false },
 };
 
 /**
@@ -427,6 +427,12 @@ function shoes(C) {
   // A closed shoe hides the whole foot, whatever the shell's distance from its opening says
   // (coarser levels of detail have few vertices between the toes and the ankle).
   for (let v = 0; v < nw; v++) if (wp[3 * v + 1] < S.top - 0.03 && rg.foot(v) + rg.toe(v) > 0.3) C.cover[v] = 1;
+  // Low shoes are worn with dark socks.
+  if (look.shoes === 'dress') {
+    const leg = new Uint8Array(nw);
+    for (let v = 0; v < nw; v++) if (wp[3 * v + 1] > 0.045 && wp[3 * v + 1] < 0.2 && rg.foot(v) + rg.leg(v) > 0.4 && rg.arm(v) < 0.3) leg[v] = 1;
+    shellPiece(body, leg, { off: (v, x, y) => lerp(-0.004, 0.0015, sstep(S.top - 0.016, S.top - 0.002, y)), smooth: 0, color: () => rgb('#17181c'), gar: () => [0.95, 0.4, 0.2, 0], pat: () => [0, 0, 0, 0], wall: 0.001, cover: C.cover, hide: 0.004 });
+  }
   const FF = { 1: forefoot(body, rg, 1), '-1': forefoot(body, rg, -1) };
   const dress = look.shoes === 'dress';
   const upper = rgb(look.shoeColor);
@@ -460,7 +466,7 @@ function shoes(C) {
       if (dz > 0) q[k + 2] = lerp(q[k + 2], zc + dz / rho, t);
     }
   };
-  shellPiece(body, inc, {
+  const upperShell = shellPiece(body, inc, {
     off: (v, x, y) => S.off + (look.shoes === 'boots' ? 0.006 * sstep(0.09, 0.17, y) : 0),
     morph: (v, q, k) => {
       const x = wp[3 * v];
@@ -485,24 +491,130 @@ function shoes(C) {
     smoothW: () => 0.35,
     relax: { rounds: 5, iters: 6, w: (v) => clamp(toeT(v) * 1.2, 0, 1), fn: toeBox },
     minOff: 0.004,
-    color: (v, y) => (y < S.sole - 0.003 ? soleCol : upper),
-    gar: (v, y) => (y < S.sole - 0.003 ? [0.9, 0, 0.1, 0] : [S.rough, 0, S.fold, 0]),
-    pat: (v) => {
-      const x = wp[3 * v];
-      const y = wp[3 * v + 1];
-      const z = wp[3 * v + 2];
-      const L = x > 0;
-      const F = J[L ? B.footL : B.footR];
-      const T = J[L ? B.toeL : B.toeR];
-      // Laces down the instep. (The whole shoe has their pattern, out of reach elsewhere: between two
-      // patterns the number would run through all the ones in between, and show slivers of them.)
-      const lace = S.laces && wn[3 * v + 1] > 0.3 && z > F[2] + 0.02 && z < T[2] - 0.045 && y > S.sole + 0.012 && y < S.top - 0.012;
-      return [x - lerp(F[0], T[0], clamp((z - F[2]) / (T[2] - F[2]), 0, 1)) + 0.006 * (L ? 1 : -1) + (S.laces && !lace ? 0.1 : 0), z + y * 0.6, S.laces ? 5 : 0, 0];
-    },
+    color: () => upper,
+    gar: () => [S.rough, 0, S.fold, 0],
+    pat: () => [0, 0, S.laces ? 19 : 20, 0],
     wall: 0.003,
     cover: C.cover,
     hide: 0.008,
   });
+  if (!upperShell) return;
+  // Across the shoe from its middle line, and along it from the toe up the instep and the shaft: laces,
+  // toe cap and side seams are drawn from these (shoeColor in HeroModel.js). Taken from the shoe itself,
+  // not from the toes inside it.
+  const { chunk } = upperShell;
+  for (let k = 0; k < chunk.pos.length / 3; k++) {
+    const [x, y, z] = chunk.pos.subarray(3 * k, 3 * k + 3);
+    const L = x > 0;
+    const F = J[L ? B.footL : B.footR];
+    const T = J[L ? B.toeL : B.toeR];
+    chunk.pat[4 * k] = x - lerp(F[0], T[0], clamp((z - F[2]) / (T[2] - F[2]), 0, 1)) + 0.004 * (L ? 1 : -1);
+    chunk.pat[4 * k + 1] = z - F[2] - y;
+  }
+  for (const side of [1, -1]) sole(C, S, upperShell, side, soleCol);
+}
+
+/**
+ * The sole: a slab of its own under the shoe, cut along the shoe's outline a little outside it, with a
+ * heel, a hollow under the arch and a toe that springs up.
+ */
+function sole(C, S, shell, side, col) {
+  const { q, wl } = shell;
+  const { J } = C.body;
+  const F = J[side > 0 ? B.footL : B.footR];
+  const T = J[side > 0 ? B.toeL : B.toeR];
+  let z0 = 9;
+  let z1 = -9;
+  const low = [];
+  for (let i = 0; i < wl.length; i++) {
+    if (q[3 * i] * side <= 0 || q[3 * i + 1] > S.sole + 0.016) continue;
+    low.push(i);
+    z0 = Math.min(z0, q[3 * i + 2]);
+    z1 = Math.max(z1, q[3 * i + 2]);
+  }
+  if (low.length < 12) return;
+  const n = 26;
+  const lo = new Float32Array(n).fill(9);
+  const hi = new Float32Array(n).fill(-9);
+  const zAt = (k) => lerp(z0, z1, 0.5 - 0.5 * Math.cos((k / (n - 1)) * Math.PI)); // (closer together at the ends)
+  for (const i of low) {
+    const u = Math.acos(clamp(1 - (2 * (q[3 * i + 2] - z0)) / (z1 - z0), -1, 1)) / Math.PI;
+    const k = Math.round(u * (n - 1));
+    for (let j = Math.max(0, k - 1); j <= Math.min(n - 1, k + 1); j++) {
+      if (Math.abs(zAt(j) - q[3 * i + 2]) > 0.009) continue;
+      lo[j] = Math.min(lo[j], q[3 * i]);
+      hi[j] = Math.max(hi[j], q[3 * i]);
+    }
+  }
+  // Slices without a vertex take their neighbours' width; then a round, even outline.
+  for (let pass = 0; pass < n; pass++)
+    for (let k = 0; k < n; k++)
+      if (lo[k] > 8) {
+        const a = [k - 1, k + 1].filter((j) => j >= 0 && j < n && lo[j] < 8);
+        if (!a.length) continue;
+        lo[k] = a.reduce((s, j) => s + lo[j], 0) / a.length;
+        hi[k] = a.reduce((s, j) => s + hi[j], 0) / a.length;
+      }
+  for (let it = 0; it < 3; it++) {
+    const l = lo.slice();
+    const h = hi.slice();
+    for (let k = 1; k < n - 1; k++) {
+      lo[k] = (l[k - 1] + 2 * l[k] + l[k + 1]) / 4;
+      hi[k] = (h[k - 1] + 2 * h[k] + h[k + 1]) / 4;
+    }
+  }
+  // The outline: heel to toe up the outer side, back down the inner one; round at both ends.
+  const cap = (k) => {
+    const d = Math.min(zAt(k) - z0, z1 - zAt(k));
+    return Math.sqrt(clamp(1 - (1 - clamp(d / 0.03, 0, 1)) ** 2, 0, 1));
+  };
+  const out = [];
+  const add = (k, s) => {
+    const c = (lo[k] + hi[k]) / 2;
+    out.push([c + s * ((hi[k] - lo[k]) / 2) * lerp(0.35, 1, cap(k)), zAt(k)]);
+  };
+  for (let k = 0; k < n; k++) add(k, 1);
+  for (let k = n - 1; k >= 0; k--) add(k, -1);
+  const m = out.length;
+  const nor = out.map((_, i) => {
+    const a = out[(i + m - 1) % m];
+    const b = out[(i + 1) % m];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
+  });
+  const heelEnd = F[2] + 0.02;
+  const bottom = (z) => {
+    const arch = S.heel * sstep(heelEnd - 0.002, heelEnd + 0.006, z) * (1 - sstep(heelEnd + 0.035, T[2] - 0.035, z));
+    return -0.002 + arch + 0.009 * sstep(z1 - 0.055, z1 + 0.01, z);
+  };
+  const w = S.welt + 0.0015;
+  // [how far out, height (0 bottom .. 1 top), normal out, normal up]
+  const prof = [[w - 0.004, 0, 0.3, -1], [w - 0.0015, 0.08, 1, -0.3], [w, 0.5, 1, 0], [w, 0.86, 1, 0.2], [w - 0.0014, 1, 0.4, 1], [-0.006, 1.02, 0, 1]];
+  const mb = new MeshBuilder();
+  const top = S.sole;
+  const skin = (z) => {
+    const t = sstep(T[2] - 0.025, T[2] + 0.025, z);
+    return { si: [side > 0 ? B.footL : B.footR, side > 0 ? B.toeL : B.toeR, 0, 0], sw: [1 - t, t, 0, 0] };
+  };
+  const rings = out.map(([x, z], i) => {
+    const b = bottom(z);
+    const [nx, nz] = nor[i];
+    return prof.map(([o, h, no, nu]) =>
+      mb.v([x + nx * o, lerp(b, top + 0.006 * sstep(z1 - 0.05, z1, z), h), z + nz * o], [nx * no, nu, nz * no], h > 0.8 ? S.weltCol(col) : col, [0.88, 0, 0, 0], skin(z)),
+    );
+  });
+  for (let i = 0; i < m; i++) {
+    const a = rings[i];
+    const b = rings[(i + 1) % m];
+    const [nx, nz] = nor[i];
+    for (let j = 0; j < prof.length - 1; j++) mb.quad(a[j], b[j], b[j + 1], a[j + 1], [nx * prof[j][2] + 1e-6, prof[j][3] + prof[j + 1][3], nz * prof[j][2]]);
+  }
+  // Underneath: straight across from the outer to the inner side.
+  const under = out.map(([x, z], i) => mb.v([x + nor[i][0] * (w - 0.004), bottom(z), z + nor[i][1] * (w - 0.004)], [0, -1, 0], scale3(col, 0.7), [0.95, 0, 0, 0], skin(z)));
+  for (let k = 0; k < n - 1; k++) mb.quad(under[k], under[k + 1], under[m - 2 - k], under[m - 1 - k], [0, -1, 0]);
+  // And across the top: a coarse shoe may leave a gap at its tip.
+  for (let k = 0; k < n - 1; k++) mb.quad(rings[k][5], rings[k + 1][5], rings[m - 2 - k][5], rings[m - 1 - k][5], [0, 1, 0]);
+  C.add(mb.chunk());
 }
 
 function sandals(C) {

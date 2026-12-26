@@ -26,7 +26,7 @@ const pm = new THREE.PMREMGenerator(renderer);
 const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.add(new THREE.HemisphereLight(0xbfd8ff, 0x6b5a48, 0.9));
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
-sun.position.set(2.5, 4, 3);
+sun.position.set(...(q.get("sun") || "2.5,4,3").split(",").map(Number)); // sun=x,y,z
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = sun.shadow.camera.bottom = -1.5;
@@ -83,6 +83,10 @@ const views = {
   bust: [[0.35, 1.62, 1.35], [0, 1.52, 0.0], 30],
   faceside: [[0.5, 1.7, 0.42], [0, 1.67, 0.03], 30],
   feet: [[0.4, 0.35, 1.1], [0, 0.1, 0.05], 34],
+  shoe: [[0.25, 0.3, 0.55], [0.1, 0.07, 0.08], 26],
+  shoeside: [[0.7, 0.12, 0.1], [0.1, 0.08, 0.06], 26],
+  chest: [[0.25, 1.42, 1.0], [0, 1.33, 0], 26],
+  trap: [[-0.3, 1.62, 0.6], [-0.1, 1.47, 0], 22],
   hands: [[0.9, 1.0, 0.7], [0.2, 0.9, 0], 30],
 };
 const [p, t, fov] = views[q.get('view') || 'front'];

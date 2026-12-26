@@ -487,6 +487,37 @@ vec3 clothBump(vec3 n, float face) {
   vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
   return normalize(abs(det) * n - g);
 }
+// Shoe leather: p.x across from the middle line, p.y along (0.17 at the toe, falling up the instep).
+vec3 shoeColor(vec3 c, vec2 p, float laces) {
+  float ax = abs(p.x);
+  float grain = texture2D(uWrinkle, p * 7.0).g;
+  c *= 0.8 + 0.34 * grain;
+  // Polished over the toe, dull and dark in the creases behind it.
+  c *= 1.0 + 0.22 * smoothstep(0.1, 0.15, p.y) - 0.12 * smoothstep(0.025, 0.0, abs(p.y - 0.075));
+  float cap = p.y - 0.112 + ax * ax * 9.0;
+  float side = p.y - 0.032 - (ax - 0.02) * 0.35;
+  float dark = max(ncLine(cap, 0.0014), ncLine(side, 0.0016) * step(0.018, ax));
+  float st = max(ncLine(cap + 0.0032, 0.0008), ncLine(cap + 0.006, 0.0008));
+  st = max(st, max(ncLine(side + 0.0034, 0.0008), ncLine(side + 0.0062, 0.0008)) * step(0.022, ax));
+  c *= 1.0 - 0.6 * clamp(dark, 0.0, 1.0);
+  c = mix(c, c * 1.9 + 0.02, clamp(st, 0.0, 1.0) * step(0.3, fract((p.x - p.y) * 260.0)) * 0.6);
+  if (laces > 0.5 && p.y < 0.05) {
+    vec3 base = c;
+    float on = smoothstep(0.05, 0.046, p.y);
+    c *= 1.0 - 0.55 * on * smoothstep(0.011, 0.009, ax); // the tongue, in shadow between the flaps
+    c *= 1.0 - 0.5 * on * ncLine(ax - 0.0105, 0.0016);
+    float k = p.y / 0.0145;
+    float a = abs(fract(k + p.x * 32.0) - 0.5), b = abs(fract(k - p.x * 32.0) - 0.5);
+    float lw = smoothstep(0.0185, 0.0165, ax) * on;
+    float lc = max(smoothstep(0.13, 0.08, a), smoothstep(0.13, 0.08, b)) * lw;
+    vec3 lace = dot(base, vec3(0.33)) > 0.3 ? base * 0.86 : base * 1.5 + 0.03;
+    c = mix(c, lace * (0.65 + 0.5 * smoothstep(0.12, 0.0, min(a, b))), lc);
+    float eye = length(vec2(ax - 0.0175, (fract(k + 0.06) - 0.5) * 0.0145));
+    c = mix(c, vec3(0.33, 0.27, 0.17), smoothstep(0.0028, 0.0021, eye) * on);
+    c = mix(c, vec3(0.02), smoothstep(0.0013, 0.0008, eye) * on);
+  }
+  return c;
+}
 // Tailored cloth: pattern coordinates in metres (trunk 0 at the front, sleeves around 10, legs around 20).
 vec3 tailorColor(vec3 c) {
   float m = floor(vPat.w + 0.5);
@@ -495,6 +526,7 @@ vec3 tailorColor(vec3 c) {
   float seam = m - plk * 4.0;
   float id = floor(vPat.z - 9.5);
   vec2 p = vPat.xy;
+  if (id > 8.5) return gl_FrontFacing ? shoeColor(c, p, 10.0 - id) : c * 0.3;
   float grain = texture2D(uWrinkle, p * 5.0).b;
   float ew = fwidth(vEdge);
   float close = 1.0 - smoothstep(0.0008, 0.003, max(ew, fwidth(p.y)));
@@ -504,7 +536,8 @@ vec3 tailorColor(vec3 c) {
   else if (id == 4.0) {
     // Denim: white weft showing through the twill.
     float k = (p.x + p.y) * 2600.0;
-    c = mix(c, vec3(0.3, 0.34, 0.4), 0.05 + 0.13 * grain * grain);
+    float slub = texture2D(uWrinkle, p * vec2(23.0, 7.0)).b;
+    c = mix(c, vec3(0.3, 0.34, 0.4), 0.035 + 0.07 * slub * slub + 0.035 * grain * grain);
     c *= 0.93 + 0.07 * sin(k) * ncFine(k);
   }
   else if (id == 6.0) c *= 0.88 + 0.24 * grain;
@@ -567,15 +600,6 @@ vec3 clothColor(vec3 c) {
   else if (id == 2.0) c = ncFloral(p, c);
   else if (id == 3.0) { float k = p.x * 1300.0; c *= 0.94 + 0.06 * sin(k) * ncFine(k); }
   else if (id == 4.0) { float k = (p.x + p.y) * 2600.0; c *= 0.95 + 0.05 * sin(k) * ncFine(k); }
-  else if (id == 5.0) {
-    // Laces across the instep, with eyelets either side.
-    float bar = 1.0 - smoothstep(0.22, 0.3, abs(fract(p.y * 70.0) - 0.5));
-    float lw = 1.0 - smoothstep(0.013, 0.016, abs(p.x));
-    float eyelet = (1.0 - smoothstep(0.002, 0.003, length(vec2(abs(p.x) - 0.016, (fract(p.y * 70.0) - 0.5) / 70.0))));
-    vec3 lace = dot(c, vec3(0.33)) > 0.4 ? c * 0.9 : c * 0.35;
-    c = mix(c * 0.88, lace, bar * lw);
-    c = mix(c, vec3(0.16, 0.15, 0.14), eyelet * 0.8);
-  }
   // Folds and wear from the baked detail (R: 0.5 neutral).
   c *= mix(1.0, det.r * 2.0, vGar.w);
   // Seams: trouser seams (G) or top seams (B); jeans get gold thread.
