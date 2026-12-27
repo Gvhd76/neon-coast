@@ -141,7 +141,7 @@ export function carDetails(K, D, S, C, body, caster) {
     for (const ax of ['l', 'x']) decal(body, caster, ax, rect(S.zr + 0.02, D.axles[1] - S.Ra - 0.02, cutR - w, cutR + w), 8, 1, seam, 0.005, low);
   }
   if (!D.bar) {
-    const x0 = D.grille && cutF < D.grille.y1 + 0.03 && cutF > D.grille.y0 - 0.03 ? D.grille.w + 0.04 : 0.02;
+    const x0 = D.cutX ?? (D.grille && cutF < D.grille.y1 + 0.03 && cutF > D.grille.y0 - 0.03 ? D.grille.w + 0.04 : 0.02);
     for (const sd of [1, -1]) decal(body, caster, 'f', rect(sd * x0, sd * D.W * 0.46, cutF - w, cutF + w), 10, 1, seam, 0.005, low);
     for (const ax of ['l', 'x']) decal(body, caster, ax, rect(D.axles[0] + S.Ra + 0.02, S.zf - 0.02, cutF - w, cutF + w), 8, 1, seam, 0.005, low);
   }
@@ -210,7 +210,7 @@ export function carDetails(K, D, S, C, body, caster) {
     body.cyl([0, y, h.p[2] + f * 0.013], r * 0.74, 0.008, 'z', col('#20242b'), 14);
     body.box([0, y, h.p[2] + f * 0.017], [r * 0.95, r * 0.26, 0.006], chrome, [0, 0, 0.5]);
   };
-  if (D.grille && !has('police')) disc('f', D.badgeF ?? (D.grille.y0 + D.grille.y1) / 2, 0.034);
+  if ((D.grille || D.badgeF) && !has('police')) disc('f', D.badgeF ?? (D.grille.y0 + D.grille.y1) / 2, 0.034);
   const by = boot || D.bed !== undefined ? Math.min(ty + T.ry * 0.7, S.topLine(S.zr + 0.1) - 0.1) : ty + T.ry * 0.5;
   if (!classic && !has('suv') && !has('van') && D.bed === undefined && Math.abs(by - (D.plateR || 0)) > 0.11) disc('r', by, 0.03);
   const word = (x0, y, n) => {

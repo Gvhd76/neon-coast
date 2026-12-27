@@ -3,6 +3,7 @@ import { col } from '../world/MeshBuilder.js';
 import { fitSeat, seatExtent, seatPose, SIT_HIP_Y } from '../entities/SeatPose.js';
 import { SURF, buildFurniture, buildRoom, doorCard, openBody, openWindow, planCabin, TRIMS, useGeo } from './Cabin.js';
 import { bead, classicParts, lever, line, pod, roundLamp } from './Classic.js';
+import { mouths, shapedHead, shapedTail } from './Faces.js';
 import { fineParts } from './FineParts.js';
 import { LENS_SURF, carDetails, headLamp, loadBed, postLamps, tailLamp } from './CarDetails.js';
 
@@ -40,7 +41,7 @@ const DEFS = {
     head: [[0.56, 0.655, 2.17]], tail: [[0.56, 0.74, -2.19]],
     lamp: { rx: 0.2, ry: 0.052, n: 9 }, tlamp: { rx: 0.2, ry: 0.07, n: 9, bar: true }, tailPanel: [0.79, 0.655, 0.825],
     grille: { w: 0.35, y0: 0.61, y1: 0.7, n: 9, frame: TRIM, slats: 'h', count: 2 }, plateF: null, plateR: 0.54,
-    bar: { y: 0.45, h: 0.15, out: 0.055, wrap: 0.42, color: PLASTIC, strip: true, plate: true }, barR: { y: 0.45, h: 0.15, out: 0.055, wrap: 0.42, color: PLASTIC, strip: true },
+    bar: { y: 0.45, h: 0.17, out: 0.055, wrap: 0.42, color: 'paint', strip: true, plate: true }, barR: { y: 0.45, h: 0.17, out: 0.055, wrap: 0.42, color: 'paint', strip: true }, fog: [0.52, 0.3],
     rocker: { rows: 0.1, color: TRIM }, strip: { y: 0.6, h: 0.05, color: '#17181b' },
     exhaust: [[-0.5, 0.05]], wheels: 'steel',
     handle: '#1a1b1e', extras: null,
@@ -49,15 +50,19 @@ const DEFS = {
   // body-coloured bumpers and tall corner tail lamps.
   rakhsh: {
     L: 4.5, W: 1.73, wheelR: 0.32, wheelW: 0.21, axles: [1.32, -1.36], track: 0.735,
-    top: [[-2.25, 0.88], [-2.13, 1.0], [-1.45, 1.01], [0.95, 0.92], [1.6, 0.87], [2.13, 0.75], [2.25, 0.52]],
-    sill: 0.23, archGap: 0.05, tumble: 0.11, tuck: 0.08, crown: 0.035, flare: 0.03, noseTuck: 0.09, tailTuck: 0.06, square: 3.4, cornerF: 0.4, cornerR: 0.32, lipF: 0.03,
+    top: [[-2.25, 0.88], [-2.13, 1.0], [-1.45, 1.01], [0.95, 0.92], [1.6, 0.875], [2.17, 0.78], [2.25, 0.6]],
+    sill: 0.23, archGap: 0.05, tumble: 0.11, tuck: 0.08, crown: 0.035, flare: 0.03, noseTuck: 0.06, tailTuck: 0.06, square: 3.6, cornerF: 0.34, cornerR: 0.3, lipF: 0.02,
     cabin: [[-1.45, 0.99], [-0.76, 1.44], [0.3, 1.46], [1.02, 0.9]], cabinW: 0.79, cabinTaper: 0.16, cpillar: -1.08, quarter: -0.9,
     door: [-0.3, 0.95, 0.36, 0.92], seat: [0.34, -0.05, -0.08], rearDoor: -1.2,
-    head: [[0.55, 0.67, 2.2]], tail: [[0.66, 0.8, -2.23]],
-    lamp: { rx: 0.225, ry: 0.07, n: 4.5, slant: 0.12 }, tlamp: { rx: 0.11, ry: 0.15, n: 4.5 },
-    grille: { w: 0.26, y0: 0.6, y1: 0.72, n: 5, frame: CHROME, slats: 'v', count: 7 }, plateF: null, plateR: 0.72, fog: [0.56, 0.3],
-    bar: { y: 0.42, h: 0.2, out: 0.035, wrap: 0.5, color: 'paint', strip: true, plate: true }, barR: { y: 0.45, h: 0.2, out: 0.035, wrap: 0.5, color: 'paint', strip: true },
-    rocker: { rows: 0.1, color: TRIM }, strip: { y: 0.58, h: 0.045, color: 'paint' },
+    head: [[0.57, 0.71, 2.2]], tail: [[0.65, 0.79, -2.23]],
+    lamp: { rx: 0.23, ry: 0.1, n: 4.5, soft: 0.035, shape: [[0.335, 0.65], [0.38, 0.745], [0.55, 0.785], [0.72, 0.81], [0.812, 0.795], [0.795, 0.71], [0.69, 0.66], [0.5, 0.63]], tone: '#5b646e', bulbs: [[0.465, 0.69, 0.04], [0.6, 0.715, 0.05]], blink: [[0.725, 0.7], [0.768, 0.715], [0.78, 0.775], [0.75, 0.79], [0.715, 0.765]] },
+    tlamp: { rx: 0.17, ry: 0.13, n: 4.5, soft: 0.035, shape: [[0.47, 0.885], [0.745, 0.905], [0.782, 0.8], [0.772, 0.66], [0.61, 0.65], [0.5, 0.75]], zones: [[[[0.51, 0.825], [0.757, 0.833], [0.765, 0.785], [0.52, 0.775]], 'clear'], [[[0.61, 0.725], [0.762, 0.735], [0.755, 0.68], [0.625, 0.67]], 'amber']], at: [0.66, 0.865] },
+    grille: null, badgeF: 0.69, mouths: [
+      { shape: [[-0.28, 0.755], [0.28, 0.755], [0.31, 0.72], [0.22, 0.61], [-0.22, 0.61], [-0.31, 0.72]], round: 0.025, bars: 4, bar: '#8d939a', frame: CHROME, edge: 0.012 },
+      { shape: [[-0.5, 0.365], [0.5, 0.365], [0.46, 0.265], [-0.46, 0.265]], round: 0.03, bars: 2 },
+    ],
+    plateF: 0.47, plateR: 0.74, cutF: 0.585, cutX: 0, cutR: 0.6, fog: [0.635, 0.32], guards: [0.36, 0.76, 0.5, 0.036],
+    rocker: { rows: 0.1, color: TRIM }, strip: { y: 0.5, h: 0.045, color: '#1c1d20' },
     exhaust: [[-0.5, 0.05]],
     extras: 'samand',
   },
@@ -247,6 +252,67 @@ DEFS.taxi = {
   rocker: { rows: 0.1, color: TRIM }, strip: { y: 0.66, h: 0.09, color: '#177a4b' },
   exhaust: [[-0.5, 0.05]], wheels: 'steel',
   handle: '#1a1b1e', extras: 'taxi',
+};
+
+// ۲۰۶: a small five-door hatchback of the 1380s: a round, sloping nose with long cat's-eye lamps that
+// climb onto the wings, a narrow slot of a grille, strong wheel arches and lamps high on the tail.
+DEFS.c206 = {
+  L: 3.84, W: 1.66, wheelR: 0.298, wheelW: 0.19, axles: [1.13, -1.31], track: 0.705,
+  top: [[-1.92, 0.86], [-1.84, 0.945], [0.95, 0.935], [1.5, 0.84], [1.82, 0.7], [1.92, 0.47]],
+  sill: 0.2, archGap: 0.045, tumble: 0.055, tuck: 0.09, crown: 0.045, flare: 0.045, noseTuck: 0.07, tailTuck: 0.05, square: 2.7, cornerF: 0.52, cornerR: 0.3, lipF: 0.02, lipR: 0.04,
+  cabin: [[-1.8, 0.93], [-1.36, 1.38], [0.06, 1.41], [1.02, 0.93]], cabinW: 0.8, cabinTaper: 0.17, cpillar: -1.2, fall: 0.07, bow: 0.05, arch: 0.02,
+  door: [-0.34, 0.77, 0.32, 0.9], seat: [0.33, -0.02, -0.1], rearDoor: -1.02,
+  head: [[0.58, 0.69, 1.86]], tail: [[0.665, 0.78, -1.9]],
+  lamp: { rx: 0.2, ry: 0.1, n: 3, soft: 0.045, shape: [[0.34, 0.575], [0.47, 0.565], [0.63, 0.6], [0.745, 0.675], [0.775, 0.76], [0.735, 0.8], [0.61, 0.765], [0.46, 0.685]], bulbs: [[0.505, 0.632, 0.046], [0.635, 0.69, 0.05]], blink: [[0.7, 0.71], [0.748, 0.72], [0.757, 0.765], [0.728, 0.782], [0.69, 0.76]] },
+  tlamp: { rx: 0.1, ry: 0.13, n: 3, soft: 0.04, shape: [[0.58, 0.885], [0.76, 0.895], [0.785, 0.79], [0.765, 0.67], [0.69, 0.645], [0.61, 0.72]], zones: [[[[0.625, 0.795], [0.755, 0.795], [0.752, 0.74], [0.64, 0.74]], 'clear'], [[[0.655, 0.728], [0.745, 0.728], [0.735, 0.69], [0.685, 0.68]], 'amber']], at: [0.68, 0.845] },
+  grille: null, badgeF: 0.655,
+  mouths: [
+    { shape: [[-0.3, 0.578], [-0.25, 0.545], [0.25, 0.545], [0.3, 0.578], [0.24, 0.6], [-0.24, 0.6]], round: 0.018 },
+    { shape: [[-0.44, 0.335], [-0.48, 0.29], [-0.4, 0.245], [0.4, 0.245], [0.48, 0.29], [0.44, 0.335]], bars: 2 },
+  ],
+  plateF: 0.44, plateR: 0.46, cutF: 0.572, cutX: 0.32, cutR: 0.6, guards: [0.36, 0.74, 0.475, 0.036],
+  strip: { y: 0.475, h: 0.05, color: '#1c1d20' }, rocker: { rows: 0.1, color: TRIM },
+  exhaust: [[-0.42, 0.04]], extras: 'hot',
+};
+
+// ۲۰۷: the same family ten years on: a longer nose with one great mouth, lamps drawn far back over
+// the wings, everything in the colour of the body, dark tail lamps and a lip over the rear window.
+DEFS.c207 = {
+  ...DEFS.c206,
+  L: 3.9, wheelR: 0.305, wheelW: 0.205, archGap: 0.04,
+  top: [[-1.92, 0.86], [-1.84, 0.945], [0.95, 0.935], [1.55, 0.85], [1.88, 0.715], [1.98, 0.47]],
+  axles: [1.13, -1.31], cornerF: 0.58, flare: 0.045,
+  head: [[0.58, 0.72, 1.86]],
+  lamp: { rx: 0.2, ry: 0.11, n: 3, soft: 0.03, tone: '#4d565f', shape: [[0.385, 0.6], [0.52, 0.585], [0.66, 0.63], [0.755, 0.72], [0.795, 0.835], [0.755, 0.86], [0.6, 0.785], [0.44, 0.69]], bulbs: [[0.52, 0.645, 0.042], [0.645, 0.705, 0.052]], blinkTone: 'clear', blink: [[0.715, 0.755], [0.755, 0.765], [0.775, 0.825], [0.75, 0.838], [0.7, 0.8]] },
+  tlamp: { ...DEFS.c206.tlamp, zones: [[[[0.625, 0.8], [0.758, 0.8], [0.755, 0.765], [0.635, 0.765]], 'clear'], [[[0.64, 0.75], [0.752, 0.75], [0.735, 0.69], [0.685, 0.675]], 'smoke']] },
+  badgeF: 0.665,
+  mouths: [
+    { shape: [[-0.4, 0.5], [0.4, 0.5], [0.52, 0.36], [0.47, 0.245], [-0.47, 0.245], [-0.52, 0.36]], round: 0.05, bars: 5, frame: '#17191c', edge: 0.013 },
+    { shape: [[-0.2, 0.585], [0.2, 0.585], [0.17, 0.565], [-0.17, 0.565]], round: 0.008 },
+  ],
+  plateF: 0.44, cutF: 0.545, cutX: 0, guards: null, fog: [0.63, 0.32],
+  strip: null, rocker: { rows: 0.1, color: 'paint' }, extras: ['hot', 'lip'],
+};
+
+// پراید ۱۳۱: the little saloon everyone has driven: short bonnet, short boot, narrow and upright, with
+// larger lamps than the old hatchback, bumpers in its own colour and a chromed slot of a grille.
+DEFS.c131 = {
+  L: 3.94, W: 1.61, wheelR: 0.284, wheelW: 0.17, axles: [1.19, -1.16], track: 0.68,
+  top: [[-1.97, 0.86], [-1.89, 0.955], [-1.16, 0.965], [0.96, 0.915], [1.62, 0.845], [1.91, 0.765], [1.97, 0.6]],
+  sill: 0.22, archGap: 0.045, tumble: 0.08, tuck: 0.06, crown: 0.028, flare: 0.018, noseTuck: 0.06, tailTuck: 0.04, square: 3.4, cornerF: 0.34, cornerR: 0.24, lipF: 0.02, lipR: 0.03,
+  cabin: [[-1.26, 0.95], [-0.86, 1.4], [0.14, 1.43], [0.94, 0.9]], cabinW: 0.765, cabinTaper: 0.12, cpillar: -1.03, quarter: -0.84, bow: 0.04, arch: 0.012,
+  door: [-0.3, 0.8, 0.32, 0.88], seat: [0.31, -0.02, -0.08], rearDoor: -1.06,
+  head: [[0.57, 0.69, 1.93]], tail: [[0.63, 0.76, -1.95]],
+  lamp: { rx: 0.19, ry: 0.085, n: 5, soft: 0.035, shape: [[0.37, 0.63], [0.375, 0.75], [0.54, 0.772], [0.7, 0.768], [0.755, 0.72], [0.735, 0.635], [0.58, 0.605]], bulbs: [[0.455, 0.692, 0.045], [0.575, 0.692, 0.055]], blink: [[0.675, 0.642], [0.722, 0.652], [0.738, 0.715], [0.705, 0.748], [0.67, 0.752]] },
+  tlamp: { rx: 0.125, ry: 0.115, n: 5, soft: 0.03, shape: [[0.5, 0.865], [0.735, 0.875], [0.757, 0.76], [0.74, 0.64], [0.53, 0.64]], zones: [[[[0.525, 0.855], [0.72, 0.86], [0.728, 0.815], [0.52, 0.81]], 'amber'], [[[0.535, 0.72], [0.735, 0.72], [0.73, 0.68], [0.54, 0.68]], 'clear']], at: [0.63, 0.765] },
+  grille: null, badgeF: 0.7,
+  mouths: [
+    { shape: [[-0.32, 0.742], [0.32, 0.742], [0.325, 0.69], [0.29, 0.652], [-0.29, 0.652], [-0.325, 0.69]], round: 0.02, bars: 2, bar: CHROME, frame: CHROME, edge: 0.009 },
+    { shape: [[-0.42, 0.355], [0.42, 0.355], [0.38, 0.265], [-0.38, 0.265]], bars: 2 },
+  ],
+  plateF: 0.46, plateR: 0.71, cutF: 0.58, cutX: 0, cutR: 0.6, fog: [0.58, 0.315], guards: [0.36, 0.72, 0.5, 0.034],
+  strip: { y: 0.5, h: 0.045, color: '#1c1d20' }, rocker: { rows: 0.1, color: TRIM },
+  exhaust: [[-0.45, 0.03]], wheels: 'steel', extras: null,
 };
 
 export const MODEL_DEFS = DEFS;
@@ -868,7 +934,7 @@ function cabinLoft(S, lod, out, caster, inner = null) {
     const fr = Math.min(1, Math.max(0, (z - zFR) / (zFB - zFR)));
     return Math.max(0.05, Math.min(D.cabinW * (1 - 0.07 * fr), S.shoulderX(z) - S.rsAt(z) * 0.42 - 0.015));
   };
-  const outline = rounded([[zRB, base(zRB)], [zRR, roofY + 0.03], [zFR, roofY + 0.03], [zFB, base(zFB)]], 0.13);
+  const outline = rounded([[zRB, base(zRB)], [zRR, roofY + 0.03 - (D.fall || 0)], [zFR, roofY + 0.03], [zFB, base(zFB)]], 0.13);
   // Curved glass: towards the middle the screens stand further out, and the roof is a shallow arch.
   const bowed = lod === 0 ? D.bow || 0 : 0;
   const bow = (z, x) => {
@@ -982,7 +1048,7 @@ let CLEAR_C = null;
 
 function lowerZoneFn(D, S) {
   const bump = D.bumper ? col(D.bumper.color) : null;
-  const rock = D.rocker ? col(D.rocker.color) : null;
+  const rock = D.rocker ? tint(D.rocker.color) : null;
   const white = col(WHITE);
   const bedC = col(PLASTIC);
   const zfA = D.axles[0] + S.Ra - 1e-3;
@@ -1041,7 +1107,8 @@ function buildModel(model, lod, D = DEFS[model]) {
   // Lamps: dark housing on the body, lens in the lights mesh, brake overlay.
   // Polar decals need radial rings so their flat facets follow the curved nose / tail.
   const lampRes = near ? [20, 4] : [8, 2];
-  for (const [x, y] of D.head) {
+  if (D.lamp.shape) shapedHead(KIT, D, body, lights, caster, near);
+  else for (const [x, y] of D.head) {
     const P = D.lamp;
     if (P.round || P.square) {
       lampUnits(D, P, x, y, body, lights, caster, near);
@@ -1059,7 +1126,8 @@ function buildModel(model, lod, D = DEFS[model]) {
     }
   }
   if (D.tailPanel) decal(body, caster, 'r', rect(-D.tailPanel[0], D.tailPanel[0], D.tailPanel[1], D.tailPanel[2]), near ? 24 : 4, near ? 5 : 1, col('#1b1c20'), 0.004);
-  if (D.box?.kind === 'smooth') postLamps(KIT, D, S, body, lights, brake, near);
+  if (D.tlamp.shape) shapedTail(KIT, D, body, lights, brake, caster, near);
+  else if (D.box?.kind === 'smooth') postLamps(KIT, D, S, body, lights, brake, near);
   else for (const [x, y] of D.tail) {
     const P = D.tlamp;
     for (const sd of [1, -1]) {
@@ -1099,8 +1167,9 @@ function buildModel(model, lod, D = DEFS[model]) {
       }
     }
   }
+  mouths(KIT, D, body, caster, near);
   for (const [end, b] of [['f', D.bar], ['r', D.barR]]) if (b) bumperBar(D, S, body, end, b, near);
-  if (near && D.plateF) plate(body, caster, 'f', D.plateF);
+  if (near && D.plateF) plate(body, caster, 'f', D.plateF, S);
   if (near && D.plateR) plate(body, caster, 'r', D.plateR);
   if (!near) {
     if (D.plateF) decal(body, caster, 'f', rect(-0.26, 0.26, D.plateF - 0.06, D.plateF + 0.06), 1, 1, col('#e8e8e8'), 0.007);
@@ -1139,6 +1208,15 @@ function buildModel(model, lod, D = DEFS[model]) {
   // What moves with the driver's door besides its panel: the mirror, the strip under the window.
   const sill = near && C ? new Geo() : null;
   mirrors(D, S, C, body, near, sill);
+  if (D.guards && near) {
+    // Black guards let into the painted bumpers (on the sides the rubbing strip goes on).
+    const [x0, x1, y, h] = D.guards;
+    const guard = (ax, a, b) => {
+      if (D.fine) bead(body, caster, ax, line([a, y], [b, y], 14), h / 2, 0.012, tint('#1c1d20'), { segs: 6 });
+      else decal(body, caster, ax, rect(a, b, y - h / 2, y + h / 2), 10, 1, tint('#1c1d20'), 0.009, { only: 'lower' });
+    };
+    for (const sd of [1, -1]) for (const ax of ['f', 'r']) guard(ax, sd * x0, sd * x1);
+  }
   if (D.strip && near && !moulded(D)) {
     // Rubbing strip along the sides (the front doors carry their own length of it).
     const st = D.strip;
@@ -1377,7 +1455,7 @@ function bumperBar(D, S, body, end, b, near) {
 }
 const NO_CAST = { add() {} };
 /** The drawing tools handed to CarDetails.js. */
-const KIT = { decal, blob, rect, sideX, PAINT, paintF, CHROME };
+const KIT = { decal, blob, rect, sideX, PAINT, paintF, CHROME, tint };
 
 /** Headlamps as units standing out of the grille: round with a chrome bezel, or square. */
 function lampUnits(D, P, x, y, body, lights, caster, near) {
@@ -1412,7 +1490,7 @@ const LENS = new THREE.SphereGeometry(1, 16, 8);
 const LENS_FAR = new THREE.SphereGeometry(1, 8, 4);
 
 /** A flat number plate screwed to the nose or tail at height y, clear of the curved panel. */
-function plate(body, caster, ax, y) {
+function plate(body, caster, ax, y, S = null) {
   const f = ax === 'f' ? 1 : -1;
   let z = -Infinity;
   for (const x of [-0.16, 0, 0.16]) {
@@ -1420,6 +1498,11 @@ function plate(body, caster, ax, y) {
       const h = caster.cast(caster.candidates(ax, x - 0.02, x + 0.02, y + dy - 0.02, y + dy + 0.02, 'lower'), ax, x, y + dy);
       if (h) z = Math.max(z, h.p[2] * f);
     }
+  }
+  // (The same place on the plain and on the finely modelled nose, whose middle stands further out.)
+  if (S) for (const dy of [-0.05, 0, 0.05]) {
+    const ua = (y + dy - S.bot(S.zf)) / Math.max(0.05, S.topLine(S.zf) - S.rsAt(S.zf) - S.bot(S.zf));
+    if (ua > 0 && ua < 1) z = Math.max(z, S.zf + S.zShift(S.zf, ua));
   }
   if (Number.isFinite(z)) plateAt(body, y, z * f, f);
 }
@@ -1727,6 +1810,16 @@ function extrasOne(ex, D, S, C, body, lights, caster, near, roofY) {
       body.box([0, ty + 0.03, S.zr - 0.015], [0.16, 0.03, 0.025], chrome);
       decal(body, caster, 'r', quadMap([-0.02, 0.98], [0.34, 1.2], [0.35, 1.215], [-0.01, 0.995]), 4, 1, col('#0d0e10'), 0.012, { glass: true });
     }
+  } else if (ex === 'hot') {
+    // Round-tailed hatchback: a wiper on the tailgate glass and a ridge down the bonnet.
+    if (near) decal(body, caster, 'r', quadMap([-0.02, 1.0], [0.32, 1.13], [0.325, 1.145], [-0.015, 1.018]), 6, 1, col('#0d0e10'), 0.012, { glass: true });
+  } else if (ex === 'lip') {
+    // The lip that carries the roof on over the rear window.
+    const z = C.zRR - 0.02;
+    const w = C.wbAt(z) * (1 - D.cabinTaper);
+    const y = roofY + 0.016;
+    if (near && D.fine) pod(body, [0, y - 0.005, z - 0.06], [w * 1.84, 0.034, 0.2], PAINT, 4, [0.1, 0, 0]);
+    else body.box([0, y - 0.005, z - 0.06], [w * 1.8, 0.03, 0.18], PAINT, [0.1, 0, 0]);
   } else if (ex === 'coupe') {
     // Ducktail lip on the deck, lower air intake and a thin chrome window line.
     const zs = S.zr + 0.16;

@@ -17,9 +17,9 @@ export default {
   start: [-388, 471],
   giver: 'nasrin',
   brief: [
-    ['nasrin', 'ماشینم رخش سفیده. دفتر دوم شاپور تو صندوقشه، حتما برای همون بردنش.'],
+    ['nasrin', 'ماشینم سورن سفیده. دفتر دوم شاپور تو صندوقشه، حتما برای همون بردنش.'],
     ['nasrin', 'کاوه، پسر دکه‌دار، دیده کدوم طرف رفته. از اون شروع کن.'],
-    ['nasrin', 'کلید یدک رو بگیر. این پونه رو هم فعلا قرض کردم.'],
+    ['nasrin', 'کلید یدک رو بگیر. این پراید رو هم فعلا قرض کردم.'],
   ],
   ride: { model: 'nasim', at: [-396, 475], color: '#8c2f39' },
 
@@ -37,11 +37,11 @@ export default {
   starText: { fa: 'سلامت ماشین', en: 'Car condition' },
 
   stages: [
-    { do: 'board', goal: { fa: 'سوار پونه شو', en: 'Get in the borrowed car' } },
+    { do: 'board', goal: { fa: 'سوار پراید شو', en: 'Get in the borrowed car' } },
     {
       do: 'meet', save: true, at: [-372, 176], who: 'kaveh', street: 'jomhuri',
       goal: { fa: 'با کاوه در {place} حرف بزن', en: 'Talk to the boy at {place}' },
-      say: [['kaveh', 'رخش سفید؟ آره دیدمش! دیشب رفت طرف یافت‌آباد، در تعمیرگاه اوس اکبر.']],
+      say: [['kaveh', 'سورن سفید؟ آره دیدمش! دیشب رفت طرف یافت‌آباد، در تعمیرگاه اوس اکبر.']],
     },
     {
       do: 'meet', save: true, at: [-900, 334], who: 'akbar', place: 'yaftabad',
@@ -51,12 +51,12 @@ export default {
     {
       do: 'meet', save: true, at: [-383, -40], who: 'rad', street: 'valiasr',
       goal: { fa: 'سروان راد در {place} منتظر است', en: 'The captain is waiting at {place}' },
-      say: [['rad', 'یه رخش آبی رفته پارکینگ طبقاتی مرکز، طبقه‌ی بالا. من رسمی نمی‌تونم برم تو.'], ['rad', 'بی‌سروصدا برش دار. دزدگیر ماشین‌های دیگه رو هم در نیار.']],
+      say: [['rad', 'یه سورن آبی رفته پارکینگ طبقاتی مرکز، طبقه‌ی بالا. من رسمی نمی‌تونم برم تو.'], ['rad', 'بی‌سروصدا برش دار. دزدگیر ماشین‌های دیگه رو هم در نیار.']],
     },
     {
       do: 'search', save: true, place: 'parking',
       goal: { fa: 'ماشین را در {place} پیدا کن', en: 'Find the car in {place}' },
-      clue: { fa: 'رخش آبی', en: 'blue Rakhsh' },
+      clue: { fa: 'سورن آبی', en: 'blue Soren' },
       // به ترتیب جای پارک در طبقه‌ی بالا، از غرب به شرق
       cars: [
         { model: 'arya', color: '#2457a6', look: { fa: 'آبی', en: 'blue' } },

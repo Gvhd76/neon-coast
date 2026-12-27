@@ -30,6 +30,9 @@ export const CARS = {
   gasht: { mass: 270, dragMass: 1300, accel: 9.6, punch: 14, maxSpeed: 58, maxReverse: 2, brake: 13, turnRate: 2.4, steerFalloff: 0.035, grip: 10.5, maxLat: 14.5, driftGrip: 2, roll: 0, pitch: 0.004, wheelie: 0.55, maxLean: 0.85, offroad: 0.2, value: 900 },
   sahra: { mass: 200, dragMass: 900, accel: 8.4, punch: 10, maxSpeed: 43, maxReverse: 2, brake: 10.4, turnRate: 2.9, steerFalloff: 0.045, grip: 9, maxLat: 12, driftGrip: 1.8, roll: 0, pitch: 0.007, wheelie: 0.82, maxLean: 0.76, offroad: 0.75, value: 420 },
   tondbad: { mass: 275, dragMass: 1700, accel: 11.4, punch: 19, maxSpeed: 77, maxReverse: 2, brake: 14.8, turnRate: 2.15, steerFalloff: 0.031, grip: 11, maxLat: 16, driftGrip: 2, roll: 0, pitch: 0.004, wheelie: 0.68, maxLean: 0.92, offroad: 0, value: 1400 },
+  c131: { mass: 930, accel: 5.7, punch: 9, maxSpeed: 42, maxReverse: 8, brake: 10, turnRate: 2.4, steerFalloff: 0.045, grip: 8.2, maxLat: 11, driftGrip: 1.6, roll: 0.0085, pitch: 0.0065, value: 380 },
+  c206: { mass: 1030, accel: 6.8, punch: 10, maxSpeed: 51, maxReverse: 9, brake: 11.8, turnRate: 2.55, steerFalloff: 0.042, grip: 9.1, maxLat: 13.2, driftGrip: 1.6, roll: 0.0065, pitch: 0.0055, value: 720 },
+  c207: { mass: 1080, accel: 7.3, punch: 11, maxSpeed: 55, maxReverse: 9, brake: 12.6, turnRate: 2.5, steerFalloff: 0.04, grip: 9.4, maxLat: 13.8, driftGrip: 1.6, roll: 0.006, pitch: 0.005, value: 880 },
   vanet: { mass: 1480, accel: 5.6, punch: 8, maxSpeed: 39, maxReverse: 8, brake: 8.8, turnRate: 1.8, steerFalloff: 0.046, grip: 6.8, maxLat: 9.4, driftGrip: 1.25, roll: 0.0105, pitch: 0.008, value: 350 },
   parcel: { mass: 2450, accel: 5.2, punch: 8, maxSpeed: 38, maxReverse: 8, brake: 8.2, turnRate: 1.7, steerFalloff: 0.047, grip: 7, maxLat: 8.8, driftGrip: 1.3, roll: 0.0115, pitch: 0.009, value: 400 },
   arya: { mass: 1110, accel: 6.3, punch: 10, maxSpeed: 52, maxReverse: 9, brake: 11, turnRate: 2.1, steerFalloff: 0.04, grip: 8.6, maxLat: 12, driftGrip: 1.5, roll: 0.0075, pitch: 0.006, value: 500 },
@@ -117,7 +120,7 @@ export const CHAOS = {
   weights: { chase: 3, robbery: 2, brawl: 2.4, rage: 2 }, // how often each kind comes up
   crookBike: 0.4, // share of chases after a motorcycle
   policeBike: 0.35, // share of police on motorcycles
-  crookCars: ['kohan', 'arya', 'nasim', 'rakhsh', 'vanet', 'pico'],
+  crookCars: ['kohan', 'arya', 'nasim', 'rakhsh', 'vanet', 'c206', 'c131'],
   wear: 60, // knocks (m/s, added up) that stop the getaway car
   copWear: 26, // ... and that put a police car out of the chase
   helped: 6, // how much the player must do to be paid

@@ -44,7 +44,7 @@ export default {
   starText: { fa: 'دلگرمی اهالی', en: 'Their courage' },
 
   stages: [
-    { do: 'board', goal: { fa: 'سوار آریانا شو', en: 'Get in the car' } },
+    { do: 'board', goal: { fa: 'سوار ۴۰۵ شو', en: 'Get in the car' } },
     {
       do: 'sign', save: true,
       goal: { fa: 'از {who} در {place} امضا بگیر', en: 'Get a signature in {place}' },

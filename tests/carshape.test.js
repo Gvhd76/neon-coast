@@ -50,7 +50,7 @@ test('a near car stays within its share of triangles', () => {
 });
 
 // The finely modelled bodies, as the worker makes and sends them.
-const FINE = Object.fromEntries(['kohan', 'arya', 'vanet', 'parcel'].map((m) => [m, unpackSkin(structuredClone(packSkin(buildFine(m))))]));
+const FINE = Object.fromEntries(['kohan', 'arya', 'vanet', 'parcel', 'c206', 'c131'].map((m) => [m, unpackSkin(structuredClone(packSkin(buildFine(m))))]));
 
 test('every kind of car has a finely modelled body, and it survives the way from the worker', () => {
   for (const [m, F] of Object.entries(FINE)) {
@@ -107,4 +107,52 @@ test('the builder of the fine bodies is in the build, beside the game and inside
   const b = readFileSync(new URL('../scripts/build.mjs', import.meta.url), 'utf8');
   assert.match(b, /FineWorker\.js/);
   assert.match(b, /id=\\?"nc-fine/);
+});
+
+const spread = (g, pick) => {
+  const P = g.attributes.position;
+  const lo = [9, 9, 9];
+  const hi = [-9, -9, -9];
+  for (let i = 0; i < P.count; i++) {
+    const p = [P.getX(i), P.getY(i), P.getZ(i)];
+    if (!pick(p)) continue;
+    for (let k = 0; k < 3; k++) {
+      lo[k] = Math.min(lo[k], p[k]);
+      hi[k] = Math.max(hi[k], p[k]);
+    }
+  }
+  return hi.map((v, k) => v - lo[k]);
+};
+
+test('the cars the player asked for have the size of the real ones', () => {
+  // length, width and height (m)
+  const real = { c206: [3.84, 1.65, 1.43], c207: [3.87, 1.65, 1.44], arya: [4.41, 1.71, 1.41], rakhsh: [4.5, 1.72, 1.46], c131: [3.94, 1.61, 1.46], nasim: [3.57, 1.61, 1.46] };
+  for (const [m, [l, w, h]] of Object.entries(real)) {
+    const D = MODEL_DEFS[m];
+    const g = getVehicleGeometry(m, new THREE.Color('#ffffff')).far;
+    // (Without its bumpers, mirrors and aerial.)
+    assert.ok(Math.abs(D.top.at(-1)[0] - D.top[0][0] - l) < 0.09, `${m}: ${(D.top.at(-1)[0] - D.top[0][0]).toFixed(2)} m long`);
+    assert.ok(Math.abs(D.W - w) < 0.04, `${m}: ${D.W} m wide`);
+    let tall = 0;
+    const P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i)) < 0.5) tall = Math.max(tall, P.getY(i));
+    assert.ok(Math.abs(tall - h) < 0.05, `${m}: ${tall.toFixed(2)} m tall`);
+  }
+});
+
+test('lamps of any outline are lit on both sides, before and behind', () => {
+  for (const m of Object.keys(MODEL_DEFS)) {
+    const D = MODEL_DEFS[m];
+    if (!D.lamp.shape) continue;
+    const G = getVehicleGeometry(m, new THREE.Color('#ffffff'));
+    for (const [g, front] of [[G.lights, true], [G.lights, false], [G.brake, false]])
+      for (const sd of [1, -1]) {
+        const s = spread(g, (p) => p[0] * sd > 0.35 && (front ? p[2] > 1 : p[2] < -1));
+        assert.ok(s[0] > 0.05 && s[1] > 0.02, `${m} ${front ? 'front' : 'rear'} ${sd}: ${s.map((v) => v.toFixed(2))}`);
+      }
+  }
+});
+
+test('the front doors end before the wheel arch', () => {
+  for (const [m, D] of Object.entries(MODEL_DEFS)) assert.ok(D.door[1] < D.axles[0] - D.wheelR - (D.archGap ?? 0.07) + 0.006, `${m}: ${D.door[1]}`);
 });

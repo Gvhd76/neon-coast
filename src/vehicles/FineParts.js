@@ -51,7 +51,7 @@ export function fineParts(D, S, C, body, lights, caster, T) {
     const path = oval(x, y, P.rx + 0.008, P.ry + 0.008, P.n, 44).map(([a, b]) => [a, b + sl * (a - x)]);
     bead(body, caster, ax, path, w, h, trim, { closed: true, segs: 5 });
   };
-  for (const [x, y] of D.head) {
+  if (!D.lamp.shape) for (const [x, y] of D.head) {
     const P = D.lamp;
     if (P.round || P.square) continue; // (units of their own)
     for (const sd of [1, -1]) {
@@ -68,7 +68,7 @@ export function fineParts(D, S, C, body, lights, caster, T) {
       body.cls = null;
     }
   }
-  if (D.box?.kind !== 'smooth') for (const [x, y] of D.tail) for (const sd of [1, -1]) rim('r', sd * x, y, D.tlamp, 0, 0.0065, 0.022);
+  if (D.box?.kind !== 'smooth' && !D.tlamp.shape) for (const [x, y] of D.tail) for (const sd of [1, -1]) rim('r', sd * x, y, D.tlamp, 0, 0.0065, 0.022);
   if (D.fog) for (const sd of [1, -1]) {
     const x = sd * D.fog[0];
     bead(body, caster, 'f', oval(x, D.fog[1], 0.122, 0.042, 4, 36), 0.006, 0.013, trim, { closed: true, segs: 5 });

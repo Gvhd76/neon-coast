@@ -168,7 +168,7 @@ export class VehicleManager {
     const starter = this.spawn(STARTER.model, POI.starterCar.x, POI.starterCar.z, POI.starterCar.heading, { color: STARTER.color, fuel: 1, persistent: true });
     starter.setUpgrades(STARTER.up);
     starter.starter = true;
-    const models = ['arya', 'nasim', 'kohan', 'tidal', 'rakhsh', 'taxi', 'sable', 'vanet', 'kohan', 'hauler', 'arya', 'vortex', 'nasim', 'brawler', 'rakhsh', 'parcel', 'pico', 'cab', 'sable', 'tidal', 'vanet'];
+    const models = ['arya', 'nasim', 'c206', 'tidal', 'rakhsh', 'taxi', 'c131', 'vanet', 'kohan', 'c207', 'hauler', 'arya', 'vortex', 'c131', 'brawler', 'c206', 'parcel', 'nasim', 'cab', 'sable', 'rakhsh', 'vanet'];
     const spots = [...(city.parkingSpots || [])];
     // Shuffle and fill roughly 40 % of the stalls.
     for (let i = spots.length - 1; i > 0; i--) {

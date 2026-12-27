@@ -46,7 +46,7 @@ export default {
   starText: { fa: 'پنهان ماندن', en: 'Unnoticed' },
 
   stages: [
-    { do: 'board', goal: { fa: 'سوار پونه شو', en: 'Get in the car' } },
+    { do: 'board', goal: { fa: 'سوار پراید شو', en: 'Get in the car' } },
     {
       do: 'follow', save: true, from: 34, to: 892, at: [-395, 76],
       goal: { fa: 'سیروس را از دور دنبال کن', en: 'Follow him from a distance' },
