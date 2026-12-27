@@ -263,10 +263,10 @@ def bounds(g, fs, m=0.006):
     return (max(0, t[:, 0].min() - m), max(0, 1 - t[:, 1].max() - m), min(1, t[:, 0].max() + m), min(1, 1 - t[:, 1].min() + m))
 
 
-WORN, WEAR = {}, {}
+WORN, WEAR, TRUNK, ONLY = {}, {}, {}, {}
 
 
-def garment(name, folder, who, pick, cell, lods, slot='top', stuff='cloth', file=None, tweak=None, cover=True, slots=None, share=None, inner=None, **kw):
+def garment(name, folder, who, pick, cell, lods, slot='top', stuff='cloth', file=None, tweak=None, cover=True, slots=None, share=None, inner=None, trunk=False, **kw):
     """A piece of clothing from MakeHuman's wardrobe, fitted to everyone in `who`."""
     file = file or os.path.basename(folder)
     g = Garment(folder, file)
@@ -275,6 +275,12 @@ def garment(name, folder, who, pick, cell, lods, slot='top', stuff='cloth', file
     pos, acc = {}, None
     for k in who:
         pos[k], acc = PEOPLE[k].wear(g)
+        if trunk:
+            # Nothing of it hangs on the arms, however near the hands are.
+            acc = acc.copy()
+            arms = [i for b, i in B.items() if any(x in b for x in ('Arm', 'hand', 'finger', 'index', 'thumb', 'clav'))]
+            acc[:, B['hips']] += acc[:, arms].sum(1)
+            acc[:, arms] = 0
         if tweak:
             arm = acc[:, [B[b + s] for b in ('lowerArm', 'hand') for s in 'LR']].sum(1) + acc[:, [B['upperArmL'], B['upperArmR']]].sum(1) * (pos[k][:, 1] < 1.25)
             pos[k] = pos[k] + (tweak(pos[k], k) - pos[k]) * np.clip(1 - arm, 0, 1)[:, None]
@@ -300,6 +306,7 @@ def garment(name, folder, who, pick, cell, lods, slot='top', stuff='cloth', file
             sl[np.unique(g.faces[P[i]])] = SLOT[inner[i]]
     p = part(name, who, pos, tris, uv, acc, sl, stuff, lods)
     WEAR[name] = pos
+    TRUNK[name] = acc[:, [B[b + s] for b in ('upperArm', 'lowerArm', 'hand') for s in 'LR']].sum(1) < 0.05
     if cover:
         WORN[name] = set(g.hide)
     return g, pos
@@ -339,10 +346,22 @@ def straight(P, k):
     return P
 
 
+def girth(E, A):
+    """How far the outline round the points E is from the middle, along each of the directions A."""
+    h = (E @ np.stack([np.sin(A), np.cos(A)])).max(0)
+    h = (h + h[::-1]) / 2  # (the same on both sides)
+    c = np.cos(A[:, None] - A[None])
+    return np.where(c > 0.15, h[None] / np.maximum(c, 0.15), 9).min(1)
+
+
 def coat(P, k):
     """The skirt of the costume as the lower half of a manteau: wider and down to the knee."""
     P = straight(P, k)
-    top, hem = P[:, 1].max(), P[:, 1].min()
+    if 'skirt' not in ONLY:
+        g = Garment(C + 'female_elegantsuit01', 'female_elegantsuit01')
+        ONLY['skirt'] = np.unique(g.faces[g.parts()[1]])
+    y = P[ONLY['skirt'], 1]  # (the blouse is in the same file)
+    top, hem = y.max(), y.min()
     t = np.clip((top - P[:, 1]) / (top - hem), 0, 1)
     P[:, 1] -= t * 0.075
     # From the hips it falls straight down: as wide as the hips are in every direction, and a little more at the hem.
@@ -351,17 +370,14 @@ def coat(P, k):
     c = np.array([0, (U[:, 2].max() + U[:, 2].min()) / 2])
     e = U[:, [0, 2]] - c
     A = np.linspace(-np.pi, np.pi, 49)
-    reach = np.array([(e @ np.array([np.sin(a), np.cos(a)])).max() for a in A])
-    reach = (reach + reach[::-1]) / 2  # (the same on both sides)
+    reach = girth(e, A)
     d = P[:, [0, 2]] - c
     r, a = np.linalg.norm(d, axis=1), np.arctan2(d[:, 0], d[:, 1])
-    # (Rounder than the box round the hips.)
-    R = np.interp(a, A, reach) * 0.985 + 0.006 + 0.03 * t
+    R = np.interp(a, A, reach) + 0.01 + 0.03 * t
     # (At the waist it begins just inside the hem of the blouse.)
-    V = WEAR['blouse'][k]
+    V = WEAR['blouse'][k][TRUNK['blouse']]  # (without the cuffs, which hang at the same height)
     V = V[(np.abs(V[:, 0]) < 0.19) & (V[:, 1] < V[np.abs(V[:, 0]) < 0.12, 1].min() + 0.05)][:, [0, 2]] - c
-    r0 = np.array([(V @ np.array([np.sin(b), np.cos(b)])).max() for b in A])
-    r0 = np.interp(a, A, (r0 + r0[::-1]) / 2) - 0.006
+    r0 = np.interp(a, A, girth(V, A)) - 0.006
     w = np.clip(t / 0.5, 0, 1)
     w = w * w * (3 - 2 * w)
     P[:, [0, 2]] = c + d * ((r0 * (1 - w) + np.maximum(R, r0 + 0.01) * w) / r)[:, None]
@@ -399,7 +415,7 @@ garment('dungarees', C + 'male_worksuit01', MEN, None, 'dungarees', (2300, 820, 
         slots=[((0.33, 0.05, 0.68, 0.34), 'top')])
 garment('tee_f', C + 'female_casualsuit01', WOMEN, [0], 'tee_f', (1100, 420, 200), tweak=over(JF, 0.007), normal='female_casualsuit01_normal', ao='female_casualsuit01_ao', erase=[(0, 0, 1, 0.43, 0.16)])
 garment('blouse', C + 'female_elegantsuit01', WOMEN, [0], 'blouse', (1500, 560, 250), tweak=straight, normal='female_elegantsuit01_normal', ao='female_elegantsuit01_ao', keep=0.35)
-garment('skirt', C + 'female_elegantsuit01', WOMEN, [1], 'skirt', (420, 200, 90), tweak=coat, normal='female_elegantsuit01_normal', keep=0.6, cover=False)
+garment('skirt', C + 'female_elegantsuit01', WOMEN, [1], 'skirt', (420, 200, 90), tweak=coat, normal='female_elegantsuit01_normal', keep=0.6, cover=False, trunk=True)
 garment('shoes', C + 'shoes01', MEN + WOMEN, None, 'shoes', (560, 220, 90), 'shoe', tweak=sock, normal='shoes01_normal', keep=0.8, cover=False,
         slots=[((0.8, 0, 1, 0.28), 'trim')])
 garment('dress_shoes', C + 'shoes03', MEN + WOMEN, None, 'dress_shoes', (560, 220, 90), 'shoe', tweak=sock, normal=None, keep=0.55, cover=False, slots=[((0.2, 0, 0.9, 0.21), 'trim')])
@@ -487,9 +503,63 @@ sk['uv'][:, 0] -= zone * 2
 sk['zone'] = zone
 # Which triangles are left when a garment is worn: for each garment and level.
 COVER = {}
+# How far each point of the skin is drawn in under a garment (0 to 1): sleeves with few corners cut across a round arm.
+UNDER = {}
+
+
+def beneath(P, N, V, T, reach=0.045):
+    """Which of the points P are inside the cloth (V, T): the way out of the body goes through it, from its inner side."""
+    A, E1, E2 = V[T[:, 0]], V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]
+    NT = np.cross(E1, E2)
+    out = np.zeros(len(P), bool)
+    for i in range(0, len(P), 200):
+        o, d = P[i:i + 200, None] - N[i:i + 200, None] * 0.012, N[i:i + 200, None]
+        det = -(d * NT[None]).sum(-1)
+        det = np.where(np.abs(det) < 1e-12, 1e-12, det)
+        ao = o - A[None]
+        dao = np.cross(ao, np.broadcast_to(d, ao.shape))
+        u, v = (E2[None] * dao).sum(-1) / det, -(E1[None] * dao).sum(-1) / det
+        t = (ao * NT[None]).sum(-1) / det
+        hit = (u > -0.01) & (v > -0.01) & (u + v < 1.01) & (t > 0) & (t < reach + 0.012)
+        t = np.where(hit, t, 9)
+        j = t.argmin(1)
+        r = np.arange(len(j))
+        out[i:i + 200] = (t[r, j] < 9) & (det[r, j] < 0)
+    return out
+
+
+def edge_points(V, T):
+    """Points along the openings of a garment: the neck, the cuffs, the hem."""
+    _, w = np.unique(np.round(V * 1e4).astype(int), axis=0, return_inverse=True)
+    w = w.reshape(-1)
+    e = np.sort(np.concatenate([w[T[:, [0, 1]]], w[T[:, [1, 2]]], w[T[:, [2, 0]]]]), 1)
+    q, c = np.unique(e, axis=0, return_counts=True)
+    at = np.zeros((w.max() + 1, 3))
+    at[w] = V
+    q = q[c == 1]
+    return np.concatenate([at[q[:, 0]] * (1 - f) + at[q[:, 1]] * f for f in (0, 0.33, 0.67)])
+
+
 for n, h in kinds.items():
+    g = PARTS[n]
+    who = g['who']
+    G = np.mean([g['pos'][k] for k in who], 0)
+    P = np.mean([sk['pos'][k] for k in who], 0)
+    N = np.mean([sk['nrm'][k] for k in who], 0)
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
     hv = np.array([v in h or bool(low[v]) for v in sk['v']])
-    COVER[n] = [np.nonzero(~hv[l].all(1))[0] for l in sk['lod']]
+    rim = cKDTree(edge_points(G, g['lod'][0]))
+    ins = beneath(P, N, G, g['lod'][0])
+    body = sk['zone'] != 0
+    UNDER[n] = np.where((ins | np.array([v in h for v in sk['v']])) & body, np.clip((rim.query(P)[0] - 0.004) / 0.03, 0, 1), 0)
+    COVER[n] = []
+    for l in sk['lod']:
+        c = P[l].mean(1)
+        cn = N[l].mean(1)
+        cn /= np.maximum(np.linalg.norm(cn, axis=1, keepdims=True), 1e-9)
+        deep = (ins & (rim.query(P)[0] > 0.05))[l].all(1) & beneath(c, cn, G, g['lod'][0]) & body[l].all(1)
+        COVER[n].append(np.nonzero(~(hv[l].all(1) | deep))[0])
+    say(n, 'covers', int(ins.sum()), 'of', len(P), 'by the list', int(hv.sum()))
 sp, jp = PARTS['skirt'], PARTS['jeans_f']
 hem = np.mean([sp['pos'][k][:, 1].min() for k in WOMEN]) + 0.07
 COVER['skirt'] = [np.nonzero(~(np.mean([jp['pos'][k] for k in WOMEN], 0)[l][:, :, 1] > hem).all(1))[0] for l in jp['lod']]
@@ -752,6 +822,7 @@ for n, p in PARTS.items():
     meta['parts'][n] = m
 for n, c in COVER.items():
     meta['cover'][n] = [[put(x.astype(np.uint16)), len(x)] for x in c]
+meta['under'] = {n: put(np.round(u * 255).astype(np.uint8)) for n, u in UNDER.items()}
 rgb = np.clip(AT.rgb, 0, 1)
 a = np.clip(AT.a, 0, 1)
 pic = Image.fromarray((np.concatenate([rgb, a[..., None]], -1) * 255 + 0.5).astype(np.uint8), 'RGBA')

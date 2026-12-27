@@ -96,7 +96,9 @@ async function readKit(buf) {
   }
   const cover = {};
   for (const [k, l] of Object.entries(meta.cover)) cover[k] = l.map(([o, c]) => new Uint16Array(geo, o, c));
-  return { meta, parts, cover, pictures, cells: meta.cells, slots: meta.slots, joints: meta.joints };
+  const under = {};
+  for (const [k, o] of Object.entries(meta.under || {})) under[k] = new Uint8Array(geo, o, parts.skin.n);
+  return { meta, parts, cover, under, pictures, cells: meta.cells, slots: meta.slots, joints: meta.joints };
 }
 
 // ------------------------------------------------------------------ who wears what
@@ -321,6 +323,7 @@ export function composePerson(look) {
   let o = 0;
   const covers = D.parts.filter((p) => KIT.cover[p] && p !== 'skirt');
   const coat = D.parts.includes('skirt');
+  const tucks = covers.map((p) => KIT.under[p]).filter(Boolean);
   for (const [name, p] of list) {
     const P = p.pos[D.shape];
     const N = p.nrm[D.shape];
@@ -363,6 +366,17 @@ export function composePerson(look) {
         x *= 1 + head * (kx - 1 + kj * low);
         y += head * (y - headY) * (ky - 1) * (y > headY ? 1 : 0.6);
         z += head * (z - 0.02) * (kz - 1);
+      }
+      if (name === 'skin') {
+        // Under the clothes the skin is drawn in a little, or an arm shows through a sleeve with few corners.
+        let u = 0;
+        for (const c of tucks) u = Math.max(u, c[i]);
+        if (u) {
+          const k = (PEOPLE.tuck * u) / (255 * 127);
+          x -= N[i] * k;
+          y -= N[p.n + i] * k;
+          z -= N[2 * p.n + i] * k;
+        }
       }
       pos[3 * v] = x;
       pos[3 * v + 1] = y;

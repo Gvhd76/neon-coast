@@ -5,6 +5,7 @@ import { RNG } from '../src/core/math.js';
 import { composePerson, dress, peopleReady, usePeople } from '../src/entities/People.js';
 import { policeAppearance, randomAppearance } from '../src/entities/CharacterModel.js';
 import { castLook } from '../src/missions/Actor.js';
+import { PEOPLE } from '../src/config/tuning.js';
 
 // The people of the town (assets/people.bin): everybody the game can invent has to come out of it whole.
 const buf = readFileSync(new URL('../public/assets/people.bin', import.meta.url));
@@ -55,4 +56,21 @@ test('nobody walks about undressed, and officers wear the uniform', () => {
 test('the same look is the same person every time', () => {
   const look = crowd[3];
   assert.deepEqual(dress(look), dress({ ...look }));
+});
+
+test('under the clothes the skin is drawn in, and only there', () => {
+  const look = crowd.find((l) => dress(l).parts.includes('blouse'));
+  const deep = PEOPLE.tuck;
+  const on = composePerson(look)[0].attributes.position;
+  PEOPLE.tuck = 0;
+  const off = composePerson(look)[0].attributes.position;
+  PEOPLE.tuck = deep;
+  let moved = 0;
+  for (let i = 0; i < on.count; i++) {
+    const d = Math.hypot(on.getX(i) - off.getX(i), on.getY(i) - off.getY(i), on.getZ(i) - off.getZ(i));
+    assert.ok(d <= deep * 1.05, `${d}`);
+    if (d > 0.002) moved++;
+    if (on.getY(i) > 1.5) assert.ok(d === 0, 'the face stays as it is');
+  }
+  assert.ok(moved > 150, `${moved} points`);
 });
