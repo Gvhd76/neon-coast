@@ -23,6 +23,7 @@ import { viewport } from '../ui/Viewport.js';
 import { Character, setFooting, setViewer } from '../entities/Character.js';
 import * as CharacterModel from '../entities/CharacterModel.js';
 import { loadPeople } from '../entities/People.js';
+import { loadCarPack } from '../vehicles/CarAssets.js';
 import { loadHeroAsset, heroMaterials, prepareHero, HERO_WET } from '../entities/HeroModel.js';
 import { WEAPONS, createWeaponMesh, holdWeapon, wearGuns, showGun, showWorn, setWeaponEnvMap } from '../combat/Weapons.js';
 import { MapRenderer } from '../ui/Minimap.js';
@@ -115,6 +116,7 @@ export class Game {
       // The hero's high-detail model downloads while the city is built.
       const heroAsset = loadHeroAsset();
       const people = loadPeople();
+      const cars = loadCarPack();
       await this.loadFonts();
       this.engine = new Engine(this.glRoot, this.settings);
       this.engine.onShed = () => this.applyQuality(true);
@@ -128,6 +130,7 @@ export class Game {
       await this.world.build('Russo One', (p) => this.menus.setProgress(p));
       const q = this.settings.preset;
       await people; // (the riders are made of them)
+      await cars;
       warmVehicleModels();
       warmBikeModels();
       warmRiders([...BIKES, 'gasht'], bikeInfo);

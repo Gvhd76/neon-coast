@@ -199,6 +199,20 @@ export class Vehicle {
     this.brakeMesh = new THREE.Mesh(this.geo.brake, M.brake);
     this.brakeMesh.visible = false;
     this.bodyGroup.add(this.brakeMesh);
+    // The other lamps of the modelled cars: reversing lamp, turn signals (left, right), lit headlamps.
+    this.signals = null;
+    this.turn = 0; // 1 left, -1 right: which way the driver is signalling
+    this.turnHeld = 0;
+    if (this.geo.reverse) {
+      this.signals = [['reverse', M.head, 1], ['blink', M.blink, 1], ['blink', M.blink, -1], ['glare', M.head, 1]].map(([k, mat, s]) => {
+        const m = new THREE.Mesh(this.geo[k], mat);
+        m.name = k;
+        m.scale.x = s;
+        m.visible = false;
+        this.bodyGroup.add(m);
+        return m;
+      });
+    }
     if (this.geo.lightbarRed) {
       this.barRed = new THREE.Mesh(this.geo.lightbarRed, M.redOff);
       this.barBlue = new THREE.Mesh(this.geo.lightbarBlue, M.blueOff);
@@ -578,6 +592,7 @@ export class Vehicle {
     const lit = night > 0.3 && !!this.driver && !this.wrecked;
     this.pool.visible = lit;
     if (this.beam) this.beam.visible = lit && this.near && this.sys.beams;
+    if (this.signals) this.syncSignals(dt, time, lit);
     if (this.barRed) {
       const on = this.siren && !this.wrecked;
       const ph = Math.floor(time * 6) % 2;
@@ -588,6 +603,24 @@ export class Vehicle {
     this.wheelSpin += roll;
     this.wheelSpinR += roll * (1 - this.lock) + this.spin * 28 * dt;
     this.syncVisual(dt);
+  }
+
+  /** Reversing lamp, turn signals and headlamps, each by itself. */
+  syncSignals(dt, time, lit) {
+    const [reverse, left, right, glare] = this.signals;
+    const alive = !!this.driver && !this.wrecked && this.near;
+    reverse.visible = alive && this.forward < -0.3 && this.brake > 0;
+    glare.visible = lit && this.near;
+    // One signals while turning in at a corner, and a moment longer.
+    const v = Math.abs(this.forward);
+    const s = v > 0.8 && v < 11 && Math.abs(this.steerCur) > 0.45 ? Math.sign(-this.steerCur) : 0;
+    if (s) this.turnHeld = 0.9;
+    else this.turnHeld -= dt;
+    if (s) this.turn = s;
+    else if (this.turnHeld < 0) this.turn = 0;
+    const on = alive && time % 0.7 < 0.38;
+    left.visible = on && this.turn > 0;
+    right.visible = on && this.turn < 0;
   }
 
   syncVisual() {
@@ -605,7 +638,8 @@ export class Vehicle {
     const steerA = lerp(this.steerCur * -0.45, clamp(this.steerCur * -0.12 - this.beta, -0.62, 0.62), Math.min(1, this.drift * 1.3));
     for (let i = 0; i < 4; i++) {
       const wd = info.wheels[i];
-      _e.set(wd.front ? this.wheelSpin : this.wheelSpinR, wd.front ? steerA : 0, 0, 'YXZ');
+      const turned = info.oneFaced && wd.x < 0; // (the modelled wheels have an outer side)
+      _e.set((wd.front ? this.wheelSpin : this.wheelSpinR) * (turned ? -1 : 1), (wd.front ? steerA : 0) + (turned ? Math.PI : 0), 0, 'YXZ');
       _q.setFromEuler(_e);
       _v.set(wd.x, info.wheelR, wd.z);
       _m.compose(_v, _q, _s.set(info.wheelW, info.wheelR, info.wheelR));
@@ -616,7 +650,7 @@ export class Vehicle {
   }
 
   setWheel(i, m) {
-    if (this.nearSlots && this.nearSlots[i] >= 0) this.wheelSet.setNear(this.nearSlots[i], m);
+    if (this.nearSlots && this.nearSlots[i] >= 0) this.nearSet.setNear(this.nearSlots[i], m);
     else this.wheelSet.set(this.wheelSlots[i], m);
   }
 
@@ -777,6 +811,11 @@ export class Vehicle {
     this.paneMesh.position.x = -dx;
     this.lightsMesh.geometry = skin.lights;
     this.brakeMesh.geometry = skin.brake;
+    if (this.signals) for (const m of this.signals) m.geometry = skin[m.name];
+    if (this.info.oneFaced && this.nearSlots) {
+      this.nearWheels(true);
+      this.syncVisual();
+    }
     this.showDoor();
   }
 
@@ -814,12 +853,16 @@ export class Vehicle {
   nearWheels(near) {
     if (near && !this.plateSlots) this.plateSlots = this.sys.plates.alloc(this);
     else if (!near) this.freePlates();
-    if (near && !this.nearSlots) {
-      this.nearSlots = this.wheelSet.allocNear(this.wheelSlots.length);
-      for (const s of this.wheelSlots) this.wheelSet.hide(s);
-    } else if (!near && this.nearSlots) {
-      this.wheelSet.freeNear(this.nearSlots);
+    // (A modelled car has finer wheels to go with its finest body.)
+    const set = this.fine && this.info.oneFaced ? this.sys.wheelSet(`${this.info.wheelKind}!`) : this.wheelSet;
+    if (this.nearSlots && (!near || this.nearSet !== set)) {
+      this.nearSet.freeNear(this.nearSlots);
       this.nearSlots = null;
+    }
+    if (near && !this.nearSlots) {
+      this.nearSet = set;
+      this.nearSlots = set.allocNear(this.wheelSlots.length);
+      for (const s of this.wheelSlots) this.wheelSet.hide(s);
     }
   }
 
@@ -833,7 +876,7 @@ export class Vehicle {
     this.freePlates();
     this.sys.scene.remove(this.root);
     this.wheelSet.free(this.wheelSlots);
-    if (this.nearSlots) this.wheelSet.freeNear(this.nearSlots);
+    if (this.nearSlots) this.nearSet.freeNear(this.nearSlots);
     this.nearSlots = null;
     this.active = false;
   }
@@ -862,6 +905,8 @@ export class VehicleSystem {
       lights: new THREE.MeshBasicMaterial({ vertexColors: true }),
       brake: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.2, 2.2, 2.2) }),
       tail: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0.9, 0.9, 0.9) }),
+      head: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.4, 2.4, 2.4) }),
+      blink: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2, 2, 2), side: THREE.DoubleSide }),
       redOn: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.2, 0.25) }),
       redOff: new THREE.MeshBasicMaterial({ color: 0x501014 }),
       blueOn: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.5, 3.2) }),

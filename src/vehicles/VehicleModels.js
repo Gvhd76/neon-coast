@@ -6,6 +6,7 @@ import { bead, classicParts, lever, line, pod, roundLamp } from './Classic.js';
 import { mouths, shapedHead, shapedTail } from './Faces.js';
 import { fineParts } from './FineParts.js';
 import { lettering, planOf, sideWindows } from './RealCar.js';
+import { packed, packedNames, packFar, packSkin1, packWheels, roofOf, sideOf } from './CarAssets.js';
 import { CHROME, DEFS, PLASTIC, TRIM } from './CarDefs.js';
 import { LENS_SURF, carDetails, headLamp, loadBed, postLamps, tailLamp } from './CarDetails.js';
 
@@ -1037,9 +1038,10 @@ function buildModel(model, lod, D = DEFS[model]) {
   // The inside: the bodywork is cut open under the windows and behind the driver's door, and a
   // room built in. (Last, so that nothing drawn on the body is left hanging in the openings.)
   let cabin = null;
+  let room = null;
   const pane = new Geo(); // the window of the passenger's door
   if (near && C) {
-    const L = planCabin(model, D, S, C, seat, fit.k, wheelAt, pan, roofUnder(C, caster));
+    let L = planCabin(model, D, S, C, seat, fit.k, wheelAt, pan, roofUnder(C, caster));
     // Trim over what is left of the bodywork inside: the parcel shelf and the scuttle under the glass.
     const z0 = C.zRB + 0.02;
     const z1 = C.zFB - 0.02;
@@ -1057,6 +1059,18 @@ function buildModel(model, lod, D = DEFS[model]) {
     openWindow(body, L, doorTop, isGlass, -1, null, pane);
     buildRoom(body, L, doorTop, (z, y) => sideX(caster, 'l', z, y)?.p[0], sill);
     cabin = new Geo();
+    if (packed(model)) {
+      // The same room for the modelled body, fitted to its own sides and roof (see CarAssets.js).
+      const X = sideOf(packed(model));
+      const Y = roofOf(packed(model));
+      const out = (z, y) => (X(z, y) ?? S.halfW - 0.02) - 0.012;
+      const [zRR, zFR] = packed(model).info.roof;
+      L = planCabin(model, D, S, { ...C, zFR, zRR }, seat, fit.k, wheelAt, pan, (x, z) => (Y(z, x) ?? C.roofY - 0.02) - 0.06);
+      room = { room: new Geo(), card: new Geo() };
+      buildRoom(room.room, L, doorTop, out, room.card);
+      room.card.shade = (p) => 0.62 + 0.38 * Math.min(1, Math.max(0, (p[1] - dy0) / (dy1 - dy0)));
+      doorCard(room.card, L, 1, L.dz0, L.dz1, (z) => out(z, (dy0 + dy1) / 2) - 0.05);
+    }
     cabin.info = buildFurniture(cabin, L);
     const card = new Geo();
     card.shade = (p) => 0.62 + 0.38 * Math.min(1, Math.max(0, (p[1] - dy0) / (dy1 - dy0)));
@@ -1066,7 +1080,7 @@ function buildModel(model, lod, D = DEFS[model]) {
   }
 
   // Variant with a seated NPC driver merged in (no extra draw call); built per paint.
-  return { D, S, body, lights, brake, door: doorGeo, pane, hingeX, roofY, yBase, front, rear, wheelAt, steer, seat, sitLow: fit.k, cabin };
+  return { D, S, body, lights, brake, door: doorGeo, pane, hingeX, roofY, yBase, front, rear, wheelAt, steer, seat, sitLow: fit.k, cabin, room };
 }
 
 /** Dark floor pan under the cabin, between the wheel arches. Returns its extent. */
@@ -2101,6 +2115,16 @@ clearcoatNormal = normalize(clearcoatNormal + ncBump + vec3(sin(vObj.z * 210.0 +
   return m;
 }
 
+/** The covers of modelled lamps are drawn with the windows: clear ones (kind 10), red ones (11), amber (12). */
+function lampGlass(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSurf;').replace(
+    '#include <color_fragment>',
+    `#include <color_fragment>
+if (vSurf > 9.5) diffuseColor = vSurf < 10.5 ? vec4(0.75, 0.8, 0.85, 0.07) : vSurf < 11.5 ? vec4(0.3, 0.004, 0.008, 0.6) : vec4(0.6, 0.18, 0.01, 0.5);`,
+  );
+}
+
 /**
  * Clear cabin glass: a thin dark tint you see the interior through, with full-strength reflections
  * (the specular part is not faded by the opacity), more opaque at grazing angles, and rain drops
@@ -2108,7 +2132,10 @@ clearcoatNormal = normalize(clearcoatNormal + ncBump + vec3(sin(vObj.z * 210.0 +
  */
 export function carGlassMaterial(reflect) {
   if (!reflect) {
-    return new THREE.MeshLambertMaterial({ color: '#26323d', transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+    const l = new THREE.MeshLambertMaterial({ color: '#26323d', transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+    l.onBeforeCompile = (sh) => lampGlass(sh);
+    l.customProgramCacheKey = () => 'nc-car-glass-l';
+    return l;
   }
   const m = new THREE.MeshStandardMaterial({
     color: '#0b1117',
@@ -2121,6 +2148,7 @@ export function carGlassMaterial(reflect) {
     envMapIntensity: 1.5,
   });
   m.onBeforeCompile = (sh) => {
+    lampGlass(sh);
     sh.uniforms.uWet = CAR_FX.uWet;
     sh.uniforms.uRain = CAR_FX.uRain;
     sh.uniforms.uTime = CAR_FX.uTime;
@@ -2251,8 +2279,10 @@ function template(model) {
     lightbarRed = finalize(r);
     lightbarBlue = finalize(b);
   }
-  const skin = skinOf(nearM, dz1);
-  const far = mergeFlat([finalize(farM.body), finalize(farM.lights)]);
+  const car = packed(model);
+  const room = car ? { room: finalize(nearM.room.room), card: finalize(nearM.room.card) } : null;
+  const skin = car ? packSkin1(car, room) : skinOf(nearM, dz1);
+  const far = car ? packFar(car) : mergeFlat([finalize(farM.body), finalize(farM.lights)]);
   const info = {
     L: D.L,
     W: D.W,
@@ -2285,7 +2315,13 @@ function template(model) {
   const steer = nearM.steer && nearM.steer.pos.length ? finalize(nearM.steer) : null;
   const cabin = nearM.cabin ? finalize(nearM.cabin) : null;
   info.cabin = nearM.cabin?.info || null;
-  T = { ...skin, far, lightbarRed, lightbarBlue, info, wheelAt: nearM.wheelAt, steer, cabin };
+  if (car) {
+    const { hinge, door, ...own } = car.info;
+    const w = car.wheels;
+    Object.assign(info, own, { halfW: own.W / 2, hinge, door, doorLen: door[1] - door[0], doorStand: [own.W / 2 + 0.55, (door[0] + door[1]) / 2], doorFoot: [own.W / 2 + 0.5, door[0] - 0.12] });
+    Object.assign(info, { wheelR: w.r, wheelW: w.w, wheelKind: car.name, oneFaced: true, wheels: [1, -1].map((s) => ({ x: s * w.x, z: w.front[0], front: true })).concat([1, -1].map((s) => ({ x: s * w.x, z: w.rear[0], front: false }))) });
+  }
+  T = { ...skin, room, far, lightbarRed, lightbarBlue, info, wheelAt: nearM.wheelAt, steer, cabin };
   MODEL_CACHE.set(model, T);
   return T;
 }
@@ -2400,7 +2436,7 @@ export function paintSkin(T, paintC) {
   bodyOpen.setIndex(body.index);
   bodyOpen.setDrawRange(0, T.shut);
   bodyOpen.boundingSphere = body.boundingSphere;
-  return { body, bodyOpen, glass: T.glass, glassOpen: T.glassOpen, pane: T.pane, door: painted(T.door, paintC), lights: T.lights, brake: T.brake, hingeX: T.hingeX };
+  return { body, bodyOpen, glass: T.glass, glassOpen: T.glassOpen, pane: T.pane, door: painted(T.door, paintC), lights: T.lights, brake: T.brake, reverse: T.reverse, blink: T.blink, glare: T.glare, hingeX: T.hingeX };
 }
 
 /**
@@ -2438,6 +2474,9 @@ export function dropVehicleGeometry(model, paint) {
   GEO_CACHE.delete(key);
   for (const part of [g.body, g.bodyOpen, g.driver, g.door, g.far, g.farDriver, g.fork, g.farFork]) part?.dispose?.();
 }
+
+/** The room inside a modelled car (its finest body is built with it). */
+export const roomIn = (model) => template(model).room;
 
 /** Build every model's template up front (avoids a hitch when a model first appears). */
 export function warmVehicleModels() {
@@ -2713,6 +2752,10 @@ export function wheelKinds() {
     knob: [bikeWheelGeometry('knob', true), bikeWheelGeometry('knob', false)],
     cast: [bikeWheelGeometry('cast', true), bikeWheelGeometry('cast', false)],
     disc: [bikeWheelGeometry('disc', true), bikeWheelGeometry('disc', false)],
+    ...Object.fromEntries(packedNames().flatMap((n) => {
+      const [near, far, close] = packWheels(n);
+      return [[n, [near, far]], [`${n}!`, [close, far]]];
+    })),
   };
 }
 

@@ -39,12 +39,12 @@ export const DEFS = {
   // سمند سورن: the 405's rounder heir: a tall boot, a deep nose with broad painted bars across the
   // grille, wide slabs of headlamps, everything in the colour of the body.
   rakhsh: {
-    L: 4.5, W: 1.72, wheelR: 0.31, wheelW: 0.2, axles: [1.36, -1.31], track: 0.735,
+    L: 4.527, W: 1.72, wheelR: 0.303, wheelW: 0.19, axles: [1.331, -1.34], track: 0.735,
     top: [[-2.25, 0.88], [-2.2, 1.0], [-1.62, 1.02], [-0.95, 0.965], [1.0, 0.95], [1.6, 0.915], [2.12, 0.84], [2.25, 0.66]], round: 0.1,
     sill: 0.23, archGap: 0.045, tumble: 0.07, tuck: 0.06, crown: 0.045, flare: 0.035, crease: 0.006, rs: 0.05, noseTuck: 0.05, tailTuck: 0.04, square: 3, squareR: 3.4, cornerF: 0.42, cornerR: 0.3, lipF: 0.0, lipR: 0.02,
-    cabin: [[-1.64, 1.0], [-0.86, 1.425], [0.24, 1.445], [1.05, 0.95]], cabinW: 0.808, cabinTaper: 0.15, cpillar: -1.1, bow: 0.05, arch: 0.025, rwIn: 0.05,
-    dlo: { front: [0.91, 0.325], rear: [-1.27, -0.9], posts: [[-0.24, -0.24, 0.09], [-0.98, -0.98, 0.03]] },
-    door: [-0.28, 0.93, 0.34, 0.94], seat: [0.36, -0.1, -0.06], rearDoor: -1.14,
+    cabin: [[-1.6, 1.0], [-0.98, 1.43], [0.2, 1.445], [1.05, 0.95]], cabinW: 0.808, cabinTaper: 0.15, cpillar: -1.1, bow: 0.05, arch: 0.025, rwIn: 0.05,
+    dlo: { front: [0.91, 0.325], rear: [-1.27, -0.9], posts: [[-0.2, -0.24, 0.09], [-0.89, -0.9, 0.03]] },
+    door: [-0.194, 0.922, 0.31, 0.94], seat: [0.36, -0.1, -0.06], rearDoor: -1.14,
     head: [[0.62, 0.75, 2.16]], tail: [[0.7, 0.83, -2.22]],
     lamp: { wrap: true, rx: 0.2, ry: 0.06, n: 9, soft: 0.02, tone: '#8d98a4', shape: [[0.33, 0.795], [0.62, 0.812], [0.97, 0.815], [0.95, 0.72], [0.6, 0.69], [0.39, 0.69]], bulbs: [[0.49, 0.748, 0.042], [0.64, 0.752, 0.042]], blink: [[0.78, 0.8], [0.94, 0.803], [0.925, 0.73], [0.78, 0.715]], blinkTone: 'clear' },
     tlamp: { wrap: true, rx: 0.17, ry: 0.13, n: 5, soft: 0.03, shape: [[0.53, 0.94], [0.9, 0.965], [0.98, 0.8], [0.96, 0.7], [0.6, 0.69]], zones: [[[[0.578, 0.815], [0.95, 0.825], [0.968, 0.775], [0.592, 0.765]], 'clear']], at: [0.75, 0.89] },

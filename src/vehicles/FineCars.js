@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { FINE } from '../config/tuning.js';
 import { unpackSkin } from './FineData.js';
-import { paintSkin } from './VehicleModels.js';
+import { loadFineCar, packed } from './CarAssets.js';
+import { paintSkin, roomIn } from './VehicleModels.js';
 
 // The finely modelled bodies of the cars the camera is close to. They are built by a worker when a
 // car first comes near; until one is there (or where workers are not allowed) the car keeps its
@@ -33,8 +34,12 @@ function start() {
 
 function take(msg) {
   if (msg.error) return; // (stays asked for: once is enough)
-  asked.delete(msg.model);
-  SKINS.set(msg.model, { skin: unpackSkin(msg), colors: new Map(), used: ++clock });
+  keep(msg.model, unpackSkin(msg));
+}
+
+function keep(model, skin) {
+  asked.delete(model);
+  SKINS.set(model, { skin, colors: new Map(), used: ++clock });
   drop();
 }
 
@@ -44,7 +49,7 @@ function drop() {
   const idle = [...SKINS].filter(([, s]) => ![...s.colors.values()].some((c) => c.users > 0)).sort((a, b) => a[1].used - b[1].used);
   for (const [model, s] of idle.slice(0, SKINS.size - FINE.keep)) {
     for (const c of s.colors.values()) free(c.set);
-    for (const k of ['body', 'glass', 'glassOpen', 'pane', 'door', 'lights', 'brake']) s.skin[k].dispose();
+    for (const k of ['body', 'glass', 'glassOpen', 'pane', 'door', 'lights', 'brake', 'reverse', 'blink', 'glare']) s.skin[k]?.dispose();
     SKINS.delete(model);
   }
 }
@@ -53,7 +58,13 @@ const free = (set) => [set.body, set.bodyOpen, set.door].forEach((g) => g.dispos
 
 /** Have the body of this model built, if it is not there yet. */
 export function wantFine(model) {
-  if (SKINS.has(model) || asked.has(model) || !start()) return;
+  if (SKINS.has(model) || asked.has(model)) return;
+  if (packed(model)) {
+    asked.add(model);
+    loadFineCar(model, roomIn(model)).then((skin) => keep(model, skin), () => setTimeout(() => asked.delete(model), 20000));
+    return;
+  }
+  if (!start()) return;
   asked.add(model);
   worker.postMessage({ model });
 }
