@@ -757,16 +757,18 @@ export class Player {
     this.ch.animState.reachK = this.ch.animState.pull = 0;
   }
 
-  /** In the seat; over: how far over on the passenger's one (0 at the wheel .. 1). */
-  seatSync(over = 0) {
+  /** In the seat; this.over: how far over on the passenger's one (0 at the wheel .. 1). */
+  seatSync() {
     const v = this.vehicle;
+    const over = this.state === 'drive' ? 0 : this.over || 0;
     const [sx, sy, sz] = v.info.seat;
     this.ch.syncSeat(v, sx * (1 - 2 * over), sy + 0.07 * Math.sin(Math.PI * over), sz);
   }
 
   /** Between the two front seats: hands on the thighs until the wheel is in reach. */
   slideOver(v, over) {
-    this.seatSync(over);
+    this.over = over;
+    this.seatSync();
     this.seatPose(v);
     const S = this.ch.animState;
     S.passenger = over > 0.25;
@@ -872,6 +874,7 @@ export class Player {
       this.game.onExitedVehicle(v, true);
       return;
     }
+    this.over = 0;
     this.state = 'exit';
     this.phase = 'open';
     this.t = 0;

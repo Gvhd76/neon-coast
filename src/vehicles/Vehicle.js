@@ -660,7 +660,8 @@ export class Vehicle {
   /** World position of the handle of a front door: outside, or the pull on the inside. */
   doorHandle(inside, out, side = 1) {
     const len = this.info.doorLen;
-    out.set(side * (inside ? -0.12 : 0.03), this.info.yBase + (this.height - this.info.yBase) * 0.45, inside ? -len * 0.5 : -len + 0.14);
+    // (Room for the hand itself between the wrist and the door's skin.)
+    out.set(side * (inside ? (side > 0 ? -0.12 : -0.25) : 0.03), this.info.yBase + (this.height - this.info.yBase) * 0.45, inside ? -len * 0.5 : -len + 0.14);
     return out.applyMatrix4((side < 0 ? this.doorPivotR : this.doorPivot).matrixWorld);
   }
 

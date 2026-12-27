@@ -34,7 +34,7 @@ import { EconomySystem } from '../systems/EconomySystem.js';
 import { WardrobeSystem } from '../systems/WardrobeSystem.js';
 import { DealerSystem } from '../systems/DealerSystem.js';
 import { MissionSystem } from '../missions/MissionSystem.js';
-import { prepareStoryCast } from '../missions/Actor.js';
+import { Actor, prepareStoryCast } from '../missions/Actor.js';
 import { STORY_MISSIONS } from '../missions/data/index.js';
 import { Talk } from '../ai/Talk.js';
 import { TrafficSystem } from '../ai/TrafficSystem.js';
@@ -864,7 +864,7 @@ export class Game {
     const cam = this.camera.position;
     this.vehicles.postUpdate(dt, this.world.night, this.world.time, cam.x, cam.z, this.settings.preset);
     for (const s of this.systems) s.lateUpdate?.(dt);
-    if (p.vehicle && (p.state === 'drive' || (p.state === 'enter' && p.phase === 'close') || (p.state === 'exit' && p.phase === 'open'))) p.seatSync();
+    if (p.vehicle && (p.state === 'drive' || (p.state === 'enter' && p.phase === 'close') || (p.state === 'exit' && p.phase === 'open'))) p.seatSync(); // (as moved by the physics)
     this.cabin.update(dt, p, this.world.night);
     this.camRig.update(dt, p, input);
     this.updateFrustum();
@@ -992,7 +992,7 @@ export class Game {
 
   /** Building blocks exposed for tests and tools (window.__game.lib). */
   get lib() {
-    return { Character, CharacterModel, WEAPONS, holdWeapon, wearGuns, showGun, showWorn, createWeaponMesh, THREE, Layout };
+    return { Actor, Character, CharacterModel, WEAPONS, holdWeapon, wearGuns, showGun, showWorn, createWeaponMesh, THREE, Layout };
   }
 
   debugTeleport(x, z) {

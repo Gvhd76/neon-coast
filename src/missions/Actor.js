@@ -258,6 +258,13 @@ export class Actor {
       S.mode = this.act === 'in' ? 'enter' : 'exit';
       S.passenger = false;
       S.t = k;
+      if (this.act === 'out') {
+        // The feet come down where they will stand; the car comes up on its springs.
+        const at = this.door(v);
+        ch.anim.standAt(at.x, at.z, facing);
+        if (!v.bike && !this.sat && k > 0.4) v.rollV += 0.14;
+      } else if (!v.bike && !this.sat && k > 0.6) v.rollV -= 0.14;
+      this.sat = k > (this.act === 'out' ? 0.4 : 0.6);
       if (k >= 1 && this.act === 'in') {
         this.act = v.bike ? 'sit' : 'shut';
         this.t = 0;

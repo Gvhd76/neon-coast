@@ -407,7 +407,7 @@ export class CharacterAnimator {
         this.poseSit(s, 1);
         this.poseSway(s);
         if (s.gripL) this.poseWheel(s.gripL, s.gripR);
-        else if (s.passenger) this.poseHandsOnLap();
+        else if (s.passenger) this.poseHandsOnLap(s);
         break;
       case 'ride':
         this.planned = false;
@@ -1640,13 +1640,13 @@ export class CharacterAnimator {
   }
 
   /** A passenger: as in the driver's seat, but with the hands on the thighs, looking out now and then. */
-  poseHandsOnLap() {
+  poseHandsOnLap(s) {
     this.set(B.upperArmL, -0.42, 0, 0.1);
     this.set(B.upperArmR, -0.42, 0, -0.1);
     this.set(B.lowerArmL, -0.85);
     this.set(B.lowerArmR, -0.85);
     this.tgt[B.head * 3 + 1] = Math.sin(this.time * 0.37) * Math.sin(this.time * 0.13 + 1) * 0.8;
-    this.blend = 8;
+    this.blend = s.pull > 0 || s.reachK > 0 ? 22 : 8; // (with the door as it shuts, not behind it)
   }
 
   /** Relaxed seated pose (hands resting on the thighs, looking around). */
