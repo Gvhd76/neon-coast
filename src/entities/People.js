@@ -240,8 +240,11 @@ const line = (x, xs, ys) => {
 };
 /** Where the hair grows on the picture of a head (s round it, t down it). */
 function scalpAt(s, t) {
+  // (Not on the ears.)
+  const e = Math.min(s, 1 - s);
+  const ear = step(0.09, 0.1, e) * step(0.17, 0.158, e) * step(0.385, 0.41, t);
   const edge = line(turnAt(s), [0, 45, 58, 70, 77, 82, 101, 108, 122, 180], [0.115, 0.125, 0.17, 0.3, 0.38, 0.25, 0.25, 0.42, 0.62, 0.67]);
-  return step(edge + 0.035, edge - 0.03, t);
+  return step(edge + 0.035, edge - 0.03, t) * (1 - ear);
 }
 /** ... and the beard. */
 function jawAt(s, t) {
@@ -343,6 +346,13 @@ export function composePerson(look) {
           x *= k;
           z = 0.02 + (z - 0.02) * k;
           y = Math.min(y, headY + 0.1);
+        }
+        if (isHair && D.hat && D.hat !== 'band' && z > 0.03 && y > headY - 0.075) {
+          // No fringe over the eyes: it is tucked in.
+          const k = step(0.03, 0.055, z) * step(headY - 0.075, headY - 0.04, y);
+          y += (Math.max(y, brim + 0.03) - y) * k;
+          x *= 1 - 0.12 * k;
+          z -= 0.03 * k;
         }
         if (over !== 1) {
           x *= over;

@@ -2250,7 +2250,7 @@ function driverGeometry(D, paintC, wheelAt, seatPos, low) {
   const [sx, sy, sz] = seatPos;
   const h = Math.abs(Math.sin(paintC.r * 99 + paintC.g * 7 + paintC.b * 3));
   const pick = (a, k) => a[Math.floor(((h * k) % 1) * a.length)];
-  const shirt = isPolice ? col('#24418f') : col(pick(['#ff5d73', '#3fc1c9', '#ffd23f', '#f4f1e8', '#6a4cff', '#e63946', '#2f3540', '#8a9a5b'], 7));
+  const shirt = isPolice ? col('#24418f') : col(pick(['#7d3b44', '#3f6f78', '#b09a5a', '#e8e4da', '#4a4672', '#8c3a3a', '#2f3540', '#6d7a50'], 7));
   const skin = col(pick(SKIN, 13));
   const hair = isPolice ? col('#1b2340') : col(pick(HAIR, 17));
   if (!SPHERE) SPHERE = new THREE.SphereGeometry(1, 10, 7);
@@ -2305,7 +2305,7 @@ function driverGeometryFar(D, paintC, seatPos) {
   const isPolice = hasEx(D, 'police');
   const [sx, sy, sz] = seatPos;
   const h = Math.abs(Math.sin(paintC.r * 99 + paintC.g * 7 + paintC.b * 3));
-  const shirt = isPolice ? col('#24418f') : col(['#ff5d73', '#3fc1c9', '#ffd23f', '#f4f1e8', '#6a4cff', '#e63946', '#2f3540', '#8a9a5b'][Math.floor(((h * 7) % 1) * 8)]);
+  const shirt = isPolice ? col('#24418f') : col(['#7d3b44', '#3f6f78', '#b09a5a', '#e8e4da', '#4a4672', '#8c3a3a', '#2f3540', '#6d7a50'][Math.floor(((h * 7) % 1) * 8)]);
   g.box([sx, sy + 0.8, sz - 0.05], [0.36, 0.5, 0.22], shirt, [-0.25, 0, 0]);
   g.box([sx, sy + 1.13, sz - 0.08], [0.19, 0.22, 0.21], col('#d9a37f'));
   return finalize(g);

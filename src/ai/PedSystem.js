@@ -954,7 +954,7 @@ export class PedSystem {
     const oz = lz - 0.6;
     const x = v.x + ox * c + oz * s;
     const z = v.z - ox * s + oz * c;
-    const p = this.obtain(x, z, false, v.bike ? v.riderLook : null);
+    const p = this.obtain(x, z, false, v.riderLook);
     p.extra = true;
     p.ch.teleport(x, z, v.h + Math.PI / 2);
     p.ch.y = Math.max(p.ch.y, v.y + 0.3);

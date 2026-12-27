@@ -571,12 +571,13 @@ eye_img = np.asarray(Image.open(os.path.join(DATA, 'eyes/materials/brown_eye.png
 AT.cell('eye')
 c0, r0 = (0.29, 0.29), 0.285
 c0 = (0.29, 1 - 0.29)
-e = shrink(eye_img, (c0[0] - r0 * 0.62, c0[1] - r0 * 0.62, c0[0] + r0 * 0.62, c0[1] + r0 * 0.62), 96, 96)
+e = shrink(eye_img, (c0[0] - r0 * 0.8, c0[1] - r0 * 0.8, c0[0] + r0 * 0.8, c0[1] + r0 * 0.8), 96, 96)
 yy, xx = np.mgrid[0:96, 0:96] / 95 - 0.5
-iris = (np.hypot(xx, yy) < 0.21)[..., None]
+iris = (np.hypot(xx, yy) < 0.165)[..., None]
 lum = e.mean(-1, keepdims=True)
-e = np.where(iris, np.clip(lum * np.array([1.5, 1.02, 0.66]) * 1.45 + 0.03, 0, 1), np.clip(e * np.array([0.98, 0.95, 0.92]) + 0.06, 0, 0.92))
+e = np.where(iris, np.clip(lum * np.array([1.36, 1.0, 0.72]) * 1.8 + 0.035, 0, 1), np.clip(e * np.array([0.98, 0.95, 0.92]) + 0.06, 0, 0.92))
 hl = np.exp(-(((xx + 0.07) ** 2 + (yy + 0.08) ** 2) / 0.0016))[..., None]
+# (The rim of the iris is brown, not red.)
 e = np.clip(e + hl * 0.75, 0, 1).astype(np.float32)
 AT.put('eye', e)
 ev = [v for i in base.group_faces('helper-l-eye') for v in base.faces[i]]

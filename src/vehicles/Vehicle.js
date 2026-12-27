@@ -5,6 +5,8 @@ import { PlateSet } from './Plates.js';
 import { beamGeometry, hideNear } from '../world/Materials.js';
 import { VEHICLES } from './VehicleCatalog.js';
 import { glassWithout, PANES } from './Shell.js';
+import { peopleMaterial, peopleReady } from '../entities/People.js';
+import { driverGeometry, driverLook } from './Riders.js';
 import { getVehicleGeometry, addCarSurfaces, carGlassMaterial, CAR_FX, STEER_R, STEER_TILT } from './VehicleModels.js';
 import { makeOBB, setOBB } from '../physics/Collision.js';
 import { groundHeightAt, surfaceAt, FOREST } from '../world/CityLayout.js';
@@ -153,10 +155,12 @@ export class Vehicle {
       this.cabinMesh.visible = false;
       this.bodyGroup.add(this.cabinMesh);
     }
+    this.driverIdx = Math.floor(Math.random() * 997);
     this.driverMesh = new THREE.Mesh(this.geo.driver, M.paint);
     this.driverMesh.visible = !!npcDriver;
     this.bodyGroup.add(this.driverMesh);
     this.npcVisible = !!npcDriver;
+    this.syncDriver();
     // Far LOD: everything static in one mesh.
     this.farMesh = new THREE.Mesh(npcDriver ? this.geo.farDriver : this.geo.far, M.paint);
     this.farMesh.visible = false;
@@ -194,8 +198,22 @@ export class Vehicle {
     this.syncVisual(0);
   }
 
+  /** The traffic's driver: one of the town's people baked at this wheel. */
+  syncDriver() {
+    const real = this.geo.wheelAt && peopleReady();
+    if (!this.npcVisible || !real || this.driverMesh.geometry.userData.real) return;
+    this.driverMesh.geometry = driverGeometry(this.model, this.info, { at: this.geo.wheelAt, tilt: STEER_TILT, r: STEER_R }, this.driverIdx, !!this.geo.lightbarRed);
+    this.driverMesh.material = peopleMaterial();
+  }
+
+  /** What the driver looks like (whoever gets out is the same person). */
+  get riderLook() {
+    return this.driverMesh.geometry.userData.real ? driverLook(this.model, this.driverIdx, !!this.geo.lightbarRed) : null;
+  }
+
   setDriverVisible(v) {
     this.npcVisible = v;
+    this.syncDriver();
     this.driverMesh.visible = v && this.near;
     this.farMesh.geometry = v ? this.geo.farDriver : this.geo.far;
   }
@@ -229,7 +247,7 @@ export class Vehicle {
     this.bodyMesh.geometry = this.close || !this.geo.mid ? this.geo.body : this.geo.mid;
     this.glassMesh.geometry = glassWithout(this.geo.glass, this.panes);
     this.doorMesh.geometry = this.geo.door;
-    this.driverMesh.geometry = this.geo.driver;
+    if (!this.driverMesh.geometry.userData.real) this.driverMesh.geometry = this.geo.driver;
     this.lightsMesh.geometry = this.geo.lights;
     this.brakeMesh.geometry = this.geo.brake;
     this.farMesh.geometry = this.npcVisible ? this.geo.farDriver : this.geo.far;
