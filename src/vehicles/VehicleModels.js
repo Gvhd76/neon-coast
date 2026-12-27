@@ -2117,6 +2117,7 @@ function template(model) {
   const info = {
     L: D.L,
     W: D.W,
+    halfW: D.W / 2,
     H: roofY,
     wheelR: D.wheelR,
     wheelW: D.wheelW,

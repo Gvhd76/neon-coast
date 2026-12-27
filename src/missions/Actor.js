@@ -1,6 +1,7 @@
 import { randomAppearance, prepareLook } from '../entities/CharacterModel.js';
 import { RNG, clamp } from '../core/math.js';
 import { CAST } from './data/people.js';
+import { ENTRY, moveToSeat } from '../entities/CarEntry.js';
 
 const looks = {};
 
@@ -24,7 +25,6 @@ export function prepareStoryCast(ids) {
   for (const id of ids) prepareLook(castLook(id));
 }
 
-const smooth = (k) => k * k * (3 - 2 * k);
 
 /**
  * Someone with a part in a mission: a passenger, a customer, whoever gives the job. They come from
@@ -165,7 +165,7 @@ export class Actor {
     const ch = ped.ch;
     const S = ch.animState;
     this.t += dt;
-    const k = this.act === 'sit' ? 1 : clamp(this.t / 0.75, 0, 1);
+    const k = this.act === 'sit' ? 1 : clamp(this.t / (this.act === 'in' ? ENTRY.in : ENTRY.out), 0, 1);
     const [sx, sy, sz] = v.info.seat;
     ch.syncSeat(v, -sx, sy, sz);
     S.speed = 0;
@@ -174,12 +174,8 @@ export class Actor {
       S.passenger = true;
       S.car = v;
     } else {
-      const inside = smooth(this.act === 'in' ? k : 1 - k);
-      const d = this.door(v);
-      const g = ch.group.position;
-      g.x = d.x + (g.x - d.x) * inside;
-      g.z = d.z + (g.z - d.z) * inside;
-      g.y = v.y + (g.y - v.y) * inside;
+      const inside = this.act === 'in' ? k : 1 - k;
+      moveToSeat(ch, v, -1, inside, -(v.halfWidth + 0.5), v.info.seat[2] + 0.1, this.act === 'in' ? v.rh + Math.PI / 2 : v.rh - Math.PI / 2, false);
       S.mode = this.act === 'in' ? 'enter' : 'exit';
       S.passenger = false;
       S.t = k;

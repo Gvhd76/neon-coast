@@ -8,6 +8,7 @@ import { FaceMotion } from './HeroFace.js';
 import { GunHold } from './GunHold.js';
 import { WheelHold } from './WheelHold.js';
 import { seatPose, SIT_HIP_Y } from './SeatPose.js';
+import { entryBends, entryFoot, entryHands } from './CarEntry.js';
 import { HOLD } from '../config/weapons.js';
 import { BAT_READY, BLOCK, BREATH, GLANCE, GUARD, HIT, JOLT, JUMP, LAND, LEAP, RISE, SLIP, START, STOP, STRIKES, WEIGHT, gait, swingHeight, swingTravel, FIDGETS } from './Motion.js';
 
@@ -121,6 +122,12 @@ const _arms = new Float32Array(12);
 const POLE_L_REACH = new THREE.Vector3(0.7, -1, -0.3);
 const POLE_R_REACH = new THREE.Vector3(-0.7, -1, -0.3);
 const _keep = new Float32Array(6);
+const _from = [0, 0, 0];
+const _to = [0, 0, 0];
+const _foot = [0, 0, 0];
+const _bends = {};
+const _hold = {};
+const _seatAt = new THREE.Vector3();
 const _MW = new THREE.Matrix4();
 const _GL = new THREE.Vector3();
 const _GR = new THREE.Vector3();
@@ -1521,6 +1528,14 @@ export class CharacterAnimator {
   /** ... on top of the pose in the seat. */
   poseSway(s) {
     const T = this.tgt;
+    if (s.pull > 0) {
+      // Leaning out for the door to pull it shut.
+      T[B.spine * 3] += 0.2 * s.pull;
+      T[B.spine * 3 + 1] += 0.3 * s.pull;
+      T[B.spine * 3 + 2] -= 0.24 * s.pull;
+      T[B.head * 3 + 1] += 0.35 * s.pull;
+      T[B.head * 3 + 2] += 0.12 * s.pull;
+    }
     const W = this.sway;
     const x = W.x * (W.x > 0 ? SWAY.brake : SWAY.gas);
     const hz = W.z * SWAY.head[1];
@@ -1645,67 +1660,108 @@ export class CharacterAnimator {
     this.blend = 6;
   }
 
+  /** Where the ankles rest in the seat (lowness k), in the frame of the group. */
+  seatedAnkle(i, low, out) {
+    const P = seatPose(low);
+    const L = LEGS[i];
+    const sd = L.sd;
+    _qa.setFromAxisAngle(_X, -P.recline);
+    _qb.setFromEuler(_eu.set(-(Math.PI / 2 + P.lift) + P.recline, 0.06 * sd, -0.04 * sd));
+    _qb.premultiply(_qa);
+    out.copy(this.rest[L.up]).applyQuaternion(_qa);
+    _qc.copy(_qb).multiply(_qd.setFromAxisAngle(_X, P.lift + P.drop));
+    out.add(_T.copy(this.rest[L.lo]).applyQuaternion(_qb)).add(_T.copy(this.rest[L.foot]).applyQuaternion(_qc));
+    out.add(this.rest[B.hips]);
+    out.y += this.sitHipY;
+    return out.multiplyScalar(this.mesh.scale.x || 1);
+  }
+
   /**
-   * Getting in and out of a car. t runs 0..1 (enter: standing to seated, exit: the reverse).
-   * The leg nearest the seat goes in first while the other keeps standing on the ground, the
-   * head ducks under the roof as the hips come down, then the second leg follows. s.side is +1
-   * at the driver's (left) door and -1 at the passenger's.
+   * Getting in and out of a car (CarEntry.js has the steps; s.entry comes from moveToSeat). The
+   * feet and hands are led by IK, so they stay on the ground, the sill, the door and the wheel
+   * while the hips go across; the back bends to bring the head in under the roof.
    */
   poseTransition(s) {
-    const k = s.mode === 'enter' ? clamp(s.t, 0, 1) : 1 - clamp(s.t, 0, 1);
-    const body = smooth((k - 0.12) / 0.78);
-    const lead = smooth(k / 0.55);
-    const trail = smooth((k - 0.38) / 0.46);
-    const inner = (s.side ?? 1) > 0 ? 1 : 0; // the leg that goes in first: right at the left door
-    this.poseSit(s, 1);
+    const E = s.entry;
+    if (!E) return this.poseSit(s, 1);
+    const k = E.k;
     const T = this.tgt;
-    for (let b = 0; b < N; b++) {
-      let w = body;
-      if (b === B.upperLegL || b === B.lowerLegL || b === B.footL) w = inner === 0 ? lead : trail;
-      else if (b === B.upperLegR || b === B.lowerLegR || b === B.footR) w = inner === 1 ? lead : trail;
-      for (let a = 0; a < 3; a++) T[b * 3 + a] *= w;
+    this.poseSit(s, 1);
+    // The seated pose comes in as the back finds the seat.
+    const back = smooth((k - 0.7) / 0.3);
+    for (let b = 0; b < N; b++) for (let a = 0; a < 3; a++) T[b * 3 + a] *= back;
+    this.hipY = this.sitHipY * E.down;
+    const F = entryBends(k, _bends);
+    const steep = 0.8 + 0.5 * (s.low || 0);
+    T[B.hips * 3] += F.hips * steep;
+    T[B.spine * 3] += F.back * steep;
+    T[B.spine * 3 + 2] += F.side * E.side;
+    // The eyes go to where they are about to sit, then up to the road.
+    T[B.neck * 3] -= (F.back * 0.3 + F.hips * 0.4) * steep;
+    T[B.head * 3] -= (F.back * 0.15 + F.hips * 0.2) * steep;
+    T[B.head * 3 + 2] -= F.side * 0.35 * E.side;
+    // Arms: loose, but for what the hands hold.
+    const loose = 1 - back;
+    T[B.upperArmL * 3] -= 0.25 * loose;
+    T[B.upperArmR * 3] -= 0.25 * loose;
+    T[B.upperArmL * 3 + 2] += 0.16 * loose;
+    T[B.upperArmR * 3 + 2] -= 0.16 * loose;
+    T[B.lowerArmL * 3] -= 0.45 * loose;
+    T[B.lowerArmR * 3] -= 0.45 * loose;
+    const H = entryHands(k, _hold);
+    const outer = E.side > 0;
+    if (E.holdDoor && H.door > 0) this.reachFor(outer, E.door, H.door, 0.9);
+    if (E.holdWheel && H.wheel > 0) this.reachFor(!outer, E.wheel, H.wheel, 1.3);
+    this.exact = true;
+    if (!this.owner) return;
+    if (!this.planned) {
+      const o = this.owner;
+      this.standAt(o.x, o.z, o.heading);
     }
-    this.hipY *= body;
-    const duck = Math.sin(Math.PI * clamp(k * 1.05, 0, 1));
-    T[B.spine * 3] += 0.55 * duck;
-    T[B.head * 3] -= 0.1 * duck;
-    // Each knee lifts as its foot crosses the sill.
-    const cross = (at, wide) => Math.exp(-(((k - at) / wide) ** 2));
-    const li = cross(0.3, 0.15);
-    const lo2 = cross(0.68, 0.16);
-    T[(inner ? B.upperLegR : B.upperLegL) * 3] -= 0.5 * li;
-    T[(inner ? B.lowerLegR : B.lowerLegL) * 3] += 0.45 * li;
-    T[(inner ? B.upperLegL : B.upperLegR) * 3] -= 0.38 * lo2;
-    T[(inner ? B.lowerLegL : B.lowerLegR) * 3] += 0.25 * lo2;
-    // Arms loose and a little out for balance until the seat takes the weight.
-    T[B.upperArmL * 3 + 2] += 0.25 * duck;
-    T[B.upperArmR * 3 + 2] -= 0.25 * duck;
-    this.blend = 18;
-    if (this.owner && this.planned) {
-      const lo = this.loco;
-      lo.active = true;
-      lo.hipY = this.hipY;
-      lo.hipX = 0;
-      this.holdFeet();
-      this.legW[inner] = 1 - smooth(k / 0.16);
-      this.legW[1 - inner] = 1 - smooth((k - 0.34) / 0.2);
+    const lo = this.loco;
+    const sc = this.mesh.scale.x || 1;
+    lo.active = true;
+    lo.hipY = this.hipY;
+    lo.hipX = lo.hipZ = 0;
+    this.holdFeet();
+    _Mi.copy(E.mat).invert();
+    const seatAt = _seatAt.set(E.side * E.info.seat[0], E.info.seat[1], E.info.seat[2]);
+    for (let i = 0; i < 2; i++) {
+      const L = lo.legs[i];
+      const inner = (i === 1) === outer; // the leg that goes in first
+      _bv.set(L.x * sc, (L.y + L.ground) * sc, L.z * sc).applyMatrix4(_Mi).toArray(_from);
+      this.seatedAnkle(i, s.low || 0, _bw).add(seatAt).toArray(_to);
+      entryFoot(E.info, E.side, k, inner, _from, _to, E.ground + ANKLE_H * sc, _foot);
+      _bv.fromArray(_foot).applyMatrix4(E.mat);
+      L.x = _bv.x / sc;
+      L.y = _bv.y / sc;
+      L.z = _bv.z / sc;
+      L.ground = 0;
+      const free = smooth((k - (inner ? 0.18 : 0.02)) / 0.25);
+      L.yaw = lerp(L.yaw, LEGS[i].sd * 0.1, free);
+      // Toes hang as the foot is in the air.
+      L.pitch = 0.42 * _foot.lift;
+      L.toe = 0;
+      L.knee = 0.1;
+      this.legW[i] = 1 - smooth((k - 0.9) / 0.1);
     }
+  }
+
+  /** A hand (left or right) goes to a point in the world, k of the way; curl of the fingers. */
+  reachFor(left, at, k, curl) {
+    const up = left ? B.upperArmL : B.upperArmR;
+    const j = up * 3;
+    for (let a = 0; a < 6; a++) _keep[a] = this.tgt[j + a];
+    _MW.copy(this.bones[B.chest].matrixWorld).invert();
+    this.solveArm(up, _GL.copy(at).applyMatrix4(_MW), left ? POLE_L_REACH : POLE_R_REACH);
+    for (let a = 0; a < 6; a++) this.tgt[j + a] = lerp(_keep[a], this.tgt[j + a], k);
+    if (left) this.curlL = lerp(this.curlL, curl, k);
+    else this.curlR = lerp(this.curlR, curl, k);
   }
 
   /** One hand reaches for a point in the world (a door handle), blended by s.reachK. */
   reach(s) {
-    const left = s.reachHand !== 'R';
-    const up = left ? B.upperArmL : B.upperArmR;
-    const k = clamp(s.reachK, 0, 1);
-    const j = up * 3;
-    const keep = _keep;
-    for (let a = 0; a < 6; a++) keep[a] = this.tgt[j + a];
-    _MW.copy(this.bones[B.chest].matrixWorld).invert();
-    _GL.copy(s.reachAt).applyMatrix4(_MW);
-    this.solveArm(up, _GL, left ? POLE_L_REACH : POLE_R_REACH);
-    for (let a = 0; a < 6; a++) this.tgt[j + a] = lerp(keep[a], this.tgt[j + a], k);
-    if (left) this.curlL = lerp(this.curlL, 1.1, k);
-    else this.curlR = lerp(this.curlR, 1.1, k);
+    this.reachFor(s.reachHand !== 'R', s.reachAt, clamp(s.reachK, 0, 1), 1.1);
   }
 
   poseKnocked(s) {

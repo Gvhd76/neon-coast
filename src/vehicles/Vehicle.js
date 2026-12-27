@@ -97,6 +97,7 @@ export class Vehicle {
     this.lightsOn = false;
     this.doorOpen = 0;
     this.doorTarget = 0;
+    this.doorHeld = null;
     this.pitch = 0;
     this.roll = 0;
     this.bodyPitch = 0;
@@ -518,7 +519,9 @@ export class Vehicle {
     this.rpm = damp(this.rpm, this.wrecked || this.fuel <= 0 ? 0 : target, this.shiftT > 0 ? 16 : 10, dt);
 
     // Door animation.
-    this.doorOpen = damp(this.doorOpen, this.doorTarget, 9, dt);
+    // (`doorHeld`: a hand is on it and moves it.)
+    if (this.doorHeld === null) this.doorOpen = damp(this.doorOpen, this.doorTarget, 9, dt);
+    else this.doorOpen = this.doorHeld;
     this.doorPivot.rotation.y = -this.doorOpen * 1.15;
 
     // Lights.
@@ -617,6 +620,12 @@ export class Vehicle {
   doorHandle(inside, out) {
     const len = this.info.doorLen;
     out.set(inside ? -0.12 : 0.03, this.info.yBase + (this.height - this.info.yBase) * 0.45, inside ? -len * 0.5 : -len + 0.14);
+    return out.applyMatrix4(this.doorPivot.matrixWorld);
+  }
+
+  /** World position of the top edge of the driver's door, where a hand rests while getting in. */
+  doorEdge(out) {
+    out.set(-0.02, this.info.door[3] + 0.03, -this.info.doorLen * 0.62);
     return out.applyMatrix4(this.doorPivot.matrixWorld);
   }
 
