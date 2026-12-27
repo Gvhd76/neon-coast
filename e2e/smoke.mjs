@@ -1280,6 +1280,9 @@ try {
     rocket.fell = D4.state;
     rocket.dent = near - wreck.health;
     g.vehicles.remove?.(wreck);
+    // (The rockets threw them over: they stand still again before their parts are aimed at.)
+    for (const d of g.range.dummies) g.range.raise(d, true);
+    run(40);
     // Every part of the body by its own number; a head from afar with the weakest gun.
     const parts = {};
     C.select('rifle');

@@ -156,3 +156,11 @@ test('lamps of any outline are lit on both sides, before and behind', () => {
 test('the front doors end before the wheel arch', () => {
   for (const [m, D] of Object.entries(MODEL_DEFS)) assert.ok(D.door[1] < D.axles[0] - D.wheelR - (D.archGap ?? 0.07) + 0.006, `${m}: ${D.door[1]}`);
 });
+
+test('no bumper hides the number plate behind the car', () => {
+  for (const [m, D] of Object.entries(MODEL_DEFS)) {
+    const b = D.barR;
+    if (!b || b.plate || !D.plateR) continue;
+    assert.ok(D.plateR - 0.055 >= b.y + b.h / 2 - 0.004, `${m}: ${(b.y + b.h / 2 - D.plateR + 0.055).toFixed(3)} m of the plate is behind the bumper`);
+  }
+});

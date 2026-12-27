@@ -40,7 +40,7 @@ const DEFS = {
     door: [-0.28, 0.92, 0.34, 0.89], seat: [0.36, -0.12, -0.05], rearDoor: -1.18,
     head: [[0.56, 0.655, 2.17]], tail: [[0.56, 0.74, -2.19]],
     lamp: { rx: 0.2, ry: 0.052, n: 9 }, tlamp: { rx: 0.2, ry: 0.07, n: 9, bar: true }, tailPanel: [0.79, 0.655, 0.825],
-    grille: { w: 0.35, y0: 0.61, y1: 0.7, n: 9, frame: TRIM, slats: 'h', count: 2 }, plateF: null, plateR: 0.54,
+    grille: { w: 0.35, y0: 0.61, y1: 0.7, n: 9, frame: TRIM, slats: 'h', count: 2 }, plateF: null, plateR: 0.6,
     bar: { y: 0.45, h: 0.17, out: 0.055, wrap: 0.42, color: 'paint', strip: true, plate: true }, barR: { y: 0.45, h: 0.17, out: 0.055, wrap: 0.42, color: 'paint', strip: true }, fog: [0.52, 0.3],
     rocker: { rows: 0.1, color: TRIM }, strip: { y: 0.6, h: 0.05, color: '#17181b' },
     exhaust: [[-0.5, 0.05]], wheels: 'steel',
