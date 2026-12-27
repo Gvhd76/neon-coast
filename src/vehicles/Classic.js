@@ -18,6 +18,15 @@ const unit = (v) => {
  * path: points in the plane of the axis `ax` (as for decals); w: half its width, h: its height (m).
  */
 export function bead(out, caster, ax, path, w, h, color, { closed = false, only = 'lower', segs = 6, move = null, taper = true } = {}) {
+  if (taper && !closed && w > 0.012 && path.length > 2) {
+    // A broad moulding keeps its width right up to a short rounded end.
+    const by = (p, q) => {
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      return d > 0.03 ? [[p[0] + ((q[0] - p[0]) * 0.012) / d, p[1] + ((q[1] - p[1]) * 0.012) / d]] : [];
+    };
+    const n = path.length;
+    path = [path[0], ...by(path[0], path[1]), ...path.slice(1, n - 1), ...by(path[n - 1], path[n - 2]), path[n - 1]];
+  }
   let a0 = Infinity;
   let a1 = -Infinity;
   let b0 = Infinity;
@@ -37,7 +46,7 @@ export function bead(out, caster, ax, path, w, h, color, { closed = false, only 
     const r = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)] || q;
     const t = unit([r.p[0] - p.p[0], r.p[1] - p.p[1], r.p[2] - p.p[2]]);
     const s = unit(cross(t, q.n));
-    const k = taper && !closed && (i === 0 || i === n - 1) ? 0.35 : 1;
+    const k = taper && !closed && (i === 0 || i === n - 1) ? (w > 0.012 ? 0.75 : 0.35) : 1;
     const ring = [];
     for (let j = 0; j <= segs; j++) {
       const a = (Math.PI * j) / segs;
