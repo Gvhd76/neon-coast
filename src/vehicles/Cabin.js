@@ -384,7 +384,9 @@ export function buildRoom(out, L, doorTop, outerX, sill) {
     sheet(out, range(zA, zB, 0.4).map((z) => [[s * hw, ledge, z], [s * wall(z), ledge, z]]), () => lower, { look: up, flat: true });
     plane([s * hw, ledge, zB], [s * wall(zB), ledge, zB], [s * wall(zB), belt(zB), zB], [s * hw, belt(zB), zB], dark, [0, 0, -1]);
     // Outer sides of the floor below the sill, seen from the street.
-    plane([s * hw, under, zA], [s * hw, ledge, zA], [s * hw, ledge, zB], [s * hw, under, zB], dark, [s, 0, 0]);
+    // (As far out as the seat, which would show under the sill.)
+    const o = Math.max(hw, Math.min(sx + L.w / 2 + 0.012, L.S.halfW - 0.09));
+    plane([s * o, under, zA], [s * o, ledge, zA], [s * o, ledge, zB], [s * o, under, zB], dark, [s, 0, 0]);
   }
   // Firewall and the roof of the footwell; the wall behind the back seat.
   plane([-hw, under, zF], [hw, under, zF], [hw, belt(zF) - 0.08, zF - 0.06], [-hw, belt(zF) - 0.08, zF - 0.06], dark, [0, 0, -1], { both: true });

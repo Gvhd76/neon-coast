@@ -129,7 +129,7 @@ export class Vehicle {
     this.root = new THREE.Group();
     this.bodyGroup = new THREE.Group();
     this.root.add(this.bodyGroup);
-    this.bodyMesh = new THREE.Mesh(this.geo.body, M.paint);
+    this.bodyMesh = new THREE.Mesh(this.geo.mid || this.geo.body, M.paint);
     this.bodyMesh.castShadow = true;
     this.bodyMesh.receiveShadow = true;
     this.bodyGroup.add(this.bodyMesh);
@@ -226,7 +226,7 @@ export class Vehicle {
   setPaint(color) {
     this.color = color;
     this.geo = this.geometryFor(color);
-    this.bodyMesh.geometry = this.geo.body;
+    this.bodyMesh.geometry = this.close || !this.geo.mid ? this.geo.body : this.geo.mid;
     this.glassMesh.geometry = glassWithout(this.geo.glass, this.panes);
     this.doorMesh.geometry = this.geo.door;
     this.driverMesh.geometry = this.geo.driver;
@@ -699,6 +699,12 @@ export class Vehicle {
   }
 
   /** Near: separate body, door, lights and driver. Far: one merged mesh, no shadow. */
+  setClose(close) {
+    if (close === this.close) return;
+    this.close = close;
+    if (this.geo.mid) this.bodyMesh.geometry = close ? this.geo.body : this.geo.mid;
+  }
+
   setDetail(near) {
     this.near = near;
     this.bodyMesh.visible = near;
@@ -755,11 +761,13 @@ export class VehicleSystem {
     const paint = reflect
       ? addCarSurfaces(
           quality.post
-            ? new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.15 })
+            ? new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.2 })
             : new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.3, envMapIntensity: 1.15 }),
           true,
         )
       : new THREE.MeshLambertMaterial({ vertexColors: true });
+    // Shadows of the skin, not of the floor alone: that lies so near the street that they came out in stripes.
+    paint.shadowSide = THREE.DoubleSide;
     this.mats = {
       paint,
       glass: carGlassMaterial(reflect),

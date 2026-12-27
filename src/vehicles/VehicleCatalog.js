@@ -7,7 +7,7 @@ export const VEHICLES = {
   kohan: {
     kind: 'classic',
     engine: { idle: 750, redline: 5200, cyl: 4, tone: 0.92, gears: 4, bright: 0.85, rough: 1.7, vol: 1.05 },
-    colors: ['#e9dfc4', '#d9822b', '#7fb0c9', '#f1efe6', '#4f7a4f', '#8f2a22'],
+    colors: ['#2a62a0', '#e9dfc4', '#7fb0c9', '#d9822b', '#f1efe6', '#4f7a4f', '#8f2a22'],
   },
   arya: {
     kind: 'sedan',

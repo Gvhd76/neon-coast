@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FLAME_GLSL } from './flame.glsl.js';
 
 // Particle presets. Sizes in metres, life in seconds.
 export const TYPES = {
@@ -8,10 +9,13 @@ export const TYPES = {
   dust: { life: [0.6, 1.0], size: [0.5, 2.2], alpha: 0.4, color: [0.78, 0.68, 0.52], up: [0.3, 0.9], spread: 1.2, gravity: 0, drag: 2, add: false },
   debris: { life: [0.8, 1.4], size: [0.13, 0.1], alpha: 1, color: [0.22, 0.22, 0.24], up: [2, 5], spread: 3, gravity: 16, drag: 0.3, add: false, hard: true },
   water: { life: [0.7, 1.1], size: [0.25, 0.7], alpha: 0.75, color: [0.82, 0.9, 1.0], up: [4, 7], spread: 0.8, gravity: 12, drag: 0.2, add: false },
-  spray: { life: [0.5, 0.9], size: [0.5, 2.2], alpha: 0.32, color: [0.8, 0.84, 0.88], up: [0.3, 0.8], spread: 0.5, gravity: 1.5, drag: 2.2, add: false },
+  spray: { life: [0.45, 0.95], size: [0.3, 2.3], alpha: 0.085, color: [0.74, 0.79, 0.84], up: [0.3, 0.8], spread: 0.5, gravity: 0.9, drag: 2.4, add: false },
+  // ...and the drops in it
+  drops: { life: [0.25, 0.5], size: [0.035, 0.02], alpha: 0.6, color: [0.85, 0.9, 0.96], up: [0.8, 2], spread: 1, gravity: 9, drag: 0.6, add: false, hard: true },
   splash: { life: [0.5, 0.8], size: [0.4, 1.2], alpha: 0.7, color: [0.9, 0.95, 1.0], up: [1.5, 3.5], spread: 2, gravity: 9, drag: 0.6, add: false },
   sparks: { life: [0.2, 0.5], size: [0.04, 0.015], alpha: 1, color: [2.4, 0.85, 0.16], up: [1, 4], spread: 6, gravity: 14, drag: 0.5, add: true, hard: true },
-  fire: { life: [0.4, 0.8], size: [1.3, 0.3], alpha: 0.9, color: [1.0, 0.45, 0.12], up: [1.5, 3], spread: 0.5, gravity: -1, drag: 0.8, add: true },
+  fire: { life: [0.45, 0.85], size: [1.35, 0.95], alpha: 0.95, color: [1, 1, 1], up: [1.1, 2.2], spread: 0.4, gravity: -1, drag: 0.8, add: true, flame: 4 },
+  ember: { life: [0.8, 1.8], size: [0.035, 0.012], alpha: 1, color: [4.2, 1.1, 0.12], up: [1.5, 3.6], spread: 0.9, gravity: -0.6, drag: 0.7, add: true, hard: true },
   glass: { life: [0.5, 0.9], size: [0.055, 0.035], alpha: 1, color: [0.75, 0.92, 1.0], up: [1.5, 3.5], spread: 3, gravity: 14, drag: 0.3, add: true, hard: true },
   cash: { life: [0.7, 1.0], size: [0.3, 0.1], alpha: 1, color: [0.45, 1.0, 0.5], up: [2.5, 4.5], spread: 1.5, gravity: 9, drag: 0.4, add: true },
   // What bullets throw up (IMPACT in config/weapons.js names them and gives the colour).
@@ -21,7 +25,7 @@ export const TYPES = {
   dirt: { life: [0.4, 0.75], size: [0.05, 0.035], alpha: 0.95, color: [0.36, 0.27, 0.18], up: [1.4, 3.4], spread: 1.3, gravity: 12, drag: 0.6, add: false, hard: true },
   gunsmoke: { life: [0.5, 0.95], size: [0.09, 0.62], alpha: 0.17, color: [0.82, 0.82, 0.84], up: [0.15, 0.45], spread: 0.25, gravity: -0.35, drag: 3, add: false },
   hit: { life: [0.25, 0.45], size: [0.16, 0.4], alpha: 0.85, color: [0.62, 0.06, 0.1], up: [0.4, 1.4], spread: 1.3, gravity: 6, drag: 1.5, add: false },
-  explosion: { life: [0.5, 0.9], size: [2.5, 6], alpha: 0.95, color: [1.0, 0.6, 0.2], up: [1, 4], spread: 5, gravity: -1, drag: 2.5, add: true },
+  explosion: { life: [0.5, 0.9], size: [2.2, 5.6], alpha: 0.95, color: [1, 1, 1], up: [1, 4], spread: 5, gravity: -1, drag: 2.5, add: true, flame: 6 },
 };
 
 const VERT = `
@@ -52,12 +56,23 @@ uniform sampler2D uMap;
 uniform float uLight;
 uniform vec3 uFogColor;
 uniform float uAdditive;
+uniform float uTime;
 varying float vAlpha;
 varying vec3 vTint;
 varying float vFog;
 varying vec2 vTurn;
+${FLAME_GLSL}
 void main() {
   vec2 p = gl_PointCoord - 0.5;
+  // (Alpha 4..5 a tongue of flame, 6..7 a ball of fire; the tint then holds its seed and its age.)
+  if (vAlpha > 3.5) {
+    float ball = step(5.5, vAlpha);
+    vec4 f = ball > 0.5 ? fmBall(p * 2.0, vTint.r, uTime, vTint.b) : fmTongue(vec2(p.x * 2.2, 0.5 - p.y), vTint.r, uTime, vTint.b);
+    f.a *= (vAlpha - 4.0 - 2.0 * ball) * (1.0 - vFog);
+    if (f.a < 0.01) discard;
+    gl_FragColor = vec4(f.rgb * f.a, f.a * (0.6 + 0.25 * ball));
+    return;
+  }
   p = vec2(p.x * vTurn.x - p.y * vTurn.y, p.x * vTurn.y + p.y * vTurn.x);
   // Soft like smoke, or (alpha above 2) a hard little bit with corners.
   float hard = step(1.5, vAlpha);
@@ -66,7 +81,8 @@ void main() {
   // (Solid bits are as bright as what they broke off from.)
   vec3 col = vTint * mix(uLight * (1.0 - 0.6 * hard), 1.0, uAdditive);
   col = mix(col, uFogColor, vFog * (1.0 - uAdditive));
-  gl_FragColor = vec4(col, a * (1.0 - vFog * uAdditive));
+  a *= 1.0 - vFog * uAdditive;
+  gl_FragColor = vec4(col * a, a * (1.0 - uAdditive));
 }`;
 
 class Pool {
@@ -102,6 +118,7 @@ class Pool {
       uFogNear: { value: 100 },
       uFogFar: { value: 300 },
       uAdditive: { value: additive ? 1 : 0 },
+      uTime: { value: 0 },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -109,7 +126,10 @@ class Pool {
       fragmentShader: FRAG,
       transparent: true,
       depthWrite: false,
-      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      // Light adds up, smoke covers, and flames do some of both: so many in one place do not all go white.
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
     });
     this.points = new THREE.Points(g, mat);
     this.points.frustumCulled = false;
@@ -138,7 +158,8 @@ class Pool {
     this.tint[i * 3 + 1] = color[1] * v;
     this.tint[i * 3 + 2] = color[2] * v;
     this.size[i] = this.s0[i];
-    this.alpha[i] = T.hard ? 2 + this.a0[i] : this.a0[i];
+    this.alpha[i] = (T.flame || (T.hard ? 2 : 0)) + this.a0[i];
+    if (T.flame) this.tint.set([Math.random(), 1, 0], i * 3);
   }
 
   copy(from, to) {
@@ -181,7 +202,8 @@ class Pool {
         this.vel[j + 1] *= -0.3;
       }
       this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * k;
-      this.alpha[i] = T.hard ? 2 + this.a0[i] * Math.min(1, (1 - k) * 3) : this.a0[i] * (k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9);
+      if (T.flame) this.tint[j + 2] = k;
+      this.alpha[i] = T.flame ? T.flame + this.a0[i] * Math.min(1, k / 0.12, (1 - k) / 0.35) : T.hard ? 2 + this.a0[i] * Math.min(1, (1 - k) * 3) : this.a0[i] * (k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9);
       i++;
     }
     const g = this.points.geometry;
@@ -263,6 +285,7 @@ export class Particles {
       const U = p.uniforms;
       U.uScale.value = scale;
       U.uLight.value = light;
+      U.uTime.value = (U.uTime.value + dt) % 600;
       U.uFogColor.value.copy(sky.fogColor);
       U.uFogNear.value = sky.scene.fog.near;
       U.uFogFar.value = sky.scene.fog.far;

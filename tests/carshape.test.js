@@ -39,7 +39,11 @@ test('a near car stays within its share of triangles', () => {
   for (const m of Object.keys(MODEL_DEFS)) {
     const G = getVehicleGeometry(m, new THREE.Color('#ffffff'));
     const n = (g) => g.attributes.position.count / 3;
-    assert.ok(n(G.body) < 12500, `${m}: body ${n(G.body)}`);
+    // (Finely modelled cars: that much only from close by, see VehicleManager.postUpdate.)
+    const fine = !!MODEL_DEFS[m].fine;
+    assert.equal(!!G.mid, fine, m);
+    assert.ok(n(G.mid || G.body) < 12500, `${m}: body ${n(G.mid || G.body)}`);
+    if (fine) assert.ok(n(G.body) > 35000 && n(G.body) < 50000, `${m}: fine body ${n(G.body)}`);
     assert.ok(n(G.far) < 1700, `${m}: far ${n(G.far)}`);
   }
 });

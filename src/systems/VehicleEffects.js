@@ -48,6 +48,7 @@ export class VehicleEffects {
     const g = this.game;
     this.fx.burst('explosion', x, y + 1, z, Math.round(18 * size));
     this.fx.burst('fire', x, y + 0.8, z, Math.round(10 * size), { spread: 3 });
+    this.fx.burst('ember', x, y + 1, z, Math.round(26 * size), { spread: 6 });
     this.fx.burst('smoke', x, y + 1.5, z, Math.round(14 * size), { spread: 1.5 * size });
     this.fx.burst('debris', x, y + 1, z, Math.round(16 * size), { spread: 1.6 * size });
     g.audio?.play('explosion', x, z);
@@ -89,6 +90,7 @@ export class VehicleEffects {
             const f = v.localToWorld(0, v.height * 0.7, v.info.front - 0.7);
             this.fx.emit('fire', f.x, f.y, f.z, (Math.random() - 0.5) * 0.6, 1.5 + Math.random(), (Math.random() - 0.5) * 0.6);
             if (Math.random() < 0.5) this.fx.emit('smoke', f.x, f.y + 0.3, f.z, 0, 1.4, 0);
+            if (Math.random() < 0.35) this.fx.burst('ember', f.x, f.y, f.z, 1);
           }
           if (v.burning > 5.5) this.explode(v);
         } else if (v.health < 380 && near && Math.random() < dt * (v.health < 200 ? 14 : 6)) {
@@ -124,14 +126,16 @@ export class VehicleEffects {
       if (surf === 'water' && v.speed > 2 && Math.random() < dt * 30) this.fx.burst('splash', v.x, v.y + 0.2, v.z, 2);
       // Wet roads: the rear tyres throw up a fine spray behind fast cars.
       if (wet > 0.25 && v.speed > 7 && surf !== 'sand' && surf !== 'grass' && surf !== 'water') {
-        const rate = Math.min(34, v.speed * 1.1) * (wet - 0.15);
+        const rate = Math.min(70, v.speed * 2.4) * (wet - 0.15);
         const wd = v.info.wheels;
         for (let i = 0; i < wd.length; i++) {
           if (wd[i].front) continue;
           // Frame-rate independent: a slow frame emits several puffs, not just one.
           for (let n = dt * rate; n > 0 && (n >= 1 || Math.random() < n); n--) {
             v.localToWorld(wd[i].x * 1.05, 0.28, wd[i].z - v.info.wheelR * 0.9, _sp);
-            this.fx.emit('spray', _sp.x, _sp.y, _sp.z, -v.vx * 0.22 + (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.5, -v.vz * 0.22 + (Math.random() - 0.5) * 0.8);
+            // (The air behind the car carries it along.)
+            this.fx.emit('spray', _sp.x + (Math.random() - 0.5) * 0.4, _sp.y - Math.random() * 0.12, _sp.z + (Math.random() - 0.5) * 0.4, v.vx * 0.42 + (Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 0.9, v.vz * 0.42 + (Math.random() - 0.5) * 1.6);
+            if (Math.random() < 0.6) this.fx.emit('drops', _sp.x, _sp.y, _sp.z, v.vx * 0.3 + (Math.random() - 0.5) * 2.4, 0.8 + Math.random() * 1.6, v.vz * 0.3 + (Math.random() - 0.5) * 2.4);
           }
         }
       }

@@ -21,6 +21,7 @@ export const QUALITY = {
     headlightSpot: false,
     pedShadows: false,
     carDetailDistance: 18,
+    closeCar: 0, // m: the finest bodywork
     clouds: false,
     post: false,
     msaa: 0,
@@ -52,6 +53,7 @@ export const QUALITY = {
     headlightSpot: true,
     pedShadows: false,
     carDetailDistance: 28,
+    closeCar: 11, // m: the finest bodywork
     clouds: true,
     post: true,
     msaa: 2,
@@ -82,6 +84,7 @@ export const QUALITY = {
     headlightSpot: true,
     pedShadows: true,
     carDetailDistance: 45,
+    closeCar: 16, // m: the finest bodywork
     clouds: true,
     post: true,
     msaa: 4,
@@ -111,11 +114,11 @@ if (isMobile()) QUALITY.high.shadowMapSize = 1024;
  * Steps taken, one at a time, when the frame rate stays low at a reduced resolution, and taken
  * back when there is time to spare again (see core/Pace.js): 1 drops what costs most for what it
  * shows (dark corners, mist, the houses in wet streets), 2 multisampling, the mirror and motion blur
- * and uses the lighter hero, 3 turns the sun's shadows off, 4 also drops the post effects (bloom),
+ * and uses the lighter hero and cars, 3 turns the sun's shadows off, 4 also drops the post effects (bloom),
  * 5 shortens the view and thins the traffic.
  */
 const LESS = { ao: 0, mist: 0, mirrorHouses: false };
-const LEAN = { ...LESS, msaa: 0, heroLod: 1, mirror: 0, motion: 0 };
+const LEAN = { ...LESS, msaa: 0, heroLod: 1, mirror: 0, motion: 0, closeCar: 0 };
 const BARE = { ...LEAN, shadows: false, post: false, bloomLevels: 0, beams: false };
 const SHED = [
   () => ({}),

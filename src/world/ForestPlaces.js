@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FLAME_GLSL } from '../fx/flame.glsl.js';
 import { col } from './MeshBuilder.js';
 import { boulder } from './Relief.js';
 import { signUV } from './Signs.js';
@@ -282,19 +283,39 @@ export const FIRES = CLEARINGS.map((c) => ({ x: c.x + 2, z: c.z }));
 /** The flames and the light they throw on the ground. */
 export class Fires {
   constructor(group, glowMap, poolFrom) {
-    const g = new THREE.ConeGeometry(0.34, 1.05, 7, 3, true);
-    g.translate(0, 0.52, 0);
-    this.mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, color: 0xffffff });
+    // Three tongues one behind the other, always turned to the viewer.
+    const g = new THREE.BufferGeometry();
+    const card = [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 0], [0.5, 1], [-0.5, 1]];
+    const cards = [[-0.2, 0.95, 0.75, 0.13, 0.17], [0.2, 0.9, 0.95, -0.03, 0.61], [0, 1.15, 1.35, 0.06, 0.37]]; // x, width, height, depth, seed
+    g.setAttribute('position', new THREE.Float32BufferAttribute(cards.flatMap(([x, w, h, z]) => card.flatMap(([u, v]) => [x + u * w, v * h, z])), 3));
+    g.setAttribute('aFlame', new THREE.Float32BufferAttribute(cards.flatMap((c) => card.flatMap(([u, v]) => [u * 2.2, v, c[4]])), 3));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.6, 0), 1.2);
     this.t = { value: 0 };
-    this.mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uT = this.t;
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uT;\nvarying vec2 vF;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat u = position.y / 1.05;\ntransformed.x += (sin(uT * 7.0 + u * 5.0) + sin(uT * 11.3 + u * 3.0 + position.z * 9.0)) * 0.09 * u;\ntransformed.z += sin(uT * 8.7 + u * 4.0 + 1.7) * 0.11 * u;\ntransformed.y *= 0.85 + 0.25 * sin(uT * 9.0 + position.x * 14.0);\nvF = vec2(u, position.x);');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vF;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(2.6, 1.5, 0.5), vec3(1.7, 0.3, 0.04), smoothstep(0.0, 0.85, vF.x));\ndiffuseColor.a = (1.0 - smoothstep(0.35, 1.0, vF.x)) * 0.8;');
-    };
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { uT: this.t },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: `attribute vec3 aFlame;
+varying vec3 vF;
+void main() {
+  vF = aFlame;
+  vec4 mv = modelViewMatrix * vec4(0.0, position.y, 0.0, 1.0);
+  mv.x += position.x;
+  mv.z -= position.z;
+  gl_Position = projectionMatrix * mv;
+}`,
+      fragmentShader: `uniform float uT;
+varying vec3 vF;
+${FLAME_GLSL}
+void main() {
+  vec4 f = fmTongue(vF.xy, vF.z, uT * 0.8, 0.0);
+  if (f.a < 0.01) discard;
+  gl_FragColor = vec4(f.rgb * f.a, f.a * 0.6);
+}`,
+    });
     this.poolFrom = poolFrom;
     const pool = new THREE.PlaneGeometry(13, 13);
     pool.rotateX(-Math.PI / 2);

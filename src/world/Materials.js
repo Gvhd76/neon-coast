@@ -460,7 +460,7 @@ ${GROUND_MIRROR}`,
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
 ${GROUND_BUMP(key)}
-float rippleK = 0.22 * puddle * uRain * smoothstep(26.0, 7.0, length(vViewPosition));
+float rippleK = 0.11 * puddle * uRain * smoothstep(26.0, 7.0, length(vViewPosition));
 if (rippleK > 0.002) {
   vec2 rip = wetRipple(vWetPos.xz * 2.3, uTime) + wetRipple(vWetPos.xz * 3.1 + 5.0, uTime * 1.13 + 0.4);
   normal = normalize(normal + mat3(viewMatrix) * vec3(rip.x, 0.0, rip.y) * rippleK);

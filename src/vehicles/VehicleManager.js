@@ -1,6 +1,7 @@
 import { Vehicle } from './Vehicle.js';
 import { Motorcycle } from './Motorcycle.js';
 import { VEHICLES } from './VehicleCatalog.js';
+import { STARTER } from '../config/tuning.js';
 import { RNG } from '../core/math.js';
 
 const STEP = 1 / 60;
@@ -121,6 +122,7 @@ export class VehicleManager {
     const draw2 = (quality.drawDistance * 0.8) ** 2;
     const det2 = quality.carDetailDistance ** 2;
     const cab2 = det2 * 0.2; // the furniture inside
+    const close2 = quality.closeCar ** 2; // the finest bodywork
     const nightKey = night > 0.35;
     this.blend();
     for (const v of this.list) {
@@ -134,6 +136,7 @@ export class VehicleManager {
         v._near = near;
         v.setDetail(near);
       }
+      v.setClose?.(d2 < close2);
       v.setCabin?.(near && (d2 < cab2 || v.driver === 'player'));
       // Parked, settled cars only need an update when something changes.
       if (v.sleeping && v.settled > 30 && Math.abs(v.doorOpen - v.doorTarget) < 0.002 && v._nightKey === nightKey && !v.siren && !v.burning) continue;
@@ -146,7 +149,8 @@ export class VehicleManager {
   /** Parked cars around the city plus the starter car. */
   populateParked(city, POI) {
     const rng = this.rng;
-    const starter = this.spawn('sable', POI.starterCar.x, POI.starterCar.z, POI.starterCar.heading, { color: '#4a5058', fuel: 1, persistent: true });
+    const starter = this.spawn(STARTER.model, POI.starterCar.x, POI.starterCar.z, POI.starterCar.heading, { color: STARTER.color, fuel: 1, persistent: true });
+    starter.setUpgrades(STARTER.up);
     starter.starter = true;
     const models = ['arya', 'nasim', 'kohan', 'tidal', 'rakhsh', 'taxi', 'sable', 'vanet', 'kohan', 'hauler', 'arya', 'vortex', 'nasim', 'brawler', 'rakhsh', 'parcel', 'pico', 'cab', 'sable', 'tidal', 'vanet'];
     const spots = [...(city.parkingSpots || [])];

@@ -731,7 +731,7 @@ export class Game {
     // Mist hangs on the mountains in the morning and evening, less at noon, more after rain.
     const low = 1 - Math.min(1, Math.max(0, sky.sunDir.y) / 0.6);
     const dense = LOOK.mist * (0.45 + 0.75 * low + 0.6 * w.wet) * (w.roof ? 0 : 1);
-    const day = (1 - sky.night * 0.86) * (1 - w.rain * 0.85);
+    const day = (1 - sky.night * 0.96) * (1 - w.rain * 0.85);
     const U = sky.uniforms;
     _sunC.copy(U.uSunColor.value).multiplyScalar(LOOK.mistSun * day);
     _skyC.copy(U.uHorizon.value).lerp(U.uTop.value, 0.35).multiplyScalar(0.62);

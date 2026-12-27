@@ -60,11 +60,11 @@ export function tailLamp(K, body, lights, brake, caster, P, sd, x, y) {
   const k = n >= 6 ? 0.94 : n >= 3.5 ? 0.84 : 0.74; // (how much of the outline a straight segment may fill)
   decal(body, caster, 'r', blob(sd * x, y, P.rx + 0.016, P.ry + 0.016, n), 20, 4, col('#17191c'), 0.005);
   body.cls = LENS_SURF;
-  decal(body, caster, 'r', blob(sd * x, y, P.rx, P.ry, n), 20, 4, col(RED), 0.009);
+  decal(body, caster, 'r', blob(sd * x, y, P.rx, P.ry, n), 24, tall ? 9 : 4, col(RED), 0.009);
   const segs = P.segs || (P.rx < 0.09 && P.ry < 0.09 ? [] : tall ? [[0.06, 0.3, 'a'], [0.74, 0.94, 'w']] : [[0.04, 0.26, 'a'], [0.76, 0.96, 'w']]);
   for (const [a, b, c] of segs) {
     const color = col(c === 'a' ? AMBER : c === 'w' ? CLEAR : c === 's' ? '#2a0608' : RED);
-    if (tall) decal(body, caster, 'r', rect(sd * (x - P.rx * k), sd * (x + P.rx * k), y + P.ry * (1 - 2 * b), y + P.ry * (1 - 2 * a)), 2, 2, color, 0.011);
+    if (tall) decal(body, caster, 'r', rect(sd * (x - P.rx * k), sd * (x + P.rx * k), y + P.ry * (1 - 2 * b), y + P.ry * (1 - 2 * a)), 6, 6, color, 0.011);
     else decal(body, caster, 'r', rect(sd * (x + P.rx * (1 - 2 * b)), sd * (x + P.rx * (1 - 2 * a)), y - P.ry * k, y + P.ry * k), 3, 1, color, 0.011);
   }
   body.cls = null;
@@ -191,7 +191,7 @@ export function carDetails(K, D, S, C, body, caster) {
 
   // The plate sits in a shallow recess under a trim bar with its two lamps.
   if (D.plateR && !D.bed && !has('suv')) {
-    decal(body, caster, 'r', blob(0, D.plateR, 0.315, 0.092, 8), 20, 3, paintF(0.62), 0.0035, low);
+    if (!D.fine) decal(body, caster, 'r', blob(0, D.plateR, 0.315, 0.092, 8), 20, 3, paintF(0.62), 0.0035, low);
     const h = caster.cast(caster.candidates('r', -0.05, 0.05, D.plateR + 0.05, D.plateR + 0.12, 'lower'), 'r', 0, D.plateR + 0.088);
     if (h && D.plateR + 0.1 < cutR + 1) {
       const lid = van || D.plateR > 0.6 ? (has('classic') || has('samand') ? null : PAINT) : PAINT;
@@ -211,7 +211,7 @@ export function carDetails(K, D, S, C, body, caster) {
   };
   if (D.grille && !has('police')) disc('f', D.badgeF ?? (D.grille.y0 + D.grille.y1) / 2, 0.034);
   const by = boot || D.bed !== undefined ? Math.min(ty + T.ry * 0.7, S.topLine(S.zr + 0.1) - 0.1) : ty + T.ry * 0.5;
-  if (!has('suv') && !has('van') && D.bed === undefined && Math.abs(by - (D.plateR || 0)) > 0.11) disc('r', by, 0.03);
+  if (!D.fine && !has('suv') && !has('van') && D.bed === undefined && Math.abs(by - (D.plateR || 0)) > 0.11) disc('r', by, 0.03);
   const word = (x0, y, n) => {
     let x = x0;
     for (let k = 0; k < n; k++) {

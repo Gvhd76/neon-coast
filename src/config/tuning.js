@@ -290,6 +290,10 @@ export const UPGRADES = {
   tyres: { cost: [0.5, 0.9, 1.4], grip: 0.07, maxLat: 0.06, brake: 0.02, accel: 0.015 }, // لاستیک
 };
 
+// The car waiting at the start: the blue classic saloon, with the parts already fitted to it.
+// ماشینی که اول بازی کنار میدان است: سواری کلاسیک آبی، با موتور و ترمز و لاستیک تقویت‌شده
+export const STARTER = { model: 'kohan', color: '#2a62a0', up: { engine: 3, brakes: 3, tyres: 2 } };
+
 // ------------------------------------------------------------------ پلیس / police
 export const POLICE = {
   maxStars: 6,
