@@ -1456,8 +1456,9 @@ function buildDoor(D, S, caster, g, doorTop, doorColor, trim) {
   return hingeX;
 }
 
-/** The band along the patrol cars. */
-const POLICE_GREEN = '#1d6b3c';
+/** The broad green band along the patrol cars: colour, from which height to which. */
+const POLICE_GREEN = '#14603a';
+const POLICE_BAND = [0.56, 0.885];
 
 /** Colour bands that run across the door (taxi checker, police stripe). */
 function doorBands(D) {
@@ -1469,7 +1470,7 @@ function doorBands(D) {
       { y0: 0.63, y1: 0.69, cell: 0.125, z0: -1.75, color: col('#111111'), alt: col('#f2f2f2'), row: 1 },
     ];
   }
-  if (hasEx(D, 'police')) return [{ y0: 0.68, y1: 0.78, color: col(POLICE_GREEN) }];
+  if (hasEx(D, 'police')) return [{ y0: POLICE_BAND[0], y1: POLICE_BAND[1], color: col(POLICE_GREEN) }];
   return [];
 }
 
@@ -1588,6 +1589,36 @@ const TAXI_FA = [
   '..####.........................',
 ];
 
+/** «پلیس» for the doors of the patrol cars, from the same font. */
+const POLICE_FA = [
+  '...........................................####.........',
+  '...........................................####.........',
+  '...........................................####.........',
+  '...........................................####.........',
+  '...........................................####.........',
+  '...........................................####.........',
+  '...........................................####.........',
+  '...........................................####........#',
+  '...........................................####.....####',
+  '..............#.....###...###......####....####......###',
+  '.#..........###.....###...###......####....####......###',
+  '.###.......####.....###...###......####....####......###',
+  '####........####....###...###......####....####......###',
+  '####........#####..####..#####.....####....####......###',
+  '###.........############################################',
+  '###..........###########################################',
+  '###..........##########################################.',
+  '###.........########...###...######...#####...########..',
+  '####........####........................................',
+  '####.......#####.....................................#..',
+  '.######..######...............##...##...........##..###.',
+  '.##############..............#########.........####.###.',
+  '..############................###.###...........##..##..',
+  '...#########...................#...#..............##....',
+  '........##.......................................####...',
+  '..................................................##....',
+];
+
 const HALF_CACHE = new Map();
 /** Front half (z >= 0) of a sphere geometry. */
 function halfSphere(g) {
@@ -1696,9 +1727,9 @@ function extrasOne(ex, D, S, C, body, lights, caster, near, roofY) {
     const zs = S.zr + 0.16;
     const deck = S.topAt(zs, 0.5);
     body.box([0, deck + 0.025, zs], [1.36, 0.035, 0.16], PAINT, [-0.18, 0, 0]);
-    body.box([0, S.bot(S.zf - 0.1) + 0.02, S.zf - 0.16], [D.W * 0.72, 0.022, 0.26], trim);
+    if (!D.mouths) body.box([0, S.bot(S.zf - 0.1) + 0.02, S.zf - 0.16], [D.W * 0.72, 0.022, 0.26], trim);
     if (near) {
-      decal(body, caster, 'f', blob(0, 0.25, 0.5, 0.05, 4), 20, 3, dark, 0.006);
+      if (!D.mouths) decal(body, caster, 'f', blob(0, 0.25, 0.5, 0.05, 4), 20, 3, dark, 0.006);
       if (C && !D.dlo) {
         const z0 = C.zRB + 0.22;
         const z1 = C.zFB - 0.3;
@@ -1796,12 +1827,35 @@ function extrasOne(ex, D, S, C, body, lights, caster, near, roofY) {
     }
   } else if (ex === 'police') {
     body.box([0, roofY + 0.045, -0.3], [1.3, 0.05, 0.32], trim);
-    if (near) {
-      body.box([-0.55, roofY - 0.02, -1.15], [0.012, 0.4, 0.012], trim);
-      const [dz0, dz1] = D.door;
-      for (const ax of ['l', 'x']) {
-        for (const [z0, z1] of [[S.zr + S.crR, dz0 - 0.004], [dz1 + 0.004, S.zf - S.crF]]) decal(body, caster, ax, rect(z0, z1, 0.68, 0.78), 14, 1, col(POLICE_GREEN), 0.005, { only: 'lower' });
+    if (near) body.box([-0.55, roofY - 0.02, -1.15], [0.012, 0.4, 0.012], trim);
+    const [dz0, dz1] = D.door;
+    const [y0, y1] = POLICE_BAND;
+    // The lower edge climbs over the wheels.
+    const low = (z) => D.axles.reduce((y, a) => Math.max(y, D.wheelR + Math.sqrt(Math.max(0, (S.Ra + 0.03) ** 2 - (z - a) ** 2))), y0);
+    for (const ax of ['l', 'x']) {
+      // (Far away the doors are part of the body.)
+      const [za, zb] = [S.zr + S.crR + 0.05, D.axles[0] + 0.16];
+      for (const [z0, z1] of near ? [[za, dz0 - 0.004], [dz1 + 0.004, zb]] : [[za, zb]]) {
+        decal(body, caster, ax, (u, v) => {
+          const z = z0 + (z1 - z0) * u;
+          const y = low(z);
+          return [z, y + (y1 - y) * v];
+        }, near ? (D.fine ? 36 : 18) : 18, near ? 4 : 1, col(POLICE_GREEN), 0.005, { only: 'lower' });
       }
+      if (!near) continue;
+      // The word on the rear door, reading forwards on one side and backwards along the car on the other.
+      const px = 0.0068;
+      const n = POLICE_FA[0].length;
+      const f = ax === 'l' ? -1 : 1;
+      const zc = (D.rearDoor + dz0) / 2 + 0.07;
+      POLICE_FA.forEach((row, j) => {
+        for (const m of row.matchAll(/#+/g)) {
+          const u0 = zc + f * (m.index - n / 2) * px;
+          const u1 = zc + f * (m.index + m[0].length - n / 2) * px;
+          const y = 0.785 - j * px;
+          decal(body, caster, ax, rect(Math.min(u0, u1), Math.max(u0, u1), y - px * 1.04, y), 1, 1, col('#f4f5f6'), 0.0085, { only: 'lower' });
+        }
+      });
     }
   } else if (ex === 'van') {
     for (const ax of ['l', 'x']) {

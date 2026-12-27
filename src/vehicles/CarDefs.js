@@ -107,11 +107,11 @@ export const DEFS = {
     dlo: { front: [0.83, 0.235], rear: [-1.28, -0.95], posts: [[-0.62, -0.58, 0.06]] },
     door: [-0.62, 0.86, 0.33, 0.9], seat: [0.36, -0.16, -0.22],
     head: [[0.6, 0.63, 2.05]], tail: [[0.6, 0.77, -2.18]],
-    lamp: { wrap: true, rx: 0.21, ry: 0.055, n: 3, soft: 0.03, tone: '#6b7580', shape: [[0.4, 0.6], [0.6, 0.59], [0.9, 0.665], [1.02, 0.745], [0.86, 0.745], [0.58, 0.69]], bulbs: [[0.57, 0.634, 0.04], [0.72, 0.672, 0.042]], blink: [[0.88, 0.69], [0.97, 0.72], [0.97, 0.735], [0.86, 0.73]] },
+    lamp: { wrap: true, rx: 0.21, ry: 0.055, n: 3, soft: 0.03, tone: '#3b4149', shape: [[0.4, 0.6], [0.6, 0.59], [0.9, 0.665], [1.02, 0.745], [0.86, 0.745], [0.58, 0.69]], bulbs: [[0.57, 0.634, 0.04], [0.72, 0.672, 0.042]], blink: [[0.88, 0.69], [0.97, 0.72], [0.97, 0.735], [0.86, 0.73]], blinkTone: 'clear' },
     tlamp: { wrap: true, rx: 0.23, ry: 0.058, n: 4, soft: 0.03, shape: [[0.42, 0.83], [0.86, 0.85], [1.02, 0.8], [0.92, 0.71], [0.45, 0.71]], zones: [[[[0.46, 0.8], [0.6, 0.8], [0.6, 0.74], [0.46, 0.74]], 'clear']], at: [0.76, 0.78] },
     grille: null, badgeF: 0.655, mouths: [
-      { shape: [[-0.42, 0.42], [0.42, 0.42], [0.48, 0.28], [-0.48, 0.28]], round: 0.04, bars: 3, posts: 9, thick: 0.003 },
-      { shape: [[-0.17, 0.57], [0.17, 0.57], [0.15, 0.545], [-0.15, 0.545]], round: 0.01 },
+      { shape: [[-0.4, 0.4], [0.4, 0.4], [0.33, 0.29], [-0.33, 0.29]], round: 0.03, bars: 3, posts: 9, thick: 0.003 },
+      { shape: [[-0.26, 0.592], [0.26, 0.592], [0.22, 0.545], [-0.22, 0.545]], round: 0.012, bars: 2, thick: 0.003 },
     ],
     plateF: 0.47, plateR: 0.52, cutF: 0.555, cutX: 0.3, cutR: 0.68, fog: [0.62, 0.34], hood: [0.5, 2.04, 0.08], lid: [[0.44, 0.69], [0.41, 0.85], [0.6, 0.885], [0.6, 0.92]],
     words: [{ t: 'COUPE', x: 0, y: 0.7, h: 0.03, wide: 1.4 }], gills: [0.93, 0.6],
@@ -280,7 +280,7 @@ const SAMAND = {
   words: [{ t: 'SAMAND', x: 0.42, y: 0.91, h: 0.028, wide: 1.2, color: S }, { t: 'LX', x: -0.48, y: 0.91, h: 0.028, wide: 1.2, color: S }],
 };
 DEFS.taxi = { ...SAMAND, extras: ['samand', 'taxi'] };
-DEFS.interceptor = { ...SAMAND, strip: null, guards: [0.34, 0.74, 0.515, 0.045], words: [{ t: 'POLICE', ax: 'l', x: -0.68, y: 0.704, h: 0.052, wide: 1.5, color: '#f4f5f6', lift: 0.012 }, { t: 'POLICE', ax: 'x', x: -0.68, y: 0.704, h: 0.052, wide: 1.5, color: '#f4f5f6', lift: 0.012 }], extras: ['samand', 'police'] };
+DEFS.interceptor = { ...SAMAND, strip: null, guards: [0.34, 0.74, 0.515, 0.045], words: [{ t: 'POLICE', x: 0.42, y: 0.91, h: 0.032, wide: 1.2, color: '#14603a' }, { t: 'LX', x: -0.48, y: 0.91, h: 0.028, wide: 1.2, color: S }], extras: ['samand', 'police'] };
 
 // تاکسی پیکان: the orange cab of the old days, with the first face of the Paykan: four round lamps in a
 // chrome grille.
