@@ -32,22 +32,22 @@ export const VEHICLES = {
   vortex: {
     kind: 'sports',
     engine: { idle: 950, redline: 8200, cyl: 6, tone: 1.15, gears: 6 },
-    colors: ['#ff2d55', '#ffcc00', '#1ec8ff', '#f4f4f4', '#7a2cff', '#ff7a00'],
+    colors: ['#c1121f', '#c9ccd1', '#22252b', '#f4f4f4', '#ffcc00', '#1f3a6e'],
   },
   brawler: {
     kind: 'muscle',
     engine: { idle: 750, redline: 6200, cyl: 8, tone: 0.75, gears: 4 },
-    colors: ['#c1121f', '#1d3557', '#fb8500', '#2a9d8f', '#111111', '#e9c46a'],
+    colors: ['#8f1a1f', '#1d3557', '#1f3d2b', '#c1121f', '#111111', '#d9a521'],
   },
   tidal: {
     kind: 'suv',
     engine: { idle: 700, redline: 5600, cyl: 6, tone: 0.85, gears: 5 },
-    colors: ['#264653', '#f1faee', '#6c757d', '#9b2226', '#283618', '#023e8a'],
+    colors: ['#3d6f86', '#f1efe6', '#b89b6a', '#6c757d', '#8f2529', '#33452f'],
   },
   pico: {
     kind: 'compact',
     engine: { idle: 900, redline: 7000, cyl: 4, tone: 1.35, gears: 5 },
-    colors: ['#8ac926', '#ffca3a', '#ff595e', '#1982c4', '#f15bb5', '#e0e1dd'],
+    colors: ['#e8b92f', '#d9d6cc', '#b5382c', '#3b6ea5', '#6f8f3a', '#8a6a48'],
   },
   nasim: {
     kind: 'hatch',
@@ -72,12 +72,12 @@ export const VEHICLES = {
   hauler: {
     kind: 'pickup',
     engine: { idle: 650, redline: 5200, cyl: 8, tone: 0.7, gears: 4 },
-    colors: ['#6b705c', '#bc4749', '#f2e8cf', '#386641', '#3d405b', '#ddb892'],
+    colors: ['#f2f2f0', '#b9bcc1', '#5d6670', '#8f2529', '#22252b', '#d8ccb0'],
   },
   cab: {
     kind: 'taxi',
     engine: { idle: 800, redline: 6000, cyl: 4, tone: 1.0, gears: 5 },
-    colors: ['#ffd60a'],
+    colors: ['#e8761c'],
   },
   taxi: {
     kind: 'taxi',
@@ -87,7 +87,7 @@ export const VEHICLES = {
   interceptor: {
     kind: 'police',
     engine: { idle: 800, redline: 6400, cyl: 8, tone: 0.85, gears: 5 },
-    colors: ['#15181d'],
+    colors: ['#f2f4f5'],
     police: true,
   },
   parcel: {

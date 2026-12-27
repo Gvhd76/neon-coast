@@ -124,15 +124,18 @@ const spread = (g, pick) => {
   return hi.map((v, k) => v - lo[k]);
 };
 
-test('the cars the player asked for have the size of the real ones', () => {
+test('every car has the size of the real one', () => {
   // length, width and height (m)
-  const real = { c206: [3.84, 1.65, 1.43], c207: [3.87, 1.65, 1.44], arya: [4.41, 1.71, 1.41], rakhsh: [4.5, 1.72, 1.46], c131: [3.94, 1.61, 1.46], nasim: [3.57, 1.61, 1.46] };
+  const real = { c206: [3.84, 1.65, 1.43], c207: [3.87, 1.65, 1.44], arya: [4.41, 1.71, 1.41], rakhsh: [4.5, 1.72, 1.46], c131: [3.94, 1.61, 1.46], nasim: [3.57, 1.61, 1.46],
+    kohan: [4.3, 1.61, 1.43], taxi: [4.5, 1.72], interceptor: [4.5, 1.72], cab: [4.3, 1.61], vanet: [4.7, 1.69], hauler: [5.1, 1.77], tidal: [4.69, 1.69], parcel: [5.25, 1.99],
+    pico: [3.52, 1.53, 1.4], sable: [4.4, 1.76, 1.33], vortex: [4.43, 1.81, 1.31], brawler: [4.76, 1.82, 1.29] };
   for (const [m, [l, w, h]] of Object.entries(real)) {
     const D = MODEL_DEFS[m];
     const g = getVehicleGeometry(m, new THREE.Color('#ffffff')).far;
     // (Without its bumpers, mirrors and aerial.)
     assert.ok(Math.abs(D.top.at(-1)[0] - D.top[0][0] - l) < 0.09, `${m}: ${(D.top.at(-1)[0] - D.top[0][0]).toFixed(2)} m long`);
     assert.ok(Math.abs(D.W - w) < 0.04, `${m}: ${D.W} m wide`);
+    if (!h) continue; // (a rack, a sign or a light bar on the roof)
     let tall = 0;
     const P = g.attributes.position;
     for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i)) < 0.5) tall = Math.max(tall, P.getY(i));
@@ -161,6 +164,8 @@ test('no bumper hides the number plate behind the car', () => {
   for (const [m, D] of Object.entries(MODEL_DEFS)) {
     const b = D.barR;
     if (!b || b.plate || !D.plateR) continue;
+    // (It hangs over the bumper, or under it as on the Mustang.)
+    if (D.plateR + 0.055 <= b.y - b.h / 2 + 0.004) continue;
     assert.ok(D.plateR - 0.055 >= b.y + b.h / 2 - 0.004, `${m}: ${(b.y + b.h / 2 - D.plateR + 0.055).toFixed(3)} m of the plate is behind the bumper`);
   }
 });

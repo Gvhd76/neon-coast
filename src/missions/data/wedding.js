@@ -51,7 +51,7 @@ export default {
   starText: { fa: 'یکپارچگی کاروان', en: 'Convoy together' },
 
   stages: [
-    { do: 'board', goal: { fa: 'سوار پهلوان شو؛ کاروان منتظر است', en: 'Get in the car behind the convoy' } },
+    { do: 'board', goal: { fa: 'سوار موستانگ شو؛ کاروان منتظر است', en: 'Get in the car behind the convoy' } },
     {
       do: 'convoy', save: true, from: 70, to: 560, stop: true, place: 'milad',
       goal: { fa: 'کاروان را تا {place} همراهی کن', en: 'Stay with the convoy to {place}' },

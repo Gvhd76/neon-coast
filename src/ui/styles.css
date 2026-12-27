@@ -1120,6 +1120,7 @@ html[data-drive='classic'] .speedo {
   text-shadow: 0 1px 3px #000;
 }
 .fps {
+  unicode-bidi: plaintext; /* (Persian words between the numbers) */
   position: absolute;
   left: 50%;
   bottom: calc(var(--sb) + 2px);

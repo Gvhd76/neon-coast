@@ -32,7 +32,7 @@ export function fineParts(D, S, C, body, lights, caster, T) {
     // (Bars end where the rounded opening does.)
     const reach = (r, s) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(s), G.n)), 1 / G.n) * r;
     // (And where lamps stand in it.)
-    const lamps = D.lamp.round || D.lamp.square ? D.head.filter(([x]) => x < G.w).map(([x]) => x - D.lamp.rx - 0.035) : [];
+    const lamps = !D.lamp.pod && (D.lamp.round || D.lamp.square) ? D.head.filter(([x]) => x < G.w).map(([x]) => x - D.lamp.rx - 0.035) : [];
     const most = Math.min(G.w, ...lamps);
     if (G.slats === 'h') for (let k = 1; k < n; k++) {
       const y = G.y0 + (2 * gh * k) / n;
@@ -51,7 +51,7 @@ export function fineParts(D, S, C, body, lights, caster, T) {
     const path = oval(x, y, P.rx + 0.008, P.ry + 0.008, P.n, 44).map(([a, b]) => [a, b + sl * (a - x)]);
     bead(body, caster, ax, path, w, h, trim, { closed: true, segs: 5 });
   };
-  if (!D.lamp.shape) for (const [x, y] of D.head) {
+  if (!D.lamp.shape && !D.lamp.pod) for (const [x, y] of D.head) {
     const P = D.lamp;
     if (P.round || P.square) continue; // (units of their own)
     for (const sd of [1, -1]) {
@@ -68,7 +68,7 @@ export function fineParts(D, S, C, body, lights, caster, T) {
       body.cls = null;
     }
   }
-  if (D.box?.kind !== 'smooth' && !D.tlamp.shape) for (const [x, y] of D.tail) for (const sd of [1, -1]) rim('r', sd * x, y, D.tlamp, 0, 0.0065, 0.022);
+  if (D.box?.kind !== 'smooth' && !D.tlamp.shape && !D.tlamp.shapes) for (const [x, y] of D.tail) for (const sd of [1, -1]) rim('r', sd * x, y, D.tlamp, 0, 0.0065, 0.022);
   if (D.fog) for (const sd of [1, -1]) {
     const x = sd * D.fog[0];
     bead(body, caster, 'f', oval(x, D.fog[1], 0.122, 0.042, 4, 36), 0.006, 0.013, trim, { closed: true, segs: 5 });
@@ -110,7 +110,7 @@ export function fineParts(D, S, C, body, lights, caster, T) {
   }
   // Rubber round the screens.
   bead(body, caster, 't', screenEdge(C, C.wsA, C.wsB), 0.007, 0.006, rubber, { closed: true, only, segs: 5 });
-  if (D.rearGlass !== false && !D.rearNarrow) bead(body, caster, 't', screenEdge(C, C.rwA, C.rwB), 0.007, 0.006, rubber, { closed: true, only, segs: 5 });
+  if (D.rearGlass !== false && !D.rearNarrow) bead(body, caster, 't', screenEdge(C, C.rwA, C.rwB, C.rwK), 0.007, 0.006, rubber, { closed: true, only, segs: 5 });
   wipers(C, body, caster, trim);
 
   // The lip under the nose, on the bodies whose bumper is a part of it.

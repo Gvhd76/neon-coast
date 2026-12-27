@@ -103,17 +103,23 @@ export function carDetails(K, D, S, C, body, caster) {
 
   const across = (ax, x0, x1, y) => decal(body, caster, ax, rect(x0, x1, y - w, y + w), 16, 1, seam, 0.005, low);
   const up = (ax, x, y0, y1, only = low) => decal(body, caster, ax, rect(x - w, x + w, y0, y1), 1, 6, seam, 0.005, only);
-  const along = (z0, z1, xAt) => decal(body, caster, 't', (u, v) => {
+  const along = (z0, z1, xAt, n = 12) => decal(body, caster, 't', (u, v) => {
     const z = z0 + (z1 - z0) * v;
     return [xAt(z) + (u - 0.5) * 2 * w, z];
-  }, 1, 12, seam, 0.005, low);
+  }, 1, n, seam, 0.005, low);
 
   // Bonnet: down both sides, and across over the grille.
   const bz0 = C.zFB + 0.01;
-  const bz1 = S.zf - Math.max(0.11, S.crF * 0.42);
-  const bonnetX = (z) => S.shoulderX(z) - S.rsAt(z) - 0.035 - 0.06 * Math.max(0, (z - bz0) / (bz1 - bz0)) ** 3;
-  for (const sd of [1, -1]) along(bz0, bz1, (z) => sd * bonnetX(z));
-  decal(body, caster, 't', (u, v) => [(u * 2 - 1) * bonnetX(bz1), bz1 + (v - 0.5) * 2 * w], 16, 1, seam, 0.005, low);
+  // (hood: [half its width in front, z in the middle, how far the corners lie back].)
+  const H = D.hood;
+  const bz1 = H ? H[1] - H[2] : S.zf - Math.max(0.11, S.crF * 0.42);
+  const wide0 = S.shoulderX(bz0) - S.rsAt(bz0) - 0.03;
+  const bonnetX = (z) => (H ? wide0 + (H[0] - wide0) * Math.max(0, (z - bz0) / (bz1 - bz0)) ** 1.6 : S.shoulderX(z) - S.rsAt(z) - 0.035 - 0.06 * Math.max(0, (z - bz0) / (bz1 - bz0)) ** 3);
+  for (const sd of [1, -1]) along(bz0, bz1, (z) => sd * bonnetX(z), H ? 36 : 12);
+  decal(body, caster, 't', (u, v) => {
+    const x = u * 2 - 1;
+    return [x * bonnetX(bz1), bz1 + (H ? H[2] * (1 - x * x) : 0) + (v - 0.5) * 2 * w];
+  }, H ? 36 : 16, 1, seam, 0.005, low);
   // The black well in front of the windscreen, with its grille of slots.
   decal(body, caster, 't', (u, v) => {
     const z = C.zFB - 0.012 + 0.05 * v;
@@ -121,7 +127,20 @@ export function carDetails(K, D, S, C, body, caster) {
   }, 14, 2, col('#1a1c1f'), 0.004, low);
 
   // Boot lid, tailgate or drop side.
-  if (boot) {
+  if (D.lid) {
+    // (An outline of its own: from the bumper up, [x, y]….)
+    const L = D.lid;
+    for (const sd of [1, -1]) {
+      for (let i = 1; i < L.length; i++) {
+        const [a, b] = [L[i - 1], L[i]];
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const [nx, ny] = [((b[1] - a[1]) / l) * w, ((a[0] - b[0]) / l) * w];
+        decal(body, caster, 'r', (u, v) => [sd * (a[0] + (b[0] - a[0]) * v + nx * (u * 2 - 1)), a[1] + (b[1] - a[1]) * v + ny * (u * 2 - 1)], 1, Math.ceil(l / 0.05), seam, 0.005, low);
+      }
+      if (boot) along(S.zr + 0.045, C.zRB + 0.02, () => sd * L[L.length - 1][0], 24);
+    }
+    across('r', -L[0][0], L[0][0], L[0][1]);
+  } else if (boot) {
     const top = S.topLine(S.zr + 0.12) - 0.045;
     for (const sd of [1, -1]) {
       up('r', sd * lidX, cutR + 0.012, top);
@@ -210,9 +229,9 @@ export function carDetails(K, D, S, C, body, caster) {
     body.cyl([0, y, h.p[2] + f * 0.013], r * 0.74, 0.008, 'z', col('#20242b'), 14);
     body.box([0, y, h.p[2] + f * 0.017], [r * 0.95, r * 0.26, 0.006], chrome, [0, 0, 0.5]);
   };
-  if ((D.grille || D.badgeF) && !has('police')) disc('f', D.badgeF ?? (D.grille.y0 + D.grille.y1) / 2, 0.034);
+  if ((D.grille || D.badgeF) && D.badgeF !== false) disc('f', D.badgeF ?? (D.grille.y0 + D.grille.y1) / 2, 0.034);
   const by = boot || D.bed !== undefined ? Math.min(ty + T.ry * 0.7, S.topLine(S.zr + 0.1) - 0.1) : ty + T.ry * 0.5;
-  if (!classic && !has('suv') && !has('van') && D.bed === undefined && Math.abs(by - (D.plateR || 0)) > 0.11) disc('r', by, 0.03);
+  if (!classic && D.badgeR !== false && !has('suv') && !has('van') && !has('muscle') && D.bed === undefined && Math.abs(by - (D.plateR || 0)) > 0.11) disc('r', by, 0.03);
   const word = (x0, y, n) => {
     let x = x0;
     for (let k = 0; k < n; k++) {
@@ -223,7 +242,7 @@ export function carDetails(K, D, S, C, body, caster) {
       x -= ww + 0.007;
     }
   };
-  if (!D.tailPanel && !van && !has('suv') && D.bed === undefined && lidX > 0.42) {
+  if (!D.words && !D.tailPanel && !van && !has('suv') && D.bed === undefined && lidX > 0.42) {
     const y = Math.abs(by - (D.plateR || 0)) < 0.12 ? D.plateR : Math.min(by, ty);
     word(-lidX + 0.2, y, 5);
     word(lidX - 0.05, y, 3);

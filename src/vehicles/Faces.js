@@ -99,26 +99,27 @@ const rim = (body, caster, ax, pts, sd, r, w, h, color) => {
 export function shapedHead(K, D, body, lights, caster, near) {
   const { decal, blob } = K;
   const P = D.lamp;
+  const ax = P.wrap ? 'F' : 'f'; // (wrap: x is the way along the outline of the nose, round its corner)
   const r = P.soft ?? 0.03;
   for (const sd of [1, -1]) {
     if (!near) {
-      decal(lights, caster, 'f', fan(P.shape, sd, r), 12, 2, col('#dfe5ec'), 0.009);
+      decal(lights, caster, ax, fan(P.shape, sd, r), 12, 2, col('#dfe5ec'), 0.009);
       continue;
     }
-    decal(body, caster, 'f', fan(P.shape, sd, r, 0.014), 26, 3, col(HOUSING), 0.005);
+    decal(body, caster, ax, fan(P.shape, sd, r, 0.014), 26, 3, col(HOUSING), 0.005);
     body.cls = LENS_SURF;
-    decal(body, caster, 'f', fan(P.shape, sd, r), 26, 4, col(P.tone || '#737d88'), 0.009);
-    if (P.blink) decal(body, caster, 'f', fan(P.blink, sd, 0.012), 16, 2, col(TONES[P.blinkTone || 'amber']), 0.0108);
+    decal(body, caster, ax, fan(P.shape, sd, r), 26, 4, col(P.tone || '#737d88'), 0.009);
+    if (P.blink) decal(body, caster, ax, fan(P.blink, sd, 0.012), 16, 2, col(TONES[P.blinkTone || 'amber']), 0.0108);
     body.cls = null;
     for (const [x, y, q] of P.bulbs) {
       // A bright bowl with a dark ring round it, and the lamp in its middle.
-      decal(body, caster, 'f', blob(sd * x, y, q * 1.14, q * 1.14, 2), 16, 2, col('#2a2e34'), 0.0106);
+      decal(body, caster, ax, blob(sd * x, y, q * 1.14, q * 1.14, 2), 16, 2, col('#2a2e34'), 0.0106);
       body.cls = 3;
-      decal(body, caster, 'f', blob(sd * x, y, q, q, 2), 16, 2, col('#c4c9cf'), 0.0114);
+      decal(body, caster, ax, blob(sd * x, y, q, q, 2), 16, 2, col('#c4c9cf'), 0.0114);
       body.cls = null;
-      decal(lights, caster, 'f', blob(sd * x, y, q * 0.62, q * 0.62, 2), 14, 2, col('#fff6dc'), 0.0126);
+      decal(lights, caster, ax, blob(sd * x, y, q * 0.72, q * 0.72, 2), 14, 2, col('#fff6dc'), 0.0126);
     }
-    if (D.fine) rim(body, caster, 'f', P.shape, sd, r, 0.0045, 0.014, col('#24262a'));
+    if (D.fine) rim(body, caster, ax, P.shape, sd, r, 0.0045, 0.014, col('#24262a'));
   }
 }
 
@@ -126,34 +127,47 @@ export function shapedHead(K, D, body, lights, caster, near) {
 export function shapedTail(K, D, body, lights, brake, caster, near) {
   const { decal, blob } = K;
   const P = D.tlamp;
+  const ax = P.wrap ? 'R' : 'r';
   const r = P.soft ?? 0.025;
+  // (shapes: several lamps on either side, all red.)
+  const many = P.shapes?.length > 1;
+  const all = P.shapes || [P.shape];
+  const [nu, nv] = many ? [16, 2] : [26, 4];
   for (const sd of [1, -1]) {
-    if (!near) {
-      decal(lights, caster, 'r', fan(P.shape, sd, r), 12, 2, col('#5a0d0d'), 0.009);
-      decal(brake, caster, 'r', fan(P.shape, sd, r), 12, 2, col('#ff1a1a'), 0.013);
-      continue;
+    for (const shape of all) {
+      if (!near) {
+        decal(lights, caster, ax, fan(shape, sd, r), many ? 6 : 10, many ? 1 : 2, col('#5a0d0d'), 0.009);
+        decal(brake, caster, ax, fan(shape, sd, r), many ? 6 : 10, many ? 1 : 2, col('#ff1a1a'), 0.013);
+        continue;
+      }
+      decal(body, caster, ax, fan(shape, sd, r, 0.012), nu, 3, col(HOUSING), 0.005);
+      body.cls = LENS_SURF;
+      decal(body, caster, ax, fan(shape, sd, r), nu, nv, col(TONES.red), 0.009);
+      body.cls = null;
     }
-    decal(body, caster, 'r', fan(P.shape, sd, r, 0.012), 26, 3, col(HOUSING), 0.005);
-    body.cls = LENS_SURF;
-    decal(body, caster, 'r', fan(P.shape, sd, r), 26, 4, col(TONES.red), 0.009);
+    if (!near) continue;
     for (const [pts, tone] of P.zones || []) {
       body.cls = null;
-      decal(body, caster, 'r', fan(pts, sd, 0.014, 0.004), 14, 2, col('#17070a'), 0.0104);
+      decal(body, caster, ax, fan(pts, sd, 0.014, 0.004), 14, 2, col('#17070a'), 0.0104);
       body.cls = LENS_SURF;
-      decal(body, caster, 'r', fan(pts, sd, 0.012), 14, 2, col(TONES[tone]), 0.0114);
+      decal(body, caster, ax, fan(pts, sd, 0.012), 14, 2, col(TONES[tone]), 0.0114);
     }
     body.cls = null;
     const [x, y] = D.tail[0];
-    decal(lights, caster, 'r', blob(sd * (P.at?.[0] ?? x), P.at?.[1] ?? y, 0.045, 0.026, 4), 12, 2, col('#a81518'), 0.0124);
-    decal(brake, caster, 'r', fan(P.shape, sd, r, -0.003), 26, 4, col('#ff1a1a'), 0.0142);
-    if (D.fine) rim(body, caster, 'r', P.shape, sd, r, 0.0045, 0.015, col('#24262a'));
+    decal(lights, caster, ax, blob(sd * (P.at?.[0] ?? x), P.at?.[1] ?? y, many ? 0.024 : 0.045, 0.026, 4), 12, 2, col('#a81518'), 0.0124);
+    for (const shape of all) {
+      decal(brake, caster, ax, fan(shape, sd, r, -0.003), nu, nv, col('#ff1a1a'), 0.0142);
+      if (D.fine) rim(body, caster, ax, shape, sd, r, 0.0045, 0.015, col(P.frame || '#24262a'));
+    }
   }
 }
 
 /** Openings in the nose: { shape (both halves), bars, posts, frame, bar, back }. */
 export function mouths(K, D, body, caster, near) {
   const { decal, rect, tint } = K;
-  for (const M of D.mouths || []) {
+  // (twin: an opening on the left with its mirror image on the right.)
+  const all = (D.mouths || []).flatMap((M) => (M.twin ? [M, { ...M, shape: M.shape.map(([x, y]) => [-x, y]).reverse() }] : [M]));
+  for (const M of all) {
     const r = M.round ?? 0.025;
     decal(body, caster, 'f', fan(M.shape, 1, r), near ? 30 : 12, near ? 4 : 2, col(M.back || DARK), near ? 0.007 : 0.008);
     if (!near) continue;
@@ -167,7 +181,17 @@ export function mouths(K, D, body, caster, near) {
       if (!s) continue;
       const [a, b] = [s[0] + 0.006, s[1] - 0.006];
       if (D.fine) bead(body, caster, 'f', Array.from({ length: 23 }, (_, i) => [a + ((b - a) * i) / 22, y]), M.thick || 0.006, 0.017, c, { segs: 4 });
-      else decal(body, caster, 'f', rect(a, b, y - (M.thick || 0.006), y + (M.thick || 0.006)), 14, 1, c, 0.011);
+      else decal(body, caster, 'f', rect(a, b, y - (M.thick || 0.006), y + (M.thick || 0.006)), 10, 1, c, 0.011);
+    }
+    if (M.posts && D.fine) {
+      const T = O.map(([x, y]) => [y, x]);
+      const x0 = Math.min(...O.map((p) => p[0]));
+      const x1 = Math.max(...O.map((p) => p[0]));
+      for (let k = 1; k <= M.posts; k++) {
+        const x = x0 + ((x1 - x0) * k) / (M.posts + 1);
+        const s = across(T, x);
+        if (s) bead(body, caster, 'f', [0, 0.25, 0.5, 0.75, 1].map((i) => [x, s[0] + 0.006 + (s[1] - s[0] - 0.012) * i]), M.thick || 0.006, 0.014, c, { segs: 4 });
+      }
     }
     if (M.frame && D.fine) {
       bead(body, caster, 'f', O, M.edge || 0.011, 0.024, tint(M.frame), { closed: true, segs: 6 });
@@ -181,7 +205,7 @@ export function mouths(K, D, body, caster, near) {
         const l = Math.hypot(x - cx, y - cy) || 1;
         const g = (v - 0.5) * 2 * (M.edge || 0.011);
         return [x + ((x - cx) / l) * g, y + ((y - cy) / l) * g];
-      }, n, 1, tint(M.frame), 0.012);
+      }, 30, 1, tint(M.frame), 0.012);
     }
   }
 }

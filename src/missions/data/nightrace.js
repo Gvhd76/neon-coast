@@ -21,7 +21,7 @@ export default {
   brief: [
     ['siamak', 'پس راننده‌ی جدید تویی؟ شاپور می‌خواد ببینه چند مرده حلاجی.'],
     ['siamak', 'از خیابون انقلاب تا میدون آزادی، شمیران و برگشت. قانون نداره؛ هر کی جا بمونه باخته.'],
-    ['siamak', 'اوستا رحیم این گردباد رو برات کوک کرده؟ دستش درد نکنه.'],
+    ['siamak', 'اوستا رحیم این پورشه رو برات کوک کرده؟ دستش درد نکنه.'],
   ],
   ride: { model: 'vortex', at: [-388, 93], color: '#f2f4f7' },
 
@@ -43,7 +43,7 @@ export default {
   starNeed: [{ fa: 'دوم', en: '2nd' }, { fa: 'اول', en: '1st' }], // به جای درصد
 
   stages: [
-    { do: 'board', goal: { fa: 'سوار گردباد شو و سر خط بمان', en: 'Get in the car on the starting line' } },
+    { do: 'board', goal: { fa: 'سوار پورشه شو و سر خط بمان', en: 'Get in the car on the starting line' } },
     {
       do: 'race', save: true, from: 0, to: 1500,
       goal: { fa: 'از دروازه‌ها رد شو و جلو بزن', en: 'Through the gates, past the others' },

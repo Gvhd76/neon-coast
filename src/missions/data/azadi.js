@@ -62,7 +62,7 @@ export default {
   starText: { fa: 'کارنامه‌ی شب', en: 'How the night went' },
 
   stages: [
-    { do: 'board', goal: { fa: 'سوار سمور شو', en: 'Get in the car' } },
+    { do: 'board', goal: { fa: 'سوار هیوندای شو', en: 'Get in the car' } },
     {
       do: 'pursuit', save: true, from: 30, at: [-711, 182],
       goal: { fa: 'از شاپور جا نمان', en: 'Stay with Shapour' },

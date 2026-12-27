@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { col } from '../world/MeshBuilder.js';
 import { Geo, finalize, painted, mergeFlat, strut, PAINT, paintF, GEO_CACHE, CHROME } from './VehicleModels.js';
 
-// Procedural motorcycles, no real makes: a 125 commuter, a step-through scooter, a faired sport
+// Procedural motorcycles: a 125 commuter, a step-through scooter, a faired sport
 // bike and a motocross bike. Each is built from tubes, lofts and curved fenders in its own frame:
 // origin on the ground between the axles, +z forwards, +x to the rider's left.
 //

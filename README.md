@@ -27,7 +27,7 @@ birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesise
 
 > **تازه‌های نسخهٔ ۲٫۵:** سوار و پیاده شدن از نو ساخته شده و گرافیک بازی جلوتر رفته: آسفالت و خاک و سنگ برجسته، خیابان خیس که ماشین و
 > خانه‌ها را نشان می‌دهد، سایهٔ نرم زیر ماشین‌ها و گوشه‌ها، غروب با آفتاب پایین، مه کوه با پرتو نور، تاری حرکت و شعلهٔ درخشان.
-> ماشین اول بازی «کهن ۱۳۵۰» آبی با بدنهٔ پرجزئیات است. عددها در `LOOK` و `STARTER` در `src/config/tuning.js` و سطح کیفیت‌ها در `src/core/Settings.js` است.
+> ماشین اول بازی «پیکان» آبی با بدنهٔ پرجزئیات است. عددها در `LOOK` و `STARTER` در `src/config/tuning.js` و سطح کیفیت‌ها در `src/core/Settings.js` است.
 
 > **تازه‌های نسخهٔ ۲٫۶:** مردم شهر، پلیس‌ها، راننده‌ها و شاپور پوست، صورت، مو و لباس واقعی دارند. همهٔ ماشین‌ها از نزدیک بدنهٔ پرجزئیات دارند
 > و در سمت شاگرد هم باز می‌شود: از هر طرف ماشین ایستاده باشی از همان در سوار می‌شوی. عددها در `FINE` و `PEOPLE` در `src/config/tuning.js` است.
@@ -35,6 +35,10 @@ birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesise
 > **تازه‌های نسخهٔ ۲٫۷:** ۲۰۶، ۲۰۷، ۴۰۵ جی‌ال‌ایکس، سمند سورن، پراید ۱۳۱ و پراید هاچ‌بک در خیابان و نمایشگاه‌اند (اسم‌ها در `src/config/names.js`).
 > کلاش و آرپی‌جی اضافه شده و مغازهٔ اسلحه تصویر واقعی هر تفنگ را نشان می‌دهد. قنداق‌ها روی شانه می‌نشینند، چوب و کلت در مشت بسته‌اند و فقط
 > تفنگی که در دست است دیده می‌شود. لباس مشکی و جلیقه دیگر روی گوشی کرم‌رنگ نمی‌شوند و عینک روی صورت می‌نشیند. عددها در `src/config/weapons.js` است.
+>
+> **تازه‌های نسخهٔ ۲٫۸:** هر ۱۸ ماشین از روی ماشین واقعی خودش و با طول، عرض و ارتفاع واقعی از نو ساخته شده و اسم اصلی‌اش را دارد:
+> پیکان، پژو ۴۰۵، ۲۰۶ و ۲۰۷، سمند سورن، پراید ۱۳۱ و هاچ‌بک، نیسان آبی، رنو ۵، پاترول، هایلوکس، اسپرینتر، هیوندای کوپه، موستانگ ۱۹۶۹،
+> پورشه ۹۱۱، تاکسی پیکان و سمند و سمند پلیس. شکل هر ماشین در `src/vehicles/CarDefs.js` و اسم‌ها در `src/config/names.js` است.
 
 The site is rebuilt and updated automatically on every push to `main`
 (see `.github/workflows/pages.yml`).
@@ -372,30 +376,18 @@ through its scope.
 - Health. Death sends you to the hospital, an arrest to the police station; each charges a fee.
 
 **Vehicles**
-- 15 cars and 4 motorcycles, each with its own acceleration, top speed, mass, grip, handling,
-  gearbox and engine sound:
-  - **Sable Coupe** (new in v1.4, the starter car): a dark-grey compact two-door coupe with a low
-    roofline, tinted glass, a chrome window line, twin exhausts and alloy wheels; about
-    180–185 km/h flat out;
-  - six cars after the familiar ones on Iranian streets, each with its own body and lamps (redrawn
-    in v1.12): **Kohan 1350** (a 1970s classic saloon with round lamps and chrome bumpers), **Nasim**
-    (a small, cheap hatchback), **Aryana** (a squared-off 1990s family saloon), **Pooneh** (a 2000s
-    Iranian saloon with a softer nose), **Barbar Pickup** (the blue work pickup) and **Savari Taxi**
-    (the yellow taxi with a roof sign);
-  - four motorcycles (new in v1.12): **Peyk 125** (city), **Parvaneh** (scooter), **Sahra 250**
-    (motocross, keeps its grip on sand and grass) and **Tondbad 600** (sport). They lean into corners,
-    lift the front wheel (gas + the handbrake button) and throw the rider in a hard crash; the
-    hands hold the grips, the feet stand on the pegs and one goes down when the bike stops;
-  - These are original designs in the spirit of those cars, with no real makes, names or
-    badges;
-  - Vortex GT (sports);
-  - Brawler V8 (muscle);
-  - Tidal SUV;
-  - Pico (city car);
-  - Hauler (pickup);
-  - Coast Cab;
-  - Interceptor (police);
-  - Parcel Van.
+- 18 cars and 5 motorcycles, each with its own acceleration, top speed, mass, grip, handling,
+  gearbox and engine sound. Since v2.8 every car is modelled on a real one, with its true length,
+  width and height, and goes by its real name:
+  - Iranian streets: Paykan (the starter car), Peugeot 405 GLX, Samand Soren, Pride 131, Pride
+    hatchback, Peugeot 206 and 207, the blue Nissan pickup, Renault 5, Nissan Patrol, the orange
+    Paykan taxi, the yellow Samand taxi and the Samand patrol car;
+  - from further away: Hyundai Coupe, Ford Mustang 1969, Porsche 911 Carrera, Toyota Hilux and
+    Mercedes Sprinter;
+  - motorcycles: a 125 commuter, a scooter, an XR 250, an R6 and the police bike. They lean into
+    corners, lift the front wheel (gas + the handbrake button) and throw the rider in a hard crash;
+  - the shapes are drawn from scratch in code (`src/vehicles/CarDefs.js`): plain lettering on the
+    boot, no makers' logos. This is a fan-made game; the names belong to their makers.
 - Rounded, smooth-shaded bodies: tucked sills, shoulder lines, wheel arches cut into the body,
   window glass with pillars and seals, lamps, grilles, number plates, door seams, handles, mirrors
   and wipers on the surface, plus per-model details (spoiler, hood scoop and stripes, roof rails

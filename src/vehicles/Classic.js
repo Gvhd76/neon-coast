@@ -123,13 +123,13 @@ export function roundLamp(body, lights, x, y, z, r) {
 }
 
 /** The outline of a screen between za and zb, with rounded corners (points for `bead`, from above). */
-export function screenEdge(C, za, zb) {
+export function screenEdge(C, za, zb, k = 1) {
   const out = [];
   const nx = 18;
   const nz = 8;
   const at = (u, v) => {
     const z = za + (zb - za) * v;
-    const x = u * C.glassX(z);
+    const x = u * C.glassX(z) * k;
     return [x, C.bow(z, x)];
   };
   const r = 0.07;
@@ -163,21 +163,28 @@ export function wipers(C, body, caster, arm) {
 export function classicParts(D, S, C, body, lights, caster) {
   const chrome = col(CHROME);
   const G = D.grille;
-  const gy = (G.y0 + G.y1) / 2;
-  const gh = (G.y1 - G.y0) / 2;
   const sides = [['l', 1], ['x', -1]];
   const only = 'cabin';
 
   // Grille: a deep black opening, polished frame, bars and a pair of uprights.
-  for (let k = 1; k <= 7; k++) {
-    const y = G.y0 + (2 * gh * k) / 8;
-    bead(body, caster, 'f', line([-0.355, y], [0.355, y], 26), 0.0052, 0.013, chrome, { segs: 5 });
+  if (G) {
+    const gy = (G.y0 + G.y1) / 2;
+    const gh = (G.y1 - G.y0) / 2;
+    for (let k = 1; k <= 7; k++) {
+      const y = G.y0 + (2 * gh * k) / 8;
+      bead(body, caster, 'f', line([-0.355, y], [0.355, y], 26), 0.0052, 0.013, chrome, { segs: 5 });
+    }
+    for (const sd of [1, -1]) {
+      bead(body, caster, 'f', line([sd * 0.355, G.y0 + 0.004], [sd * 0.355, G.y1 - 0.004], 6), 0.005, 0.02, chrome);
+      for (const x of [0.12, 0.24]) bead(body, caster, 'f', line([sd * x, G.y0 + 0.006], [sd * x, G.y1 - 0.006], 6), 0.003, 0.0145, chrome);
+    }
+    bead(body, caster, 'f', oval(0, gy, G.w + 0.012, gh + 0.012, 14, 96), 0.011, 0.024, chrome, { closed: true, segs: 8 });
+  } else {
+    // (One thin bright frame round lamps and grille.)
+    const [a, b, y0, y1] = [-0.795, 0.795, 0.618, 0.812];
+    for (const y of [y0, y1]) bead(body, caster, 'F', line([a, y], [b, y], 60), 0.007, 0.022, chrome, { segs: 6 });
+    for (const x of [a, b]) bead(body, caster, 'F', line([x, y0], [x, y1], 6), 0.007, 0.022, chrome, { segs: 6 });
   }
-  for (const sd of [1, -1]) {
-    bead(body, caster, 'f', line([sd * 0.355, G.y0 + 0.004], [sd * 0.355, G.y1 - 0.004], 6), 0.005, 0.02, chrome);
-    for (const x of [0.12, 0.24]) bead(body, caster, 'f', line([sd * x, G.y0 + 0.006], [sd * x, G.y1 - 0.006], 6), 0.003, 0.0145, chrome);
-  }
-  bead(body, caster, 'f', oval(0, gy, G.w + 0.012, gh + 0.012, 14, 96), 0.011, 0.024, chrome, { closed: true, segs: 8 });
 
   // Chrome moulding along each side (the front doors carry their own length of it).
   const st = D.strip;
@@ -199,14 +206,14 @@ export function classicParts(D, S, C, body, lights, caster) {
   }
   // Bright frames in the rubber of the windscreen and the rear window.
   bead(body, caster, 't', screenEdge(C, C.wsA, C.wsB), 0.006, 0.007, chrome, { closed: true, only, segs: 5 });
-  bead(body, caster, 't', screenEdge(C, C.rwA, C.rwB), 0.006, 0.007, chrome, { closed: true, only, segs: 5 });
+  bead(body, caster, 't', screenEdge(C, C.rwA, C.rwB, C.rwK), 0.006, 0.007, chrome, { closed: true, only, segs: 5 });
   wipers(C, body, caster, chrome);
 
   // A crease with a bright line down the middle of the bonnet.
   bead(body, caster, 't', line([0, C.zFB + 0.15], [0, S.zf - 0.15], 16), 0.008, 0.008, chrome, { segs: 6 });
 
   // Amber lamps under the headlamps, and on the front wings.
-  for (const sd of [1, -1]) {
+  if (G) for (const sd of [1, -1]) {
     pod(body, [sd * 0.62, 0.558, S.zf - 0.002], [0.172, 0.058, 0.03], chrome, 6);
     body.cls = LENS_SURF;
     pod(body, [sd * 0.62, 0.558, S.zf + 0.007], [0.156, 0.044, 0.03], col('#d9690c'), 6);
