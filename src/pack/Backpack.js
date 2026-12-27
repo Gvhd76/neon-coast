@@ -1,3 +1,4 @@
+import { gunPicture } from '../ui/GunPictures.js';
 import { Bag, ammoStack, gunSize } from './Bag.js';
 import { FOOD_ART, foodModel } from './foodArt.js';
 import { ICONS } from '../ui/icons.js';
@@ -170,7 +171,6 @@ export class Backpack {
     c.owned.delete(id);
     c.clip[id] = c.ammo[id] = 0;
     if (c.cur === id) c.select('fist');
-    else c.wear();
     return true;
   }
 
@@ -218,10 +218,10 @@ export class Backpack {
     const inside = bag.items.map((it) => {
       if (it.k === 'food') return cell(`food:${it.id}`, FOOD_ART[it.id], foodName(it.id), num(it.n));
       if (it.k === 'ammo') return cell(`ammo:${it.id}`, ICONS.ammo, gunName(it.id), num(it.n));
-      return cell(`gun:${it.id}`, ICONS[it.id], gunName(it.id), num(it.clip + it.ammo), gunSize(it.id) > 1);
+      return cell(`gun:${it.id}`, gunPicture(g, it.id), gunName(it.id), num(it.clip + it.ammo), gunSize(it.id) > 1);
     });
     for (let i = 0; i < bag.free; i++) inside.push('<div class="bcell void"></div>');
-    const on = this.guns.map((id) => cell(`on:${id}`, ICONS[id], gunName(id), num(c.total(id)), true)).join('') || `<p class="bnone">${t('packNoGuns')}</p>`;
+    const on = this.guns.map((id) => cell(`on:${id}`, gunPicture(g, id), gunName(id), num(c.total(id)), true)).join('') || `<p class="bnone">${t('packNoGuns')}</p>`;
     return `
       <div class="screen screen-mission">
         <div class="panel shop-panel pack-panel">

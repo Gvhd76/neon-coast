@@ -11,6 +11,8 @@ export const ICONS = {
   aim: s('<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/><path d="M12 3v2M12 19v2"/>'),
   rifle: s('<path d="M2 9h14l2-2h4v3h-2l-1 1H9"/><path d="M9 11l-.5 6H6l.8-6"/><path d="M12 11l1.5 5h2l-1-5"/><path d="M2 9v3h3"/><path d="M8 7h4"/>'),
   sniper: s('<path d="M1 11h21"/><path d="M8 8h8"/><rect x="9" y="6" width="6" height="2" rx="1"/><path d="M1 11l1 3h4l2-3"/><path d="M11 11l-.5 4H9"/><path d="M14 11v3"/>'),
+  ak: s('<path d="M7 9h9l1-1.5h6"/><path d="M7 9l-6 1.5v4l6-2.5h2"/><path d="M17 9v2h-8l-.6 5.5H6.2l.8-5"/><path d="M12 11c.2 3 1.2 5 3.4 6.8l1.7-1.5C15.6 14.8 15 13 15 11"/><path d="M20.5 7.5V5.5"/>'),
+  rpg: s('<path d="M1.5 8.5v5"/><path d="M1.5 9.5h13v3h-13"/><path d="M14.5 10h2l2.5-2 3.5 3-3.5 3-2.5-2h-2"/><path d="M8.5 12.5 8 17.5H5.8l.7-5"/><path d="M11.5 12.5V16"/><path d="M8 9.5v-3h2.5"/>'),
   guard: s('<path d="M12 3l7 2.5v6c0 4.6-3 8-7 9.5-4-1.5-7-4.9-7-9.5v-6z"/><path d="M12 7v10"/>'),
   vest: s('<path d="M8 3l1 3a3 3 0 006 0l1-3 3 1.5-.5 5.5 1 3v8h-15v-8l1-3L5 4.5z"/><path d="M8 14h8M8 17.5h8"/>'),
   crosshair: s('<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),

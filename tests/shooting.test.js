@@ -31,7 +31,7 @@ const shoot = (ch, x, y) => rayBody(ch, x, y, 5, 0, 0, -1, 20)?.zone ?? null;
 test('the numbers of the spec: parts of the body, falloff, health', () => {
   assert.deepEqual(ZONES, { chest: 1, belly: 0.85, leg: 0.6, arm: 0.55 });
   assert.equal(HEALTH.enemy, 100);
-  const spec = { pistol: [28, 3.5, 12, 25], revolver: [55, 1.5, 6, 30], smg: [20, 13, 30, 18], rifle: [30, 8, 30, 50], shotgun: [14, 1, 6, 10], sniper: [110, 0.7, 5, 120] };
+  const spec = { pistol: [28, 3.5, 12, 25], revolver: [55, 1.5, 6, 30], smg: [20, 13, 30, 18], rifle: [30, 8, 30, 50], shotgun: [14, 1, 6, 10], sniper: [110, 0.7, 5, 120], ak: [36, 7, 30, 45] };
   for (const [id, [dmg, rate, clip, eff]] of Object.entries(spec)) {
     const G = GUNS[id];
     assert.deepEqual([G.dmg, G.perSecond, G.clip, G.eff], [dmg, rate, clip, eff], id);

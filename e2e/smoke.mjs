@@ -1253,6 +1253,7 @@ try {
     const guns = [...C.owned].filter((id) => id !== 'fist');
     const hits = {};
     for (const id of guns) {
+      if (id === 'rpg') continue; // (its rocket: below)
       C.select(id);
       hits[id] = g.range.dummies.map((d) => {
         g.range.raise(d, true);
@@ -1264,6 +1265,21 @@ try {
         return g.range.last ? g.range.last.d : 0;
       });
     }
+    // A rocket: smoke behind it, the farthest dummy thrown over, a car beside it wrecked.
+    C.select('rpg');
+    const D4 = g.range.dummies[3];
+    g.range.raise(D4, true);
+    const wreck = g.vehicles.spawn('nasim', D4.ch.x + 2.5, D4.ch.z, 0);
+    const near = wreck.health;
+    C.fire(g.player.ch, C.weapon, D4.ch.x, D4.ch.y + 1.1, D4.ch.z, { byPlayer: true, spreadMul: 0 });
+    const rocket = { flying: C.rockets.list.length, took: 0 };
+    while (C.rockets.list.length && rocket.took < 240) {
+      run(1);
+      rocket.took++;
+    }
+    rocket.fell = D4.state;
+    rocket.dent = near - wreck.health;
+    g.vehicles.remove?.(wreck);
     // Every part of the body by its own number; a head from afar with the weakest gun.
     const parts = {};
     C.select('rifle');
@@ -1294,7 +1310,8 @@ try {
     [D1.x, D1.z] = [-1018.6, 197];
     g.player.ch.teleport(px, pz, Math.PI);
     g.range.raise(D1, true);
-    // The hands stay on every gun while it is drawn, aimed, run with, fired and loaded; the guns not in use are worn.
+    // The hands stay on every gun while it is drawn, aimed, run with, fired and loaded, and
+    // no stock is in the body; the guns not in use are not seen.
     const hold = {};
     const ch = g.player.ch;
     const steady = (n, fn) => {
@@ -1302,11 +1319,13 @@ try {
         fn?.();
         run(1);
         const e = ch.anim.gun.err;
+        hold.deep = Math.max(hold.deep, ch.anim.gun.inside());
         if (!(Math.max(e[0], e[1]) <= hold.off)) hold.off = Math.max(e[0], e[1]) || 0;
       }
     };
     hold.off = 0;
     hold.worn = 0;
+    hold.deep = 0;
     for (const id of guns) {
       C.select(id);
       hold.worn = Math.max(hold.worn, ch.worn.list.filter((w) => w.obj.visible).length);
@@ -1515,9 +1534,9 @@ try {
     C.load({ arsenal, armor: 0 });
     const old = [C.cur, C.ammo.rifle, C.clip.rifle, C.ammo.pistol].join();
     C.load(here);
-    return { before, after, parts, cover, hide, ui, guns: guns.length, hits, fell, up, look, hold, kept, wanted, on: g.range.on, saving: g.save.enabled, view: !!g.engine.view, old };
+    return { before, after, parts, cover, rocket, hide, ui, guns: guns.length, hits, fell, up, look, hold, kept, wanted, on: g.range.on, saving: g.save.enabled, view: !!g.engine.view, old };
   });
-  check('shooting range: six guns reach the dummies, which get up again', range.guns === 6 && Object.values(range.hits).every((h) => h[0] > 0 && h[1] > 0) && range.hits.sniper[3] > 0 && range.fell === 'dead' && range.up === 'up' && !!range.look, JSON.stringify(range.hits));
+  check('shooting range: the guns reach the dummies, which get up again', range.guns === 8 && Object.values(range.hits).every((h) => h[0] > 0 && h[1] > 0) && range.hits.sniper[3] > 0 && range.fell === 'dead' && range.up === 'up' && !!range.look, JSON.stringify(range.hits));
   check('damage: chest, belly, leg and arm count by their own share, a head shot kills at 60 m, wounds follow', Object.values(range.parts).join() === 'chest3000,belly2600,leg1810,arm1701,head10000!', JSON.stringify(range.parts));
   check('bullets do not pass through covers, low or tall', range.cover[0] === '-' && range.cover[1].startsWith('chest') && range.cover[2] === '-', JSON.stringify(range.cover));
   const { hide } = range;
@@ -1531,7 +1550,8 @@ try {
   check('aim assist: draws towards the chest, and not when switched off', ui.help[0] > 0.012 && ui.help[1] < 0.003, ui.help.join());
   check('hit marks: hit, kill and head shot differ', ui.marks.join() === 'hit,kill,head', ui.marks.join());
   check('the sights open and close with the cone of the gun', ui.sights[0] < ui.sights[1] && ui.sights[1] < ui.sights[2] && ui.sights[3] < ui.sights[2] * 0.75, ui.sights.join());
-  check('both hands stay on every gun, the others are worn, shells go in one by one', range.hold.off < 0.032 && range.hold.worn >= 3 && !range.hold.short && !range.hold.nan && range.hold.shells >= 1 && range.hold.shells < 6, JSON.stringify(range.hold));
+  check('a rocket flies, throws people over and wrecks what is near', range.rocket.flying === 1 && range.rocket.took > 20 && range.rocket.took < 200 && range.rocket.fell === 'dead' && range.rocket.dent > 200, JSON.stringify(range.rocket));
+  check('both hands stay on every gun, no stock is in the body, the others are out of sight, shells go in one by one', range.hold.off < 0.032 && range.hold.worn === 0 && range.hold.deep < 0.03 && !range.hold.short && !range.hold.nan && range.hold.shells >= 1 && range.hold.shells < 6, JSON.stringify(range.hold));
   check('shooting range: nothing done there is kept', range.before === range.after && range.kept && !range.wanted && !range.on && range.saving && !range.view, JSON.stringify([range.before, range.after, range.kept, range.wanted, range.saving]));
   check('old saves: the M4 is now the rifle, with its ammunition', range.old === 'rifle,55,30,20', range.old);
 

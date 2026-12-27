@@ -2,6 +2,7 @@ import { show } from '../fx/Mirror.js';
 import * as THREE from 'three';
 import { applyLook, createCharacterMesh, lodAt } from './CharacterModel.js';
 import { showVest, showPack } from './HeroModel.js';
+import { vestSize } from './HeroClothes.js';
 import { CharacterAnimator } from './CharacterAnimator.js';
 import { clamp, damp, wrapAngle } from '../core/math.js';
 import { groundHeightAt } from '../world/CityLayout.js';
@@ -21,6 +22,9 @@ export const setFooting = (physics) => (footing = physics);
 let viewer = null;
 export const setViewer = (p) => (viewer = p);
 
+/** How thick the clothes over the chest are, with the vest and the straps of the backpack (m). */
+const padding = (ch) => [0.003, 0.007, 0.018][ch.mesh.userData.hero ? vestSize(ch.look) : 2] + (ch.vest ? 0.032 : 0) + (ch.pack ? 0.006 : 0);
+
 /** A physical humanoid (player, pedestrian or police officer). */
 export class Character {
   constructor(scene, look, opts = {}) {
@@ -37,6 +41,7 @@ export class Character {
     this.anim.bulk = look.build || 1;
     this.anim.groundAt = this.groundAt;
     this.anim.owner = this;
+    this.anim.pad = padding(this);
     this.x = opts.x || 0;
     this.z = opts.z || 0;
     this.y = groundHeightAt(this.x, this.z);
@@ -192,7 +197,8 @@ export class Character {
     anim.phase01 = this.anim.phase01;
     anim.lite = this.anim.lite;
     this.anim = anim;
-    if (this.worn) wearGuns(this, this.worn.key.split(',').filter(Boolean));
+    anim.pad = padding(this);
+    if (this.worn) wearGuns(this, this.worn.key.split(',').filter(Boolean), this.worn.seen);
     if (weaponId) {
       holdWeapon(this, weaponId);
       if (this.weaponMesh) this.weaponMesh.visible = visible;
@@ -204,6 +210,7 @@ export class Character {
   wearVest(on) {
     this.vest = on;
     showVest(this.mesh, this.look, on);
+    this.anim.pad = padding(this);
     if (this.pack) showPack(this.mesh, this.look, true, on);
   }
 
@@ -212,7 +219,8 @@ export class Character {
     if (!!this.pack === on) return;
     this.pack = on;
     showPack(this.mesh, this.look, on, !!this.vest);
-    if (this.worn) wearGuns(this, this.worn.key.split(',').filter(Boolean)); // (they hang elsewhere now)
+    this.anim.pad = padding(this);
+    if (this.worn) wearGuns(this, this.worn.key.split(',').filter(Boolean), this.worn.seen); // (they hang elsewhere now)
   }
 
   /** Copies the physics state to the visual (smoothing small steps such as curbs). */

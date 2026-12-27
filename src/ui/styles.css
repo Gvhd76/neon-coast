@@ -1465,6 +1465,22 @@ html[data-drive='classic'] .hud.driving .fps {
   width: 28px;
   height: 28px;
 }
+.wico.gun {
+  flex: 1 0 100%;
+  width: 100%;
+  height: 84px;
+  background: radial-gradient(ellipse at 50% 40%, rgba(226, 232, 242, 0.34), rgba(150, 162, 184, 0.12) 75%);
+}
+.gunpic {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.bcell .gunpic {
+  height: 40px;
+}
 .wrow .mbtn,
 .wrow .wowned {
   flex: 1 0 100%;

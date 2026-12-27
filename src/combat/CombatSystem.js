@@ -12,6 +12,8 @@ import { Ejecta } from '../fx/Ejecta.js';
 import { Tracers } from '../fx/Tracers.js';
 import { MuzzleFlash } from '../fx/MuzzleFlash.js';
 import { Impacts } from './Impacts.js';
+import { Rockets } from './Rockets.js';
+import { gunPicture } from '../ui/GunPictures.js';
 import { MELEE, VEST, PRICES } from '../config/tuning.js';
 import { HOLD, ZONES, HEAD, SPREAD, WOUND, NPC_FIRE, BLAST, COVER, CROUCH, NPC_COVER, ASSIST, SIGHTS, FLASH, falloff, speedSpread } from '../config/weapons.js';
 import { GUN_NAMES, SHOPS } from '../config/names.js';
@@ -26,6 +28,8 @@ addStrings('en', {
   w_shotgun: 'Gorz shotgun',
   w_rifle: 'Kavir rifle',
   w_sniper: 'Ofogh sniper rifle',
+  w_ak: 'Kalash',
+  w_rpg: 'RPG',
   headshot: 'Headshot!',
   gunShop: SHOPS.arms,
   gunShopOpen: 'Gun shop',
@@ -158,6 +162,7 @@ export class CombatSystem {
     this.tracers = new Tracers(game.scene);
     this.muzzle = new MuzzleFlash(game.scene);
     this.impacts = new Impacts(game);
+    this.rockets = new Rockets(game);
     this.buildMarker(game.scene);
     this.buildPickupAssets();
     this.spots = WEAPON_SPOTS.map((s, i) => {
@@ -190,10 +195,9 @@ export class CombatSystem {
     }
     this.cur = 'fist';
     this.reloadT = 0;
-    this.recent = [];
     if (this.game.player) {
       holdWeapon(this.game.player.ch, null);
-      wearGuns(this.game.player.ch, []);
+      wearGuns(this.game.player.ch, [], false);
     }
     this.game.touch?.setWeapon('melee');
   }
@@ -235,7 +239,6 @@ export class CombatSystem {
     this.owned.add(id);
     if (WEAPONS[id].kind === 'gun') this.addAmmo(id, ammo);
     if (isNew && select) this.select(id);
-    else if (isNew) this.wear();
     return isNew;
   }
 
@@ -245,22 +248,12 @@ export class CombatSystem {
     const last = this.cur;
     this.cur = id;
     this.reloadT = 0;
-    if (WEAPONS[id].kind === 'gun') this.recent = [id, ...this.recent.filter((g) => g !== id)];
-    this.wear();
     holdWeapon(ch, id);
     // (Nobody shoots before the gun is out.)
     const gun = ch.anim.gun;
     this.cool = Math.max(this.cool, last === id ? 0 : 0.15, gun ? HOLD.draw - gun.drawT : 0);
     this.game.touch?.setWeapon(WEAPONS[id].kind);
     this.game.audio?.play('reload');
-  }
-
-  /** The guns the player owns are seen on the belt and on the back, the ones used last first. */
-  wear() {
-    const list = [...this.recent, ...ORDER.filter((id) => !this.recent.includes(id))].filter((id) => this.owned.has(id) && WEAPONS[id].kind === 'gun');
-    // (Always in the same order, so that a gun keeps its place.)
-    const keep = ['pistol', 'rifle'].flatMap((c) => list.filter((id) => WEAPONS[id].cls === c).slice(0, 2));
-    wearGuns(this.game.player.ch, ORDER.filter((id) => keep.includes(id)));
   }
 
   /** Next weapon that can be used (skips guns without ammo). */
@@ -688,6 +681,19 @@ export class CombatSystem {
     by /= bl;
     bz /= bl;
     const spread = w.spread * (opts.spreadMul ?? 1);
+    if (w.rocket) {
+      const a = this.rng.next() * Math.PI * 2;
+      const r = Math.sqrt(this.rng.next()) * spread;
+      const [px, pz] = stuck ? [fromX, fromZ] : [mx, mz];
+      this.rockets.launch(w, shooterCh, px, my, pz, bx - bz * Math.cos(a) * r, by + Math.sin(a) * r, bz + bx * Math.cos(a) * r, { byPlayer, own, over });
+      this.blaze(w.id, mx, my, mz, bx, by, bz);
+      // (What goes out at the other end of the tube.)
+      if (this.gunPoint(shooterCh, 'rear')) g.fx?.burst('smoke', _mz.x, _mz.y, _mz.z, 7, { vx: -bx * 7, vy: -by * 7, vz: -bz * 7 });
+      g.audio?.play(w.id, mx, mz);
+      g.bus.emit('gunshot', { x: mx, z: mz, mine: byPlayer });
+      if (byPlayer) this.reportGunfire(mx, mz);
+      return false;
+    }
     let hitLiving = false;
     let headLeft = HEAD.mostToPlayer;
     for (let k = 0; k < (w.pellets || 1); k++) {
@@ -943,6 +949,11 @@ export class CombatSystem {
           this.fillClip(w.id, 1);
         }
       if (at(1 - (S.end * 0.45) / this.reloadLen)) g.audio?.play('pump', x, z);
+      return;
+    }
+    if (w.rocket) {
+      if (at(0.62)) g.audio?.play('shell', x, z);
+      if (at(0.76)) g.audio?.play('magin', x, z);
       return;
     }
     if (w.id === 'revolver') {
@@ -1251,7 +1262,7 @@ export class CombatSystem {
     const { hide } = g.player;
     this.fire(ch, w, ap.x, ap.y, ap.z, { byPlayer: true, spreadMul, over: hide.on?.f.vehicle, from: ch.animState.blindAt ? hide.hand : null });
     if (this.aiming) g.camRig.kick(w.kick);
-    g.camRig.shake(w.id === 'shotgun' || w.id === 'sniper' ? 0.14 : 0.04);
+    g.camRig.shake(w.id === 'shotgun' || w.id === 'sniper' || w.rocket ? 0.14 : 0.04);
     if (this.clip[this.cur] <= 0) this.startReload();
     return true;
   }
@@ -1515,7 +1526,7 @@ export class CombatSystem {
         } else btn = `<span class="wowned">${ICONS.check}${t('owned')}</span>`;
         const kept = w.kind === 'gun' ? g.pack.bag.count('ammo', id) : 0;
         const ammo = own && w.kind === 'gun' ? `<span class="wammo">${this.clip[id]} / ${this.ammo[id]}${kept ? ` · ${t('pack')} ${num(kept)}` : ''}</span>` : '';
-        return `<div class="wrow ${own ? 'own' : ''}"><div class="wico">${ICONS[id]}</div><div class="wtext"><b>${t('w_' + id)}</b>${stats}${ammo}</div>${btn}</div>`;
+        return `<div class="wrow ${own ? 'own' : ''}"><div class="wico gun">${gunPicture(g, id)}</div><div class="wtext"><b>${t('w_' + id)}</b>${stats}${ammo}</div>${btn}</div>`;
       })
       .join('');
     const whole = g.player.armor >= VEST.max;
@@ -1589,6 +1600,7 @@ export class CombatSystem {
   lateUpdate(dt) {
     const g = this.game;
     this.impacts.update(dt); // (after the cars have moved)
+    this.rockets.update(dt);
     this.tracers.update(dt, g.camera.position);
     this.muzzle.update(dt);
     g.engine.flashes.update(dt);
@@ -1626,6 +1638,7 @@ export class CombatSystem {
       s.pickup = null;
       s.respawnT = 0;
     }
+    this.rockets.clear();
     this.tracers.clear();
     this.muzzle.clear();
     this.impacts.clear();

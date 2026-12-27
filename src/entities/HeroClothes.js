@@ -846,6 +846,31 @@ function hats(C) {
 }
 
 // ------------------------------------------------------------------ glasses, watch, chain
+/** How far the face reaches: forwards at (x, y), and sideways at (y, z), measured on its own mesh. */
+function faceReach(body, lm) {
+  const P = [];
+  for (let v = 0; v < body.nw; v++) {
+    const y = body.wp[3 * v + 1];
+    if (Math.abs(y - lm.eyeL[1]) < 0.07) P.push([Math.abs(body.wp[3 * v]), y, body.wp[3 * v + 2]]);
+  }
+  // The outermost skin within `r` of a place, or else the nearest there is.
+  const reach = (i, j, k, a, b, r) => {
+    let most = -Infinity;
+    let near = Infinity;
+    let there = 0;
+    for (const p of P) {
+      const d = (p[i] - a) ** 2 + (p[j] - b) ** 2;
+      if (d < r * r) most = Math.max(most, p[k]);
+      else if (d < near && p[k] > 0.02) {
+        near = d;
+        there = p[k];
+      }
+    }
+    return most > -Infinity ? most : there;
+  };
+  return { front: (x, y) => reach(0, 1, 2, Math.abs(x), y, 0.006), side: (y, z) => reach(1, 2, 0, y, z, 0.01) };
+}
+
 function glasses(C) {
   const { look, lm } = C;
   if (!look.glasses) return;
@@ -855,68 +880,61 @@ function glasses(C) {
   const glass = new MeshBuilder(MAT.glass);
   const frameCol = rgb(sun ? '#121212' : '#8a6a3a');
   const g = sun ? [0.35, 0, 0, 0] : [0.3, 1, 0, 0];
-  const outline = (cx, cy, cz, sg) => {
-    const pts = [];
-    const K = 28;
-    for (let k = 0; k < K; k++) {
-      const a = (k / K) * Math.PI * 2;
-      let x;
-      let y;
-      if (sun) {
-        // Soft trapezoid (wider at the top), like classic sunglasses.
-        const c = Math.cos(a);
-        const s = Math.sin(a);
-        const px = Math.sign(c) * Math.abs(c) ** 0.55;
-        const py = Math.sign(s) * Math.abs(s) ** 0.6;
-        x = px * (0.026 + (py > 0 ? 0.002 : -0.001) * Math.abs(py));
-        y = py * 0.0195;
-      } else {
-        x = Math.cos(a) * 0.0215;
-        y = Math.sin(a) * 0.0215;
-      }
-      pts.push([cx + x * sg, cy + y, cz - (x * x) * 3]);
-    }
-    return pts;
-  };
-  const lenses = [];
-  for (const [eye, cornea, sg] of [
-    [lm.eyeL, lm.corneaL, 1],
-    [lm.eyeR, lm.corneaR, -1],
-  ]) {
-    const c = [eye[0] * 1.08, eye[1] - 0.001, cornea[2] + 0.012];
-    const o = outline(c[0], c[1], c[2], sg);
-    loft(mb, o, true, sun ? rectProfile(0.0025, 0.0022) : circle(0.0014, 6), frameCol, g, () => head, () => [0, 0, 1]);
+  const face = (C.face ??= faceReach(C.fit, lm));
+  const thick = sun ? 0.0016 : 0.0013;
+  // One lens, on the left side of the face: its rim as [x, y] round its middle.
+  const K = 28;
+  const mx = lm.eyeL[0] * 1.03;
+  const my = lm.eyeL[1] - (sun ? 0.0035 : 0.004);
+  const rim = [];
+  for (let k = 0; k < K; k++) {
+    const a = (k / K) * Math.PI * 2;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    if (sun) {
+      // Soft trapezoid, wider at the top, cut away beside the nose.
+      const px = Math.sign(c) * Math.abs(c) ** 0.62;
+      const py = Math.sign(s) * Math.abs(s) ** 0.66;
+      rim.push([px * (0.0245 + 0.0022 * py) + (px < 0 && py < 0 ? 0.0035 * px * py : 0), py * 0.0185]);
+    } else rim.push([c * 0.0212, s * 0.0202]);
+  }
+  // They follow the face: the outer edge goes back round it, the lower one comes in to the cheeks.
+  const dz = (x, y) => -(Math.max(0, x - 0.012) ** 2) * 3.4 + y * 0.16;
+  // As far back as nose, brows, cheeks and lashes let them go.
+  let z0 = Math.max(lm.eyeL[2] + 0.021, face.front(0.001, my + 0.006) - 0.001 - dz(0.001, 0.006));
+  for (const [x, y] of rim) z0 = Math.max(z0, face.front(mx + x, my + y) + thick - dz(mx + x, y));
+  const at = (x, y, sg) => [x * sg, my + y, z0 + dz(x, y)];
+  for (const sg of [1, -1]) {
+    const o = rim.map(([x, y]) => at(mx + x, y, sg));
+    const c = at(mx, 0, sg);
+    loft(mb, o, true, sun ? rectProfile(0.0021, 0.0015) : circle(0.0009, 6), frameCol, g, () => head, () => [0, 0, 1]);
     // Lens: a fan.
     const tint = rgb(sun ? '#0c0f12' : '#5d666e');
     const ci = glass.v(c, [0, 0, 1], tint, [0.05, 0, 0, 0], head);
     const ring = o.map((p) => glass.v(p, [0, 0, 1], tint, [0.05, 0, 0, 0], head));
     // Fan triangles facing forward (the right lens's outline runs the other way round).
-    for (let k = 0; k < ring.length; k++) {
-      const p0 = o[k];
-      const p1 = o[(k + 1) % o.length];
-      const fz = (p0[0] - c[0]) * (p1[1] - c[1]) - (p0[1] - c[1]) * (p1[0] - c[0]);
-      if (fz >= 0) glass.tri(ci, ring[k], ring[(k + 1) % ring.length]);
-      else glass.tri(ci, ring[(k + 1) % ring.length], ring[k]);
+    for (let k = 0; k < K; k++) {
+      if (sg > 0) glass.tri(ci, ring[k], ring[(k + 1) % K]);
+      else glass.tri(ci, ring[(k + 1) % K], ring[k]);
     }
-    lenses.push({ c, o, sg });
+    // The arm: from the hinge along the temple, over the top of the ear and down behind it.
+    const hinge = at(mx + (sun ? 0.0255 : 0.0212), sun ? 0.01 : 0.004, 1);
+    const ear = lm.earZ ?? 0.022;
+    const arm = [hinge];
+    for (const f of [0.12, 0.4, 0.7, 1]) {
+      const z = lerp(hinge[2], ear, f);
+      const y = lerp(hinge[1], my + 0.012, f);
+      arm.push([Math.max(face.side(y, z) + 0.0016, f < 0.3 ? hinge[0] + 0.0012 : 0), y, z]);
+    }
+    arm.push([arm[4][0] - 0.001, my - 0.004, ear - 0.013]);
+    loft(mb, arm.map(([x, y, z]) => [x * sg, y, z]), false, sun ? rectProfile(0.003, 0.0011) : circle(0.0009, 5), frameCol, g, () => head, () => [0, 1, 0]);
   }
-  // Bridge and temples.
-  const L = lenses[0];
-  const R = lenses[1];
-  const inner = (ln) => ln.o.reduce((m, p) => (Math.abs(p[0]) < Math.abs(m[0]) && p[1] > ln.c[1] - 0.004 ? p : m), ln.o[0]);
-  const a = inner(L);
-  const b = inner(R);
-  const mid = [0, (a[1] + b[1]) / 2 + 0.004, (a[2] + b[2]) / 2 + 0.002];
-  loft(mb, [a, mid, b], false, circle(sun ? 0.0018 : 0.0012, 5), frameCol, g, () => head);
-  for (const ln of lenses) {
-    const outer = ln.o.reduce((m, p) => (Math.abs(p[0]) > Math.abs(m[0]) ? p : m), ln.o[0]);
-    const ex = ln.sg * (lm.headMax[0] - 0.006);
-    const p0 = [outer[0], outer[1] + 0.004, outer[2] - 0.002];
-    const p1 = [ex, ln.c[1] + 0.006, ln.c[2] - 0.045];
-    const p2 = [ex - ln.sg * 0.002, ln.c[1] + 0.003, ln.c[2] - 0.1];
-    const p3 = [ex - ln.sg * 0.006, ln.c[1] - 0.012, ln.c[2] - 0.118];
-    loft(mb, [p0, p1, p2, p3], false, sun ? rectProfile(0.0035, 0.0012) : circle(0.0011, 5), frameCol, g, () => head, () => [0, 1, 0]);
-  }
+  // Bridge over the nose.
+  const bx = mx - (sun ? 0.0235 : 0.0205);
+  const by = sun ? 0.006 : 0.005;
+  const mid = at(0, by + 0.0035, 1);
+  mid[2] = Math.max(mid[2], face.front(0, my + by + 0.0035) + 0.0012);
+  loft(mb, [at(bx, by, 1), mid, at(bx, by, -1)], false, circle(sun ? 0.0017 : 0.001, 5), frameCol, g, () => head);
   C.add(mb.chunk());
   C.add(glass.chunk());
 }

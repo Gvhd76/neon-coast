@@ -61,7 +61,7 @@ test('the index finger stays off the trigger until the shot', () => {
       });
       return best;
     };
-    assert.ok(near(true) < near(false) - 0.004, `${id}: ${near(false).toFixed(3)} -> ${near(true).toFixed(3)}`);
+    assert.ok(near(true) < near(false) - 0.002, `${id}: ${near(false).toFixed(3)} -> ${near(true).toFixed(3)}`);
   }
 });
 

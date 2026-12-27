@@ -21,9 +21,11 @@ export const WEAPONS = {
   shotgun: gun('shotgun'),
   rifle: gun('rifle', { auto: true }),
   sniper: gun('sniper', { scope: true }),
+  ak: gun('ak', { auto: true }),
+  rpg: gun('rpg'),
 };
 
-export const ORDER = ['fist', 'bat', 'pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'sniper'];
+export const ORDER = ['fist', 'bat', 'pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'ak', 'sniper', 'rpg'];
 
 /** Names from saves made before v1.24. */
 export const weaponId = (id) => (id === 'm4' ? 'rifle' : id);
@@ -172,15 +174,22 @@ function wornGeometry(id) {
 
 /**
  * The guns somebody wears: a pistol on the right hip (a second one on the left), long guns slung
- * on the back, at most two of each. `ids`: the guns they own, the ones used last first.
+ * on the back, at most two of each. `ids`: the guns they own. `seen` false: nothing hangs on them
+ * (the player: only the gun in the hand is shown), they only know where the hand goes for each.
  */
-export function wearGuns(ch, ids) {
+export function wearGuns(ch, ids, seen = true) {
   const key = ids.join();
   const pack = !!ch.pack && !!ch.mesh.userData.pack;
   if (ch.worn?.key === key && ch.worn.mesh === ch.mesh && ch.worn.pack === pack) return;
   for (const g of ch.worn?.list || []) g.obj.parent?.remove(g.obj);
   const slots = { pistol: ['hipR', 'hipL'], rifle: pack ? ['packR', 'packL'] : ['backR', 'backL'] };
   const list = [];
+  ch.anim.packed = !seen;
+  if (!seen) {
+    ch.worn = { key, list, mesh: ch.mesh, pack, seen };
+    ch.anim.wornAt = (id) => WORN[slots[WEAPONS[id].cls]?.[0]] || null;
+    return;
+  }
   for (const id of ids) {
     const w = WEAPONS[id];
     const slot = w.kind === 'gun' && slots[w.cls].shift();
@@ -193,7 +202,7 @@ export function wearGuns(ch, ids) {
     ch.mesh.skeleton.bones[W.bone].add(obj);
     list.push({ id, W, obj });
   }
-  ch.worn = { key, list, mesh: ch.mesh, pack };
+  ch.worn = { key, list, mesh: ch.mesh, pack, seen };
   ch.anim.wornAt = (id) => ch.worn.list.find((g) => g.id === id)?.W || null;
 }
 

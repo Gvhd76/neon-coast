@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import '../core/facing.js';
 import { viewport } from '../ui/Viewport.js';
 import { PostFX } from './PostFX.js';
 import { FlashLight } from '../fx/FlashLight.js';

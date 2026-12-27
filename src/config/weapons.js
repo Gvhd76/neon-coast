@@ -21,7 +21,7 @@ export const GUNS = {
   },
   // رولور
   revolver: {
-    dmg: 55, perSecond: 1.5, clip: 6, eff: 30, range: 70, spread: 0.01, hip: 2.4, reload: 2.2, kick: 0.075, length: 0.24,
+    dmg: 55, perSecond: 1.5, clip: 6, eff: 30, range: 70, spread: 0.01, hip: 2.4, reload: 2.2, kick: 0.075, length: 0.225,
     price: 900, ammoPrice: 80, ammoPack: 24, maxAmmo: 120, start: 30,
   },
   // مسلسل دستی
@@ -33,6 +33,11 @@ export const GUNS = {
   rifle: {
     dmg: 30, perSecond: 8, clip: 30, eff: 50, range: 110, spread: 0.014, hip: 2.4, reload: 1.9, kick: 0.024, length: 0.9,
     price: 3200, ammoPrice: 150, ammoPack: 90, maxAmmo: 360, start: 90,
+  },
+  // کلاش
+  ak: {
+    dmg: 36, perSecond: 7, clip: 30, eff: 45, range: 120, spread: 0.017, hip: 2.5, reload: 2.3, kick: 0.034, length: 0.883,
+    price: 3800, ammoPrice: 160, ammoPack: 90, maxAmmo: 360, start: 90,
   },
   // شات‌گان
   shotgun: {
@@ -46,6 +51,20 @@ export const GUNS = {
     dmg: 110, perSecond: 0.7, clip: 5, eff: 120, range: 240, spread: 0.0015, hip: 30, reload: 2.6, kick: 0.09, length: 1.15,
     price: 5000, ammoPrice: 200, ammoPack: 10, maxAmmo: 50, start: 15,
   },
+  // آرپی‌جی (گلوله‌اش یک راکت است: ROCKET را ببین)
+  rpg: {
+    dmg: 260, perSecond: 0.8, clip: 1, eff: 90, range: 180, spread: 0.004, hip: 6, reload: 3.4, kick: 0.12, length: 1.254, rocket: true,
+    price: 9500, ammoPrice: 450, ammoPack: 1, maxAmmo: 8, start: 2,
+  },
+};
+
+// راکت                                         the rocket
+export const ROCKET = {
+  start: 26, // سرعت بیرون آمدن از لوله (متر بر ثانیه)    speed out of the tube (m/s)
+  push: 190, // شتاب موتور                               pull of its motor (m/s²)
+  speed: 95, // بیشترین سرعت                             top speed (m/s)
+  radius: 6.5, // شعاع انفجار برای آدم‌ها (متر)            how far people feel it (m)
+  puffs: 1.3, // هر چند متر یک پف دود                     metres between two puffs of smoke
 };
 
 // لگد در دست و بدن                              recoil in the hands and the body
@@ -60,6 +79,8 @@ export const FEEL = {
   revolver: { back: 0.034, up: 0.32, side: 0.03, roll: 0.05, body: 0.045, settle: 11 },
   smg: { back: 0.008, up: 0.016, side: 0.01, roll: 0.008, body: 0.012, settle: 26 },
   rifle: { back: 0.014, up: 0.026, side: 0.01, roll: 0.012, body: 0.022, settle: 21 },
+  ak: { back: 0.02, up: 0.036, side: 0.014, roll: 0.018, body: 0.03, settle: 18 },
+  rpg: { back: 0.03, up: 0.05, side: 0.02, roll: 0.02, body: 0.07, settle: 8 },
   shotgun: { back: 0.05, up: 0.12, side: 0.022, roll: 0.03, body: 0.09, settle: 10 },
   sniper: { back: 0.045, up: 0.085, side: 0.014, roll: 0.02, body: 0.08, settle: 9 },
 };
@@ -173,7 +194,7 @@ export const NPC_COVER = {
   down: [0.9, 2.2], // چند ثانیه پنهان می‌مانند            seconds down
   speed: 4.8, // سرعت دویدن به کاور                     speed of getting there (m/s)
   // بعد از این تعداد تیر خشاب عوض می‌کنند                rounds before they have to load
-  rounds: { pistol: 7, revolver: 6, smg: 10, rifle: 10, shotgun: 4, sniper: 3 },
+  rounds: { pistol: 7, revolver: 6, smg: 10, rifle: 10, ak: 10, rpg: 1, shotgun: 4, sniper: 3 },
 };
 
 // مشت و چوب                                    fists and the bat
@@ -229,6 +250,8 @@ export const SOUND = {
   revolver: { carry: 170, crack: [1050, 0.18, 1], air: [3000, 0.09, 0.4], body: [120, 42, 0.24, 0.85], tail: [560, 0.62, 0.28], parts: [] },
   smg: { carry: 110, crack: [2700, 0.055, 0.7], air: [5200, 0.03, 0.3], body: [235, 110, 0.05, 0.34], tail: [1200, 0.14, 0.08], parts: [[0.035, 4200, 0.2]] },
   rifle: { carry: 200, crack: [1450, 0.11, 0.95], air: [4800, 0.05, 0.5], body: [125, 52, 0.13, 0.62], tail: [720, 0.42, 0.2], parts: [[0.05, 2600, 0.12]] },
+  ak: { carry: 210, crack: [1180, 0.13, 1], air: [4100, 0.06, 0.45], body: [112, 46, 0.15, 0.75], tail: [640, 0.46, 0.22], parts: [[0.05, 2100, 0.2]] },
+  rpg: { carry: 260, crack: [420, 0.4, 1.1], air: [1800, 0.55, 0.6], body: [84, 34, 0.36, 0.9], tail: [900, 1.1, 0.4], parts: [] },
   shotgun: { carry: 180, crack: [620, 0.3, 1.15], air: [2200, 0.12, 0.42], body: [92, 36, 0.32, 0.9], tail: [440, 0.7, 0.3], parts: [[0.42, 1800, 0.25], [0.55, 1350, 0.28]] },
   sniper: { carry: 320, crack: [1250, 0.16, 1], air: [3600, 0.14, 0.6], body: [78, 30, 0.42, 0.95], tail: [380, 1.25, 0.36], parts: [[0.55, 2300, 0.2], [0.76, 1650, 0.22]] },
   far: 42, // از این فاصله به بعد فقط غرش و پژواکش می‌رسد (متر)     from here on only the rumble and the echo arrive (m)
@@ -247,6 +270,8 @@ export const FLASH = {
   revolver: { long: 0.36, wide: 0.27, light: 4, smoke: 2 },
   smg: { long: 0.22, wide: 0.16, light: 2.4, smoke: 1 },
   rifle: { long: 0.4, wide: 0.25, light: 3.6, smoke: 1 },
+  ak: { long: 0.45, wide: 0.3, light: 4, smoke: 1 },
+  rpg: { long: 0.7, wide: 0.5, light: 7, smoke: 6 },
   shotgun: { long: 0.55, wide: 0.4, light: 5.5, smoke: 3 },
   sniper: { long: 0.6, wide: 0.38, light: 5.5, smoke: 3 },
   time: 0.05, // شعله و نورش چند ثانیه می‌ماند             seconds the flame and its light last

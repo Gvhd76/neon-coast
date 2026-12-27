@@ -5,7 +5,7 @@ import { B, BONE_COUNT } from './CharacterModel.js';
 import { clamp, lerp, wrapAngle } from '../core/math.js';
 import { HERO_FIST, HERO_GRIP, HERO_BEND, HERO_BREATH } from './HeroModel.js';
 import { FaceMotion } from './HeroFace.js';
-import { GunHold } from './GunHold.js';
+import { GunHold, BatHold } from './GunHold.js';
 import { WheelHold } from './WheelHold.js';
 import { seatPose, SIT_HIP_Y } from './SeatPose.js';
 import { entryBends, entryFoot, entryHands } from './CarEntry.js';
@@ -41,11 +41,9 @@ const _hD = new THREE.Vector3();
 const _bq = new THREE.Quaternion();
 const _bq2 = new THREE.Quaternion();
 const _ff = new THREE.Quaternion();
-const _foreQ = new THREE.Quaternion();
 const _bv = new THREE.Vector3();
 const _bw = new THREE.Vector3();
 const _bp = new THREE.Vector3();
-const _bs = new THREE.Vector3();
 const _bm = new THREE.Matrix4();
 const _bm2 = new THREE.Matrix4();
 const _v3 = [0, 0, 0];
@@ -190,6 +188,8 @@ export class CharacterAnimator {
     this.weapon = null; // { pivot, w, model, parts }
     this.gun = null; // the hands on it, if it is a gun (GunHold)
     this.stow = null; // the last gun, on its way back to where it is worn
+    this.packed = false; // guns that are not in the hand are out of sight
+    this.pad = 0; // thickness of the clothes on the chest (m)
     this.wornAt = null; // (id) -> where a gun is worn on this body
     this.weaponAim = false;
     this.legYaw = 0; // the legs turned towards where they walk, the body facing elsewhere
@@ -272,10 +272,6 @@ export class CharacterAnimator {
     this.hitX = this.hitZ = this.hitTwist = this.hitK = 0;
     this.hitZone = null;
     this.hitSide = 0;
-    this.pivT = 9;
-    this.pivPos = new THREE.Vector3();
-    this.pivQ = new THREE.Quaternion();
-    this.pivOn = null;
     this.legW = [1, 1]; // how much of the leg IK each leg takes (getting in and out of cars)
   }
 
@@ -284,9 +280,8 @@ export class CharacterAnimator {
     const last = this.gun;
     const old = this.weapon;
     this.weapon = pivot ? { pivot, w, model, parts } : null;
-    this.gun = null;
+    this.gun = this.bat = null;
     this.weaponAim = null;
-    this.pivOn = null;
     // The last gun goes back to where it is worn before the next one is drawn.
     this.stow?.pivot.parent?.remove(this.stow.pivot);
     this.stow = null;
@@ -297,7 +292,8 @@ export class CharacterAnimator {
       last.pivot.name = 'weapon-stow';
     } else old?.pivot.parent?.remove(old.pivot);
     if (!pivot) return;
-    if (w.kind !== 'gun') return this.carryWeapon();
+    this.bat = w.kind === 'gun' ? null : new BatHold(this, pivot, w);
+    if (this.bat) return this.carryWeapon();
     this.gun = new GunHold(this, pivot, w, model, parts);
     const from = this.wornAt?.(w.id);
     if (from && this.prevMode === 'locomotion') this.gun.draw(from, place ? HOLD.stow : 0);
@@ -460,7 +456,6 @@ export class CharacterAnimator {
     if (!this.loco.active) this.planned = false;
     if (this.weapon && !gun && !bat) this.carryWeapon();
     // Hands: a fist in a fight or round the bat, relaxed otherwise (round a gun: GunHold).
-    if (this.weapon && !gun) this.curlR = 1.45;
     if (!this.lite) this.poseHands();
     if (this.mesh.userData.hero && this.owner) {
       // The face, and the head going after the eyes.
@@ -497,7 +492,7 @@ export class CharacterAnimator {
       if (this.stow) gun.from.copy(this.stow.arms[1]);
       if (gun.away && gun.pivot.visible) gun.putAway(dt);
       else gun.solve(dt, s);
-    } else if (this.weapon) this.settleWeapon(dt);
+    } else if (this.bat) this.bat.solve(dt, this.weaponAim === 'both', this.fadeNew);
     // Driving: the hands on the wheel.
     if (!this.lite && (this.wheel || s.rim)) (this.wheel ||= new WheelHold(this)).solve(dt, s, s.mode === 'sit' && !!s.rim);
   }
@@ -556,6 +551,7 @@ export class CharacterAnimator {
     pelGoal[2] = hz;
     pelGoal[3] = this.curRootPitch;
     pelGoal[4] = this.curRootRoll;
+    this.fadeNew = D > 0;
     if (this.fresh) {
       this.fresh = false;
       D = 0;
@@ -619,32 +615,6 @@ export class CharacterAnimator {
     bones[B.root].rotation.z = pel[4];
   }
 
-  /** The weapon glides when it changes from one hold to another (hand, shoulder, both hands). */
-  settleWeapon(dt) {
-    const piv = this.weapon.pivot;
-    const grp = this.mesh.parent;
-    if (!grp || !piv.parent || this.lite) return;
-    const hold = this.weaponAim;
-    if (this.pivOn !== null && this.pivOn !== hold) {
-      // Where it was on screen, relative to the character.
-      _bm.copy(grp.matrixWorld).invert().multiply(piv.matrixWorld);
-      _bm.decompose(this.pivPos, this.pivQ, _bs);
-      this.pivT = 0;
-    }
-    this.pivOn = hold;
-    this.pivT += dt;
-    if (this.pivT < FADE_FAST) {
-      const k = smooth(this.pivT / FADE_FAST);
-      piv.parent.updateWorldMatrix(true, false);
-      _bm.compose(piv.position, piv.quaternion, piv.scale).premultiply(piv.parent.matrixWorld).premultiply(_bm2.copy(grp.matrixWorld).invert());
-      _bm.decompose(_bp, _bq, _bs);
-      _bp.lerpVectors(this.pivPos, _bp, k);
-      _bq2.copy(this.pivQ).slerp(_bq, k);
-      _bm.compose(_bp, _bq2, _bs).premultiply(grp.matrixWorld).premultiply(_bm2.copy(piv.parent.matrixWorld).invert());
-      _bm.decompose(piv.position, piv.quaternion, _bs);
-    }
-  }
-
   /**
    * The spine is posed as one bend (on `spine`) and shared over its three segments here, so the
    * back curves instead of folding at one point.
@@ -677,9 +647,10 @@ export class CharacterAnimator {
       HERO_BEND.right.value.set(bend(B.lowerArmR), bend(B.lowerLegR), bend(B.upperLegR));
       const deep = 0.75 + 0.75 * (this.face?.breath || 0);
       HERO_BREATH.value.set(this.lung * deep, BREATH.at(this.lungT - 0.3) * deep);
-      const w = this.gun ? 0 : this.weapon ? 0.88 : 1;
-      f.x += (clamp((cl - 0.9) / 0.5, 0, 1) * w - f.x) * 0.3;
-      f.y += (clamp((cr - 0.9) / 0.5, 0, 1) * w - f.y) * 0.3;
+      const wl = this.gun || (this.bat && this.bat.both > 0) ? 0 : 1;
+      const wr = this.weapon ? 0 : 1;
+      f.x += (clamp((cl - 0.9) / 0.5, 0, 1) * wl - f.x) * 0.3;
+      f.y += (clamp((cr - 0.9) / 0.5, 0, 1) * wr - f.y) * 0.3;
       // (At ease the fingers lie side by side and their tips bend a little more.)
       if (!this.gun) HERO_GRIP.value.set(0.75, 0.75, 0.3 * this.legsW, 0.3 * this.legsW);
       fl = f.x;
@@ -1855,7 +1826,6 @@ export class CharacterAnimator {
     const q = _bq.setFromEuler(_eu.set(T[clav * 3], T[clav * 3 + 1], T[clav * 3 + 2]));
     q.multiply(_bq2.setFromEuler(_eu.set(T[upper * 3], T[upper * 3 + 1], T[upper * 3 + 2])));
     q.multiply(_bq2.setFromEuler(_eu.set(T[low], 0, 0)));
-    _foreQ.copy(q);
     _t.copy(thumb).applyQuaternion(q.invert());
     const f = clamp(Math.atan2(_t.x, _t.z), -1.9, 1.9);
     const d = wrist ? clamp(Math.atan2(-_t.y, Math.hypot(_t.x, _t.z)), -wrist, wrist) : 0;
@@ -1866,35 +1836,17 @@ export class CharacterAnimator {
     T[hand * 3 + 2] = _eu.z;
   }
 
-  /** A hand round a handle at `at` running along `dir`: thumb side towards dir, palm against it. */
-  gripHandle(upper, at, pole, dir) {
-    this.solveArm(upper, at, pole);
-    this.turnHand(upper, dir, 0.8);
-    // Which way the forearm comes in decides where the palm is; the hand sits beside the handle.
-    _bv.set(0, -1, 0).applyQuaternion(_foreQ);
-    _bv.addScaledVector(dir, -_bv.dot(dir)).normalize();
-    _bw.crossVectors(dir, _bv).multiplyScalar(upper === B.upperArmL ? -1 : 1); // palm normal
-    _bw.multiplyScalar(-0.026).addScaledVector(_bv, -0.014).add(at);
-    this.solveArm(upper, _bw, pole);
-    this.turnHand(upper, dir, 0.8);
-  }
-
   /** Two-handed hold on the bat: the middle of the grip and where the barrel points. */
   holdBat(grip, dir) {
-    const piv = this.weapon.pivot;
-    const chest = this.bones[B.chest];
-    if (piv.parent !== chest) chest.add(piv);
     this.weaponAim = 'both';
     _hD.fromArray(dir).applyQuaternion(_ff).normalize();
     _hT.fromArray(grip).applyQuaternion(_ff);
-    piv.quaternion.setFromUnitVectors(_t.set(0, 0, 1), _hD);
-    piv.position.copy(_hT).addScaledVector(_hD, -0.005);
-    // The right hand above the left on the handle, elbows out and down.
-    _sup.copy(_hT).addScaledVector(_hD, -0.05);
-    _grip.copy(_hT).addScaledVector(_hD, 0.042);
-    this.gripHandle(B.upperArmR, _grip, _hP.set(-0.8, -1, -0.15).applyQuaternion(_ff), _hD);
-    this.gripHandle(B.upperArmL, _sup, _hP.set(0.7, -1, -0.1).applyQuaternion(_ff), _hD);
-    this.curlL = 1.45;
+    const W = this.bat.want;
+    W.q.setFromUnitVectors(_t.set(0, 0, 1), _hD);
+    W.p.copy(_hT).addScaledVector(_hD, -0.005);
+    // The right hand above the left on the handle, elbows out and down (BatHold puts them on it).
+    this.solveArm(B.upperArmR, _grip.copy(_hT).addScaledVector(_hD, 0.042), _hP.set(-0.8, -1, -0.15).applyQuaternion(_ff));
+    this.solveArm(B.upperArmL, _sup.copy(_hT).addScaledVector(_hD, -0.05), _hP.set(0.7, -1, -0.1).applyQuaternion(_ff));
   }
 
   /** Eyes on the opponent, however the shoulders turn. */
@@ -2065,14 +2017,13 @@ export class CharacterAnimator {
   }
 
   // ------------------------------------------------------------------ arms
-  /** The bat hangs in the right hand. */
+  /** The bat hangs in the right hand, the wrist let down so that it points at the ground ahead. */
   carryWeapon() {
-    const wp = this.weapon;
-    const hand = this.bones[B.lowerArmR];
-    if (wp.pivot.parent !== hand) hand.add(wp.pivot);
     this.weaponAim = false;
-    wp.pivot.position.set(0, this.handY, 0.004);
-    wp.pivot.rotation.set(Math.PI / 2, 0, 0);
+    const T = this.tgt;
+    T[B.handR * 3] += 0.68;
+    T[B.lowerArmR * 3 + 1] -= 0.6;
+    T[B.upperArmR * 3 + 2] -= 0.04;
   }
 
   /**

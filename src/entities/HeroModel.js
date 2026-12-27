@@ -5,6 +5,7 @@ import { MAT, makeChunk, prepareBody, firmSkin } from './HeroMesh.js';
 import { faceTable, faceUniforms, FACE_PARS, HERO_FACE } from './HeroFace.js';
 import { buildOutfit, buildVest, vestSize } from './HeroClothes.js';
 import { buildPack } from './HeroPack.js';
+import { OUTSIDE } from '../core/facing.js';
 
 // The playable hero as a realistic skinned model (assets/hero.glb, made by tools/hero from the
 // CC0 MakeHuman base): one continuous body mesh with hands, fingers and toes, a painted PBR skin
@@ -109,6 +110,15 @@ export const HERO_BEND = { left: { value: new THREE.Vector3() }, right: { value:
 
 // The skeleton turns all fingers as one group at the knuckles. A fist also needs the two joints
 // further along, so those bend here, in the rest pose, before the skinning (metres, rest pose).
+const FINGER_SHIFT = `
+float fingerShift(float y, float z) {
+	float d = y - 0.725;
+	float a = smoothstep(-0.003, 0.003, z + 0.0195 - 0.36 * d);
+	float b = smoothstep(-0.004, 0.004, z - 0.0105 - 0.2 * d);
+	float c = smoothstep(-0.004, 0.004, z - 0.04);
+	float s = mix(mix(mix(0.0075, 0.0045, a), -0.0055, b), -0.0165, c);
+	return s * (1.0 - smoothstep(0.73, 0.79, y)) * (1.0 - smoothstep(0.066, 0.08, z));
+}`;
 const FIST_PARS = `
 uniform vec2 uFist;
 uniform vec4 uGrip;
@@ -119,23 +129,28 @@ void fistBend(inout vec2 p, inout vec2 n, vec2 c, float a) {
 	p = vec2(p.x * q - p.y * s, p.x * s + p.y * q) + c;
 	n = vec2(n.x * q - n.y * s, n.x * s + n.y * q);
 }
+${FINGER_SHIFT}
 float onBone(float bone) {
 	return dot(skinWeight, vec4(lessThan(abs(skinIndex - bone), vec4(0.5))));
 }
 void fist(inout vec3 p, inout vec3 n) {
+	if (p.y > 0.79) return;
 	float side = p.x > 0.0 ? 1.0 : -1.0;
 	float amount = side > 0.0 ? uFist.x : uFist.y;
 	// Round a grip the bones do the bending: only the last joint of the fingers is left to do here.
 	vec2 grip = side > 0.0 ? uGrip.xz : uGrip.yw;
-	if (max(amount, grip.x) < 0.01 || p.y > 0.74) return;
+	float close = max(amount, grip.x);
+	if (close < 0.01) return;
 	float r = side > 0.0 ? 0.0 : 1.0;
 	float three = onBone(${B.fingersL.toFixed(1)} + r) + onBone(${B.fingers2L.toFixed(1)} + r);
-	if (three + onBone(${B.indexL.toFixed(1)} + r) + onBone(${B.index2L.toFixed(1)} + r) < 0.5) return;
+	float four = three + onBone(${B.indexL.toFixed(1)} + r) + onBone(${B.index2L.toFixed(1)} + r);
+	if (four + onBone(${B.handL.toFixed(1)} + r) < 0.5) return;
 	float z = max(p.z, 0.0);
+	// The spread fingers close up side by side, each as a whole (so none gets thinner).
+	p.z += close * fingerShift(p.y, p.z);
+	if (four < 0.5 || p.y > 0.74) return;
 	vec2 q = vec2(p.x * side, p.y);
 	vec2 m = vec2(n.x * side, n.y);
-	// (The spread fingers close up side by side.)
-	p.z = 0.012 + (p.z - 0.012) * (1.0 - 0.42 * max(amount, grip.x) * clamp((0.775 - p.y) / 0.08, 0.0, 1.0));
 	fistBend(q, m, vec2(0.209 - 0.42 * z, 0.697), -amount - (three > 0.5 ? grip.y : 0.0));
 	fistBend(q, m, vec2(0.215 - 0.25 * z, 0.727), -1.8 * amount);
 	p.xy = vec2(q.x * side, q.y);
@@ -399,7 +414,7 @@ function clothMaterial(src) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D uDetail;\nuniform sampler2D uWrinkle;\nvarying float vCrs;\nvarying vec4 vGar;\nvarying vec4 vPat;\nvarying float vEdge;')
       .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\n${CLOTH_GLSL}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.rgb = clothColor(diffuseColor.rgb);')
+      .replace('#include <color_fragment>', `#include <color_fragment>\n\toutside = ${OUTSIDE};\n\tdiffuseColor.rgb = clothColor(diffuseColor.rgb);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = vGar.x * (1.0 - 0.3 * uWet);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n\tmetalnessFactor = vGar.y;')
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * vGar.z * step(vPat.z, 9.5);') + '\n\tnormal = clothBump(normal, faceDirection);')
@@ -454,6 +469,7 @@ function wrinkleTexture() {
 }
 
 const CLOTH_GLSL = /* glsl */ `
+bool outside = true; // of the garment (core/facing.js)
 float ncHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // Fades a fine pattern out where it would alias (far away).
 float ncFine(float x) { return 1.0 - smoothstep(0.35, 1.2, fwidth(x)); }
@@ -548,7 +564,7 @@ vec3 tailorColor(vec3 c) {
   float seam = m - plk * 4.0;
   float id = floor(vPat.z - 9.5);
   vec2 p = vPat.xy;
-  if (id > 8.5) return gl_FrontFacing ? shoeColor(c, p, 10.0 - id) : c * 0.3;
+  if (id > 8.5) return outside ? shoeColor(c, p, 10.0 - id) : c * 0.3;
   float grain = texture2D(uWrinkle, p * 5.0).b;
   float ew = fwidth(vEdge);
   float close = 1.0 - smoothstep(0.0008, 0.003, max(ew, fwidth(p.y)));
@@ -606,7 +622,7 @@ vec3 tailorColor(vec3 c) {
     vec3 bc = dot(c, vec3(0.33)) > 0.45 ? vec3(0.8, 0.79, 0.74) : vec3(0.05);
     c = mix(c, bc * (0.85 + 0.3 * smoothstep(0.004, 0.001, bd)), 1.0 - smoothstep(0.0045, 0.0055, bd));
   }
-  return gl_FrontFacing ? c : c * 0.3;
+  return outside ? c : c * 0.3;
 }
 vec3 clothColor(vec3 c) {
   if (vPat.z > 9.5) return tailorColor(c);
@@ -657,7 +673,7 @@ vec3 clothColor(vec3 c) {
     c = mix(c, c * 0.55, 1.0 - smoothstep(0.0, 0.0025, abs(vEdge - 0.045)));
   }
   // The inside of a garment is in its own shadow.
-  return gl_FrontFacing ? c : c * 0.35;
+  return outside ? c : c * 0.35;
 }
 `;
 

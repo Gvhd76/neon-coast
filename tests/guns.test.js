@@ -8,8 +8,8 @@ import { GunMotion } from '../src/combat/guns/GunMotion.js';
 
 const IDS = Object.keys(GUNS);
 
-test('six guns, each with its numbers from the settings file', () => {
-  assert.deepEqual([...IDS].sort(), ['pistol', 'revolver', 'rifle', 'shotgun', 'smg', 'sniper']);
+test('eight guns, each with its numbers from the settings file', () => {
+  assert.deepEqual([...IDS].sort(), ['ak', 'pistol', 'revolver', 'rifle', 'rpg', 'shotgun', 'smg', 'sniper']);
   for (const id of IDS) {
     assert.ok(ORDER.includes(id));
     assert.equal(WEAPONS[id].dmg, GUNS[id].dmg);
@@ -46,10 +46,12 @@ test('every gun has its hand, muzzle, ejection and magazine points in sensible p
     const { points, parts } = gunModel(id);
     const b = box(id);
     for (const k of ['right', 'left', 'muzzle', 'eject', 'mag', 'charge', 'eye']) assert.equal(points[k]?.length, 3, `${id}: ${k}`);
-    assert.ok(Math.abs(points.muzzle[2] - b.max.z) < 0.004, `${id}: the muzzle is the front end`);
+    // (The rocket sticks out of its tube.)
+    if (id === 'rpg') assert.ok(b.max.z - points.muzzle[2] > 0.25 && Math.abs(points.rear[2] - b.min.z) < 0.006, 'a rocket in front, an open tube behind');
+    else assert.ok(Math.abs(points.muzzle[2] - b.max.z) < 0.004, `${id}: the muzzle is the front end`);
     assert.ok(id === 'revolver' || points.eject[0] < 0, `${id} throws its cases to the right`);
-    if (WEAPONS[id].cls === 'rifle') assert.ok(Math.abs(points.stock[2] - b.min.z) < 0.006, `${id}: the butt is the back end`);
-    for (const k of ['trigger', id === 'revolver' ? 'cylinder' : 'slide', id === 'shotgun' ? 'round' : 'mag']) assert.ok(parts[k], `${id} has a ${k}`);
+    if (WEAPONS[id].cls === 'rifle' && id !== 'rpg') assert.ok(Math.abs(points.stock[2] - b.min.z) < 0.006, `${id}: the butt is the back end`);
+    for (const k of ['trigger', id === 'revolver' ? 'cylinder' : id === 'rpg' ? 'hammer' : 'slide', id === 'shotgun' ? 'round' : 'mag']) assert.ok(parts[k], `${id} has a ${k}`);
   }
 });
 
@@ -80,7 +82,7 @@ test('the models are closed and lit from the right side, and light enough', () =
 });
 
 test('the works move after a shot and come to rest', () => {
-  for (const id of IDS) {
+  for (const id of IDS.filter((k) => k !== 'rpg')) {
     const mesh = createWeaponMesh(id);
     const { parts, model } = mesh.userData;
     const M = new GunMotion(model, parts);

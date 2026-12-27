@@ -20,9 +20,16 @@ export function pick(pos, nrm, si, sw, idx, J, side, hero) {
   return { side: s, sd: s === 'L' ? 1 : -1, verts, tris, J: joints, hero };
 }
 const PAR = { index: 'hand', fingers: 'hand', thumb: 'hand', index2: 'index', fingers2: 'fingers', thumb2: 'thumb' };
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** The same as in the hero's shader (HeroModel.js): how far each finger moves over to the next. */
+function fingerShift(y, z) {
+  const d = y - 0.725; const mix = (a, b, t) => a + (b - a) * t;
+  const s = mix(mix(mix(0.0075, 0.0045, ss(-0.003, 0.003, z + 0.0195 - 0.36 * d)), -0.0055, ss(-0.004, 0.004, z - 0.0105 - 0.2 * d)), -0.0165, ss(-0.004, 0.004, z - 0.04));
+  return s * (1 - ss(0.73, 0.79, y)) * (1 - ss(0.066, 0.08, z));
+}
 /** Shader part: spread fingers close, the last joint bends. */
 function tipBend(p, sd, close, tip) {
-  const q = p.clone(); if (q.y > 0.74) return q; q.z = 0.012 + (q.z - 0.012) * (1 - 0.42 * close * Math.min(1, Math.max(0, (0.775 - q.y) / 0.08)));
+  const q = p.clone(); q.z += close * fingerShift(q.y, q.z); if (!tip || q.y > 0.74) return q;
   const z = Math.max(p.z, 0); const c = [0.209 - 0.42 * z, 0.697]; const x = (q.y - c[1] + 0.007) / 0.014; const st = x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x); const k = -tip * (1 - st); const X = q.x * sd - c[0], Y = q.y - c[1]; q.x = (X * Math.cos(k) - Y * Math.sin(k) + c[0]) * sd; q.y = X * Math.sin(k) + Y * Math.cos(k) + c[1]; return q;
 }
 const E = new THREE.Euler();
@@ -44,7 +51,7 @@ export function pose(H, hand, g) {
   fr.hand = { q: H.q.clone(), p: wrist };
   for (const k of ['index', 'fingers', 'thumb', 'index2', 'fingers2', 'thumb2']) { const P = fr[PAR[k]]; fr[k] = { q: P.q.clone().multiply(L[k]), p: J[k].clone().sub(J[PAR[k]]).applyQuaternion(P.q).add(P.p) }; }
   const out = new Float32Array(hand.verts.length * 3); const t = new V();
-  hand.verts.forEach((v, i) => { const fw = v.W.fingers + v.W.fingers2; const p = hand.hero && fw + v.W.index + v.W.index2 > 0.5 ? tipBend(v.p, hand.sd, g.close ?? 1, fw > 0.5 ? g.tip ?? g.f[1] * 0.55 : 0) : v.p; let x = 0, y = 0, z = 0; for (const k in v.W) { const w = v.W[k]; if (w < 1e-4) continue; t.copy(p).sub(J[k]).applyQuaternion(fr[k].q).add(fr[k].p); x += t.x * w; y += t.y * w; z += t.z * w; } out[3 * i] = x; out[3 * i + 1] = y; out[3 * i + 2] = z; });
+  hand.verts.forEach((v, i) => { const fw = v.W.fingers + v.W.fingers2; const p = hand.hero && fw + v.W.index + v.W.index2 + v.W.hand > 0.5 ? tipBend(v.p, hand.sd, g.close ?? 1, fw > 0.5 ? g.tip ?? g.f[1] * 0.55 : 0) : v.p; let x = 0, y = 0, z = 0; for (const k in v.W) { const w = v.W[k]; if (w < 1e-4) continue; t.copy(p).sub(J[k]).applyQuaternion(fr[k].q).add(fr[k].p); x += t.x * w; y += t.y * w; z += t.z * w; } out[3 * i] = x; out[3 * i + 1] = y; out[3 * i + 2] = z; });
   return { out, fr };
 }
 /** Hand rotation from: f fingers' direction, n palm's direction (made square). */

@@ -1,6 +1,6 @@
 import { GunKit } from './GunKit.js';
 
-// The six guns (all made up, no real maker or model) and the bat, piece by piece in millimetres.
+// The guns and the bat, piece by piece in millimetres.
 //
 // Moving parts, by name (see GunMotion.js): `slide` (slide, bolt, pump), `bolt` (what shows in
 // the ejection port when `slide` is something else), `handle` (charging handle), `mag` (magazine,
@@ -60,12 +60,14 @@ const MODELS = {
 
   // -------------------------------------------------------------------------- pistol, 20 cm
   pistol(b) {
-    // Frame: beavertail, dust cover; a deep, rounded grip that rakes back towards the palm.
+    // Frame: beavertail, dust cover; a slim, rounded grip that stands square to the barrel.
     b.side([[-62, 47], [-68, 43, 2], [-60, 36, 6], [-44, 28, 8], [34, 27], [122, 32, 2], [127, 38, 2], [127, 47]], 25, 'poly', { bevel: 2.2, segs: 2 });
-    b.side([[-52, 38], [-45, 24, 14], [-34, 6, 26], [-42, -40, 60], [-49, -68, 7], [-46, -77, 3], [-3, -83, 4], [3, -72, 9], [11, -30, 60], [16, 8, 26], [24, 27, 8], [30, 38]], 30, 'poly', { bevel: 9, segs: 3, worn: 0, warp: slim(14, 34, 0.8) });
+    b.side([[-50, 38], [-42, 24, 14], [-31, 8, 24], [-34.5, -36, 60], [-37, -68, 7], [-35, -78, 3], [8, -80, 4], [11, -72, 6], [11.5, -52, 9], [9.5, -34, 9], [12.5, -16, 9], [12, 6, 20], [19, 26, 8], [30, 38]], 29, 'poly', { bevel: 9, segs: 3, worn: 0, warp: slim(14, 34, 0.82) });
     b.fine(() => {
       // Grip panels, inset and rougher, with a row of ribs down the back.
-      b.side([[-29, 2, 8], [-37, -40, 30], [-42, -64, 6], [-3, -70, 6], [6, -30, 40], [10, 0, 10]], 31, 'gripCut', { bevel: 1.4, r: 3, worn: 0 });
+      b.side([[-26, 2, 8], [-29.5, -36, 30], [-31, -66, 6], [4, -68, 6], [5, -34, 30], [7, 0, 10]], 30, 'gripCut', { bevel: 1.4, r: 3, worn: 0 });
+      // A round badge, without a word on it.
+      for (const s of [1, -1]) b.pin(4.2, 1.2, s * 15, -20, -12, 'steelDark');
       b.pin(1.8, 26, 0, 33, -28, 'steelDark');
       b.pin(2, 26, 0, 35, 20, 'steelDark');
       b.rail(80, 118, 24, 'poly', 19);
@@ -113,12 +115,12 @@ const MODELS = {
     });
     // Magazine: steel body inside the grip, foot plate below it, the top round.
     b.to('mag');
-    b.side([[-24, 22, 3], [-44, -76], [-6, -80], [10, 26, 3]], 20, 'steelDark', { bevel: 3, worn: 0.45 });
-    b.side([[-49, -77, 2], [-52, -86, 2], [0, -92, 3], [5, -84, 2]], 31, 'poly', { bevel: 2.4, segs: 2 });
+    b.side([[-24, 22, 3], [-31, -78], [4, -79], [8, 26, 3]], 20, 'steelDark', { bevel: 3, worn: 0.45 });
+    b.side([[-38, -78, 2], [-39, -87, 2], [11, -90, 3], [13, -80, 2]], 30, 'poly', { bevel: 2.4, segs: 2 });
     b.fine(() => b.lathe([[-22, 0], [-22, 4.6], [-2, 4.6], [-1, 4.4, 'copper'], [5, 3.8, 'copper'], [8, 2, 'copper'], [9, 0]], 0, 30, 'brass', { segs: 10 }));
     return finish(
       b,
-      { left: [20, -30, 10], muzzle: [0, 62, 134], eject: [-11, 67, 46], mag: [0, -86, -24], charge: [0, 64, -38], eye: [0, 84, -60] },
+      { left: [20, -30, 10], muzzle: [0, 62, 134], eject: [-11, 67, 46], mag: [0, -86, -13], charge: [0, 64, -38], eye: [0, 84, -60] },
       { action: 'slide', slideTravel: 27, lockBack: true, hammerTurn: -0.75 },
     );
   },
@@ -145,14 +147,14 @@ const MODELS = {
     b.side([[4, 22], [6, 6, 8], [14, -5, 9], [44, -6, 14], [58, 8, 12], [62, 26], [56, 26], [52, 11, 9], [42, 0, 9], [18, 1, 7], [12, 9, 5], [11, 22]], 9, 'steel', { bevel: 2, segs: 2 });
     trigger(b, 34, 26, 'steelDark', 7);
     // Walnut grip, full in the palm and flared at the foot.
-    b.side([[-34, 42, 6], [-30, 20, 30], [-23, -4, 60], [-31, -44, 70], [-47, -72, 12], [-40, -84, 9], [0, -80, 10], [6, -66, 18], [1, -34, 70], [8, -4, 50], [10, 18, 12], [2, 32, 12]], 33, 'wood', {
+    b.side([[-34, 42, 6], [-30, 24, 30], [-24, 2, 60], [-26, -40, 80], [-33, -72, 12], [-29, -85, 9], [10, -84, 10], [13, -70, 12], [8, -46, 16], [6.5, -30, 16], [10, -12, 14], [6, 4, 14], [11, 18, 10], [2, 32, 12]], 32, 'wood', {
       bevel: 12, segs: 4, worn: 0, warp: (p) => (p[0] *= 0.84 + 0.2 * Math.min(1, Math.max(0, (8 - p[1]) / 80))),
     });
     b.fine(() => {
       for (const s of [1, -1]) {
         // Chequered panels, and the medallion above them.
-        b.side([[-17, -12, 6], [-24, -46, 30], [-33, -67, 5], [-9, -68, 6], [-9, -36, 40], [-5, -12, 5]], 2.4, 'woodCut', { x: s * 14.6, bevel: 0.9, worn: 0, warp: (p) => (p[0] *= 0.92 + 0.1 * Math.min(1, Math.max(0, (8 - p[1]) / 80))) });
-        b.pin(4.4, 1.6, s * 13.8, 10, -12, 'brass');
+        b.side([[-18, -14, 6], [-20, -46, 30], [-23, -68, 5], [3, -69, 6], [0, -36, 40], [2, -14, 5]], 2.4, 'woodCut', { x: s * 14.6, bevel: 0.9, worn: 0, warp: (p) => (p[0] *= 0.92 + 0.1 * Math.min(1, Math.max(0, (8 - p[1]) / 80))) });
+        b.pin(4.4, 1.6, s * 13.6, 10, -10, 'brass');
       }
     });
     b.side([[10, 45], [10, 52, 2], [24, 54, 2], [27, 49, 2], [22, 45]], 2.6, 'steelDark', { x: 9.2, bevel: 0.8 }); // latch
@@ -356,6 +358,118 @@ const MODELS = {
       b,
       { left: [0, 34, 230], muzzle: [0, 63, 608], eject: [-19, 67, 90], mag: [0, -122, 128], stock: [0, 24, -292], charge: [36, 72, 168], eye: [0, 111, -90] },
       { action: 'slide', slideTravel: 52, handleTravel: 60 },
+    );
+  },
+
+  // ------------------------------------------------------------------------------ AK, 88 cm
+  ak(b) {
+    // Pressed steel receiver, its ribbed top cover, the block of the rear sight.
+    b.side([[-66, 62], [-66, 24, 4], [-40, 20, 6], [60, 19], [62, 14], [122, 14], [124, 19], [168, 24, 4], [168, 62]], 32, 'parker', { bevel: 1.6, segs: 2 });
+    b.bar([[-16, 60], [16, 60], [16, 68, 5], [11, 81, 6], [-11, 81, 6], [-16, 68, 5]], -64, 118, 'parker', { bevel: 1.6, segs: 2, flat: 'w1' });
+    b.fine(() => {
+      for (let i = 0; i < 6; i++) b.bar([[-16.8, 64], [16.8, 64], [16.8, 68.4, 5], [11.6, 81.9, 6], [-11.6, 81.9, 6], [-16.8, 68.4, 5]], -50 + i * 14, -46 + i * 14, 'parker', { bevel: 1 });
+      for (const [z, y] of [[-46, 30], [-6, 30], [18, 30], [140, 30], [150, 40]]) b.pin(3, 33.6, 0, y, z, 'steelDark');
+      for (const s of [1, -1]) b.side([[70, 44, 4], [70, 52, 4], [116, 52, 4], [116, 44, 4]], 0.8, 'hole', { x: s * 15.8, segs: 0 });
+      // The long safety lever on the right flank, up under the cover.
+      b.side([[-20, 30, 6], [-24, 42, 6], [58, 60, 3], [72, 60, 2], [72, 55, 2], [54, 52, 3], [-8, 30, 5]], 1.8, 'steel', { x: -17, bevel: 0.6 });
+      b.pin(5, 3, -17.6, 34, -14, 'steel');
+      b.box(6, 4, 12, -18.6, 57, 64, 'steel');
+      b.box(4, 12, 10, 0, 10, 130, 'steelDark'); // magazine catch
+    });
+    b.box(9, 15, 60, -13.2, 65.5, 88, 'hole', { bevel: 0 }); // the slot of the bolt
+    b.bar([[-15, 24], [15, 24], [15, 66, 4], [11, 84, 4], [-11, 84, 4], [-15, 66, 4]], 118, 172, 'steelDark', { bevel: 2 });
+    b.side([[124, 82], [126, 90, 2], [176, 88, 2], [178, 82]], 11, 'steelDark', { bevel: 1 });
+    b.fine(() => { b.box(15, 9, 5, 0, 92, 126, 'steelDark'); b.chip(2.4, 4, 5.4, 0, 95.6, 126, 'hole'); b.box(17, 6, 9, 0, 88, 150, 'steelDark'); });
+    // Guard and trigger.
+    b.side([[14, 22, 3], [18, -3, 6], [58, -4, 6], [62, 14], [58, 14], [54, 1, 5], [22, 2, 5], [18.5, 22]], 11, 'parker', { bevel: 1.4, segs: 2 });
+    trigger(b, 38, 21, 'steelDark');
+    // Grip: turned from wood, close to square with the barrel.
+    b.side([[-46, 26], [-38, 12, 16], [-31, -4, 28], [-35, -42, 70], [-41, -76, 7], [-37, -84, 4], [4, -86, 6], [8, -74, 10], [8, -34, 70], [13, 2, 20], [16, 22, 6]], 29, 'wood', { bevel: 9.5, segs: 3, worn: 0 });
+    b.fine(() => { for (const s of [1, -1]) b.side([[-26, -12, 8], [-29, -44, 40], [-34, -70, 6], [0, -74, 6], [1, -36, 50], [4, -12, 10]], 1.6, 'woodCut', { x: s * 13.9, bevel: 0.7, worn: 0 }); });
+    // Stock of laminated wood, dropping towards a steel butt plate.
+    b.side([[-62, 60, 5], [-62, 24, 5], [-104, 20, 22], [-296, -62, 8], [-303, 45, 7], [-150, 56, 60]], 35, 'wood', {
+      bevel: 11, segs: 4, worn: 0,
+      warp: (p) => { const t = Math.min(1, Math.max(0, (-62 - p[2]) / 160)); p[0] *= 0.8 + 0.24 * t * t * (3 - 2 * t); },
+    });
+    b.side([[-296, 46, 4], [-291, -63, 5], [-298, -62, 5], [-305, 45, 4]], 34, 'steel', { bevel: 3, segs: 2, worn: 0.8 });
+    b.fine(() => { b.pin(3.4, 1, 0, 20, -304, 'steelDark', 'x'); b.swivel(0, -28, -226); });
+    // Handguards: wood below and round the gas tube, steel caps at both ends.
+    b.side([[170, 60], [170, 27, 6], [214, 21, 26], [306, 27, 10], [310, 60]], 44, 'wood', { bevel: 13, segs: 4, worn: 0 });
+    b.fine(() => { for (const s of [1, -1]) for (const y of [38, 46]) b.side([[186, y, 1.6], [186, y + 3, 1.6], [294, y + 3, 1.6], [294, y, 1.6]], 0.6, 'hole', { x: s * 21.6, segs: 0 }); });
+    b.lathe([[176, 11], [178, 15], [196, 17], [286, 16.4], [300, 14], [302, 10]], 0, 75, 'wood', { segs: 22 });
+    b.bar([[-17, 26, 8], [17, 26, 8], [18, 60, 4], [12, 84, 8], [-12, 84, 8], [-18, 60, 4]], 306, 317, 'steelDark', { bevel: 1.6 });
+    b.rod(8.4, 302, 352, 0, 75, 'steel', { segs: 18 });
+    // Barrel with gas block, cleaning rod, front sight and the slanted brake.
+    b.tube([[172, 9.4], [330, 9.2], [331, 7.6], [552, 7.6], [553, 9.8], [574, 9.8], [576, 9]], 4.4, 0, 52, 'steel', { segs: 20, depth: 30 });
+    b.side([[340, 41, 3], [342, 70], [350, 87, 4], [366, 87, 4], [378, 60, 4], [378, 42, 3]], 18, 'steelDark', { bevel: 2.6 });
+    b.rod(2.4, 318, 540, 0, 36.5, 'bright', { segs: 8 });
+    b.side([[504, 40, 3], [504, 64, 3], [512, 84, 3], [530, 84, 3], [538, 62, 3], [538, 40, 3]], 17, 'steelDark', { bevel: 2.4 });
+    for (const s of [1, -1]) b.side([[512, 82], [511, 106, 5], [530, 106, 5], [531, 82]], 3, 'steelDark', { x: s * 7.6, bevel: 0.8 });
+    b.box(2, 20, 2.4, 0, 92, 521, 'steelDark', { bevel: 0.3 });
+    b.fine(() => { b.swivel(-12, 52, 350); b.chip(8, 1, 8, 0, 60.8, 568, 'hole'); });
+    // Bolt and its handle, which runs along the right flank.
+    b.to('slide');
+    b.rod(9, 60, 118, -7, 65, 'bright', { segs: 14 });
+    b.at(-24, 65, 104, 0, 0.3, 0, () => b.pin(4.4, 22, 0, 0, 0, 'steel'));
+    b.ball(5.4, -34, 65, 107, 'steel', 12);
+    // Curved thirty-round magazine of ribbed steel.
+    b.to('mag');
+    b.side([[66, 24], [66, -14, 60], [74, -72, 100], [96, -130, 100], [118, -166], [164, -142], [142, -104, 90], [127, -56, 90], [120, -10, 60], [120, 24]], 25, 'steelDark', { bevel: 3, segs: 2, worn: 0.6 });
+    b.fine(() => {
+      for (const s of [12.9, -12.9]) for (const k of [0.24, 0.5, 0.76]) b.side([[66 + 54 * k - 2, -8, 1], [66 + 54 * k + 2, -8, 1], [75 + 52 * k + 2, -64, 1], [97 + 47 * k + 2, -122, 1], [113 + 44 * k, -146, 1], [109 + 44 * k, -146, 1], [97 + 47 * k - 2, -122, 1], [75 + 52 * k - 2, -64, 1]], 1.8, 'steelDark', { x: s, bevel: 0.6 });
+      b.lathe([[72, 0], [72, 5.4], [102, 5.2], [104, 3.8], [109, 3.7], [110, 3.6, 'copper'], [120, 0]], 0, 26, 'brass', { segs: 10 });
+    });
+    b.side([[116, -163, 2], [120, -173, 3], [171, -147, 3], [167, -138, 2]], 28, 'steelDark', { bevel: 2 });
+    return finish(
+      b,
+      { left: [0, 24, 236], muzzle: [0, 52, 576], eject: [-19, 66, 92], mag: [0, -112, 120], stock: [0, -8, -304], charge: [-34, 65, 107], eye: [0, 104, -90] },
+      { action: 'slide', slideTravel: 48, rightCharge: true },
+    );
+  },
+
+  // ------------------------------------------------------------- rocket launcher, 126 cm loaded
+  rpg(b) {
+    const y = 92; // the line of the tube
+    // Tube with a flared rear, wooden heat shields where it lies on the shoulder.
+    b.lathe([[-560, 24], [-560, 49], [-552, 50], [-548, 48], [-470, 30], [-452, 27.5], [-440, 23.5], [300, 23.5], [302, 27], [328, 27], [330, 25.5], [330, 21], [298, 20.4, 'hole'], [298, 0]], 0, y, 'olive', { segs: 26 });
+    b.lathe([[-560, 24], [-548, 23, 'hole'], [-470, 20.4, 'hole'], [-470, 0]].reverse(), 0, y, 'steelDark', { segs: 22 });
+    b.lathe([[-392, 24], [-390, 30], [-380, 33], [-232, 33], [-224, 30.5], [-216, 33], [-92, 33], [-82, 30], [-80, 24]], 0, y, 'wood', { segs: 26 });
+    b.fine(() => {
+      for (const z of [-386, -224, -86]) b.lathe([[z - 5, 30], [z - 5, 34], [z + 5, 34], [z + 5, 30]], 0, y, 'steelDark', { segs: 24 });
+      for (const z of [-60, 40, 262]) b.lathe([[z - 7, 23], [z - 7, 26], [z + 7, 26], [z + 7, 23]], 0, y, 'steelDark', { segs: 24 });
+    });
+    // Trigger housing with the front grip, guard and hammer.
+    b.side([[-44, 72], [-46, 44, 6], [-34, 28, 8], [22, 26, 6], [72, 40, 8], [78, 72]], 25, 'steelDark', { bevel: 3, segs: 2 });
+    b.side([[-40, 40], [-36, 22, 14], [-29, 4, 26], [-32, -38, 70], [-36, -70, 8], [-32, -78, 4], [8, -79, 6], [11, -70, 10], [10, -34, 70], [13, 6, 20], [18, 30, 6]], 29, 'wood', { bevel: 9.5, segs: 3, worn: 0 });
+    b.fine(() => { for (const s of [1, -1]) b.side([[-24, -8, 8], [-27, -40, 40], [-30, -64, 6], [2, -66, 6], [3, -34, 50], [6, -8, 10]], 1.6, 'woodCut', { x: s * 13.9, bevel: 0.7, worn: 0 }); });
+    b.side([[14, 30, 3], [18, 2, 7], [58, 2, 8], [66, 40], [61, 40], [55, 8, 6], [23, 8, 5], [19, 30]], 10, 'steelDark', { bevel: 1.4, segs: 2 });
+    trigger(b, 38, 28, 'bright');
+    // The second grip further back, and the sights on the left.
+    b.side([[-168, 70], [-164, 44, 8], [-160, 10, 20], [-166, -18, 8], [-160, -26, 5], [-128, -26, 6], [-124, -14, 10], [-126, 20, 20], [-122, 44, 8], [-118, 70]], 27, 'woodDark', { bevel: 8, segs: 3, worn: 0 });
+    b.side([[-20, 112], [-20, 122, 3], [70, 122, 3], [70, 112]], 12, 'steelDark', { bevel: 1.4 });
+    b.side([[-14, 120], [-12, 164, 3], [-6, 164, 3], [-4, 120]], 14, 'steelDark', { x: 0, bevel: 1.2 });
+    b.fine(() => b.chip(7, 26, 11, 0, 146, -9, 'hole'));
+    b.side([[262, 114], [264, 158, 3], [270, 158, 3], [272, 114]], 3, 'steelDark', { bevel: 0.8 });
+    // Optical sight in its bracket.
+    b.box(8, 34, 46, 28, y + 22, -20, 'steelDark', { bevel: 2 });
+    b.box(30, 40, 78, 44, y + 50, -22, 'parker', { bevel: 5 });
+    b.lathe([[-92, 0], [-92, 15], [-60, 15], [-58, 12], [18, 12], [20, 16], [34, 16], [34, 13, 'glass'], [33, 0, 'glass']], 44, y + 56, 'rubber', { segs: 18 });
+    b.swivel(0, y - 28, -410);
+    b.swivel(0, y - 28, 286);
+    b.to('hammer', [0, 48, -44]);
+    b.side([[-50, 42], [-40, 42], [-42, 58, 3], [-56, 68, 2], [-60, 64, 2], [-50, 56, 3]], 7, 'bright', { bevel: 1.2 });
+    // The grenade: booster in the tube, neck, the double cone of the warhead.
+    b.to('mag');
+    b.lathe([[180, 0], [180, 18], [330, 18], [334, 13], [372, 13], [380, 20], [412, 24], [470, 41], [480, 42.5], [492, 42.5], [500, 41], [640, 13.5], [646, 11], [664, 10], [668, 8], [694, 7], [700, 0]], 0, y, 'olive', { segs: 26 });
+    b.fine(() => {
+      b.lathe([[486, 42], [486, 43.2], [491, 43.2], [491, 42]], 0, y, 'steelDark', { segs: 26 });
+      b.lathe([[646, 11], [646, 12], [663, 11], [663, 10]], 0, y, 'brass', { segs: 16 });
+      for (const a of [0.5, 2.07, 3.64, 5.21]) b.at(Math.cos(a) * 19, y + Math.sin(a) * 19, 352, 0, 0, a, () => b.box(20, 1.4, 34, 0, 0, 0, 'steelDark', { bevel: 0.4 }));
+    });
+    return finish(
+      b,
+      { left: [0, 66, 172], muzzle: [0, y, 330], eject: [-20, y, -560], mag: [0, y, 440], stock: [0, 58, -236], charge: [0, 64, -44], eye: [44, 148, -120], rear: [0, y, -560] },
+      { action: 'tube', hammerTurn: -0.7, over: true },
     );
   },
 

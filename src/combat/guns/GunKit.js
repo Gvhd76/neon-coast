@@ -12,10 +12,10 @@ import * as THREE from 'three';
  * pattern (6: the same in wood).
  */
 export const MAT = {
-  steel: { c: '#5c564d', m: 0.92, r: 0.36, w: 0.72, k: 3 }, // blued
-  steelDark: { c: '#423d37', m: 0.88, r: 0.44, w: 0.8, k: 3 },
-  parker: { c: '#524d46', m: 0.7, r: 0.6, w: 0.7, k: 0 }, // matt, phosphated
-  alu: { c: '#48433c', m: 0.75, r: 0.5, w: 0.75, k: 0 }, // anodised
+  steel: { c: '#565759', m: 0.92, r: 0.36, w: 0.72, k: 3 }, // blued
+  steelDark: { c: '#3d3e41', m: 0.88, r: 0.44, w: 0.8, k: 3 },
+  parker: { c: '#4a4a4a', m: 0.7, r: 0.6, w: 0.7, k: 0 }, // matt, phosphated
+  alu: { c: '#434447', m: 0.75, r: 0.5, w: 0.75, k: 0 }, // anodised
   bright: { c: '#bdb8b0', m: 0.96, r: 0.24, w: 0, k: 3 },
   poly: { c: '#2a2927', m: 0, r: 0.7, w: 0.28, k: 2 },
   polySmooth: { c: '#232221', m: 0, r: 0.55, w: 0.25, k: 0 },

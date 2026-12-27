@@ -251,7 +251,7 @@ export const REWARDS = {
 
 // ------------------------------------------------------------------ کوله‌پشتی / the backpack
 export const BACKPACK = {
-  slots: 12, // تعداد خانه‌ها؛ تفنگ بلند دو خانه می‌گیرد            squares; a long gun takes two
+  slots: 16, // تعداد خانه‌ها؛ تفنگ بلند دو خانه می‌گیرد            squares; a long gun takes two
   boxes: 4, // چند بسته تیر در یک خانه جا می‌شود                  packs of ammunition in one square
   starter: { bread: 2, doogh: 1 }, // چیزهایی که از اول توی کوله است   what is in it at the start
 };
