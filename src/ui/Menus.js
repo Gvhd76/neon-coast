@@ -213,6 +213,7 @@ export class Menus {
             <div class="srow"><label>${t('controlsOpacity')}</label>${range('controlsOpacity', 0.25, 1, 0.05)}</div>
             ${viewport.rotated ? `<div class="srow"><label>${t('landscapeFlip')}</label>${tog('landscapeFlip')}</div>` : ''}
             <div class="srow"><label>${t('dynamicRes')}</label>${tog('dynamicRes')}</div>
+            <div class="srow"><label>${t('motionBlur')}</label>${tog('motionBlur')}</div>
             <div class="srow"><label>${t('showFps')}</label>${tog('showFps')}</div>
             <div class="srow"><label>${t('vibration')}</label>${tog('vibration')}</div>
             <div class="srow"><label>${t('language')}</label><div class="segs">${seg('language', [['en', 'English'], ['fa', 'فارسی']])}</div></div>

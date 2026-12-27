@@ -4,6 +4,7 @@ import { foliage, crownLumps } from './Props.js';
 import { signUV } from './Signs.js';
 import { makeCircle, makeOBB } from '../physics/Collision.js';
 import { outskirts } from './Outskirts.js';
+import { ROCK_GLSL } from './Relief.js';
 import { FOREST, GRID, MASK, GATES, GATE_HALF, ROAD_HALF, TRACK_HALF, LOOKOUT, CLEARINGS, FOREST_ROAD, wilds, forestHeight, forestRoadDistance, trackDistance, forestTrees } from './Wilds.js';
 import { buildHaunts, Fires } from './ForestPlaces.js';
 import { FOREST_LOOK as F, LOOK } from '../config/tuning.js';
@@ -26,7 +27,7 @@ export class Forest {
 
   build(scene) {
     const land = wilds();
-    const mat = landMaterial(land.mask, this.haze, this.mats.wet);
+    const mat = landMaterial(land.mask, this.haze, this.mats.wet, this.mats.rock);
     this.buildGround(land.H, mat);
     this.buildMountains(mat);
     this.buildTrees();
@@ -372,7 +373,11 @@ export class Forest {
         S.quad([x, 5.7, g.z + w], [x, 5.7, g.z - w], [x, 6.7, g.z - w], [x, 6.7, g.z + w], white, [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]]);
       }
     }
-    buildHaunts(b, S, this.physics);
+    const stones = new MeshBuilder();
+    buildHaunts(b, S, this.physics, stones);
+    this.stones = new THREE.Mesh(stones.build(), this.mats.rocks);
+    this.stones.matrixAutoUpdate = false;
+    this.group.add(this.stones);
     this.fires = new Fires(this.group, this.mats.tex.glow, this.mats.poolFrom);
     this.signs = new THREE.Mesh(S.build(), this.mats.signs);
     this.signs.matrixAutoUpdate = false;
@@ -412,7 +417,7 @@ export class Forest {
 
   setShadows(on) {
     for (const m of this.near) m.castShadow = on;
-    this.places.castShadow = on;
+    this.places.castShadow = this.stones.castShadow = on;
   }
 
   update(camera, quality, sky, time) {
@@ -690,12 +695,12 @@ function noiseTexture() {
   return t;
 }
 
-function landMaterial(mask, haze, wet) {
+function landMaterial(mask, haze, wet, relief) {
   const map = new THREE.DataTexture(mask, MASK.w, MASK.h);
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
-  const U = { uMask: { value: map }, uNoise: { value: noiseTexture() }, uHaze: haze, uWetLand: wet ? wet.uWet : { value: 0 } };
+  const U = { uMask: { value: map }, uNoise: { value: noiseTexture() }, uHaze: haze, uRock: { value: relief }, uGrain: { value: wet ? wet.uRelief.value : null }, uWetLand: wet ? wet.uWet : { value: 0 } };
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
@@ -712,7 +717,9 @@ uniform float uHaze;
 uniform float uWetLand;
 varying vec3 vLand;
 varying vec3 vUp;
-vec3 landBump;`,
+vec3 landBump;
+${wet ? 'uniform sampler2D uGrain;' : ''}
+${ROCK_GLSL(!wet)}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -753,7 +760,32 @@ vec3 landBump;`,
   float snow = smoothstep(196.0, 250.0, line) * (1.0 - smoothstep(0.42, 0.62, steep + (crowns.r - 0.5) * 0.2));
   c = mix(c, vec3(0.80, 0.85, 0.93), snow);
   bump = mix(bump, 1.5, max(rocky, bare * 0.6) * (1.0 - snow * 0.7));
+  // Cracks, ledges and gullies in the bare rock, large ones for afar and small ones for close by.
+  float craggy = max(rocky, bare * 0.75) * (1.0 - snow * 0.55);
+  vec3 crag = vec3(0.0);
+  if (craggy > 0.02) {
+    vec3 un = normalize(vUp);
+    vec4 r1 = ncRock(vLand * ${wet ? '0.0125' : '0.02'} + big.r * 0.12, un);
+    float open = r1.w;
+    crag = r1.xyz * 1.15;
+${wet ? `    vec4 r2 = ncRock(vLand * 0.043 + 0.37, un);
+    crag += r2.xyz * 0.7 * smoothstep(900.0, 250.0, length(vViewPosition));
+    open *= mix(1.0, r2.w, 0.55);` : ''}
+    c *= mix(1.0, 0.42 + 0.7 * open, craggy);
+    crag *= craggy;
+  }
   landBump = vec3(crowns.b - 0.502, 0.0, crowns.a - 0.502) * bump * far * 1.5 + vec3(fine.b - 0.502, 0.0, fine.a - 0.502) * 0.5 * (1.0 - far) + vec3(mid.b - 0.502, 0.0, mid.a - 0.502) * bump * far * 1.2;
+  landBump -= crag * 0.5;
+${wet ? `  // Earth, needles and pebbles close up.
+  float nearby = smoothstep(38.0, 4.0, length(vViewPosition)) * (1.0 - far);
+  vec4 grit = vec4(0.5, 0.5, 0.0, 0.5);
+  if (nearby > 0.0) {
+    grit = texture2D(uGrain, vLand.xz * 0.31);
+    vec4 clod = texture2D(uGrain, vLand.zx * 0.071 + 0.3);
+    grit = mix(grit, clod, 0.4);
+    c *= mix(1.0, 0.45 + 1.25 * grit.a, nearby * 0.8);
+    landBump -= vec3(grit.r - 0.5, 0.0, grit.g - 0.5) * nearby * 0.9;
+  }` : ''}
 
   // The road, its lines and shoulders, and the dirt tracks.
   vec2 mu = (vLand.xz - vec2(${GRID.x0.toFixed(1)}, ${GRID.z0.toFixed(1)})) / vec2(${MASK.w.toFixed(1)}, ${MASK.h.toFixed(1)});
@@ -766,6 +798,10 @@ vec3 landBump;`,
     vec3 dirt = mix(vec3(0.155, 0.108, 0.064), vec3(0.270, 0.205, 0.130), fine.r * 0.6 + fine.g * 0.4);
     // Two ruts, darker and damper, and what is left of the grass between them.
     dirt *= 1.0 - 0.30 * (1.0 - smoothstep(0.16, 0.42, abs(t - 0.95 + (mid.b - 0.5) * 0.5))) * (0.6 + 0.8 * fine.r) * way.a;
+${wet ? `    // Pale pebbles trodden into it, and dried mud broken into plates.
+    vec4 mud = texture2D(uRock, vLand.xz * 0.21 + mid.rg * 0.05);
+    dirt *= mix(1.0, (0.5 + 0.55 * mud.b) * (0.6 + 0.95 * grit.a), nearby);
+    dirt = mix(dirt, vec3(0.36, 0.31, 0.24), smoothstep(0.72, 0.9, grit.a) * nearby * 0.6);` : ''}
     dirt = mix(dirt, moss * 1.15, smoothstep(0.03, 0.16, t) * (1.0 - smoothstep(0.30, 0.62, t + (fine.g - 0.5) * 0.7)) * 0.75 * way.a);
     c = mix(c, dirt, 1.0 - smoothstep(${(TRACK_HALF - 0.4).toFixed(2)}, ${(TRACK_HALF + 0.6).toFixed(2)}, t + (fine.g - 0.5) * 1.3));
     c = mix(c, dirt * 1.05, 1.0 - smoothstep(${(ROAD_HALF + 0.9).toFixed(2)}, ${(ROAD_HALF + 2.0).toFixed(2)}, d + (fine.r - 0.5) * 1.6));
@@ -794,6 +830,6 @@ vec3 landBump;`,
 #endif`,
       );
   };
-  m.customProgramCacheKey = () => 'nc-land';
+  m.customProgramCacheKey = () => `nc-land-${wet ? 1 : 0}`;
   return m;
 }

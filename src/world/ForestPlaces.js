@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { col } from './MeshBuilder.js';
+import { boulder } from './Relief.js';
 import { signUV } from './Signs.js';
 import { makeCircle, makeOBB } from '../physics/Collision.js';
 import { CLEARINGS, HAUNTS, ROAD_HALF, TRACK_HALF, forestHeight, forestRoadDistance, trackDistance } from './Wilds.js';
@@ -14,8 +15,8 @@ const R = (i, j) => {
 
 /** Builds in the frame of a place: x to the right, z ahead, y from its ground. */
 class Frame {
-  constructor(b, physics, x, z, h) {
-    Object.assign(this, { b, physics, x, z, h, y: forestHeight(x, z) });
+  constructor(b, physics, x, z, h, rocks = b) {
+    Object.assign(this, { b, physics, rocks, x, z, h, y: forestHeight(x, z) });
     this.m = new THREE.Matrix4().makeRotationY(h).setPosition(x, this.y, z);
   }
   at(dx, dz) {
@@ -27,9 +28,9 @@ class Frame {
   ground(dx, dz) {
     return forestHeight(...this.at(dx, dz)) - this.y;
   }
-  add(geo, p, r, color, fn = null) {
+  add(geo, p, r, color, fn = null, into = this.b) {
     const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...(r || [0, 0, 0]))).setPosition(...p);
-    this.b.addGeometry(geo, this.m.clone().multiply(m), color, fn);
+    into.addGeometry(geo, this.m.clone().multiply(m), color, fn);
   }
   box(p, s, color, r) {
     this.add(new THREE.BoxGeometry(...s), p, r, color);
@@ -151,7 +152,8 @@ function graves(f) {
 function cave(f) {
   const rock = ['#6f6a62', '#5d5952', '#7d776d', '#4f4b45'].map((h) => col(h));
   const mouth = (a, r) => [Math.cos(a) * r * 1.25, Math.sin(a) * r];
-  const put = (x, y, z, s, i) => f.add(new THREE.DodecahedronGeometry(s, 0), [x, y, z], [i * 1.3, i * 0.7, i * 2.1], rock[i % 4]);
+  const shapes = [11, 12, 13].map((n) => boulder(n, '#ffffff', 4));
+  const put = (x, y, z, s, i) => f.add(shapes[i % 3].clone().scale(s, s, s), [x, y - 0.3 * s, z], [(R(i, 60) - 0.5) * 0.7, i * 0.7, (R(i, 61) - 0.5) * 0.7], rock[i % 4], null, f.rocks);
   let i = 0;
   // The arch, in three rows from front to back, and what lies round it.
   for (let d = 0; d < 3; d++) {
@@ -265,11 +267,11 @@ function signposts(b, S, physics) {
   }
 }
 
-/** Everything that does not move, into the forest's own mesh (b) and that of its signs (S). */
-export function buildHaunts(b, S, physics) {
+/** Everything that does not move, into the forest's own mesh (b), that of its signs (S) and that of its rocks. */
+export function buildHaunts(b, S, physics, rocks) {
   for (const { id, x, z } of HAUNTS) {
     const [make, h, dx = 0, dz = 0] = BUILD[id];
-    make(new Frame(b, physics, x + dx, z + dz, h));
+    make(new Frame(b, physics, x + dx, z + dz, h, rocks));
   }
   signposts(b, S, physics);
 }

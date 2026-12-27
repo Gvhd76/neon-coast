@@ -505,7 +505,7 @@ export const AI = {
 
 // ------------------------------------------------------------------ جنگل و کوه / forest and mountains
 export const FOREST_LOOK = {
-  haze: 0.36, // share of haze in front of the peaks on a clear day (0 = crisp, 1 = hidden)   مه جلوی قله‌ها
+  haze: 0.27, // share of haze in front of the peaks on a clear day (0 = crisp, 1 = hidden)   مه جلوی قله‌ها
   nearTrees: 0.36, // detailed trees up to this share of the preset's prop distance
   plantRange: 34, // grass, ferns and stones round the camera (m)
   plants: 900, // most plants of one kind at a time
@@ -523,7 +523,13 @@ export const LOOK = {
   fill: 1.08, // light from the sky into the shade (1 = as before v1.22)
   fillPlain: 1.25, // times as much on the low preset, which has no picture finish to lift the shadows
   fillNight: 1.2,
-  asphalt: '#555451', // dry road
+  asphalt: '#666461', // dry road
+  asphaltGrain: 1.35, // how much its stones differ from the tar   نمایان بودن سنگ‌دانه‌های آسفالت
+  asphaltBump: 0.85, // how rough it is to the light (normal map)   برجستگی آسفالت
+  dust: 0.42, // dust blown over the streets (0 = none)   گرد و خاک روی خیابان
+  pools: 1, // puddles that stand on the streets in dry weather (0 = none)   آب‌چاله در هوای خشک
+  poolFrom: 0.735, // ...only where the street is lower than this (higher = fewer)   هرچه بیشتر، آب‌چالهٔ کمتر
+  mirror: 1.5, // how strongly wet streets mirror cars and houses   شدت بازتاب روی خیابان خیس
   asphaltPatch: 0.74, // how dark its mended patches are
   glass: 0.85, // the sky mirrored in windows (0 = none)   بازتاب آسمان در شیشه‌ها
   sunlight: 1.18, // the sun itself by day   شدت آفتاب
@@ -533,6 +539,20 @@ export const LOOK = {
   sky: 0.8, // brightness of the sky and the haze by day (lower = a deeper blue)   روشنایی آسمان روز
   clouds: 0.62, // cover on a fine day (0 = clear, 1 = overcast)   ابرهای هوای صاف
   lampPool: 0.75, // light of the street lamps on the ground
+  startHour: 17.6, // a new game begins shortly before sunset   ساعت شروع بازی تازه
+  menuHour: 18.1, // the picture behind the menu
+  goldenHour: { from: 17.2, to: 19, pace: 0.4 }, // around sunset the clock runs slower   غروب کُندتر می‌گذرد
+  sunLow: 0.15, // the least height of the sun that throws shadows (sine): lower = longer shadows   سایه‌های بلند غروب
+  shadowLow: 1.5, // how much softer shadows are when the sun is low   نرمی بیشتر سایه در غروب
+  ao: 0.95, // how dark corners and what lies close together get (0 = not at all)   تیرگی گوشه‌ها
+  aoRadius: 0.85, // ...from how far apart (m)
+  under: 0.62, // the shade under cars   سایهٔ زیر ماشین
+  mist: 0.011, // mist round the mountains (0 = none)   غلظت مه کوهستان
+  mistSun: 1.9, // ...how brightly the sun's rays show in it   پرتوهای خورشید در مه
+  motion: 1, // blur of what the camera moves past (0 = none)   تاری حرکت دوربین
+  motionTime: 0.014, // ...as of a film camera open for so long (s)
+  motionMost: 0.045, // ...never more than this share of the picture's height
+  mirrorBlur: 9, // how soon the mirror image blurs on wet but rough asphalt
   shadowSoft: 0.13, // blur of the edge of a shadow (m)   نرمی لبه‌ی سایه (متر)
   shadowAhead: 0.3, // how far the shadows' area lies ahead of the player, share of its size   سایه‌ها جلوتر از بازیکن
   bloomFrom: [1.75, 0.95], // brightness that starts to glow, by day and by night: lamps and neon only   از چه روشنایی‌ای بدرخشد (روز، شب)

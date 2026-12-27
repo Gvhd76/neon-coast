@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HOUSES, show } from '../fx/Mirror.js';
 import { MeshBuilder } from './MeshBuilder.js';
 import { WORLD } from './CityLayout.js';
 
@@ -9,19 +10,19 @@ import { WORLD } from './CityLayout.js';
 export const CHUNK = 120;
 const FACADE = { atlas: 4, seed: 1 };
 
-/** The kinds of mesh in a chunk: material, vertex layout, shadows; near: only close by (a number: that part of the distance); fog: not drawn beyond the fog. */
+/** The kinds of mesh in a chunk: material, vertex layout, shadows; near: only close by (a number: that part of the distance); fog: not drawn beyond the fog; mirror: seen in wet streets. */
 const LAYERS = [
   { key: 'ground', mat: 'ground', make: () => new MeshBuilder({ uv: true }), receive: true },
   { key: 'paver', mat: 'paver', make: () => new MeshBuilder({ uv: true }), receive: true, fog: true },
   { key: 'markings', mat: 'markings', make: () => new MeshBuilder(), receive: true, near: true },
   { key: 'sand', mat: 'ground', make: () => new MeshBuilder({ uv: true }), receive: true },
-  { key: 'buildings', mat: 'buildings', make: () => new MeshBuilder({ uv: true, extra: FACADE }), receive: true, cast: true },
-  { key: 'marble', mat: 'marble', make: () => new MeshBuilder({ uv: true, extra: { glow: 1 } }), receive: true, cast: true },
+  { key: 'buildings', mat: 'buildings', mirror: true, make: () => new MeshBuilder({ uv: true, extra: FACADE }), receive: true, cast: true },
+  { key: 'marble', mat: 'marble', mirror: true, make: () => new MeshBuilder({ uv: true, extra: { glow: 1 } }), receive: true, cast: true },
   { key: 'details', mat: 'props', make: () => new MeshBuilder(), receive: true, cast: true, near: true },
   // Small things by the shops and on the roofs: many triangles, so no shadows and only close by.
   { key: 'goods', mat: 'props', make: () => new MeshBuilder(), receive: true, near: 0.6 },
-  { key: 'neon', mat: 'neon', make: () => new MeshBuilder(), fog: true },
-  { key: 'signs', mat: 'signs', make: () => new MeshBuilder({ uv: true }), near: true },
+  { key: 'neon', mat: 'neon', mirror: true, make: () => new MeshBuilder(), fog: true },
+  { key: 'signs', mat: 'signs', mirror: true, make: () => new MeshBuilder({ uv: true }), near: true },
 ];
 
 export function newBuilders() {
@@ -56,6 +57,7 @@ export function makeMeshes(builders, mats, group, shadows, keys = null) {
     const m = new THREE.Mesh(g, mats[l.mat]);
     m.receiveShadow = !!l.receive;
     m.castShadow = !!l.cast && shadows;
+    if (l.mirror) show(m, HOUSES);
     m.matrixAutoUpdate = false;
     m.updateMatrix();
     group.add(m);

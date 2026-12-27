@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { boulder } from './Relief.js';
+import { HOUSES, show } from '../fx/Mirror.js';
 import { MeshBuilder, col } from './MeshBuilder.js';
 import { beamGeometry } from './Materials.js';
 import { makeOBB, makeCircle } from '../physics/Collision.js';
@@ -322,10 +324,9 @@ function coneGeo() {
   return b.build();
 }
 
-function rockGeo() {
-  const b = new MeshBuilder();
-  b.addGeometry(new THREE.DodecahedronGeometry(1, 0), new THREE.Matrix4().compose(new THREE.Vector3(0, 0.3, 0), new THREE.Quaternion(), new THREE.Vector3(1.2, 0.8, 1)), col('#8b8578'));
-  return b.build();
+/** A boulder with broken faces (its cracks are in the material, world/Relief.js). */
+function rockGeo(fine) {
+  return boulder(5, '#8b8578', fine ? 5 : 2);
 }
 
 /**
@@ -351,7 +352,7 @@ function makeTypes(mats) {
     lifeguard: { parts: [{ geo: lifeguardGeo(), mat: mats.props, shadow: true }], lod: 1.6, collider: { box: [1.5, 1.5], h: 4.4 } },
     bollard: { parts: [{ geo: bollardGeo(), mat: mats.props }], lod: 0.45, collider: { circle: 0.15, h: 0.9 } },
     cone: { parts: [{ geo: coneGeo(), mat: mats.props }], lod: 0.4, collider: { circle: 0.2, h: 0.7 }, breakSpeed: 1 },
-    rock: { parts: [{ geo: rockGeo(), mat: mats.props }], lod: 0.9, collider: { circle: 1.0, h: 0.9, stops: true } },
+    rock: { parts: [{ geo: rockGeo(true), mat: mats.rocks, shadow: true }], far: [{ geo: rockGeo(false), mat: mats.rocks }], lod: 0.9, collider: { circle: 1.0, h: 0.9, stops: true } },
   };
 }
 
@@ -425,6 +426,7 @@ export class Props {
           m.userData.beam = !!p.beam;
           if (p.tint) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
           m.userData.tint = !!p.tint;
+          if ((type === 'lamp' || type.startsWith('light')) && !p.nightOnly) show(m, HOUSES);
           this.group.add(m);
           return m;
         });

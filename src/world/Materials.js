@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LIGHTS, LOOK } from '../config/tuning.js';
-import { GROUND_COMMON, GROUND_COLOR, GROUND_ROUGH, GROUND_BUMP } from './ground.glsl.js';
+import { GROUND_COMMON, GROUND_COLOR, GROUND_ROUGH, GROUND_BUMP, GROUND_MIRROR } from './ground.glsl.js';
+import { asphaltRelief, rockRelief, rockMaterial } from './Relief.js';
 import {
   createFacadeAtlas,
   createSignAtlas,
@@ -20,7 +21,16 @@ import {
 export function createMaterials(displayFont = 'sans-serif', quality = null) {
   const night = { value: 0 };
   // Wet ground (rain): shared uniforms, driven by the weather.
-  const wet = quality?.wet ? { uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uRoadTex: { value: createRoadTexture() }, uRoad: { value: new THREE.Color(LOOK.asphalt) } } : null;
+  let wet = null;
+  if (quality?.wet) {
+    const road = createRoadTexture();
+    wet = {
+      uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uPool: { value: LOOK.pools },
+      uRoadTex: { value: road }, uRelief: { value: asphaltRelief(road) }, uRoad: { value: new THREE.Color(LOOK.asphalt) },
+      uMirror: { value: null }, uMirrorAt: { value: new THREE.Vector4() },
+    };
+  }
+  const rock = rockRelief();
   // The sky, for its mirror image in the windows (World hands over the sky's own colours).
   const sky = { uTop: { value: null }, uHorizon: { value: null }, uSunColor: { value: null }, uSunDir: { value: null } };
   const atlas = createFacadeAtlas();
@@ -163,6 +173,7 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
     'markings',
   );
   const props = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const rocks = rockMaterial(rock, { one: !wet, wet });
   const leaves = new THREE.MeshLambertMaterial({ vertexColors: true });
   addLeaves(leaves, createLeafTexture(), !!wet);
   const neon = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -233,7 +244,7 @@ totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.
     }
   }
 
-  return { tex, night, wet, sky, buildings, marble, tall, ground, paver, markings, props, leaves, neon, lamps, signs, glowPoints, lightPool, beams, poolFrom, setNight, setRainLook, setEnvMap };
+  return { tex, night, wet, sky, buildings, marble, tall, ground, paver, markings, props, rock, rocks, leaves, neon, lamps, signs, glowPoints, lightPool, beams, poolFrom, setNight, setRainLook, setEnvMap };
 }
 
 /** A flat pool of light that is not drawn nearer than `from` metres. */
@@ -417,10 +428,16 @@ vWetNY = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;`,
 ${GROUND_COLOR(key)}
 float wetK = 0.0;
 float puddle = 0.0;
-if (uWet > 0.002) {
-  wetK = uWet * smoothstep(0.6, 0.9, vWetNY);
-  float pn = wetNoise(vWetPos.xz * 0.13) * 0.62 + wetNoise(vWetPos.xz * 0.41 + 17.0) * 0.38;
-  puddle = smoothstep(0.56, 0.66, pn) * wetK;
+float pool = uPool * ncIsRoad;
+if (max(uWet, pool) > 0.002) {
+  float up = smoothstep(0.6, 0.9, vWetNY);
+  wetK = uWet * up;
+  // Water stands where the street is low: first in the hollows between the stones along its edge.
+  float low = wetNoise(vWetPos.xz * 0.13) * 0.62 + wetNoise(vWetPos.xz * 0.41 + 17.0) * 0.38 + (0.5 - ncRelief.a) * 0.05;
+  float shore = mix(${LOOK.poolFrom.toFixed(2)}, 0.56, uWet);
+  puddle = smoothstep(shore, shore + 0.045, low) * max(uWet, pool) * up;
+  // Round it the ground is damp: darker, a little smoother.
+  wetK = max(wetK, smoothstep(shore - 0.07, shore, low) * pool * up * 0.8);
 }
 diffuseColor.rgb *= (1.0 - 0.5 * wetK) * (1.0 - 0.5 * puddle);`,
       )
@@ -428,7 +445,7 @@ diffuseColor.rgb *= (1.0 - 0.5 * wetK) * (1.0 - 0.5 * puddle);`,
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 ${GROUND_ROUGH}
-roughnessFactor = mix(roughnessFactor, 0.3, wetK);
+roughnessFactor = mix(roughnessFactor, mix(0.14, 0.34, ncRelief.b), wetK);
 roughnessFactor = mix(roughnessFactor, 0.035, puddle);`,
       )
       .replace(
@@ -436,15 +453,17 @@ roughnessFactor = mix(roughnessFactor, 0.035, puddle);`,
         // The sky and city lights should show as reflections, not as extra fill light: the
         // hemisphere light already provides the ambient.
         `#include <lights_fragment_maps>
-iblIrradiance *= 0.3;`,
+iblIrradiance *= 0.3;
+${GROUND_MIRROR}`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-${GROUND_BUMP}
-if (puddle * uRain > 0.01) {
+${GROUND_BUMP(key)}
+float rippleK = 0.22 * puddle * uRain * smoothstep(26.0, 7.0, length(vViewPosition));
+if (rippleK > 0.002) {
   vec2 rip = wetRipple(vWetPos.xz * 2.3, uTime) + wetRipple(vWetPos.xz * 3.1 + 5.0, uTime * 1.13 + 0.4);
-  normal = normalize(normal + mat3(viewMatrix) * vec3(rip.x, 0.0, rip.y) * 0.22 * puddle * uRain);
+  normal = normalize(normal + mat3(viewMatrix) * vec3(rip.x, 0.0, rip.y) * rippleK);
 }`,
       );
   };

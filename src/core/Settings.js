@@ -30,6 +30,10 @@ export const QUALITY = {
     heroLod: 1, // the player's model: ~22k triangles instead of ~57k
     lightField: 80, // light map of the night (points a side, see fx/LightField.js)
     beams: false,
+    ao: 0,
+    mist: 0,
+    motion: 0,
+    mirror: 0,
   },
   medium: {
     maxPixelRatio: 1.5,
@@ -56,6 +60,10 @@ export const QUALITY = {
     wet: true,
     lightField: 112,
     beams: true,
+    ao: 6, // light kept out of corners: spots looked at for each point (0 = off)
+    mist: 8, // mist round the mountains: steps along each line of sight (0 = off)
+    motion: 5, // motion blur: colours mixed for each point (0 = off)
+    mirror: 0.34, // cars in the wet street: size of the picture as a share of the screen's (0 = off)
   },
   high: {
     maxPixelRatio: 2,
@@ -82,6 +90,11 @@ export const QUALITY = {
     wet: true,
     lightField: 144,
     beams: true,
+    ao: 10,
+    mist: 14,
+    motion: 8,
+    mirror: 0.5,
+    mirrorHouses: true,
   },
 };
 
@@ -96,17 +109,23 @@ if (isMobile()) QUALITY.high.shadowMapSize = 1024;
 
 /**
  * Steps taken, one at a time, when the frame rate stays low at a reduced resolution, and taken
- * back when there is time to spare again (see core/Pace.js): 1 drops multisampling and uses the
- * lighter hero, 2 turns the sun's shadows off, 3 also drops the post effects (bloom), 4 shortens
- * the view and thins the traffic.
+ * back when there is time to spare again (see core/Pace.js): 1 drops what costs most for what it
+ * shows (dark corners, mist, the houses in wet streets), 2 multisampling, the mirror and motion blur
+ * and uses the lighter hero, 3 turns the sun's shadows off, 4 also drops the post effects (bloom),
+ * 5 shortens the view and thins the traffic.
  */
+const LESS = { ao: 0, mist: 0, mirrorHouses: false };
+const LEAN = { ...LESS, msaa: 0, heroLod: 1, mirror: 0, motion: 0 };
+const BARE = { ...LEAN, shadows: false, post: false, bloomLevels: 0, beams: false };
 const SHED = [
   () => ({}),
-  () => ({ msaa: 0, heroLod: 1 }),
-  () => ({ msaa: 0, heroLod: 1, shadows: false }),
-  () => ({ msaa: 0, heroLod: 1, shadows: false, post: false, bloomLevels: 0, beams: false, particles: 0.6 }),
-  (q) => ({ msaa: 0, heroLod: 1, shadows: false, post: false, bloomLevels: 0, beams: false, particles: 0.5, drawDistance: Math.min(q.drawDistance, 170), propDistance: Math.min(q.propDistance, 70), detailDistance: Math.min(q.detailDistance, 90), carDetailDistance: 18, traffic: Math.min(q.traffic, 8), peds: Math.min(q.peds, 10) }),
+  () => LESS,
+  () => LEAN,
+  () => ({ ...LEAN, shadows: false }),
+  () => ({ ...BARE, particles: 0.6 }),
+  (q) => ({ ...BARE, particles: 0.5, drawDistance: Math.min(q.drawDistance, 170), propDistance: Math.min(q.propDistance, 70), detailDistance: Math.min(q.detailDistance, 90), carDetailDistance: 18, traffic: Math.min(q.traffic, 8), peds: Math.min(q.peds, 10) }),
 ];
+export const SHED_STEPS = SHED.length - 1;
 
 /**
  * The level a device starts with. gpu: what the graphics driver calls itself (may be ''); mem: GB,
@@ -167,6 +186,7 @@ export const DEFAULTS = {
   cameraFar: false,
   cameraCockpit: false, // driver's-seat view while driving
   vibration: true,
+  motionBlur: true, // what the camera moves past is blurred (medium and high)
   aimAssist: true, // soft help towards the chest of whoever is near the sights
   mapHide: '', // kinds switched off in the map's filter, e.g. 'shop,service'
 };

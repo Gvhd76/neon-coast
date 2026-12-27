@@ -47,6 +47,7 @@ import { Phone } from '../ui/Phone.js';
 import { Gigs } from '../missions/Gigs.js';
 import { Weather } from '../fx/Weather.js';
 import { MODEL_DEFS } from '../vehicles/VehicleModels.js';
+import { Under } from '../fx/Under.js';
 import { NightLights } from './NightLights.js';
 import { formatMoney } from '../core/i18n.js';
 import { MAP_PLACES } from '../ui/MapPlaces.js';
@@ -54,7 +55,7 @@ import * as Layout from '../world/CityLayout.js';
 import { SHOPS } from '../config/names.js';
 import { landmarkAt } from '../world/Sites.js';
 import { MAP_ID, POI, districtAt, streetNameAt, inReach, waterDepthAt } from '../world/CityLayout.js';
-import { PRICES, RIDING } from '../config/tuning.js';
+import { LOOK, PRICES, RIDING } from '../config/tuning.js';
 
 const START_MONEY = PRICES.startMoney;
 
@@ -63,6 +64,8 @@ const START_MONEY = PRICES.startMoney;
  * main loop and the game state machine (loading -> menu -> playing <-> paused).
  * Feature systems (traffic, police, missions, audio...) plug in through `this.systems`.
  */
+const _sunC = new THREE.Color();
+const _skyC = new THREE.Color();
 const _lp = new THREE.Vector3();
 
 export class Game {
@@ -128,8 +131,10 @@ export class Game {
       this.weather.setQuality(q);
       this.weather.setStaticLights([...this.world.props.lampLights(), ...this.world.city.lightSpots]);
       this.lights = new NightLights(this);
+      this.under = new Under(this.scene);
       this.weather.setNow(0);
       this.weather.setMode(this.settings.get('weather'));
+      this.engine.mirror.at = this.world.mats.wet;
       this.world.sky.onEnvChange = (tex) => {
         this.vehicleSystem.setEnvMap(tex);
         setWeaponEnvMap(tex);
@@ -373,7 +378,7 @@ export class Game {
     this.waypoint = null;
     this.route = null;
     Object.assign(this.statsData, { playTime: 0, distance: 0, bestDrift: 0, missions: 0, stashes: 0 }, data?.stats || {});
-    this.world.hours = data?.hours ?? 20.4;
+    this.world.hours = data?.hours ?? LOOK.startHour;
     if (!data) this.weather?.setNow(this.settings.get('weather') === 'rain' ? 1 : 0);
     p.health = data?.health ?? 100;
     this.lastCar = null;
@@ -709,11 +714,41 @@ export class Game {
     this.engine.post.setLook(night, w.rain, this.world.time);
     const sky = this.world.sky;
     this.engine.post.setSun(sky.sunDir, sky.sunDir.y > -0.03 ? (1 - w.rain) * (1 - 0.6 * Math.max(0, sky.sunDir.y)) : 0);
+    this.under.update(this.vehicles.list, this.camera.position);
+    this.updateDepthLook(sky, w);
     // The hero: a warm backlight at night, and wet glossy skin in the rain.
     CharacterModel.HERO_RIM.strength.value = 0.12 + night * 0.4;
     const hm = CharacterModel.heroMaterial();
     hm.roughness = 0.58 - w.wet * 0.26;
     HERO_WET.value = w.wet;
+  }
+
+  /** Mist, motion blur and the mirror in the street (medium and high). */
+  updateDepthLook(sky, w) {
+    const E = this.engine;
+    const P = this.player;
+    const v = P?.driving;
+    // Mist hangs on the mountains in the morning and evening, less at noon, more after rain.
+    const low = 1 - Math.min(1, Math.max(0, sky.sunDir.y) / 0.6);
+    const dense = LOOK.mist * (0.45 + 0.75 * low + 0.6 * w.wet) * (w.roof ? 0 : 1);
+    const day = (1 - sky.night * 0.86) * (1 - w.rain * 0.85);
+    const U = sky.uniforms;
+    _sunC.copy(U.uSunColor.value).multiplyScalar(LOOK.mistSun * day);
+    _skyC.copy(U.uHorizon.value).lerp(U.uTop.value, 0.35).multiplyScalar(0.62);
+    E.post.setMist(sky.lightDir, _sunC, _skyC, dense, U.uClouds.value, this.world.time);
+    // What moves with the camera stays sharp: the car, or the player on foot.
+    const fast = v ? Math.min(1, Math.abs(v.speed) / 12) : 0;
+    E.post.motion = this.settings.get('motionBlur') && this.state === 'playing' ? LOOK.motion * (v ? 0.35 + 0.65 * fast : 0.4) : 0;
+    if (v) {
+      E.post.setKeep(v.root.matrixWorld, v.halfWidth + 0.24, Math.max(v.height + 0.3, 1.9), v.halfLength + 0.15, 0.07);
+    } else if (P) {
+      const M = P.ch.group;
+      M.updateMatrixWorld();
+      E.post.setKeep(M.matrixWorld, 0.75, 2.1, 0.75, 0.04);
+    }
+    // The street: wet, or with a puddle here and there (then only the high preset mirrors it).
+    E.street = P ? P.driving?.y ?? P.ch.y : 0;
+    E.wetness = Math.max(w.wet, this.settings.preset.mirrorHouses ? LOOK.pools : 0);
   }
 
   /** Head and tail lights of cars near the camera, for their reflections on the wet street. */

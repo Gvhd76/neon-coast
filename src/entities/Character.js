@@ -1,3 +1,4 @@
+import { show } from '../fx/Mirror.js';
 import * as THREE from 'three';
 import { createCharacterMesh } from './CharacterModel.js';
 import { showVest, showPack } from './HeroModel.js';
@@ -25,6 +26,7 @@ export class Character {
     this.castShadow = !!opts.shadow;
     this.setCaster(this.mesh);
     this.group = new THREE.Group();
+    this.group.userData.person = this; // (for the shade under the feet, fx/Under.js)
     this.group.add(this.mesh);
     scene.add(this.group);
     this.anim = new CharacterAnimator(this.mesh);
@@ -155,6 +157,7 @@ export class Character {
     const body = mesh.userData.shadowBody;
     mesh.castShadow = this.castShadow && !body;
     if (body) body.castShadow = this.castShadow;
+    show(mesh);
   }
 
   /** New clothes: rebuild the mesh and its rig, keeping the weapon in hand and the pose state. */

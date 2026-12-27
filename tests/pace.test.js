@@ -47,7 +47,7 @@ test('a slow graphics chip: only as much is given up as it takes', () => {
   const Q = new Pace();
   play(Q, 60, pixels(30));
   assert.ok(Q.shed >= 1);
-  assert.ok(Math.min(...ladder(4).map((r) => r[0])) >= 0.75, 'never very coarse');
+  assert.ok(Math.min(...ladder(5).map((r) => r[0])) >= 0.75, 'never very coarse');
   assert.deepEqual(ladder(0).map((r) => r[1]), [0, 0, 0, 0]);
 });
 
@@ -55,7 +55,7 @@ test('a slow processor: the effects go, the resolution stays', () => {
   const P = new Pace();
   // 30 ms in full, 22 with everything given up, the resolution makes no difference.
   play(P, 40, (k, shed) => 30 - shed * 2, 240);
-  assert.deepEqual([P.scale, P.shed], [1, 4]);
+  assert.deepEqual([P.scale, P.shed], [1, 5]);
 });
 
 test('when it is easy again, the picture comes back', () => {

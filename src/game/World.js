@@ -6,6 +6,9 @@ import { Lake } from '../world/Lake.js';
 import { Forest } from '../world/Forest.js';
 import { theRoads } from '../world/RoadNetwork.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld.js';
+import { LOOK } from '../config/tuning.js';
+
+const G = LOOK.goldenHour;
 
 /**
  * The static world: materials, collision, city geometry, props, road graph, sky and lake.
@@ -17,7 +20,7 @@ export class World {
     this.settings = settings;
     this.physics = new PhysicsWorld();
     this.roads = theRoads();
-    this.hours = 20.4;
+    this.hours = LOOK.menuHour;
     this.daySpeed = 1 / 60; // game hours per real second (24 min day)
     this.time = 0;
   }
@@ -55,7 +58,7 @@ export class World {
 
   update(dt, focus, camPos, advanceClock = true) {
     this.time += dt;
-    if (advanceClock) this.hours = (this.hours + dt * this.daySpeed) % 24;
+    if (advanceClock) this.hours = (this.hours + dt * this.daySpeed * (this.hours > G.from && this.hours < G.to ? G.pace : 1)) % 24;
     const q = this.settings.preset;
     this.sky.update(dt, this.hours, focus, this.time, this.engine.camera);
     this.mats.setNight(this.sky.night);

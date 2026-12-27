@@ -1,5 +1,6 @@
 import { upgradedSpec } from './Upgrades.js';
 import * as THREE from 'three';
+import { show } from '../fx/Mirror.js';
 import { PlateSet } from './Plates.js';
 import { beamGeometry, hideNear } from '../world/Materials.js';
 import { VEHICLES } from './VehicleCatalog.js';
@@ -188,6 +189,7 @@ export class Vehicle {
     this.root.add(this.beam);
     this.wheelSet = this.sys.wheelSet(this.info.wheelKind);
     this.wheelSlots = this.wheelSet.alloc(4);
+    for (const m of [this.bodyMesh, this.doorMesh, this.lightsMesh, this.brakeMesh, this.farMesh, this.glassMesh]) if (m) show(m);
     this.sys.scene.add(this.root);
     this.syncVisual(0);
   }
@@ -850,6 +852,8 @@ class WheelSet {
     this.nearFree = [];
     for (let i = this.nearCap - 1; i >= 0; i--) this.nearFree.push(i);
     this.nearUsed = new Uint8Array(this.nearCap);
+    show(this.wheels);
+    show(this.near);
     scene.add(this.wheels, this.near);
   }
 

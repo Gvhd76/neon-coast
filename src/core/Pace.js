@@ -23,14 +23,15 @@ export const PACE = {
 /** The ladder: how much of the resolution, and how many quality steps are taken (Settings.SHED). */
 export function ladder(steps) {
   if (!steps) return [[1, 0], [0.9, 0], [0.8, 0], [0.7, 0]];
-  const out = [[1, 0], [0.9, 0], [0.85, 0]];
-  for (let s = 1; s <= steps; s++) out.push([0.85, s]);
+  // First the finest effects go, then a little of the resolution, then the rest step by step.
+  const out = [[1, 0], [1, 1], [0.9, 1], [0.85, 1]];
+  for (let s = 2; s <= steps; s++) out.push([0.85, s]);
   out.push([0.75, steps]);
   return out;
 }
 
 export class Pace {
-  constructor(steps = 4) {
+  constructor(steps = 5) {
     this.reset(steps);
   }
 
