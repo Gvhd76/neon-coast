@@ -3,6 +3,7 @@ import { Vehicle } from './Vehicle.js';
 import { getBikeGeometry } from './BikeModels.js';
 import { riderGeometry, riderLook } from './Riders.js';
 import { characterMaterial } from '../entities/CharacterModel.js';
+import { peopleMaterial, peopleReady } from '../entities/People.js';
 import { clamp, damp } from '../core/math.js';
 import { RIDING as R } from '../config/tuning.js';
 
@@ -89,7 +90,7 @@ export class Motorcycle extends Vehicle {
   /** The traffic's rider: a person baked in the riding pose (feet on the pegs, or one down). */
   syncRider() {
     if (this.npcVisible && !this.riderMesh) {
-      this.riderMesh = new THREE.Mesh(undefined, characterMaterial());
+      this.riderMesh = new THREE.Mesh(undefined, peopleReady() ? peopleMaterial() : characterMaterial());
       this.bodyGroup.add(this.riderMesh);
     }
     if (!this.riderMesh) return;

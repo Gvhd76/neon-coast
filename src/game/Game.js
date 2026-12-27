@@ -20,8 +20,9 @@ import { HUD } from '../ui/HUD.js';
 import { Menus } from '../ui/Menus.js';
 import { TouchControls } from '../ui/TouchControls.js';
 import { viewport } from '../ui/Viewport.js';
-import { Character, setFooting } from '../entities/Character.js';
+import { Character, setFooting, setViewer } from '../entities/Character.js';
 import * as CharacterModel from '../entities/CharacterModel.js';
+import { loadPeople } from '../entities/People.js';
 import { loadHeroAsset, heroMaterials, prepareHero, HERO_WET } from '../entities/HeroModel.js';
 import { WEAPONS, createWeaponMesh, holdWeapon, wearGuns, showGun, showWorn, setWeaponEnvMap } from '../combat/Weapons.js';
 import { MapRenderer } from '../ui/Minimap.js';
@@ -113,6 +114,7 @@ export class Game {
     try {
       // The hero's high-detail model downloads while the city is built.
       const heroAsset = loadHeroAsset();
+      const people = loadPeople();
       await this.loadFonts();
       this.engine = new Engine(this.glRoot, this.settings);
       this.engine.onShed = () => this.applyQuality(true);
@@ -121,8 +123,11 @@ export class Game {
       this.world = new World(this.engine, this.settings);
       this.physics = this.world.physics;
       setFooting(this.physics);
+      setViewer(this.camera.position);
+      CharacterModel.setPeopleLow(this.settings.level === 'low');
       await this.world.build('Russo One', (p) => this.menus.setProgress(p));
       const q = this.settings.preset;
+      await people; // (the riders are made of them)
       warmVehicleModels();
       warmBikeModels();
       warmRiders([...BIKES, 'gasht'], bikeInfo);
@@ -323,6 +328,7 @@ export class Game {
       ch.mesh.userData.lod = lod;
       ch.setLook(ch.look);
     }
+    CharacterModel.setPeopleLow(this.settings.level === 'low');
     this.weather?.setQuality(this.settings.preset);
     this.bus.emit('quality', this.settings.preset);
   }

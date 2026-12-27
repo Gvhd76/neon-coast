@@ -155,14 +155,21 @@ function fade(x, v, t, D) {
 }
 
 export class CharacterAnimator {
+  /** (A passer-by's skeleton changes with who they are: People.js.) */
+  get handY() {
+    return this.mesh.userData.handY ?? HAND_Y;
+  }
+
+  get sitHipY() {
+    return this.mesh.userData.hero || this.mesh.userData.real ? SIT_HIP_ABS - this.rest[B.hips].y : SIT_HIP_Y;
+  }
+
   constructor(mesh) {
     this.mesh = mesh;
     this.bones = mesh.skeleton.bones;
     this.rest = mesh.userData.rest;
     // The palm's grip point below the elbow, and the hip drop when seated: the hero model has
     // its own proportions (seated, the hips land at the same height as everyone else's).
-    this.handY = mesh.userData.handY ?? HAND_Y;
-    this.sitHipY = mesh.userData.hero ? SIT_HIP_ABS - this.rest[B.hips].y : SIT_HIP_Y;
     this.cur = new Float32Array(N * 3);
     this.tgt = new Float32Array(N * 3);
     this.ik = new Float32Array(N * 3);
@@ -696,7 +703,7 @@ export class CharacterAnimator {
     this.set(B.index2R, 0, 0, cr * kr * ir);
     // (In a fist the thumb folds down over the fingers.)
     // (The hero's hangs down beside the index finger.)
-    const own = this.mesh.userData.hero ? 1 : 0;
+    const own = this.mesh.userData.hero || this.mesh.userData.real ? 1 : 0;
     const tx = lerp(-0.25, 0.85, own);
     const ty = lerp(0.2, -0.05, own);
     const tz = lerp(-0.45, -0.1, own);

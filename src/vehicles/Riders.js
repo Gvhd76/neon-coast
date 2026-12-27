@@ -137,8 +137,9 @@ function bake(look, info, stop, lod) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  for (const a of ['color', 'uv']) if (src.attributes[a]) g.setAttribute(a, src.attributes[a].clone());
+  for (const a of ['color', 'uv', 'stuff', 'tint']) if (src.attributes[a]) g.setAttribute(a, src.attributes[a].clone());
   if (src.index) g.setIndex(src.index.clone());
   g.computeBoundingSphere();
+  g.userData.real = src.userData.real;
   return g;
 }

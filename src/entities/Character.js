@@ -1,6 +1,6 @@
 import { show } from '../fx/Mirror.js';
 import * as THREE from 'three';
-import { createCharacterMesh } from './CharacterModel.js';
+import { applyLook, createCharacterMesh, lodAt } from './CharacterModel.js';
 import { showVest, showPack } from './HeroModel.js';
 import { CharacterAnimator } from './CharacterAnimator.js';
 import { clamp, damp, wrapAngle } from '../core/math.js';
@@ -16,6 +16,10 @@ export const setFloorHook = (fn) => (floorHook = fn);
 /** The physics world, for what lies on the map: steps and platforms under the feet. */
 let footing = null;
 export const setFooting = (physics) => (footing = physics);
+
+/** Where the picture is taken from: people far from it are drawn with less detail. */
+let viewer = null;
+export const setViewer = (p) => (viewer = p);
 
 /** A physical humanoid (player, pedestrian or police officer). */
 export class Character {
@@ -213,6 +217,12 @@ export class Character {
 
   /** Copies the physics state to the visual (smoothing small steps such as curbs). */
   sync(dt) {
+    // (Passers-by see to it themselves: PedSystem.js.)
+    if (viewer && this.mesh.userData.real && !this.ped && !this.lodFixed) {
+      const was = this.mesh.userData.lod;
+      const lod = lodAt(Math.hypot(viewer.x - this.x, viewer.z - this.z), was);
+      if (lod !== was) applyLook(this.mesh, this.look, lod);
+    }
     if (this.attached) return;
     this.visY = this.y - this.visY > 0.5 || this.visY - this.y > 0.6 ? this.y : damp(this.visY, this.y, 22, dt);
     const lying = this.animState.mode === 'down' || this.animState.mode === 'dead';

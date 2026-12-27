@@ -3,7 +3,7 @@ import { PedMind } from './PedMind.js';
 import { sendRound, flankGoal } from './Tactics.js';
 import { behind, leaveCover, eyeOf } from './Gunner.js';
 import { Character } from '../entities/Character.js';
-import { randomAppearance, gangAppearance, applyLook, prepareLook, archetypeWeight, ARCHETYPES } from '../entities/CharacterModel.js';
+import { randomAppearance, gangAppearance, applyLook, prepareLook, lodAt, archetypeWeight, ARCHETYPES } from '../entities/CharacterModel.js';
 import { WEAPONS } from '../combat/Weapons.js';
 import { holdWeapon } from '../combat/Weapons.js';
 import { PedGraph } from './PedGraph.js';
@@ -13,7 +13,6 @@ import { HEALTH } from '../config/weapons.js';
 import { groundHeightAt, waterDepthAt, zoneAt, LAKE_BOX, SERVICES, GANG_TURFS } from '../world/CityLayout.js';
 
 const RUN = 5.0;
-const NEAR_LOD = 26; // full face and clothing detail inside this distance
 const SIT_TIME = [8, 26];
 const VEH = [];
 const IDLE_GESTURES = ['phone', 'cross', 'talk', null, null];
@@ -116,12 +115,12 @@ export class PedSystem {
     const who = only ? { look: only, users: 0 } : gang ? this.pickCast(this.gangCast) : this.pickCast(this.cast, this.lookHint(x, z));
     const look = who.look;
     if (!p) {
-      const ch = new Character(this.game.scene, look, { shadow: false, lod: 1 });
-      p = { ch, look, lod: 1 };
+      const ch = new Character(this.game.scene, look, { shadow: false, lod: 2 });
+      p = { ch, look, lod: 2 };
       ch.ped = p;
     } else {
-      p.lod = 1;
-      applyLook(p.ch.mesh, look, 1);
+      p.lod = 2;
+      applyLook(p.ch.mesh, look, 2);
     }
     this.wear(p, who);
     p.ch.look = look;
@@ -1028,13 +1027,13 @@ export class PedSystem {
       ch.group.visible = d < visDist;
       if (ch.group.visible) {
         // Full detail (face, clothing) only up close.
-        const lod = d < NEAR_LOD ? 0 : d > NEAR_LOD + 4 ? 1 : p.lod;
+        const lod = lodAt(d, p.lod);
         if (lod !== p.lod) {
           p.lod = lod;
           applyLook(ch.mesh, p.look, lod);
         }
         // Far away: flat-ground gait, no finger detail.
-        ch.anim.lite = p.lod === 1;
+        ch.anim.lite = p.lod === 2;
         p.animAcc += dt;
         const every = d < 40 ? 1 : d < 75 ? 2 : 3;
         if ((this.frame + i) % every === 0) {
@@ -1043,7 +1042,7 @@ export class PedSystem {
         }
         ch.sync(dt);
       }
-      if (ch.weaponMesh) ch.weaponMesh.visible = p.lod === 0 || d < 45;
+      if (ch.weaponMesh) ch.weaponMesh.visible = p.lod < 2 || d < 45;
       if (p.state !== 'dead' && p.state !== 'down' && p.state !== 'knocked' && p.state !== 'sit') standing.push(ch);
     }
     this.separate();

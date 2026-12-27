@@ -52,10 +52,11 @@ export function hitboxes(ch) {
   let set = sets.get(skeleton);
   const build = ch.look?.build || 1;
   // (The same skeleton serves one passer-by after another.)
-  if (!set || set.build !== build) {
+  const real = ch.mesh.userData.real || null;
+  if (!set || set.build !== build || set.real !== real) {
     const more = build - 1;
     const wide = 1 + more * (more > 0 ? 0.6 : 0.2);
-    const hero = !!ch.mesh.userData.hero;
+    const hero = !!ch.mesh.userData.hero || !!real;
     set = (hero ? HERO : PEOPLE).map(([zone, bone, a, b, r, side]) => {
       const inv = skeleton.boneInverses[bone];
       const k = hero ? 1 : wide;
@@ -63,6 +64,7 @@ export function hitboxes(ch) {
     });
     set.at = -1;
     set.build = build;
+    set.real = real;
     sets.set(skeleton, set);
   }
   return set;

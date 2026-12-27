@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { PEOPLE } from '../config/tuning.js';
 import { createHeroMesh, heroAssetReady, HERO_RIM } from './HeroModel.js';
 import { BONES, PARENT, B } from './HeroRig.js';
+import { composePerson, peopleMaterial, peopleReady, setSkeleton } from './People.js';
 import { SKIN_TONES, FACE_TYPES, faceUV, torsoUV, armUV, skinRow, WHITE_UV, FACE_V0, HERO_SKIN, HERO_HAIR, faceAtlas } from './FacePainter.js';
 
 // Humanoid built from rounded primitives (prisms, ellipsoids, lofts), skinned to a 36-bone
@@ -56,18 +58,19 @@ export const BONE_COUNT = BONES.length;
 export { B };
 
 // ------------------------------------------------------------------ palettes
-const SKIN = SKIN_TONES;
-const HAIR_NATURAL = ['#141210', '#2a1d15', '#3f2a1c', '#5e3b22', '#7d5230', '#a8763f', '#c9a46a', '#e3cf98', '#8c3b1e'];
+// (The tones most people here have come up more often.)
+const SKIN = [1, 2, 2, 3, 3, 0, 1, 2, 4, 3, 2, 5, 1, 3].map((i) => SKIN_TONES[i]);
+const HAIR_NATURAL = ['#141210', '#1c1512', '#2a1d15', '#33231a', '#1a1411', '#3f2a1c', '#241812', '#5e4028', '#17120f'];
 const HAIR_GREY = ['#8f8f8f', '#b4b4b0', '#d8d8d2', '#efefea'];
-const HAIR_DYED = ['#ff5fa2', '#39d7c7', '#8b6cff', '#f2f2f2'];
+const HAIR_DYED = ['#7d5230', '#6e2f22', '#a8763f', '#4a2030'];
 const EYES = ['#3b2414', '#5a3a1e', '#2e5d8a', '#3f7a4a', '#6b6b4a', '#1c1c1c'];
-const BRIGHT = ['#ff5d73', '#3fc1c9', '#ffd23f', '#ff9f1c', '#2ec4b6', '#f15bb5', '#00bbf9', '#8ac926', '#9b5de5', '#e63946'];
+const BRIGHT = ['#8f3b44', '#3f6f78', '#c2a24a', '#a8683a', '#3f7a70', '#7d4a68', '#3a5f85', '#64784a', '#5d4a7a', '#7d2c33'];
 const SOFT = ['#f4f1e8', '#e9e2d0', '#cfd8dc', '#b8c5d6', '#f6c6c6', '#c7e8d8', '#f3e1a8', '#d9c2ef'];
 const DARK = ['#22223b', '#2b2d42', '#1d3557', '#3d405b', '#283618', '#3a2e39', '#4a4e69', '#111418'];
 const DENIM = ['#2b4c7e', '#34567f', '#1f3657', '#4a6fa5', '#23272e', '#5d6d7e'];
 const CHINOS = ['#c9b79c', '#a89880', '#6c757d', '#4b5320', '#8d6e63', '#2b2d42'];
 const SUIT = ['#1f2533', '#2b2f3a', '#3b3f4a', '#4a4236', '#24324a', '#5b5f66'];
-const SHOE = { sneakers: ['#f4f4f4', '#222222', '#e63946', '#1d3557', '#ffd23f', '#3fc1c9'], boots: ['#5a3a22', '#2b1d14', '#1a1a1a', '#7a5a34'], dress: ['#151515', '#3b2416', '#5a2e1a'], sandals: ['#8b5a2b', '#c98d4e', '#222222', '#ff5d73'], heels: ['#151515', '#b3122e', '#e8d7c3', '#2b2d42'] };
+const SHOE = { sneakers: ['#e4e4e0', '#222222', '#6b2a2e', '#1d3557', '#5c6066', '#3b3f46'], boots: ['#5a3a22', '#2b1d14', '#1a1a1a', '#7a5a34'], dress: ['#151515', '#3b2416', '#5a2e1a'], sandals: ['#6b4a2b', '#7d5c38', '#222222', '#4a3a30'], heels: ['#151515', '#5a1f28', '#8a7664', '#2b2d42'] };
 
 // ------------------------------------------------------------------ colour helpers
 const _c = new THREE.Color();
@@ -175,7 +178,7 @@ const DRESSERS = {
     }
     if (l.top === 'hoodie' || l.top === 'shirt') l.sleeves = 'long';
     l.bottom = l.fem ? p(['jeans', 'skirt', 'shorts', 'leggings']) : p(['jeans', 'jeans', 'chinos', 'shorts']);
-    l.bottomColor = l.bottom === 'jeans' ? p(DENIM) : l.bottom === 'chinos' ? p(CHINOS) : l.bottom === 'leggings' ? p(DARK) : p([...CHINOS, ...BRIGHT]);
+    l.bottomColor = l.bottom === 'jeans' ? p(DENIM) : l.bottom === 'chinos' ? p(CHINOS) : l.bottom === 'leggings' ? p(DARK) : p([...CHINOS, ...DARK]);
     if (rng() < 0.18) l.hat = 'cap';
     if (rng() < 0.2) l.acc.push(l.fem ? 'bag' : 'backpack');
     if (rng() < 0.15) l.acc.push('headphones');
@@ -811,7 +814,7 @@ function faceOf(L) {
 function faceProjection(L) {
   const row = L.hero ? -1 : skinRow(L.skin);
   const want = _c.set(L.skin).clone();
-  const have = _c2.set(L.hero ? HERO_SKIN : SKIN[row]);
+  const have = _c2.set(L.hero ? HERO_SKIN : SKIN_TONES[row]);
   const tint = new THREE.Color(want.r / have.r, want.g / have.g, want.b / have.b);
   return { row, col: faceOf(L), cx: 0, cy: HEAD.y, rx: HEAD.rx, ry: HEAD.ry, k: 1, tint };
 }
@@ -2419,10 +2422,28 @@ export function stuffOf(b, skin) {
 
 const GEO_CACHE = new Map();
 
-/** Geometry for a look at a level of detail (0 = near, 1 = far). Cached. */
+/** The three levels of detail of somebody of the town (People.js). Cached: people come and go. */
+const REAL_CACHE = new Map();
+function realGeometry(look, lod) {
+  const key = JSON.stringify(look);
+  let g = REAL_CACHE.get(key);
+  if (!g) {
+    if (REAL_CACHE.size > 40) {
+      const [first, old] = REAL_CACHE.entries().next().value;
+      REAL_CACHE.delete(first);
+      for (const o of old) o.dispose();
+    }
+    REAL_CACHE.set(key, (g = composePerson(look)));
+  }
+  return g[Math.min(lod, 2)];
+}
+
+/** Geometry for a look at a level of detail (0 = near, 1 = further off, 2 = far). Cached. */
 export function buildCharacterGeometry(look, lod = 0) {
   const ready = CAST_GEO.get(look);
-  if (ready && ready[lod]) return ready[lod];
+  if (ready && ready[Math.min(lod, ready.length - 1)]) return ready[Math.min(lod, ready.length - 1)];
+  if (!look.hero && peopleReady()) return realGeometry(look, lod);
+  lod = Math.min(lod, 1);
   const key = `${lod}|${JSON.stringify(look)}`;
   const hit = GEO_CACHE.get(key);
   if (hit) return hit;
@@ -2545,6 +2566,7 @@ const CAST_GEO = new WeakMap();
 /** Builds a look's geometry ahead of time, in both levels of detail. */
 export function prepareLook(look) {
   if (CAST_GEO.has(look)) return;
+  if (!look.hero && peopleReady()) return void CAST_GEO.set(look, composePerson(look));
   const g = [];
   for (const lod of [0, 1]) {
     g.push(buildCharacterGeometry(look, lod));
@@ -2553,11 +2575,25 @@ export function prepareLook(look) {
   CAST_GEO.set(look, g);
 }
 
+/** On the "low" setting people get simpler sooner. */
+let low = false;
+export const setPeopleLow = (on) => (low = on);
+
+/** Level of detail for a distance (metres); `now` is kept near a border. */
+export function lodAt(d, now = 2) {
+  const a = low ? PEOPLE.lowNear : PEOPLE.near;
+  const b = low ? PEOPLE.lowMid : PEOPLE.mid;
+  if (d < (now === 0 ? a * 1.12 : a)) return 0;
+  return d < (now <= 1 ? b * 1.12 : b) ? 1 : 2;
+}
+
 export function applyLook(mesh, look, lod = 0) {
   mesh.geometry = buildCharacterGeometry(look, lod);
   mesh.scale.setScalar(look.height || 1);
   mesh.userData.lod = lod;
-  fitSkeleton(mesh, look);
+  const { real } = mesh.geometry.userData;
+  if (!real) fitSkeleton(mesh, look);
+  else if (mesh.userData.real !== real) setSkeleton(mesh, real);
 }
 
 /**
@@ -2583,7 +2619,7 @@ export function createCharacterMesh(look, lod = 0) {
       b.position.set(j[0], j[1], j[2]);
     }
   });
-  const mesh = new THREE.SkinnedMesh(geo, look.hero ? heroMaterial() : characterMaterial());
+  const mesh = new THREE.SkinnedMesh(geo, look.hero ? heroMaterial() : geo.userData.real ? peopleMaterial() : characterMaterial());
   mesh.add(bones[0]);
   mesh.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones));
@@ -2591,6 +2627,7 @@ export function createCharacterMesh(look, lod = 0) {
   mesh.scale.setScalar(look.height || 1);
   mesh.userData.rest = bones.map((b) => b.position.clone());
   mesh.userData.lod = lod;
-  fitSkeleton(mesh, look);
+  if (geo.userData.real) setSkeleton(mesh, geo.userData.real);
+  else fitSkeleton(mesh, look);
   return mesh;
 }
