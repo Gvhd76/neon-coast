@@ -3,6 +3,7 @@ import { col } from '../world/MeshBuilder.js';
 import { fitSeat, seatExtent, seatPose, SIT_HIP_Y } from '../entities/SeatPose.js';
 import { SURF, buildFurniture, buildRoom, doorCard, openBody, openWindow, planCabin, TRIMS, useGeo } from './Cabin.js';
 import { bead, classicParts, lever, line, pod, roundLamp } from './Classic.js';
+import { fineParts } from './FineParts.js';
 import { LENS_SURF, carDetails, headLamp, loadBed, postLamps, tailLamp } from './CarDetails.js';
 
 // Procedural car bodies. The lower body is lofted along the car: rounded cross-sections (tucked sills,
@@ -42,7 +43,7 @@ const DEFS = {
     bar: { y: 0.45, h: 0.15, out: 0.055, wrap: 0.42, color: PLASTIC, strip: true, plate: true }, barR: { y: 0.45, h: 0.15, out: 0.055, wrap: 0.42, color: PLASTIC, strip: true },
     rocker: { rows: 0.1, color: TRIM }, strip: { y: 0.6, h: 0.05, color: '#17181b' },
     exhaust: [[-0.5, 0.05]], wheels: 'steel',
-    extras: null,
+    handle: '#1a1b1e', extras: null,
   },
   // Rounder saloon of the 1380s (2000s): high boot, swept headlamps, small chrome grille,
   // body-coloured bumpers and tall corner tail lamps.
@@ -67,7 +68,7 @@ const DEFS = {
     top: [[-2.15, 0.84], [-2.08, 0.91], [-1.3, 0.925], [0.95, 0.9], [1.95, 0.865], [2.1, 0.83], [2.15, 0.62]],
     sill: 0.25, archGap: 0.045, tumble: 0.06, tuck: 0.07, crown: 0.022, flare: 0.012, noseTuck: 0.03, tailTuck: 0.03, square: 5, cornerF: 0.13, cornerR: 0.13, lipF: 0.02, lipR: 0.02,
     cabin: [[-1.3, 0.92], [-0.92, 1.41], [0.26, 1.43], [0.86, 0.9]], cabinW: 0.735, cabinTaper: 0.09, cpillar: -1.04, quarter: -0.84,
-    fine: true, bow: 0.055, arch: 0.012,
+    bow: 0.055, arch: 0.012,
     door: [-0.28, 0.84, 0.34, 0.89], seat: [0.33, -0.05, -0.05], rearDoor: -1.12,
     head: [[0.64, 0.7, 2.13], [0.455, 0.7, 2.13]], tail: [[0.7, 0.72, -2.14]],
     lamp: { rx: 0.082, ry: 0.082, n: 2, round: true }, tlamp: { rx: 0.05, ry: 0.13, n: 4 },
@@ -92,7 +93,7 @@ const DEFS = {
     bar: { y: 0.56, h: 0.13, out: 0.09, wrap: 0.24, color: CHROME, over: 0.4, plate: true }, barR: { y: 0.45, h: 0.12, out: 0.08, wrap: 0.05, color: '#3a3d42' },
     rocker: { rows: 0.1, color: TRIM },
     exhaust: [[-0.6, 0.02]], wheels: 'steel',
-    extras: 'vanet',
+    handle: '#1a1b1e', extras: 'vanet',
   },
   // Compact two-door coupe: low roofline, fast C-pillar, short deck, twin exhausts.
   sable: {
@@ -128,11 +129,11 @@ const DEFS = {
     cabin: [[-1.55, 0.86], [-0.95, 1.32], [0.3, 1.33], [1.0, 0.86]], cabinW: 0.82, cabinTaper: 0.14, cpillar: -0.85,
     door: [-0.75, 0.85, 0.36, 0.86], seat: [0.38, -0.1, -0.3],
     head: [[0.7, 0.68, 2.43], [0.45, 0.68, 2.43]], tail: [[0.62, 0.72, -2.44]],
-    lamp: { rx: 0.075, ry: 0.075, n: 2 }, tlamp: { rx: 0.27, ry: 0.055, n: 6 },
+    lamp: { rx: 0.075, ry: 0.075, n: 2, round: true }, tlamp: { rx: 0.27, ry: 0.055, n: 6 },
     grille: { w: 0.84, y0: 0.57, y1: 0.8, n: 6, frame: CHROME, slats: 'h', count: 3 }, plateF: 0.45, plateR: 0.48,
     bumper: { f: 0.1, r: 0.1, color: CHROME }, rocker: { rows: 0.1, color: TRIM },
     exhaust: [[0.48, 0.06], [-0.48, 0.06]],
-    extras: 'muscle',
+    handle: CHROME, extras: 'muscle',
   },
   tidal: {
     L: 4.7, W: 2.0, wheelR: 0.42, wheelW: 0.3, axles: [1.45, -1.45], track: 0.85,
@@ -174,7 +175,7 @@ const DEFS = {
     bar: { y: 0.46, h: 0.19, out: 0.06, wrap: 0.4, color: PLASTIC, plate: true }, barR: { y: 0.42, h: 0.18, out: 0.06, wrap: 0.36, color: PLASTIC },
     rocker: { rows: 0.1, color: TRIM }, strip: { y: 0.55, h: 0.05, color: '#1c1d20' },
     exhaust: [[-0.45, 0.03]], wheels: 'steel',
-    extras: 'hatch',
+    handle: '#1a1b1e', extras: 'hatch',
   },
   hauler: {
     L: 5.3, W: 2.02, wheelR: 0.42, wheelW: 0.32, axles: [1.6, -1.65], track: 0.86,
@@ -214,7 +215,7 @@ const DEFS = {
     grille: { w: 0.4, y0: 0.47, y1: 0.64, n: 4, frame: TRIM, slats: 'h', count: 2 }, plateF: 0.4, plateR: 0.5, fog: [0.6, 0.42],
     bumper: { f: 0.1, r: 0.1, color: TRIM }, rocker: { rows: 0.1, color: TRIM }, white: [-1.08, 1.12],
     exhaust: [[-0.5, 0.05], [0.5, 0.05]],
-    extras: 'police',
+    handle: '#1a1b1e', extras: 'police',
   },
   parcel: {
     L: 5.1, W: 2.05, wheelR: 0.38, wheelW: 0.28, axles: [1.55, -1.6], track: 0.87,
@@ -227,7 +228,7 @@ const DEFS = {
     grille: { w: 0.5, y0: 0.6, y1: 0.77, n: 5, frame: TRIM, slats: 'h', count: 2 }, plateF: 0.5, plateR: 0.56,
     bumper: { f: 0.24, r: 0.17, color: PLASTIC }, rocker: { rows: 0.1, color: PLASTIC },
     exhaust: [[-0.7, 0.05]],
-    extras: 'van',
+    handle: '#1a1b1e', extras: 'van',
   },
 };
 
@@ -245,7 +246,7 @@ DEFS.taxi = {
   bar: { y: 0.48, h: 0.18, out: 0.07, wrap: 0.42, color: PLASTIC, plate: true }, barR: { y: 0.47, h: 0.18, out: 0.07, wrap: 0.4, color: PLASTIC },
   rocker: { rows: 0.1, color: TRIM }, strip: { y: 0.66, h: 0.09, color: '#177a4b' },
   exhaust: [[-0.5, 0.05]], wheels: 'steel',
-  extras: 'taxi',
+  handle: '#1a1b1e', extras: 'taxi',
 };
 
 export const MODEL_DEFS = DEFS;
@@ -627,6 +628,11 @@ class Caster {
  */
 function decal(out, caster, ax, map, nu, nv, color, off, opts = {}) {
   off *= OFF_K;
+  if (DENSE && (ax === 'f' || ax === 'r')) {
+    nu = Math.ceil(nu * 1.5);
+    nv *= 2;
+    off = 0.004 + (off - 0.004) * 1.8; // (and more room between one drawn on another)
+  } else if (DENSE && nv === 1 && nu > 6) nv = 3;
   const ab = [];
   let a0 = Infinity;
   let a1 = -Infinity;
@@ -674,6 +680,8 @@ function decal(out, caster, ax, map, nu, nv, color, off, opts = {}) {
 
 // Coarse (far) bodies are more faceted, so their decals sit further out.
 let OFF_K = 1;
+// On a finely rounded nose or tail a decal needs a finer grid too, or the body comes through it.
+let DENSE = false;
 
 const rect = (a0, a1, b0, b1) => (u, v) => [a0 + (a1 - a0) * u, b0 + (b1 - b0) * v];
 /** Superellipse blob (polar grid): centre, radii, exponent, slant (b += slant * (a - ca)). */
@@ -993,9 +1001,18 @@ function lowerZoneFn(D, S) {
   };
 }
 
+/** Finely modelled bodies: a rubbing strip that stands out (not one that is only painted on). */
+const moulded = (D) => !!D.fine && !!D.strip && D.strip.h < 0.06;
+/** The pressed line along the sides under the windows, on the bodies that have one. */
+const CREASE = { w: 0.011, h: 0.0045 };
+const creased = (D) => !!D.fine && !D.white && !D.box && !hasEx(D, 'classic') && !hasEx(D, 'van');
+const creaseAt = (S, z) => S.topLine(z) - S.rsAt(z) - 0.012;
+const handleColor = (D) => (D.handle ? tint(D.handle) : hasEx(D, 'classic') ? col(CHROME) : PAINT);
+
 function buildModel(model, lod, D = DEFS[model]) {
   const near = lod === 0;
   OFF_K = near ? 1 : 2.5;
+  DENSE = near && !!D.fine && !hasEx(D, 'classic');
   const S = makeShape(D);
   const body = new Geo();
   const lights = new Geo();
@@ -1097,13 +1114,14 @@ function buildModel(model, lod, D = DEFS[model]) {
     }
   }
 
-  // Door: opening on the body, panel on its own mesh (left side, hinge at the front edge).
+  // Doors: openings on the body, panel on its own mesh (left side, hinge at the front edge; the
+  // passenger's door is its mirror image, see template).
   const doorTop = (z) => Math.min(dy1, S.topLine(z) - 0.025);
   const doorGeo = new Geo();
   const doorColor = D.white ? col(WHITE) : PAINT;
   let hingeX = S.halfW;
   if (near) {
-    decal(body, caster, 'l', (u, v) => {
+    for (const ax of ['l', 'x']) decal(body, caster, ax, (u, v) => {
       const z = dz0 + (dz1 - dz0) * u;
       return [z, dy0 + (doorTop(z) - dy0) * v];
     }, 8, 4, col('#1c1d21'), 0.003, { only: 'lower' });
@@ -1120,16 +1138,18 @@ function buildModel(model, lod, D = DEFS[model]) {
   const wheelAt = C ? steering(S, C, caster, steer, seat, fit.k) : null;
   // What moves with the driver's door besides its panel: the mirror, the strip under the window.
   const sill = near && C ? new Geo() : null;
-  mirrors(D, S, C, body, near, sill || body);
-  if (D.strip && near && !D.fine) {
-    // Rubbing strip along the sides (the driver's door carries its own length of it).
+  mirrors(D, S, C, body, near, sill);
+  if (D.strip && near && !moulded(D)) {
+    // Rubbing strip along the sides (the front doors carry their own length of it).
     const st = D.strip;
     for (const ax of ['l', 'x']) decal(body, caster, ax, rect(S.zr + 0.2, S.zf - 0.16, st.y - st.h / 2, st.y + st.h / 2), 60, 1, tint(st.color, 0.8), 0.008, { only: 'lower' });
   }
   extras(D, S, C, body, lights, caster, near, roofY);
+  if (near && D.fine && !hasEx(D, 'classic')) fineParts(D, S, C, body, lights, caster, { PAINT, tint, creased: creased(D), creaseAt, CREASE });
   // The inside: the bodywork is cut open under the windows and behind the driver's door, and a
   // room built in. (Last, so that nothing drawn on the body is left hanging in the openings.)
   let cabin = null;
+  const pane = new Geo(); // the window of the passenger's door
   if (near && C) {
     const L = planCabin(model, D, S, C, seat, fit.k, wheelAt, pan, roofUnder(C, caster));
     // Trim over what is left of the bodywork inside: the parcel shelf and the scuttle under the glass.
@@ -1142,8 +1162,11 @@ function buildModel(model, lod, D = DEFS[model]) {
     }, 6, 14, col(TRIMS[model].dash), 0.006, { only: 'lower' });
     body.cls = null;
     openBody(body, L, doorTop);
-    const K = body.col;
-    openWindow(body, L, doorTop, (v) => K[v] === CLEAR_C.r && K[v + 1] === CLEAR_C.g && K[v + 2] === CLEAR_C.b, sill);
+    let K = body.col;
+    const isGlass = (v) => K[v] === CLEAR_C.r && K[v + 1] === CLEAR_C.g && K[v + 2] === CLEAR_C.b;
+    openWindow(body, L, doorTop, isGlass, 1, sill, null);
+    K = body.col;
+    openWindow(body, L, doorTop, isGlass, -1, null, pane);
     buildRoom(body, L, doorTop, (z, y) => sideX(caster, 'l', z, y)?.p[0], sill);
     cabin = new Geo();
     cabin.info = buildFurniture(cabin, L);
@@ -1155,7 +1178,7 @@ function buildModel(model, lod, D = DEFS[model]) {
   }
 
   // Variant with a seated NPC driver merged in (no extra draw call); built per paint.
-  return { D, S, body, lights, brake, door: doorGeo, hingeX, roofY, yBase, front, rear, wheelAt, steer, seat, sitLow: fit.k, cabin };
+  return { D, S, body, lights, brake, door: doorGeo, pane, hingeX, roofY, yBase, front, rear, wheelAt, steer, seat, sitLow: fit.k, cabin };
 }
 
 /** Dark floor pan under the cabin, between the wheel arches. Returns its extent. */
@@ -1498,19 +1521,21 @@ function buildDoor(D, S, caster, g, doorTop, doorColor, trim) {
   const hh = caster.cast(cands, 'l', hz, hy);
   if (hh) {
     const p = T([hh.p[0] + off + 0.012, hh.p[1], hh.p[2]]);
-    if (D.fine) lever(g, [p[0] - 0.012, p[1], p[2]], 1);
+    if (D.fine) lever(g, [p[0] - 0.012, p[1], p[2]], 1, handleColor(D));
     else {
       g.box(p, [0.024, 0.035, 0.17], col(CHROME));
       g.box([p[0] - 0.008, p[1], p[2]], [0.012, 0.05, 0.2], col('#1d1f23'));
     }
   }
-  if (D.fine) bead(g, caster, 'l', line([dz0 + gap, D.strip.y], [dz1 - gap, D.strip.y], 13), D.strip.h / 2, 0.009, col(CHROME), { move: [off - hingeX, 0, -dz1] });
+  const to = { move: [off - hingeX, 0, -dz1] };
+  if (moulded(D)) bead(g, caster, 'l', line([dz0 + gap, D.strip.y], [dz1 - gap, D.strip.y], 13), D.strip.h / 2, 0.009, tint(D.strip.color, 0.8), to);
+  if (creased(D)) bead(g, caster, 'l', line([dz0 + gap, 0], [dz1 - gap, 0], 13).map(([z]) => [z, creaseAt(S, z)]), CREASE.w, CREASE.h, doorColor, { ...to, segs: 4 });
   return hingeX;
 }
 
 /** Colour bands that run across the door (taxi checker, police stripe). */
 function doorBands(D) {
-  if (D.fine) return [];
+  if (moulded(D)) return [];
   if (D.strip) return [{ y0: D.strip.y - D.strip.h / 2, y1: D.strip.y + D.strip.h / 2, color: tint(D.strip.color, 0.8) }];
   if (hasEx(D, 'taxi')) {
     return [
@@ -1537,20 +1562,15 @@ function details(D, S, C, body, caster, doorTop) {
     const h = sideX(caster, ax, z, y);
     if (!h) return;
     const sd = ax === 'l' ? 1 : -1;
-    if (D.fine) return void lever(body, h.p, sd);
+    if (D.fine) return void lever(body, h.p, sd, handleColor(D));
     body.box([h.p[0] + sd * 0.012, h.p[1], h.p[2]], [0.024, 0.035, 0.17], col(CHROME));
   };
   const top = D.door[3];
-  // Right side: front door outline and handle.
-  line('x', dz0, dy0, top);
-  line('x', dz1, dy0, top);
-  hline('x', dz0, dz1, dy0);
-  handle('x', dz0 + 0.2, doorTop(dz0 + 0.2) - 0.13);
   // Rear doors on four-door bodies.
   if (D.rearDoor) {
     for (const ax of ['l', 'x']) {
       line(ax, D.rearDoor, dy0, top);
-      if (ax === 'l') line(ax, dz0 - 0.004, dy0, top);
+      line(ax, dz0 - 0.004, dy0, top);
       hline(ax, D.rearDoor, dz0, dy0);
       handle(ax, D.rearDoor + 0.2, doorTop(D.rearDoor + 0.2) - 0.13);
     }
@@ -1592,13 +1612,14 @@ function mirrors(D, S, C, skin, near, door) {
   const big = hasEx(D, 'van') || hasEx(D, 'pickup');
   const hs = big ? [0.11, 0.22, 0.1] : [0.19, 0.11, 0.11];
   const cap = new THREE.SphereGeometry(0.5, near ? (D.fine ? 22 : 10) : 6, near ? (D.fine ? 14 : 6) : 4);
-  for (const sd of [1, -1]) {
-    const body = sd > 0 ? door : skin;
+  // (Where the doors are separate, the passenger's is the mirror image of the driver's.)
+  for (const sd of door ? [1] : [1, -1]) {
+    const body = door || skin;
     const hx = sd * (x + 0.07 + hs[0] / 2);
     body.box([sd * (x + 0.045), y - 0.025, z + 0.01], [0.09, 0.03, 0.07], col(TRIM));
     const m = new THREE.Matrix4().compose(new THREE.Vector3(hx, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, sd * 0.12, 0)), new THREE.Vector3(hs[0], hs[1], hs[2] * 1.6));
     // Half ellipsoid shell facing forward plus a flat glass on the back.
-    body.add(halfSphere(cap), m, D.fine ? col(CHROME) : PAINT);
+    body.add(halfSphere(cap), m, hasEx(D, 'classic') ? col(CHROME) : PAINT);
     body.box([hx, y, z - 0.002], [hs[0] * 0.99, hs[1] * 0.99, 0.006], col(TRIM), [0, sd * 0.12, 0]);
     if (near) body.box([hx + sd * 0.003, y, z - 0.007], [hs[0] * 0.84, hs[1] * 0.76, 0.006], col('#8496a8'), [0, sd * 0.12, 0]);
   }
@@ -1792,7 +1813,7 @@ function extrasOne(ex, D, S, C, body, lights, caster, near, roofY) {
         }
       } else for (const sz of [1, -1]) for (let k = 0; k < 4; k++) lights.box([-0.18 + k * 0.12, roofY + 0.15, tz + sz * 0.102], [0.07, 0.08, 0.006], col('#2a2410'));
       body.box([-0.55, roofY - 0.02, -1.05], [0.012, 0.32, 0.012], trim);
-      // Checker band on the body sides (the driver door carries its own squares).
+      // Checker band on the body sides (the front doors carry their own squares).
       const [dz0, dz1] = D.door;
       if (!D.strip) for (const ax of ['l', 'x']) {
         for (let row = 0; row < 2; row++) {
@@ -1801,7 +1822,7 @@ function extrasOne(ex, D, S, C, body, lights, caster, near, roofY) {
             const z0 = -1.75 + k * 0.125;
             const z1 = z0 + 0.125;
             if (z1 > 1.95) break;
-            if (ax === 'l' && z1 > dz0 - 0.004 && z0 < dz1 + 0.004) continue;
+            if (z1 > dz0 - 0.004 && z0 < dz1 + 0.004) continue;
             const c = (k + row) % 2 ? col('#111111') : col('#f2f2f2');
             decal(body, caster, ax, rect(z0, z1, y0, y0 + 0.06), 1, 1, c, 0.005, { only: 'lower' });
           }
@@ -1820,8 +1841,7 @@ function extrasOne(ex, D, S, C, body, lights, caster, near, roofY) {
       body.cyl([0.86, S.topLine(1.1) + 0.12, 1.1], 0.045, 0.1, 'z', chrome, 8);
       const [dz0, dz1] = D.door;
       for (const ax of ['l', 'x']) {
-        const segs = ax === 'l' ? [[D.white[0], dz0 - 0.004], [dz1 + 0.004, D.white[1]]] : [[D.white[0], D.white[1]]];
-        for (const [z0, z1] of segs) decal(body, caster, ax, rect(z0, z1, 0.6, 0.66), 8, 1, col('#1d3f9a'), 0.005, { only: 'lower' });
+        for (const [z0, z1] of [[D.white[0], dz0 - 0.004], [dz1 + 0.004, D.white[1]]]) decal(body, caster, ax, rect(z0, z1, 0.6, 0.66), 8, 1, col('#1d3f9a'), 0.005, { only: 'lower' });
       }
     }
   } else if (ex === 'van') {
@@ -2141,22 +2161,71 @@ function painted(t, paint) {
   }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   g.setAttribute('aSurf', t.attributes.aSurf);
+  if (t.index) g.setIndex(t.index);
   g.boundingSphere = t.boundingSphere.clone();
   return g;
 }
 
 const MODEL_CACHE = new Map();
 
+const ready = () => {
+  if (!GLASS_C) GLASS_C = col(GLASS);
+  if (!CLEAR_C) CLEAR_C = col(CLEAR);
+};
+
+/** Flat geometry moved by d; flip: its mirror image across the middle of the car first. */
+function moved(geo, d, flip = false) {
+  const out = new THREE.BufferGeometry();
+  const n = geo.attributes.position.count;
+  // (Mirrored triangles are wound the other way round.)
+  const from = (i) => (flip ? i - (i % 3) + ((3 - (i % 3)) % 3) : i);
+  for (const [name, a] of Object.entries(geo.attributes)) {
+    const k = a.itemSize;
+    const arr = new Float32Array(n * k);
+    for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) arr[i * k + c] = a.array[from(i) * k + c];
+    if (flip && (name === 'position' || name === 'normal')) for (let i = 0; i < arr.length; i += 3) arr[i] = -arr[i];
+    if (name === 'position') for (let i = 0; i < arr.length; i++) arr[i] += d[i % 3];
+    out.setAttribute(name, new THREE.BufferAttribute(arr, k));
+  }
+  out.computeBoundingSphere();
+  return out;
+}
+
+/**
+ * The parts of a near body that its look depends on, from a built model. The passenger's door is
+ * the mirror image of the driver's; shut, it is the last stretch of the body itself (from `shut`
+ * on), so that it costs no draw call of its own. glass: with its window, glassOpen: without.
+ */
+function skinOf(M, dz1) {
+  const [open, glassOpen] = splitSurface(finalize(M.body), 5);
+  const door = finalize(M.door);
+  const pane = finalize(M.pane);
+  return {
+    body: mergeFlat([open, moved(door, [-M.hingeX, 0, dz1], true)]),
+    shut: open.attributes.position.count,
+    glass: mergeFlat([glassOpen, pane]),
+    glassOpen,
+    pane: moved(pane, [M.hingeX, 0, -dz1]),
+    door,
+    lights: finalize(M.lights),
+    brake: finalize(M.brake),
+    hingeX: M.hingeX,
+  };
+}
+
+/** The finely modelled body of a car (see FineCars.js: this takes a while, a worker does it). */
+export function buildFine(model) {
+  ready();
+  return skinOf(buildModel(model, 0, { ...DEFS[model], fine: true }), DEFS[model].door[1]);
+}
+
 function template(model) {
   let T = MODEL_CACHE.get(model);
   if (T) return T;
-  if (!GLASS_C) GLASS_C = col(GLASS);
-  if (!CLEAR_C) CLEAR_C = col(CLEAR);
+  ready();
   const D = DEFS[model];
   const nearM = buildModel(model, 0);
   const farM = buildModel(model, 1);
-  // Finely modelled cars have a plainer body as well, for where one cannot tell.
-  const mid = D.fine ? splitSurface(finalize(buildModel(model, 0, { ...D, fine: false }).body), 5)[0] : null;
   const { hingeX, roofY, yBase, front, rear } = nearM;
   const [dz0, dz1] = D.door;
   let lightbarRed = null;
@@ -2169,10 +2238,7 @@ function template(model) {
     lightbarRed = finalize(r);
     lightbarBlue = finalize(b);
   }
-  const [body, glass] = splitSurface(finalize(nearM.body), 5);
-  const door = finalize(nearM.door);
-  const lights = finalize(nearM.lights);
-  const brake = finalize(nearM.brake);
+  const skin = skinOf(nearM, dz1);
   const far = mergeFlat([finalize(farM.body), finalize(farM.lights)]);
   const info = {
     L: D.L,
@@ -2206,7 +2272,7 @@ function template(model) {
   const steer = nearM.steer && nearM.steer.pos.length ? finalize(nearM.steer) : null;
   const cabin = nearM.cabin ? finalize(nearM.cabin) : null;
   info.cabin = nearM.cabin?.info || null;
-  T = { body, mid, glass, door, lights, brake, far, lightbarRed, lightbarBlue, info, wheelAt: nearM.wheelAt, steer, cabin };
+  T = { ...skin, far, lightbarRed, lightbarBlue, info, wheelAt: nearM.wheelAt, steer, cabin };
   MODEL_CACHE.set(model, T);
   return T;
 }
@@ -2313,9 +2379,20 @@ function driverGeometryFar(D, paintC, seatPos) {
 
 const GEO_CACHE = new Map();
 
+/** A skin (see skinOf) in a colour. bodyOpen: the body without the passenger's door. */
+export function paintSkin(T, paintC) {
+  const body = painted(T.body, paintC);
+  const bodyOpen = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(body.attributes)) bodyOpen.setAttribute(k, a);
+  bodyOpen.setIndex(body.index);
+  bodyOpen.setDrawRange(0, T.shut);
+  bodyOpen.boundingSphere = body.boundingSphere;
+  return { body, bodyOpen, glass: T.glass, glassOpen: T.glassOpen, pane: T.pane, door: painted(T.door, paintC), lights: T.lights, brake: T.brake, hingeX: T.hingeX };
+}
+
 /**
  * Returns geometries for a model in a given paint colour.
- * { body, glass, driver, door, lights, brake, lightbarRed, lightbarBlue, far, farDriver, info }
+ * { body, bodyOpen, glass, glassOpen, pane, driver, door, lights, brake, lightbarRed, lightbarBlue, far, farDriver, info }
  */
 export function getVehicleGeometry(model, paint) {
   const key = `${model}|${paint}`;
@@ -2325,13 +2402,8 @@ export function getVehicleGeometry(model, paint) {
   const far = painted(T.far, paintC);
   const driver = driverGeometry(DEFS[model], paintC, T.wheelAt, T.info.seat, T.info.sitLow);
   const out = {
-    body: painted(T.body, paintC),
-    mid: T.mid ? painted(T.mid, paintC) : null,
-    glass: T.glass,
+    ...paintSkin(T, paintC),
     driver,
-    door: painted(T.door, paintC),
-    lights: T.lights,
-    brake: T.brake,
     lightbarRed: T.lightbarRed,
     lightbarBlue: T.lightbarBlue,
     far,
@@ -2351,7 +2423,7 @@ export function dropVehicleGeometry(model, paint) {
   const g = GEO_CACHE.get(key);
   if (!g) return;
   GEO_CACHE.delete(key);
-  for (const part of [g.body, g.mid, g.driver, g.door, g.far, g.farDriver, g.fork, g.farFork]) part?.dispose?.();
+  for (const part of [g.body, g.bodyOpen, g.driver, g.door, g.far, g.farDriver, g.fork, g.farFork]) part?.dispose?.();
 }
 
 /** Build every model's template up front (avoids a hitch when a model first appears). */

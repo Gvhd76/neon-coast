@@ -290,6 +290,10 @@ export const UPGRADES = {
   tyres: { cost: [0.5, 0.9, 1.4], grip: 0.07, maxLat: 0.06, brake: 0.02, accel: 0.015 }, // لاستیک
 };
 
+// The finely modelled bodies of nearby cars (how near: `closeCar` in core/Settings.js).
+// بدنهٔ پرجزئیات ماشین‌های نزدیک: چند مدل در حافظه بماند، چند رنگ از هر کدام، و از چند برابر فاصله آماده شود
+export const FINE = { keep: 7, colors: 3, ahead: 1.9 };
+
 // The car waiting at the start: the blue classic saloon, with the parts already fitted to it.
 // ماشینی که اول بازی کنار میدان است: سواری کلاسیک آبی، با موتور و ترمز و لاستیک تقویت‌شده
 export const STARTER = { model: 'kohan', color: '#2a62a0', up: { engine: 3, brakes: 3, tyres: 2 } };

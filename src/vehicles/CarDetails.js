@@ -99,6 +99,7 @@ export function carDetails(K, D, S, C, body, caster) {
   const cutF = barF ?? D.cutF ?? D.head[0][1] - D.lamp.ry - 0.055;
   const boot = C && C.zRB - S.zr > 0.3 && D.bed === undefined;
   const van = has('van');
+  const classic = D.fine && has('classic');
 
   const across = (ax, x0, x1, y) => decal(body, caster, ax, rect(x0, x1, y - w, y + w), 16, 1, seam, 0.005, low);
   const up = (ax, x, y0, y1, only = low) => decal(body, caster, ax, rect(x - w, x + w, y0, y1), 1, 6, seam, 0.005, only);
@@ -191,7 +192,7 @@ export function carDetails(K, D, S, C, body, caster) {
 
   // The plate sits in a shallow recess under a trim bar with its two lamps.
   if (D.plateR && !D.bed && !has('suv')) {
-    if (!D.fine) decal(body, caster, 'r', blob(0, D.plateR, 0.315, 0.092, 8), 20, 3, paintF(0.62), 0.0035, low);
+    if (!classic) decal(body, caster, 'r', blob(0, D.plateR, 0.315, 0.092, 8), 20, 3, paintF(0.62), 0.0035, low);
     const h = caster.cast(caster.candidates('r', -0.05, 0.05, D.plateR + 0.05, D.plateR + 0.12, 'lower'), 'r', 0, D.plateR + 0.088);
     if (h && D.plateR + 0.1 < cutR + 1) {
       const lid = van || D.plateR > 0.6 ? (has('classic') || has('samand') ? null : PAINT) : PAINT;
@@ -211,7 +212,7 @@ export function carDetails(K, D, S, C, body, caster) {
   };
   if (D.grille && !has('police')) disc('f', D.badgeF ?? (D.grille.y0 + D.grille.y1) / 2, 0.034);
   const by = boot || D.bed !== undefined ? Math.min(ty + T.ry * 0.7, S.topLine(S.zr + 0.1) - 0.1) : ty + T.ry * 0.5;
-  if (!D.fine && !has('suv') && !has('van') && D.bed === undefined && Math.abs(by - (D.plateR || 0)) > 0.11) disc('r', by, 0.03);
+  if (!classic && !has('suv') && !has('van') && D.bed === undefined && Math.abs(by - (D.plateR || 0)) > 0.11) disc('r', by, 0.03);
   const word = (x0, y, n) => {
     let x = x0;
     for (let k = 0; k < n; k++) {

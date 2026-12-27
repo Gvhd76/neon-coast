@@ -22,6 +22,9 @@ export const common = {
   logLevel: 'info',
 };
 
+/** The builder of the finely modelled car bodies, which runs beside the game (src/vehicles/FineWorker.js). */
+const worker = { ...common, entryPoints: [join(root, 'src/vehicles/FineWorker.js')], sourcemap: false };
+
 /** Third-party notices (three.js MIT, font OFL) shipped next to the game. */
 function thirdPartyNotices() {
   const dir = join(root, 'licenses');
@@ -71,6 +74,7 @@ export async function buildDist({ minify = true } = {}) {
     loader: { '.woff2': 'file' },
     assetNames: 'fonts/[name]',
   });
+  await esbuild.build({ ...worker, outfile: join(dist, 'fine.js'), minify });
   const n = writeServiceWorker();
   console.log(`dist: ${n} files`);
 }
@@ -105,6 +109,7 @@ export async function buildStandalone() {
     minify: true,
     loader: { '.woff2': 'dataurl' },
   });
+  const fine = (await esbuild.build({ ...worker, write: false, minify: true })).outputFiles[0].text;
   const js = res.outputFiles.find((f) => f.path.endsWith('.js')).text;
   const css = res.outputFiles.find((f) => f.path.endsWith('.css')).text;
   let html = readFileSync(join(root, 'public/index.html'), 'utf8');
@@ -116,7 +121,7 @@ export async function buildStandalone() {
     .replace(/<link rel="apple-touch-icon"[^>]*>\n?/, icon ? `<link rel="apple-touch-icon" href="${icon}">\n` : '')
     .replace('<link rel="stylesheet" href="game.css">', () => `<style>${css}</style>`)
     // The hero model, the voices and the sounds travel inline too (base64, read by HeroModel.loadHeroAsset and Voices.load).
-    .replace('<script src="game.js"></script>', () => `${heroInline()}${peopleInline()}${voicesInline()}${soundsInline()}<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`)
+    .replace('<script src="game.js"></script>', () => `${heroInline()}${peopleInline()}${voicesInline()}${soundsInline()}<script type="text/plain" id="nc-fine">${fine.replace(/<\/script/gi, '<\\/script')}</script>\n<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`)
     .replace('</body>', () => `<script type="text/plain" id="third-party-licenses">\n${thirdPartyNotices().replace(/<\/script/gi, '<\\/script')}</script>\n</body>`);
   writeFileSync(join(single, 'neon-coast.html'), html);
   console.log(`standalone: ${(html.length / 1024 / 1024).toFixed(2)} MB`);

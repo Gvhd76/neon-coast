@@ -122,10 +122,46 @@ export function roundLamp(body, lights, x, y, z, r) {
   lights.add(LENS, at(0.032, 0.34, 0.0195), col('#fff6dc'));
 }
 
-/** Everything else. T: tools of VehicleModels. */
+/** The outline of a screen between za and zb, with rounded corners (points for `bead`, from above). */
+export function screenEdge(C, za, zb) {
+  const out = [];
+  const nx = 18;
+  const nz = 8;
+  const at = (u, v) => {
+    const z = za + (zb - za) * v;
+    const x = u * C.glassX(z);
+    return [x, C.bow(z, x)];
+  };
+  const r = 0.07;
+  for (let i = 0; i <= nx; i++) out.push(at((1 - r) * (2 * (i / nx) - 1), 0));
+  out.push(at(1 - r * 0.3, r * 0.3));
+  for (let i = 0; i <= nz; i++) out.push(at(1, r + (1 - 2 * r) * (i / nz)));
+  out.push(at(1 - r * 0.3, 1 - r * 0.3));
+  for (let i = 0; i <= nx; i++) out.push(at((1 - r) * (1 - 2 * (i / nx)), 1));
+  out.push(at(-1 + r * 0.3, 1 - r * 0.3));
+  for (let i = 0; i <= nz; i++) out.push(at(-1, 1 - r - (1 - 2 * r) * (i / nz)));
+  out.push(at(-1 + r * 0.3, r * 0.3));
+  return out;
+}
+
+/** Wipers at rest: blades along the foot of the windscreen, and their arms. */
+export function wipers(C, body, caster, arm) {
+  const only = 'cabin';
+  const zw = C.ws1 - 0.04 - 0.09 * (C.ws1 - C.ws0);
+  const w = C.glassX(zw) / 0.62;
+  for (const [x0, x1] of [[0.6 * w, 0.08], [-0.02, -0.55 * w]]) {
+    const p = (u, d) => {
+      const x = x0 + (x1 - x0) * u;
+      return [x, C.bow(zw, x) + d];
+    };
+    bead(body, caster, 't', Array.from({ length: 13 }, (_, i) => p(i / 12, 0.012 * Math.sin((Math.PI * i) / 12))), 0.005, 0.014, col('#0b0c0e'), { only, segs: 5 });
+    bead(body, caster, 't', [p(0.02, 0.05), p(0.2, 0.03), p(0.42, 0.012), p(0.52, 0.006)], 0.005, 0.02, arm, { only, segs: 5 });
+  }
+}
+
+/** Everything else. */
 export function classicParts(D, S, C, body, lights, caster) {
   const chrome = col(CHROME);
-  const black = col('#0b0c0e');
   const G = D.grille;
   const gy = (G.y0 + G.y1) / 2;
   const gh = (G.y1 - G.y0) / 2;
@@ -143,14 +179,15 @@ export function classicParts(D, S, C, body, lights, caster) {
   }
   bead(body, caster, 'f', oval(0, gy, G.w + 0.012, gh + 0.012, 14, 96), 0.011, 0.024, chrome, { closed: true, segs: 8 });
 
-  // Chrome moulding along each side (the driver's door carries its own length of it).
+  // Chrome moulding along each side (the front doors carry their own length of it).
   const st = D.strip;
   const zF = S.zf - 0.15;
   const zR = S.zr + 0.16;
   const mould = (ax, a, b) => bead(body, caster, ax, line([a, st.y], [b, st.y], Math.ceil(Math.abs(b - a) / 0.09)), st.h / 2, 0.009, chrome, { segs: 6 });
-  mould('x', zR, zF);
-  mould('l', zR, D.door[0] - 0.006);
-  mould('l', D.door[1] + 0.006, zF);
+  for (const [ax] of sides) {
+    mould(ax, zR, D.door[0] - 0.006);
+    mould(ax, D.door[1] + 0.006, zF);
+  }
   // Drip rails: up the windscreen pillar, along the roof and down behind the rear window.
   for (const [ax] of sides) {
     const rail = [];
@@ -161,39 +198,9 @@ export function classicParts(D, S, C, body, lights, caster) {
     bead(body, caster, ax, rail, 0.0075, 0.013, chrome, { only, segs: 5 });
   }
   // Bright frames in the rubber of the windscreen and the rear window.
-  const frame = (za, zb) => {
-    const out = [];
-    const nx = 18;
-    const nz = 8;
-    const at = (u, v) => {
-      const z = za + (zb - za) * v;
-      const x = u * C.glassX(z);
-      return [x, C.bow(z, x)];
-    };
-    const r = 0.07;
-    for (let i = 0; i <= nx; i++) out.push(at((1 - r) * (2 * (i / nx) - 1), 0));
-    out.push(at(1 - r * 0.3, r * 0.3));
-    for (let i = 0; i <= nz; i++) out.push(at(1, r + (1 - 2 * r) * (i / nz)));
-    out.push(at(1 - r * 0.3, 1 - r * 0.3));
-    for (let i = 0; i <= nx; i++) out.push(at((1 - r) * (1 - 2 * (i / nx)), 1));
-    out.push(at(-1 + r * 0.3, 1 - r * 0.3));
-    for (let i = 0; i <= nz; i++) out.push(at(-1, 1 - r - (1 - 2 * r) * (i / nz)));
-    out.push(at(-1 + r * 0.3, r * 0.3));
-    return out;
-  };
-  bead(body, caster, 't', frame(C.wsA, C.wsB), 0.006, 0.007, chrome, { closed: true, only, segs: 5 });
-  bead(body, caster, 't', frame(C.rwA, C.rwB), 0.006, 0.007, chrome, { closed: true, only, segs: 5 });
-
-  // Wipers: arms and blades.
-  const zw = C.ws1 - 0.04 - 0.09 * (C.ws1 - C.ws0);
-  for (const [x0, x1] of [[0.6, 0.08], [-0.02, -0.55]]) {
-    const p = (u, d) => {
-      const x = x0 + (x1 - x0) * u;
-      return [x, C.bow(zw, x) + d];
-    };
-    bead(body, caster, 't', Array.from({ length: 13 }, (_, i) => p(i / 12, 0.012 * Math.sin((Math.PI * i) / 12))), 0.005, 0.014, black, { only, segs: 5 });
-    bead(body, caster, 't', [p(0.02, 0.05), p(0.2, 0.03), p(0.42, 0.012), p(0.52, 0.006)], 0.005, 0.02, chrome, { only, segs: 5 });
-  }
+  bead(body, caster, 't', screenEdge(C, C.wsA, C.wsB), 0.006, 0.007, chrome, { closed: true, only, segs: 5 });
+  bead(body, caster, 't', screenEdge(C, C.rwA, C.rwB), 0.006, 0.007, chrome, { closed: true, only, segs: 5 });
+  wipers(C, body, caster, chrome);
 
   // A crease with a bright line down the middle of the bonnet.
   bead(body, caster, 't', line([0, C.zFB + 0.15], [0, S.zf - 0.15], 16), 0.008, 0.008, chrome, { segs: 6 });
@@ -228,9 +235,8 @@ export function classicParts(D, S, C, body, lights, caster) {
   }
 }
 
-/** Door handle: a bright lever over its cup. p: on the panel; sd: which way is out. */
-export function lever(out, p, sd) {
-  const chrome = col(CHROME);
+/** Door handle: a lever over its cup. p: on the panel; sd: which way is out. */
+export function lever(out, p, sd, chrome = col(CHROME)) {
   pod(out, [p[0] - sd * 0.001, p[1], p[2]], [0.008, 0.05, 0.2], col('#1d1f23'), 5);
   for (const d of [-0.072, 0.072]) pod(out, [p[0] + sd * 0.012, p[1], p[2] + d], [0.034, 0.03, 0.036], chrome, 3.4);
   pod(out, [p[0] + sd * 0.026, p[1], p[2]], [0.016, 0.026, 0.176], chrome, 4);

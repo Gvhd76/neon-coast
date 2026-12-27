@@ -299,7 +299,7 @@ export function planCabin(model, D, S, cab, seatPos, low, wheelAt, pan, roofAt) 
   return { model, trim: TRIMS[model] || TRIMS.arya, D, S, sx, sy, sz, low, belt, wall, foot, zA, zB, zF, under, floor, ledge, slope, backZ, w, wy, wz, lip, zH0, zH1, top, dashLow, rear, seatRear, benchTop, roofAt, dz0, dz1: Math.min(dz1, zB), dy0, cab, E };
 }
 
-/** The hole in the bodywork under the windows, and that of the driver's door. */
+/** The hole in the bodywork under the windows, and those of the two front doors. */
 export function openBody(body, L, doorTop) {
   const { S, zH0, zH1, wall, belt, dz0, dz1, dy0 } = L;
   const wide = S.halfW + 0.03;
@@ -317,7 +317,8 @@ export function openBody(body, L, doorTop) {
       const k = (wall(b) + 0.004 - x0) / (b - a);
       return [[0, 0, 1, -zH0], [0, 0, -1, zH1], [-1, 0, k, x0 - k * a], [1, 0, k, x0 - k * a]];
     }
-    if (n[0] > 0.9 && zb > dz0 && za < dz1 && Math.min(t[0][0], t[1][0], t[2][0]) > 0.4 * S.halfW && Math.max(t[0][0], t[1][0], t[2][0]) < wide * 1.04) {
+    const s = Math.sign(n[0]);
+    if (n[0] * s > 0.9 && zb > dz0 && za < dz1 && Math.min(t[0][0] * s, t[1][0] * s, t[2][0] * s) > 0.4 * S.halfW && Math.max(t[0][0] * s, t[1][0] * s, t[2][0] * s) < wide * 1.04) {
       const a = Math.max(za, dz0);
       const b = Math.max(a + 1e-4, Math.min(zb, dz1));
       const y0 = doorTop(a) - m;
@@ -328,19 +329,20 @@ export function openBody(body, L, doorTop) {
   });
 }
 
-/** Where the strip under the driver's window ends at the back (the foot of the pillar stays). */
+/** Where the strip under a front window ends at the back (the foot of the pillar stays). */
 const POST = 0.1;
 
 /**
- * The driver's window is down: its glass goes, and the strip of bodywork below it moves over to
- * the door (`sill`), so that nothing bars the way when that opens.
+ * The window over a front door, on the side s (1 the driver's, -1 the passenger's). Its glass goes
+ * (to `pane`, if given: it swings with the door; the driver's is down), and so does the strip of
+ * bodywork below it (to `sill`), so that nothing bars the way when the door opens.
  */
-export function openWindow(body, L, doorTop, isGlass, sill) {
+export function openWindow(body, L, doorTop, isGlass, s, sill, pane) {
   const { S, wall, belt, dz0, dz1 } = L;
   const a = dz0 + POST;
   const mean = (t, k) => (t[0][k] + t[1][k] + t[2][k]) / 3;
-  const near = (t) => mean(t, 0) > 0.5 * S.halfW && Math.max(t[0][2], t[1][2], t[2][2]) > a;
-  cutOut(body, (t, v) => (near(t) && isGlass(v) && mean(t, 3) > 0.6 ? [[0, 0, 1, -a + 0.006]] : null));
+  const near = (t) => mean(t, 0) * s > 0.5 * S.halfW && Math.max(t[0][2], t[1][2], t[2][2]) > a;
+  cutOut(body, (t, v) => (near(t) && isGlass(v) && mean(t, 3) * s > 0.6 ? [[0, 0, 1, -a + 0.006]] : null), pane);
   const cuts = range(a, dz1, 0.16);
   for (let i = 1; i < cuts.length; i++) {
     const [z0, z1] = [cuts[i - 1], cuts[i]];
@@ -351,7 +353,7 @@ export function openWindow(body, L, doorTop, isGlass, sill) {
     const [kl, cl] = line((z) => doorTop(z) - 0.012);
     const [kh, ch] = line((z) => belt(z) + 0.036);
     const [kw, cw] = line((z) => wall(z) - 0.004);
-    cutOut(body, (t) => (near(t) && Math.min(t[0][2], t[1][2], t[2][2]) < z1 && Math.max(t[0][2], t[1][2], t[2][2]) > z0 ? [[0, 0, 1, -z0], [0, 0, -1, z1], [0, 1, -kl, -cl], [0, -1, kh, ch], [1, 0, -kw, -cw]] : null), sill);
+    cutOut(body, (t) => (near(t) && Math.min(t[0][2], t[1][2], t[2][2]) < z1 && Math.max(t[0][2], t[1][2], t[2][2]) > z0 ? [[0, 0, 1, -z0], [0, 0, -1, z1], [0, 1, -kl, -cl], [0, -1, kh, ch], [s, 0, -kw, -cw]] : null), sill);
   }
 }
 
@@ -360,7 +362,7 @@ const range = (a, b, step) => {
   return Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 };
 
-/** The room itself: floor, sills, walls, bulkheads, jambs of the driver's door. Plain, always there. */
+/** The room itself: floor, sills, walls, bulkheads, jambs of the front doors. Plain, always there. */
 export function buildRoom(out, L, doorTop, outerX, sill) {
   const { trim: K, belt, wall, foot, zA, zB, zF, floor, ledge, under, zH0, zH1, dz0, dz1, dy0, sx, sy, sz } = L;
   const P = parts(out);
@@ -401,7 +403,7 @@ export function buildRoom(out, L, doorTop, outerX, sill) {
     const k = 1 - L.D.cabinTaper;
     plane([-wall(zH0) - 0.03, belt(zH0), zH0], [wall(zH0) + 0.03, belt(zH0), zH0], [wall(zH0) * k, r, zH0], [-wall(zH0) * k, r, zH0], carpet, [0, 0, 1]);
   }
-  // Side walls; on the driver's side round the door.
+  // Side walls, round the front doors.
   const rows = [0, 0.45, 0.8, 1];
   const side = (s, z0, z1, y0, y1, to = out) => {
     if (z1 - z0 < 0.004) return;
@@ -409,21 +411,24 @@ export function buildRoom(out, L, doorTop, outerX, sill) {
   };
   const low = () => ledge;
   const high = (z) => belt(z) + 0.022;
-  side(-1, Math.max(zA, zH0), zB, low, high);
-  side(1, Math.max(zA, zH0), dz0, low, high);
-  side(1, dz1, zB, low, high);
-  side(1, dz0, dz1, low, () => Math.max(ledge, dy0));
-  side(1, dz0, dz0 + POST, doorTop, high);
-  side(1, dz0 + POST, dz1, doorTop, high, sill);
+  for (const s of [1, -1]) {
+    side(s, Math.max(zA, zH0), dz0, low, high);
+    side(s, dz1, zB, low, high);
+    side(s, dz0, dz1, low, () => Math.max(ledge, dy0));
+    side(s, dz0, dz0 + POST, doorTop, high);
+  }
+  side(1, dz0 + POST, dz1, doorTop, high, sill); // (a part of the door)
   // (Over the wheel arches, from the seat back to the window sill.)
   if (zH0 < zA) for (const s of [1, -1]) plane([s * wall(zA), mid, zA], [s * wall(zA), high(zA), zA], [s * wall(zH0), high(zH0), zH0], [s * wall(zH0), belt(zH0), zH0], card, [-s, 0, 0]);
   // Jambs: from the outer skin in to the room.
   const X = (z, y) => (outerX(z, y) ?? L.S.halfW) - 0.003;
   const bottom = Math.max(ledge, dy0);
-  sheet(out, range(dz0, dz1, 0.2).map((z) => [[X(z, dy0), dy0, z], [wall(z), bottom, z]]), () => lower, { look: up, flat: true });
-  sheet(out, range(dz0, dz0 + POST, 0.2).map((z) => [[X(z, doorTop(z)), doorTop(z), z], [wall(z), doorTop(z), z]]), () => seal, { look: [0, -1, 0], flat: true });
-  for (const [z, d] of [[dz0, 1], [dz1, -1]]) {
-    sheet(out, range(dy0, doorTop(z), 0.12).map((y) => [[X(z, y), y, z], [wall(z), Math.max(bottom, y), z]]), () => seal, { look: [0, 0, d], flat: true });
+  for (const s of [1, -1]) {
+    sheet(out, range(dz0, dz1, 0.2).map((z) => [[s * X(z, dy0), dy0, z], [s * wall(z), bottom, z]]), () => lower, { look: up, flat: true });
+    sheet(out, range(dz0, dz0 + POST, 0.2).map((z) => [[s * X(z, doorTop(z)), doorTop(z), z], [s * wall(z), doorTop(z), z]]), () => seal, { look: [0, -1, 0], flat: true });
+    for (const [z, d] of [[dz0, 1], [dz1, -1]]) {
+      sheet(out, range(dy0, doorTop(z), 0.12).map((y) => [[s * X(z, y), y, z], [s * wall(z), Math.max(bottom, y), z]]), () => seal, { look: [0, 0, d], flat: true });
+    }
   }
   // Plain seats and dashboard inside the real ones: all there is to see from further away.
   const seat = col(K.seat);
@@ -664,8 +669,6 @@ export function buildFurniture(out, L) {
     P.box([-0.087, cy + 0.021, lip - 0.0585], [0.145, 0.085, 0.003], col('#3f8fd6'), SURF.glow, [0.15, 0.25, 0]);
   }
 
-  // The passenger's door, seen from inside (the driver's is a part of the door itself).
-  doorCard(out, L, -1, L.dz0, L.dz1, (z) => wall(z) - 0.002);
   // Last of all the gear stick: the driver's own car has one that moves.
   const fixed = out.count;
   const shade = out.shade;

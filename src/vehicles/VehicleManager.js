@@ -1,10 +1,13 @@
 import { Vehicle } from './Vehicle.js';
 import { Motorcycle } from './Motorcycle.js';
 import { VEHICLES } from './VehicleCatalog.js';
-import { STARTER } from '../config/tuning.js';
+import { FINE, STARTER } from '../config/tuning.js';
+import { wantFine } from './FineCars.js';
 import { RNG } from '../core/math.js';
 
 const STEP = 1 / 60;
+/** A door that is where its springs want it. */
+const still = (d) => Math.abs(d.open - d.target) < 0.002;
 
 /**
  * Owns every vehicle in the world: spawning and removal, fixed-step physics, per-frame
@@ -123,6 +126,7 @@ export class VehicleManager {
     const det2 = quality.carDetailDistance ** 2;
     const cab2 = det2 * 0.2; // the furniture inside
     const close2 = quality.closeCar ** 2; // the finest bodywork
+    const soon2 = close2 * FINE.ahead ** 2; // where it is sent for
     const nightKey = night > 0.35;
     this.blend();
     for (const v of this.list) {
@@ -136,10 +140,13 @@ export class VehicleManager {
         v._near = near;
         v.setDetail(near);
       }
-      v.setClose?.(d2 < close2);
+      if (!v.bike) {
+        v.setClose(d2 < close2 * (v.close ? 1.2 : 1));
+        if (d2 < soon2) wantFine(v.model);
+      }
       v.setCabin?.(near && (d2 < cab2 || v.driver === 'player'));
       // Parked, settled cars only need an update when something changes.
-      if (v.sleeping && v.settled > 30 && Math.abs(v.doorOpen - v.doorTarget) < 0.002 && v._nightKey === nightKey && !v.siren && !v.burning) continue;
+      if (v.sleeping && v.settled > 30 && still(v.doorL) && still(v.doorR) && v._nightKey === nightKey && !v.siren && !v.burning) continue;
       v._nightKey = nightKey;
       v.postUpdate(dt, night, time);
       v.settled = v.sleeping ? (v.settled || 0) + 1 : 0;

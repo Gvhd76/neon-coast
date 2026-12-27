@@ -4,6 +4,7 @@ import { show } from '../fx/Mirror.js';
 import { PlateSet } from './Plates.js';
 import { beamGeometry, hideNear } from '../world/Materials.js';
 import { VEHICLES } from './VehicleCatalog.js';
+import { leaveFine, takeFine } from './FineCars.js';
 import { glassWithout, PANES } from './Shell.js';
 import { peopleMaterial, peopleReady } from '../entities/People.js';
 import { driverGeometry, driverLook } from './Riders.js';
@@ -31,6 +32,8 @@ const torqueAt = (r) => (0.6 + 1.1 * r - r * r) / 0.85;
  * A drivable vehicle. The same class is used by the player, traffic, police and racers:
  * drivers only set throttle / brake / steer / handbrake.
  */
+const DOOR_SWING = 1.15; // rad, wide open
+
 export class Vehicle {
   constructor(sys, model, color, opts = {}) {
     this.id = NEXT_ID++;
@@ -98,9 +101,11 @@ export class Vehicle {
     this.siren = false;
     this.frail = 1; // share of the damage it takes (cars of a mission take less)
     this.lightsOn = false;
-    this.doorOpen = 0;
-    this.doorTarget = 0;
-    this.doorHeld = null;
+    // The front doors. open: how far (0..1); target: where the springs take it; held: a hand is on
+    // it and moves it (null: nobody's).
+    this.doorL = { open: 0, target: 0, held: null };
+    this.doorR = { open: 0, target: 0, held: null };
+    this.skin = this.geo; // the bodywork being drawn: plain, or finely modelled from close by
     this.pitch = 0;
     this.roll = 0;
     this.bodyPitch = 0;
@@ -121,6 +126,11 @@ export class Vehicle {
     this.buildVisual(opts.npcDriver);
   }
 
+  /** The front door on a side: 1 the driver's, -1 the passenger's. */
+  doorOn(side) {
+    return side < 0 ? this.doorR : this.doorL;
+  }
+
   /** Meshes for this model in a colour (motorcycles have their own builder). */
   geometryFor(color) {
     return getVehicleGeometry(this.model, color);
@@ -131,7 +141,7 @@ export class Vehicle {
     this.root = new THREE.Group();
     this.bodyGroup = new THREE.Group();
     this.root.add(this.bodyGroup);
-    this.bodyMesh = new THREE.Mesh(this.geo.mid || this.geo.body, M.paint);
+    this.bodyMesh = new THREE.Mesh(this.geo.body, M.paint);
     this.bodyMesh.castShadow = true;
     this.bodyMesh.receiveShadow = true;
     this.bodyGroup.add(this.bodyMesh);
@@ -172,6 +182,18 @@ export class Vehicle {
     this.doorMesh.castShadow = true;
     this.doorPivot.add(this.doorMesh);
     this.bodyGroup.add(this.doorPivot);
+    // The passenger's door is the driver's in a mirror, with its window. It is only drawn while it is
+    // open: shut, it is a part of the body (see skinOf in VehicleModels.js).
+    this.doorPivotR = new THREE.Group();
+    this.doorPivotR.position.set(-this.info.hinge[0], 0, this.info.hinge[1]);
+    this.doorMeshR = new THREE.Mesh(this.geo.door, M.paint);
+    this.doorMeshR.scale.x = -1;
+    this.doorMeshR.castShadow = true;
+    this.paneMesh = new THREE.Mesh(this.geo.pane, M.glass);
+    this.paneMesh.renderOrder = 1;
+    this.doorPivotR.add(this.doorMeshR, this.paneMesh);
+    this.doorPivotR.visible = false;
+    this.bodyGroup.add(this.doorPivotR);
     this.lightsMesh = new THREE.Mesh(this.geo.lights, M.lights);
     this.bodyGroup.add(this.lightsMesh);
     this.brakeMesh = new THREE.Mesh(this.geo.brake, M.brake);
@@ -193,7 +215,7 @@ export class Vehicle {
     this.root.add(this.beam);
     this.wheelSet = this.sys.wheelSet(this.info.wheelKind);
     this.wheelSlots = this.wheelSet.alloc(4);
-    for (const m of [this.bodyMesh, this.doorMesh, this.lightsMesh, this.brakeMesh, this.farMesh, this.glassMesh]) if (m) show(m);
+    for (const m of [this.bodyMesh, this.doorMesh, this.lightsMesh, this.brakeMesh, this.farMesh, this.glassMesh, this.doorMeshR, this.paneMesh]) if (m) show(m);
     this.sys.scene.add(this.root);
     this.syncVisual(0);
   }
@@ -242,14 +264,11 @@ export class Vehicle {
   }
 
   setPaint(color) {
+    this.dropFine();
     this.color = color;
     this.geo = this.geometryFor(color);
-    this.bodyMesh.geometry = this.close || !this.geo.mid ? this.geo.body : this.geo.mid;
-    this.glassMesh.geometry = glassWithout(this.geo.glass, this.panes);
-    this.doorMesh.geometry = this.geo.door;
+    this.wear(this.geo);
     if (!this.driverMesh.geometry.userData.real) this.driverMesh.geometry = this.geo.driver;
-    this.lightsMesh.geometry = this.geo.lights;
-    this.brakeMesh.geometry = this.geo.brake;
     this.farMesh.geometry = this.npcVisible ? this.geo.farDriver : this.geo.far;
   }
 
@@ -539,10 +558,12 @@ export class Vehicle {
     this.rpm = damp(this.rpm, this.wrecked || this.fuel <= 0 ? 0 : target, this.shiftT > 0 ? 16 : 10, dt);
 
     // Door animation.
-    // (`doorHeld`: a hand is on it and moves it.)
-    if (this.doorHeld === null) this.doorOpen = damp(this.doorOpen, this.doorTarget, 9, dt);
-    else this.doorOpen = this.doorHeld;
-    this.doorPivot.rotation.y = -this.doorOpen * 1.15;
+    for (const d of [this.doorL, this.doorR]) d.open = d.held === null ? damp(d.open, d.target, 9, dt) : d.held;
+    this.doorPivot.rotation.y = -this.doorL.open * DOOR_SWING;
+    if (this.doorPivotR) {
+      this.doorPivotR.rotation.y = this.doorR.open * DOOR_SWING;
+      if (this.doorR.open > 0.004 !== this.doorPivotR.visible) this.showDoor();
+    }
 
     // Lights.
     this.lightsOn = night > 0.35 || this.police;
@@ -636,17 +657,27 @@ export class Vehicle {
     return out.set(lx, ly, lz).applyMatrix4(this.root.matrixWorld);
   }
 
-  /** World position of the driver's door handle: outside, or the pull on the inside. */
-  doorHandle(inside, out) {
+  /** World position of the handle of a front door: outside, or the pull on the inside. */
+  doorHandle(inside, out, side = 1) {
     const len = this.info.doorLen;
-    out.set(inside ? -0.12 : 0.03, this.info.yBase + (this.height - this.info.yBase) * 0.45, inside ? -len * 0.5 : -len + 0.14);
-    return out.applyMatrix4(this.doorPivot.matrixWorld);
+    out.set(side * (inside ? -0.12 : 0.03), this.info.yBase + (this.height - this.info.yBase) * 0.45, inside ? -len * 0.5 : -len + 0.14);
+    return out.applyMatrix4((side < 0 ? this.doorPivotR : this.doorPivot).matrixWorld);
   }
 
-  /** World position of the top edge of the driver's door, where a hand rests while getting in. */
-  doorEdge(out) {
-    out.set(-0.02, this.info.door[3] + 0.03, -this.info.doorLen * 0.62);
-    return out.applyMatrix4(this.doorPivot.matrixWorld);
+  /** World position of the top edge of a front door, where a hand rests while getting in. */
+  doorEdge(out, side = 1) {
+    out.set(side * -0.02, this.info.door[3] + 0.03, -this.info.doorLen * 0.62);
+    return out.applyMatrix4((side < 0 ? this.doorPivotR : this.doorPivot).matrixWorld);
+  }
+
+  /** Is a point (in the world) on the passenger's door while that is a part of the body? */
+  onShutDoor(x, y, z) {
+    const c = Math.cos(this.h);
+    const s = Math.sin(this.h);
+    const lx = (x - this.x) * c - (z - this.z) * s;
+    const lz = (x - this.x) * s + (z - this.z) * c;
+    const [dz0, dz1, dy0, dy1] = this.info.door;
+    return !this.doorPivotR.visible && lx < -this.info.halfW * 0.7 && lz > dz0 && lz < dz1 && y - this.y > dy0 && y - this.y < dy1 + 0.1;
   }
 
   /** World position on the ground of a point given in the car's frame. */
@@ -688,7 +719,8 @@ export class Vehicle {
 
   showGlass() {
     if (!this.geo.glass) return;
-    this.glassMesh.geometry = glassWithout(this.geo.glass, this.panes);
+    this.glassMesh.geometry = glassWithout(this.doorPivotR.visible ? this.skin.glassOpen : this.skin.glass, this.panes);
+    this.paneMesh.visible = !this.wrecked && !(this.panes & (1 << PANES.right));
     this.glassMesh.visible = this.near && !this.wrecked && this.panes !== PANES.all;
   }
 
@@ -699,6 +731,8 @@ export class Vehicle {
     this.siren = false;
     this.bodyMesh.material = this.sys.mats.burnt;
     this.doorMesh.material = this.sys.mats.burnt;
+    this.doorMeshR.material = this.sys.mats.burnt;
+    this.paneMesh.visible = false;
     this.farMesh.material = this.sys.mats.burnt;
     if (this.steerMesh) this.steerMesh.material = this.sys.mats.burnt;
     if (this.cabinMesh) this.cabinMesh.material = this.sys.mats.burnt;
@@ -716,18 +750,51 @@ export class Vehicle {
     } else this.syncVisual();
   }
 
-  /** Near: separate body, door, lights and driver. Far: one merged mesh, no shadow. */
+  /** From close by the finely modelled bodywork is drawn, once there is one (see FineCars.js). */
   setClose(close) {
-    if (close === this.close) return;
     this.close = close;
-    if (this.geo.mid) this.bodyMesh.geometry = close ? this.geo.body : this.geo.mid;
+    if (!close) return void (this.fine && (this.dropFine(), this.wear(this.geo)));
+    if (this.fine || this.wrecked) return;
+    this.fine = takeFine(this.model, this.color);
+    if (this.fine) this.wear(this.fine);
   }
+
+  dropFine() {
+    if (this.fine) leaveFine(this.model, this.color);
+    this.fine = null;
+  }
+
+  /** Put on a set of bodywork (geo, or the fine one). */
+  wear(skin) {
+    this.skin = skin;
+    // (The two differ by a hair in where the skin of the door is.)
+    const dx = skin.hingeX - this.info.hinge[0];
+    this.doorMesh.geometry = this.doorMeshR.geometry = skin.door;
+    this.doorMesh.position.x = dx;
+    this.doorMeshR.position.x = -dx;
+    this.paneMesh.geometry = skin.pane;
+    this.paneMesh.position.x = -dx;
+    this.lightsMesh.geometry = skin.lights;
+    this.brakeMesh.geometry = skin.brake;
+    this.showDoor();
+  }
+
+  /** The passenger's door: shut a part of the body, open a mesh of its own. */
+  showDoor() {
+    const open = this.doorR.open > 0.004;
+    this.doorPivotR.visible = open && this.near;
+    this.bodyMesh.geometry = this.doorPivotR.visible ? this.skin.bodyOpen : this.skin.body;
+    this.showGlass();
+  }
+
+  /** Near: separate body, door, lights and driver. Far: one merged mesh, no shadow. */
 
   setDetail(near) {
     this.near = near;
     this.bodyMesh.visible = near;
     this.glassMesh.visible = near && !this.wrecked && this.panes !== PANES.all;
     this.doorMesh.visible = near;
+    this.showDoor();
     this.lightsMesh.visible = near;
     if (this.steerPivot) this.steerPivot.visible = near;
     this.driverMesh.visible = near && this.npcVisible;
@@ -761,6 +828,7 @@ export class Vehicle {
   }
 
   dispose() {
+    this.dropFine();
     this.freePlates();
     this.sys.scene.remove(this.root);
     this.wheelSet.free(this.wheelSlots);

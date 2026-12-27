@@ -391,8 +391,10 @@ export class Player {
     this.t = 0;
     this.stuckT = 0;
     this.ghost = this.sat = this.shut = false;
-    // The driver's door, or the other side when a wall or a car is in the way of it.
-    this.side = this.placeFree(v, v.info.doorFoot[0], v.info.doorFoot[1]) || !this.placeFree(v, -v.info.doorFoot[0], v.info.seat[2]) ? 1 : -1;
+    // The door on this side of the car, or the other one when a wall or a car is in the way of it.
+    // (Whoever sits at the wheel or beside it: by the driver's door.)
+    this.side = !v.bike && !v.driver && !v.beside && this.ownSide(v) < 0 ? -1 : 1;
+    if (!v.beside && !this.doorFree(v, this.side) && this.doorFree(v, -this.side)) this.side = -this.side;
     // A motorcycle has no doors: get on from whichever side is nearer.
     if (v.bike) {
       const lx = (this.ch.x - v.x) * Math.cos(v.h) - (this.ch.z - v.z) * Math.sin(v.h);
@@ -498,8 +500,8 @@ export class Player {
     S.side = side;
     if (this.phase === 'open') {
       // Square up to the door, take the handle and swing it open, giving it room.
-      const T = bike ? (this.lifting ? 0.65 : 0.22) : side > 0 ? ENTRY.open : 0.25;
-      const swing = side > 0 && !bike ? doorSwing(this.t / T) : 0;
+      const T = bike ? (this.lifting ? 0.65 : 0.22) : ENTRY.open;
+      const swing = bike ? 0 : doorSwing(this.t / T);
       v.groundPoint(fx, fz, _pt);
       ch.x = damp(ch.x, _pt.x, 12, dt);
       ch.z = damp(ch.z, _pt.z, 12, dt);
@@ -510,13 +512,14 @@ export class Player {
       if (bike) {
         // Hands to the bars (bending down for it when it lies on its side).
         if (this.lifting) this.reachDoor(v, false, ease(this.t / 0.3), side > 0 ? 'R' : 'L');
-      } else if (side > 0) {
+      } else {
         // The hand goes with the handle, then over to the top of the door.
-        this.reachDoor(v, false, ease(this.t / 0.17), 'L');
-        S.reachAt.lerp(v.doorEdge(_seat), ease((swing - 0.45) / 0.55));
+        const door = v.doorOn(side);
+        this.reachDoor(v, false, ease(this.t / 0.17), side > 0 ? 'L' : 'R', side);
+        S.reachAt.lerp(v.doorEdge(_seat, side), ease((swing - 0.45) / 0.55));
         if (swing > 0) {
-          if (v.doorHeld === null) this.game.audio?.play('door-open', v.x, v.z);
-          v.doorHeld = v.doorTarget = Math.max(v.doorOpen, swing);
+          if (door.held === null) this.game.audio?.play('door-open', v.x, v.z);
+          door.held = door.target = Math.max(door.open, swing);
         }
       }
       if (this.t > T) {
@@ -544,7 +547,8 @@ export class Player {
       ch.animState.t = k;
       if (!bike) {
         // The door comes along with the last leg, and the springs take the weight.
-        if (side > 0) v.doorHeld = v.doorTarget = lerp(1, ENTRY.ajar, ease((k - 0.86) / 0.14));
+        const door = v.doorOn(side);
+        door.held = door.target = lerp(1, ENTRY.ajar, ease((k - 0.86) / 0.14));
         if (k > 0.62 && !this.sat) {
           this.sat = true;
           v.rollV += 0.16 * side;
@@ -562,28 +566,29 @@ export class Player {
         this.game.onEnteredVehicle(v);
       }
     } else if (this.phase === 'close') {
-      this.seatSync();
-      this.seatPose(v);
+      // (From the passenger's side: over to the wheel once that door is on its way.)
+      const far = side < 0 && !bike;
+      this.slideOver(v, far ? 1 - ease((this.t - ENTRY.shut * 0.75) / ENTRY.slide) : 0);
       // Pull the door shut; the car is already theirs to drive.
-      const door = side > 0 && !bike;
+      const door = bike ? null : v.doorOn(side);
       if (door) {
         const u = clamp(this.t / ENTRY.shut, 0, 1);
         const c = ease((u - 0.1) / 0.62);
         S.pull = ease(u / 0.25) * (1 - ease((u - 0.5) / 0.4));
-        this.reachDoor(v, true, ease(u / 0.22) * (1 - ease((u - 0.72) / 0.26)), 'L');
-        v.doorHeld = ENTRY.ajar * (1 - c * c);
+        this.reachDoor(v, true, ease(u / 0.22) * (1 - ease((u - 0.72) / 0.26)), side > 0 ? 'L' : 'R', side);
+        door.held = ENTRY.ajar * (1 - c * c);
         if (c >= 1 && !this.shut) {
           this.shut = true;
           v.rollV -= 0.07;
           this.game.audio?.play('door', v.x, v.z);
         }
       }
-      if (this.t > (door ? ENTRY.shut : 0.1)) {
+      if (this.t > (door ? ENTRY.shut + (far ? ENTRY.slide - 0.1 : 0) : 0.1)) {
         this.state = 'drive';
         this.target = null;
         S.reachK = S.pull = 0;
-        v.doorTarget = 0;
-        v.doorHeld = null;
+        S.passenger = false;
+        this.letDoors(v);
       }
     }
     if (this.phase !== 'approach' && this.phase !== 'in' && this.phase !== 'close') ch.sync(dt);
@@ -591,7 +596,29 @@ export class Player {
 
   /** The place to stand for the side in use, in the car's frame. */
   sidePoint(v) {
-    return this.side < 0 ? [-v.info.doorFoot[0], v.info.seat[2] - 0.1] : v.info.doorFoot;
+    return [this.side * v.info.doorFoot[0], v.info.doorFoot[1]];
+  }
+
+  /** Is there room to stand at the front door of this side? */
+  doorFree(v, side) {
+    return this.placeFree(v, side * v.info.doorFoot[0], v.info.doorFoot[1]);
+  }
+
+  /** Which side of the car they are on, clearly beside it: 1 the driver's, -1 the other, 0 neither. */
+  ownSide(v) {
+    const c = Math.cos(v.h);
+    const s = Math.sin(v.h);
+    const lx = (this.ch.x - v.x) * c - (this.ch.z - v.z) * s;
+    const lz = (this.ch.x - v.x) * s + (this.ch.z - v.z) * c;
+    return Math.abs(lx) > v.halfWidth * 0.8 && Math.abs(lz) < v.halfLength + 1 ? Math.sign(lx) : 0;
+  }
+
+  /** Nobody holds the doors of a car any more: they fall shut. */
+  letDoors(v) {
+    for (const d of [v.doorL, v.doorR]) {
+      d.target = 0;
+      d.held = null;
+    }
   }
 
   /** Where to put someone taken out of a vehicle at once: beside, behind or in front of it. */
@@ -630,7 +657,7 @@ export class Player {
   seatPath(v, k, fx, fz, facing) {
     const ch = this.ch;
     if (!v.bike) {
-      moveToSeat(ch, v, this.side, k, fx, fz, facing, this.side > 0);
+      moveToSeat(ch, v, this.side, k, fx, fz, facing, true);
       return;
     }
     const [sx, sy, sz] = v.info.seat;
@@ -686,9 +713,9 @@ export class Player {
   }
 
   /** Point the hand at the door handle for this frame (k = how far it has got there). */
-  reachDoor(v, inside, k, hand) {
+  reachDoor(v, inside, k, hand, side = 1) {
     const st = this.ch.animState;
-    st.reachAt = v.doorHandle(inside, this._reach || (this._reach = new THREE.Vector3()));
+    st.reachAt = v.doorHandle(inside, this._reach || (this._reach = new THREE.Vector3()), side);
     st.reachK = k;
     st.reachHand = hand;
   }
@@ -704,8 +731,8 @@ export class Player {
     v.reservedBy = null;
     v.handbrake = false;
     v.brake = 0;
-    v.doorTarget = 0;
-    v.doorHeld = null;
+    this.letDoors(v);
+    this.ch.animState.passenger = false;
     v.setDriverVisible?.(false);
     if (v.bike) v.standUp();
     this.side = 1;
@@ -720,8 +747,7 @@ export class Player {
 
   cancelEnter() {
     if (this.target) {
-      this.target.doorTarget = 0;
-      this.target.doorHeld = null;
+      this.letDoors(this.target);
       this.target.reservedBy = null;
       this.target.holding = false;
       this.target.settled = 0;
@@ -731,10 +757,20 @@ export class Player {
     this.ch.animState.reachK = this.ch.animState.pull = 0;
   }
 
-  seatSync() {
+  /** In the seat; over: how far over on the passenger's one (0 at the wheel .. 1). */
+  seatSync(over = 0) {
     const v = this.vehicle;
     const [sx, sy, sz] = v.info.seat;
-    this.ch.syncSeat(v, sx, sy, sz);
+    this.ch.syncSeat(v, sx * (1 - 2 * over), sy + 0.07 * Math.sin(Math.PI * over), sz);
+  }
+
+  /** Between the two front seats: hands on the thighs until the wheel is in reach. */
+  slideOver(v, over) {
+    this.seatSync(over);
+    this.seatPose(v);
+    const S = this.ch.animState;
+    S.passenger = over > 0.25;
+    if (S.passenger) S.gripL = null;
   }
 
   updateDrive(dt, input) {
@@ -845,9 +881,10 @@ export class Player {
     v.handbrake = true;
     v.horn = false;
     // Out of the driver's door, or the other one when that is up against something.
+    // (Not over the lap of a passenger.)
     this.side = 1;
     let free = this.placeFree(v, ...this.sidePoint(v));
-    if (!free) {
+    if (!free && !v.beside) {
       this.side = -1;
       free = this.placeFree(v, ...this.sidePoint(v));
       if (!free) this.side = 1;
@@ -877,8 +914,7 @@ export class Player {
     const v = this.vehicle || this.target;
     if (v) {
       v.driver = null;
-      v.doorTarget = 0;
-      v.doorHeld = null;
+      this.letDoors(v);
       v.throttle = 0;
       v.handbrake = true;
       const p = this.clearSpot(v);
@@ -892,6 +928,7 @@ export class Player {
     this.target = null;
     this.state = 'foot';
     this.ch.animState.reachK = this.ch.animState.pull = 0;
+    this.ch.animState.passenger = false;
   }
 
   updateExit(dt) {
@@ -907,26 +944,30 @@ export class Player {
     v.holding = true;
     const [fx, fz] = this.sidePoint(v);
     if (this.phase === 'open') {
-      this.seatSync();
-      this.seatPose(v);
-      const door = side > 0 && !this.walled && !v.bike;
-      if (door) {
+      const door = this.walled || v.bike ? null : v.doorOn(side);
+      // (By the passenger's door: over to that seat first.)
+      const far = door && side < 0;
+      const t = this.t - (far ? ENTRY.slide : 0);
+      this.slideOver(v, far ? ease(this.t / ENTRY.slide) : 0);
+      S.side = side;
+      if (door && t > 0) {
         // The hand finds the latch and pushes the door out ahead of the leg.
-        const u = this.t / ENTRY.unlatch;
+        const u = t / ENTRY.unlatch;
         const swing = ease((u - 0.35) / 0.65);
-        this.reachDoor(v, true, ease(u / 0.32) * (1 - ease((u - 0.7) / 0.3)), 'L');
+        this.reachDoor(v, true, ease(u / 0.32) * (1 - ease((u - 0.7) / 0.3)), side > 0 ? 'L' : 'R', side);
         S.pull = ease(u / 0.4) * (1 - ease((u - 0.65) / 0.35));
         if (swing > 0) {
           if (!this.opened) {
             this.opened = true;
             this.game.audio?.play('door-open', v.x, v.z);
           }
-          v.doorHeld = v.doorTarget = swing;
+          door.held = door.target = swing;
         }
       }
       // Wait for the car to roll to a stop first.
-      if (this.t > (door ? ENTRY.unlatch : 0.15) && (v.speed < 1.2 || this.t > 1.6)) {
+      if (t > (door ? ENTRY.unlatch : 0.15) && (v.speed < 1.2 || t > 1.6)) {
         S.reachK = S.pull = 0;
+        S.passenger = false;
         if (this.walled) {
           this.leaveByEnd(v);
           return;
@@ -972,7 +1013,7 @@ export class Player {
     v.driver = null;
     v.holding = false;
     v.settled = 0;
-    v.doorHeld = null;
+    v.doorL.held = v.doorR.held = null;
     ch.animState.ride = null;
     this.vehicle = null;
     this.phase = '';
@@ -981,7 +1022,7 @@ export class Player {
     ch.animState.mode = 'locomotion';
     ch.animState.speed = 0;
     ch.animState.reachK = 0;
-    this.shutDoor = v.doorTarget ? { v, t: 0 } : null;
+    this.shutDoor = !v.bike && v.doorOn(this.side).target ? { v, side: this.side, t: 0 } : null;
   }
 
   /** After stepping out: push the door shut behind them (it swings to by itself if they run). */
@@ -990,10 +1031,11 @@ export class Player {
     const st = this.ch.animState;
     d.t += dt;
     const near = this.state === 'foot' && this.ch.horizontalSpeed < 1 && d.v.active;
-    if (near) this.reachDoor(d.v, false, ease(d.t / 0.18) * (1 - ease((d.t - 0.42) / 0.2)), 'L');
+    const door = d.v.doorOn(d.side);
+    if (near) this.reachDoor(d.v, false, ease(d.t / 0.18) * (1 - ease((d.t - 0.42) / 0.2)), d.side > 0 ? 'L' : 'R', d.side);
     else st.reachK = 0;
-    if (d.t > (near ? 0.2 : 0.05) && d.v.doorTarget) {
-      d.v.doorTarget = 0;
+    if (d.t > (near ? 0.2 : 0.05) && door.target) {
+      door.target = 0;
       this.game.audio?.play('door', d.v.x, d.v.z);
     }
     if (d.t > 0.65) {

@@ -24,6 +24,8 @@ export const ENTRY = {
   shut: 0.44,
   unlatch: 0.36,
   out: 0.98,
+  /** Across from the passenger's seat to the wheel, or back. */
+  slide: 0.55,
   /** How far the door has come in by the time the driver takes the pull (0 shut .. 1 wide open). */
   ajar: 0.52,
 };
@@ -131,7 +133,7 @@ export function moveToSeat(ch, v, side, k, fx, fz, facing, door) {
   // From the car's frame to the character's.
   E.mat.compose(g.position, g.quaternion, g.scale).invert().multiply(v.root.matrixWorld);
   E.holdDoor = door;
-  if (door) v.doorEdge(E.door);
+  if (door) v.doorEdge(E.door, side);
   E.holdWheel = side > 0 && !!v.wheelGrips(E.wheelL, E.wheel);
   if (E.holdWheel) E.wheel.applyMatrix4(v.root.matrixWorld);
 }

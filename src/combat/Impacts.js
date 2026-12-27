@@ -30,7 +30,7 @@ const HIT = { t: 0, x: 0, y: 0, z: 0 };
 export function rayGeometry(geo, o, d, from, to) {
   const P = geo.attributes.position.array;
   const I = geo.index?.array;
-  const n = I ? I.length : geo.attributes.position.count;
+  const n = Math.min(I ? I.length : geo.attributes.position.count, geo.drawRange.start + geo.drawRange.count);
   // The stretch of the line that counts, as a box: most triangles are nowhere near it.
   const ax = o.x + d.x * from;
   const ay = o.y + d.y * from;
@@ -182,11 +182,11 @@ export class Impacts {
       mat = 'metal';
       const v = hit.vehicle;
       let found = -1;
-      for (const m of [v.bodyMesh, v.doorMesh]) {
+      for (const m of [v.bodyMesh, v.doorMesh, v.doorPivotR?.visible ? v.doorMeshR : null]) {
         if (!m?.visible || found >= 0) continue;
         m.updateWorldMatrix(true, false);
         found = this.onMesh(m.geometry, m.matrixWorld, ox, oy, oz, dx, dy, dz, t, 0.9);
-        if (found >= 0) on = this.ownerOf(v, m);
+        if (found >= 0) on = this.ownerOf(v, m === v.doorMeshR || (m === v.bodyMesh && v.onShutDoor?.(ox + dx * found, oy + dy * found, oz + dz * found)) ? v.doorPivotR : m);
       }
       if (found >= 0) t = found;
       else {

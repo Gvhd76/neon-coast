@@ -1537,11 +1537,12 @@ export class CharacterAnimator {
     const T = this.tgt;
     if (s.pull > 0) {
       // Leaning out for the door to pull it shut.
+      const to = s.side < 0 ? -s.pull : s.pull;
       T[B.spine * 3] += 0.2 * s.pull;
-      T[B.spine * 3 + 1] += 0.3 * s.pull;
-      T[B.spine * 3 + 2] -= 0.24 * s.pull;
-      T[B.head * 3 + 1] += 0.35 * s.pull;
-      T[B.head * 3 + 2] += 0.12 * s.pull;
+      T[B.spine * 3 + 1] += 0.3 * to;
+      T[B.spine * 3 + 2] -= 0.24 * to;
+      T[B.head * 3 + 1] += 0.35 * to;
+      T[B.head * 3 + 2] += 0.12 * to;
     }
     const W = this.sway;
     const x = W.x * (W.x > 0 ? SWAY.brake : SWAY.gas);
