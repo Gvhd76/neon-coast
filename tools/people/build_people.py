@@ -81,9 +81,12 @@ def part(name, who, pos_of, tris, corner_uv, acc, slot, stuff, lods, warp=None, 
     P = warp(ref) if warp else ref
     levels = []
     cur = idx
+    # (A cuff stays a cuff: colours do not run into each other as the corners get fewer.)
+    kind = np.zeros(len(v)) if isinstance(slot, str) else np.asarray(slot)[v] / len(SLOT)
+    attr = np.concatenate([N[v], uv * np.array([W, H]) / 400, kind[:, None]], 1)
     for t in lods:
         if len(cur) > t:
-            cur = simplify(cur, P[v], np.concatenate([N[v], uv * np.array([W, H]) / 400], 1), wts, t, err)
+            cur = simplify(cur, P[v], attr, (*wts, 6), t, err)
         levels.append(cur)
     used = np.unique(np.concatenate([l.reshape(-1) for l in levels]))
     back = np.full(len(v), -1)
@@ -387,10 +390,10 @@ JT = (J_T, tri_of(gt.faces[gt.parts()[1]]))
 garment('tee', C + 'male_casualsuit04', MEN, [1], 'tee', (1100, 420, 200), tweak=over(JM, 0.007), normal='male_casualsuit04_normal', ao='male_casualsuit04_ao', erase=[(0, 0, 1, 0.42, 0.16)])
 garment('sweater', C + 'male_casualsuit02', MEN, [0], 'sweater', (1300, 480, 230), tweak=over(JM, 0.007), normal='male_casualsuit02_normal', ao='male_casualsuit02_ao', erase=[(0, 0, 1, 0.42, 0.16)])
 garment('shirt', C + 'male_casualsuit03', MEN, [0], 'shirt', (1600, 620, 280), tweak=over(JM, 0.007), normal='male_casualsuit03_normal', ao='male_casualsuit03_ao', keep=0.45)
-garment('jacket', C + 'male_casualsuit05', MEN, [0, 2, 3], 'jacket', (2100, 760, 320), tweak=over(JM, 0.007), normal='male_casualsuit05_normal', ao='male_casualsuit05_ao', keep=0.7, inner={2: 'accent', 3: 'accent'})
+garment('jacket', C + 'male_casualsuit05', MEN, [0, 2, 3], 'jacket', (2100, 1050, 360), tweak=over(JM, 0.007), normal='male_casualsuit05_normal', ao='male_casualsuit05_ao', keep=0.7, inner={2: 'accent', 3: 'accent'})
 garment('tucked', C + 'male_casualsuit01', MEN, [0], 'tucked', (2600, 960, 400), normal='male_casualsuit01_normal', ao='male_casualsuit01_ao', keep=0.75,
         slots=[((0.355, 0, 0.71, 1), 'bottom')])
-garment('suit', C + 'male_elegantsuit01', MEN, [0], 'suit', (2300, 820, 340), tweak=over(JT, 0.006), normal=None, keep=0.6, own=[(0.325, 0.0, 0.5, 0.1, 0.5), (0.325, 0.09, 0.389, 0.47, 0.5)],
+garment('suit', C + 'male_elegantsuit01', MEN, [0], 'suit', (2300, 1200, 400), tweak=over(JT, 0.006), normal=None, keep=0.6, own=[(0.325, 0.0, 0.5, 0.1, 0.5), (0.325, 0.09, 0.389, 0.47, 0.5)],
         slots=[((0.325, 0.0, 0.5, 0.1), 'plain'), ((0.325, 0.09, 0.389, 0.47), 'plain'), ((0.12, 0.0, 0.325, 0.1), 'trim')])
 garment('dungarees', C + 'male_worksuit01', MEN, None, 'dungarees', (2300, 820, 270), 'bottom', normal='male_worksuit01_normal', ao='male_worksuit01_ao', keep=0.7, mid=0.45,
         slots=[((0.33, 0.05, 0.68, 0.34), 'top')])

@@ -262,6 +262,23 @@ export class DealerSystem {
     this.drag = null;
   }
 
+  /** The direction to look at a car from: as near to the usual one as walls and posts allow. */
+  viewFrom(v, d, L) {
+    const at = this._view;
+    if (at && at.d === d && at.L === L) return at.a;
+    const free = (a) => {
+      const s = Math.sin(a);
+      const c = Math.cos(a);
+      // (Past both ends of the car, not only its middle.)
+      return [-0.5, 0, 0.5].every((k) => this.game.physics.lineOfSight(v.x + c * L * k, v.y + 1.2, v.z - s * L * k, v.x + s * d + c * k, v.y + 1.7, v.z + c * d - s * k));
+    };
+    const usual = -Math.PI / 2 - 0.32;
+    let a = usual;
+    for (let i = 0; i < 36 && !free(a); i++) a = usual + (i % 2 ? 1 : -1) * ((i >> 1) + 1) * 0.175;
+    this._view = { d, L, a };
+    return a;
+  }
+
   /** While the showroom is open: turn the car slowly (unless dragged) and frame it. */
   updateShowroom(dt) {
     const g = this.game;
@@ -275,6 +292,7 @@ export class DealerSystem {
     v.z = POI.dealer.z;
     v.vx = v.vz = v.w = 0;
     v.syncBox();
+    if (!v.bike) v.setClose(g.settings.preset.closeCar > 0); // (the finest bodywork, as soon as it is there)
     v.postUpdate(Math.max(dt, 1 / 60), 0, g.world.time);
     const cam = g.engine.camera;
     const wide = cam.aspect > 1.1;
@@ -290,7 +308,7 @@ export class DealerSystem {
     const d = wide ? (L * 1.1) / (0.6 * tanH * cam.aspect) : L / (1.6 * tanH * cam.aspect);
     // Looking east across the pad from the parking side; the car sits left of the panel on
     // wide screens and above it on tall ones.
-    const a = -Math.PI / 2 - 0.32;
+    const a = this.viewFrom(v, d + 0.6, L);
     const ax = Math.sin(a);
     const az = Math.cos(a);
     const lift = wide ? 1.7 : 4.2;

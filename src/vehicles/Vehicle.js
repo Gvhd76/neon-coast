@@ -661,7 +661,7 @@ export class Vehicle {
   doorHandle(inside, out, side = 1) {
     const len = this.info.doorLen;
     // (Room for the hand itself between the wrist and the door's skin.)
-    out.set(side * (inside ? (side > 0 ? -0.12 : -0.25) : 0.03), this.info.yBase + (this.height - this.info.yBase) * 0.45, inside ? -len * 0.5 : -len + 0.14);
+    out.set(side * (inside ? (side > 0 ? -0.12 : -0.3) : 0.03), this.info.yBase + (this.height - this.info.yBase) * 0.45, inside ? -len * 0.5 : -len + 0.14);
     return out.applyMatrix4((side < 0 ? this.doorPivotR : this.doorPivot).matrixWorld);
   }
 

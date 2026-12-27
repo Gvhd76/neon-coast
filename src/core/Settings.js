@@ -22,6 +22,7 @@ export const QUALITY = {
     pedShadows: false,
     carDetailDistance: 18,
     closeCar: 0, // m: the finest bodywork
+    closeCars: 0, // ... and for how many at once
     clouds: false,
     post: false,
     msaa: 0,
@@ -54,6 +55,7 @@ export const QUALITY = {
     pedShadows: false,
     carDetailDistance: 28,
     closeCar: 11, // m: the finest bodywork
+    closeCars: 2, // ... and for how many at once
     clouds: true,
     post: true,
     msaa: 2,
@@ -85,6 +87,7 @@ export const QUALITY = {
     pedShadows: true,
     carDetailDistance: 45,
     closeCar: 16, // m: the finest bodywork
+    closeCars: 4, // ... and for how many at once
     clouds: true,
     post: true,
     msaa: 4,

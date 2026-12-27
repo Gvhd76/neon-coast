@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { MODEL_DEFS, getVehicleGeometry } from '../src/vehicles/VehicleModels.js';
+import { readFileSync } from 'node:fs';
+import { packSkin, unpackSkin } from '../src/vehicles/FineData.js';
+import { MODEL_DEFS, buildFine, getVehicleGeometry, paintSkin } from '../src/vehicles/VehicleModels.js';
 
 // The two halves of a car are each other's mirror image, light included: a crease down the middle
 // of the boot (seen from behind while driving) was the complaint.
@@ -35,15 +37,74 @@ test('the tail of every car is symmetrical, normals included', () => {
   }
 });
 
+const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+
 test('a near car stays within its share of triangles', () => {
   for (const m of Object.keys(MODEL_DEFS)) {
     const G = getVehicleGeometry(m, new THREE.Color('#ffffff'));
-    const n = (g) => g.attributes.position.count / 3;
-    // (Finely modelled cars: that much only from close by, see VehicleManager.postUpdate.)
-    const fine = !!MODEL_DEFS[m].fine;
-    assert.equal(!!G.mid, fine, m);
-    assert.ok(n(G.mid || G.body) < 12500, `${m}: body ${n(G.mid || G.body)}`);
-    if (fine) assert.ok(n(G.body) > 35000 && n(G.body) < 50000, `${m}: fine body ${n(G.body)}`);
-    assert.ok(n(G.far) < 1700, `${m}: far ${n(G.far)}`);
+    // (With the passenger's door, which is a part of it while shut.)
+    assert.ok(tris(G.body) < 14500, `${m}: body ${tris(G.body)}`);
+    assert.ok(tris(G.door) < 1500, `${m}: door ${tris(G.door)}`);
+    assert.ok(tris(G.far) < 1700, `${m}: far ${tris(G.far)}`);
   }
+});
+
+// The finely modelled bodies, as the worker makes and sends them.
+const FINE = Object.fromEntries(['kohan', 'arya', 'vanet', 'parcel'].map((m) => [m, unpackSkin(structuredClone(packSkin(buildFine(m))))]));
+
+test('every kind of car has a finely modelled body, and it survives the way from the worker', () => {
+  for (const [m, F] of Object.entries(FINE)) {
+    assert.ok(tris(F.body) > 28000 && tris(F.body) < 52000, `${m}: fine body ${tris(F.body)}`);
+    assert.ok(tris(F.door) > 2500 && tris(F.door) < 4600, `${m}: fine door ${tris(F.door)}`);
+    assert.ok(tris(F.pane) > 20, `${m}: window of the passenger's door ${tris(F.pane)}`);
+    for (const k of ['body', 'door', 'glass', 'pane', 'lights', 'brake']) {
+      const g = F[k];
+      const n = g.attributes.position.count;
+      assert.ok(g.index.array.every((i) => i < n), `${m} ${k}: corners that exist`);
+      assert.ok(g.attributes.position.array.every((x) => Math.abs(x) < 9), `${m} ${k}: no lost corners`);
+      const N = g.attributes.normal;
+      let off = 0;
+      for (let i = 0; i < n; i += 7) if (Math.abs(Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) - 1) > 0.02) off++;
+      assert.ok(off / n < 0.002, `${m} ${k}: ${off} normals of the wrong length`);
+    }
+  }
+});
+
+test('with the passenger\'s door open the body has a hole where it was, and the rest is the same', () => {
+  for (const [m, F] of Object.entries(FINE)) {
+    const set = paintSkin(F, new THREE.Color('#2f6fa8'));
+    assert.equal(set.bodyOpen.attributes.position, set.body.attributes.position, `${m}: one set of corners for both`);
+    const all = tris(set.body);
+    const open = set.bodyOpen.drawRange.count / 3;
+    assert.ok(all - open > tris(F.door) * 0.9 && all - open < tris(F.door) * 1.1, `${m}: ${all} shut, ${open} open, door ${tris(F.door)}`);
+    // What is left out lies on the passenger's side (x < 0), beside the front seats.
+    const P = set.body.attributes.position;
+    const I = set.body.index.array;
+    let far = 0;
+    for (let i = set.bodyOpen.drawRange.count; i < I.length; i++) if (P.getX(I[i]) > -0.3) far++;
+    assert.equal(far, 0, `${m}: only the door is left out`);
+  }
+});
+
+test('the passenger\'s door is the driver\'s door seen in a mirror', () => {
+  for (const [m, F] of Object.entries(FINE)) {
+    const near = (g, flip, from, to) => {
+      const set = new Set();
+      const P = g.attributes.position;
+      const I = g.index.array;
+      for (let i = from; i < to; i++) set.add(`${Math.round(P.getX(I[i]) * flip * 50)},${Math.round(P.getY(I[i]) * 50)}`);
+      return set;
+    };
+    const range = paintSkin(F, new THREE.Color('#fff')).bodyOpen.drawRange.count;
+    const ys = (s) => [...s].map((k) => +k.split(',')[1]);
+    const a = ys(near(F.body, -1, range, F.body.index.count));
+    const b = ys(near(F.door, 1, 0, F.door.index.count));
+    assert.ok(Math.abs(Math.max(...a) - Math.max(...b)) <= 1 && Math.abs(Math.min(...a) - Math.min(...b)) <= 1, m);
+  }
+});
+
+test('the builder of the fine bodies is in the build, beside the game and inside the single file', () => {
+  const b = readFileSync(new URL('../scripts/build.mjs', import.meta.url), 'utf8');
+  assert.match(b, /FineWorker\.js/);
+  assert.match(b, /id=\\?"nc-fine/);
 });

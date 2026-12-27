@@ -167,7 +167,7 @@ export function dress(look) {
       if (look.top === 'suit' || look.bottom === 'skirt') c.bottom = '#23262e';
     }
     if (scarf) {
-      c.scarf = look.hat === 'bandana' && look.hatColor ? look.hatColor : look.police ? '#14161c' : SCARVES[Math.floor(seedOf(look, 5) * SCARVES.length)];
+      c.scarf = look.hat === 'bandana' && look.hatColor ? calm(look.hatColor, 0.5, 0.5) : look.police ? '#14161c' : SCARVES[Math.floor(seedOf(look, 5) * SCARVES.length)];
       parts.push('scarf');
     }
   } else {

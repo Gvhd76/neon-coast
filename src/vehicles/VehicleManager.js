@@ -6,6 +6,7 @@ import { wantFine } from './FineCars.js';
 import { RNG } from '../core/math.js';
 
 const STEP = 1 / 60;
+const _close = [];
 /** A door that is where its springs want it. */
 const still = (d) => Math.abs(d.open - d.target) < 0.002;
 
@@ -20,6 +21,7 @@ export class VehicleManager {
     this.list = [];
     this.rng = new RNG(77);
     this.acc = 0;
+    this.nearest = Infinity; // how near (squared) a car has to be for the finest bodywork
   }
 
   spawn(model, x, z, heading, opts = {}) {
@@ -128,6 +130,7 @@ export class VehicleManager {
     const close2 = quality.closeCar ** 2; // the finest bodywork
     const soon2 = close2 * FINE.ahead ** 2; // where it is sent for
     const nightKey = night > 0.35;
+    _close.length = 0;
     this.blend();
     for (const v of this.list) {
       if (!v.active) continue;
@@ -141,7 +144,11 @@ export class VehicleManager {
         v.setDetail(near);
       }
       if (!v.bike) {
-        v.setClose(d2 < close2 * (v.close ? 1.2 : 1));
+        // (The nearest few only; one that has it keeps it until another is clearly nearer.)
+        const e2 = v.close ? d2 / 1.2 : d2;
+        const rank = v.driver === 'player' ? 0 : e2;
+        v.setClose(e2 < close2 && rank < this.nearest);
+        if (e2 < close2) _close.push(rank);
         if (d2 < soon2) wantFine(v.model);
       }
       v.setCabin?.(near && (d2 < cab2 || v.driver === 'player'));
@@ -151,6 +158,8 @@ export class VehicleManager {
       v.postUpdate(dt, night, time);
       v.settled = v.sleeping ? (v.settled || 0) + 1 : 0;
     }
+    const n = quality.closeCars;
+    this.nearest = _close.length > n ? (_close.sort((a, b) => a - b)[n - 1] + _close[n]) / 2 : Infinity;
   }
 
   /** Parked cars around the city plus the starter car. */

@@ -1,9 +1,14 @@
-MakeHuman base mesh, targets, default skeleton and weights, eye textures and photographic skin textures
-(makehumancommunity/makehuman, data/ folder)
+MakeHuman base mesh, targets, default skeleton and weights, eye textures, photographic skin textures,
+clothes, hair, eyebrows and eyelashes
+(makehumancommunity/makehuman, data/ folder; and the package makehuman-data 1.1.1)
 
 These assets are released under CC0 1.0 Universal (public domain dedication):
 https://creativecommons.org/publicdomain/zero/1.0/
 
 The MakeHuman team dedicated these files to the public domain; no attribution is required.
+The files in the package makehuman-data 1.1.1 (2016) still carry the headers of that time, which name
+the AGPL; the project has since released its bundled assets under CC0 (section C of its LICENSE.md),
+and it is under that release that they are used here.
 Neon Coast credits them anyway with thanks. The hero model in assets/hero.glb was shaped,
 retargeted, textured and dressed from them by the scripts in tools/hero.
+The people of the town in assets/people.bin were put together from them by the scripts in tools/people.

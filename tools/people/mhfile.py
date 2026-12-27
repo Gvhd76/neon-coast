@@ -2,7 +2,7 @@
 import os
 import numpy as np
 
-SYS = os.environ.get('MH_SYSTEM', '/tmp/claude-0/s/223471821753/scratchpad/mhfull/usr/share/makehuman/data')
+SYS = os.environ.get('MH_SYSTEM', '/usr/share/makehuman/data')
 
 
 class Garment:

@@ -9,7 +9,8 @@ characters, the textures, the sound effects and the radio music are all generate
 There are a few exceptions: the hero himself (since v1.7), a skinned glTF model (`assets/hero.glb`,
 about 6 MB) built by the scripts in `tools/hero` from the CC0 MakeHuman base mesh, and the Persian
 voices (since v1.21, `assets/voices.mp3`), recorded by `tools/voice`. If they cannot load, the game
-falls back to the procedural hero and to subtitles. Since v1.32 steps, doors, crashes, glass, fire and
+falls back to the procedural hero and to subtitles. The people of the town are real bodies as well since v2.6
+(`assets/people.bin`, 2 MB, built by `tools/people` from MakeHuman's CC0 data), with the modelled ones behind them. Since v1.32 steps, doors, crashes, glass, fire and
 birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesised ones behind them.
 
 **▶ Play: https://gvhd76.github.io/neon-coast/** · offline single file:
@@ -27,6 +28,9 @@ birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesise
 > **تازه‌های نسخهٔ ۲٫۵:** سوار و پیاده شدن از نو ساخته شده و گرافیک بازی جلوتر رفته: آسفالت و خاک و سنگ برجسته، خیابان خیس که ماشین و
 > خانه‌ها را نشان می‌دهد، سایهٔ نرم زیر ماشین‌ها و گوشه‌ها، غروب با آفتاب پایین، مه کوه با پرتو نور، تاری حرکت و شعلهٔ درخشان.
 > ماشین اول بازی «کهن ۱۳۵۰» آبی با بدنهٔ پرجزئیات است. عددها در `LOOK` و `STARTER` در `src/config/tuning.js` و سطح کیفیت‌ها در `src/core/Settings.js` است.
+
+> **تازه‌های نسخهٔ ۲٫۶:** مردم شهر، پلیس‌ها، راننده‌ها و شاپور پوست، صورت، مو و لباس واقعی دارند. همهٔ ماشین‌ها از نزدیک بدنهٔ پرجزئیات دارند
+> و در سمت شاگرد هم باز می‌شود: از هر طرف ماشین ایستاده باشی از همان در سوار می‌شوی. عددها در `FINE` و `PEOPLE` در `src/config/tuning.js` است.
 
 The site is rebuilt and updated automatically on every push to `main`
 (see `.github/workflows/pages.yml`).
@@ -726,6 +730,7 @@ src/
 public/                index.html, manifest, service worker template, icons, assets/hero.glb
 tools/voice/           records the Persian voices (voices.mp3 + voices.json) from the lines in the game
 tools/sounds/          cuts the recorded sound effects (sounds.mp3 + sounds.json) from their CC0 sources
+tools/people/          Python pipeline that builds people.bin (twelve bodies, faces, clothes, hair, hats)
 tools/hero/            Python pipeline that builds hero.glb (body, rig, textures, hair cards),
                        preview.mjs for quick renders of the hero
 docs/                  HERO_PIPELINE.md (the hero model, its limits, the Blender workflow)
@@ -841,6 +846,8 @@ with Chromium installed (`npm i -D playwright && npx playwright install chromium
   They are AI-generated (Stability AI's Stable Audio 3).
 - The hero model (`assets/hero.glb`) is derived from the [MakeHuman](http://www.makehumancommunity.org)
   base mesh, targets, skeleton and eye proxy, released under **CC0 1.0** (`licenses/MakeHuman-CC0.txt`).
+- The people of the town (`assets/people.bin`) are made by `tools/people` from the same project's bodies, skins,
+  clothes, hair and eyebrows (its `data` folder and the `makehuman-data` package 1.1.1), **CC0 1.0** as well.
 - [three.js](https://threejs.org): MIT License, © 2010–2026 three.js authors.
 - [Russo One](https://fonts.google.com/specimen/Russo+One) (© Jovanny Lemonad) and
   [Vazirmatn](https://github.com/rastikerdar/vazirmatn) (© The Vazirmatn Project Authors): SIL Open Font License 1.1.
