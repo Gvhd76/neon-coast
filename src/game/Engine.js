@@ -112,7 +112,7 @@ export class Engine {
       this.setScale(P.scale);
     }
     // What the automatic choice of the level goes by at the next start.
-    if (!(dt > 0) || dt > 0.25) return;
+    if (!(dt > 0) || dt > (P.long > 2 ? 2 : 0.25)) return;
     if (P.shed >= 4) this.hardT += dt;
     else if (P.rung === 0 && P.last && P.last < 1 / 57) this.easyT += dt;
     if (this.hardT > HARD) {

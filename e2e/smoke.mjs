@@ -270,7 +270,8 @@ try {
     return `slowest ${window.slowest.toFixed(1)}, now ${v?.speed.toFixed(1)}, brake ${v?.brake}, throttle ${v?.throttle}`;
   });
   await tapEl('.tb-exit');
-  const out = await waitFor(() => __game.player.state === 'foot', 6000, 'foot');
+  // (Up to 2.6 s of the game when the car still rolls: many seconds of the software renderer's.)
+  const out = await waitFor(() => __game.player.state === 'foot', 15000, 'foot');
   check('exit button leaves the car', out, `${roll}, ${await game(() => __game.player.state)}`);
 
   // ---- HUD buttons: pause, settings, map
@@ -1220,7 +1221,7 @@ try {
       a.load({ station: id });
       // Two pieces of music get ready in the background, one right after the other, and are not silent.
       let ok = false;
-      for (let i = 0; a.radio && i < 100 && !ok; i++) {
+      for (let i = 0; a.radio && i < 250 && !ok; i++) {
         a.radio.update(true, 0.1);
         const [p, q] = a.radio.queue;
         ok = !!q && Math.abs(q.at - p.end + 2.7) < 0.02 && /* (the echo rings on for 2.7 s) */ q.src.buffer.getChannelData(0).some((v) => Math.abs(v) > 0.02);
@@ -1534,9 +1535,23 @@ try {
   check('shooting range: nothing done there is kept', range.before === range.after && range.kept && !range.wanted && !range.on && range.saving && !range.view, JSON.stringify([range.before, range.after, range.kept, range.wanted, range.saving]));
   check('old saves: the M4 is now the rifle, with its ammunition', range.old === 'rifle,55,30,20', range.old);
 
-  // Software rendering runs at ~20 FPS, so adaptive resolution should have stepped down.
-  const dyn = await game(() => ({ scale: __game.engine.dynScale, pr: __game.engine.renderer.getPixelRatio() }));
-  check('adaptive resolution reacts to a low frame rate', dyn.scale < 1, `scale ${dyn.scale}, pixel ratio ${dyn.pr.toFixed(2)}`);
+  // Software rendering is slow, so the guard has to give things up: the finest effects first, then
+  // some of the resolution. (Seen from a fresh start: when nothing helps it takes all of it back.)
+  await game(() => {
+    const e = __game.engine;
+    e.resetPace();
+    window.paced = { scale: 1, shed: 0 };
+    const was = e.adapt;
+    e.adapt = function (dt) {
+      was.call(e, dt);
+      paced.scale = Math.min(paced.scale, e.dynScale);
+      paced.shed = Math.max(paced.shed, e.settings.shed);
+      if (paced.scale < 1) e.adapt = was;
+    };
+  });
+  await waitFor(() => paced.scale < 1, 45000, 'a lower resolution');
+  const dyn = await game(() => paced);
+  check('adaptive resolution reacts to a low frame rate', dyn.scale < 1 && dyn.shed > 0, JSON.stringify(dyn));
 
   // (After the check above: choosing a level starts again from full resolution.)
   // ---- effects of shooting: made of what is there, from pools of a fixed size

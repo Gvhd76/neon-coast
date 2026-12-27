@@ -92,6 +92,7 @@ export class Radio {
     this.tone.connect(audio.musicBus);
     this.stationIndex = 0;
     this.job = null; // the piece in the making
+    this.wroteAt = 0;
     this.queue = []; // pieces on the air: { src, at, end, title }
     this.ends = 0; // until when there is music
     this.gen = 0; // counts up when everything made so far is void
@@ -268,12 +269,12 @@ export class Radio {
     else if (this.ends - now < RADIO_AHEAD) this.begin();
   }
 
-  /** Starts on the next piece: two bars, or one to be on the air quickly. */
+  /** Starts on the next piece: two bars, or one to be on the air quickly (two of a fast tune: one is over before the next is ready on a slow phone). */
   begin() {
     const S = this.station;
     const sx = 60 / (S.bpm * (S.modes ? this.speed : 1)) / 4;
     const bar = S.steps || 16;
-    const n = Math.min(this.queue.length > 1 ? bar * 2 : bar, this.bars * bar - this.step); // (short ones first: soon ready)
+    const n = Math.min(this.queue.length > 1 || bar * sx < 2 ? bar * 2 : bar, this.bars * bar - this.step); // (short ones first: soon ready)
     const len = n * sx + RADIO_TAIL;
     const o = this.audio.offline(len);
     if (!o) return;
@@ -295,14 +296,17 @@ export class Radio {
     this.job = { ...o, n, sx, i: 0, len: n * sx, title: this.songTitle, station: S.name, swing: S.swing * sx, busy: false };
   }
 
-  /** Writes a few more notes of the piece, so that no single frame has to pay for it. */
   /** Writes some notes of the piece: one a frame, more when little is ready or frames are few. */
   write(dt = 1 / 60) {
     const j = this.job;
     if (j.busy) return;
     this.synth = j.synth;
-    const short = this.ends - this.ctx.currentTime < 2.5;
-    for (let k = Math.max(short ? 4 : 1, Math.min(8, Math.round(dt * 60))); k > 0 && j.i < j.n; k--, j.i++, this.step++) this.playStep(this.step, j.i * j.sx + (j.i % 2 ? j.swing : 0), j.sx);
+    const now = this.ctx.currentTime;
+    const short = this.ends - now < 2.5;
+    // (By the clock of the sound: the game's own never counts more than a twentieth of a second.)
+    const gone = Math.max(dt, Math.min(0.4, now - this.wroteAt));
+    this.wroteAt = now;
+    for (let k = Math.max(short ? 4 : 1, Math.min(24, Math.round(gone * 60))); k > 0 && j.i < j.n; k--, j.i++, this.step++) this.playStep(this.step, j.i * j.sx + (j.i % 2 ? j.swing : 0), j.sx);
     this.synth = null;
     if (j.i < j.n) return;
     if (this.step >= this.bars * (this.station.steps || 16)) this.newSong();

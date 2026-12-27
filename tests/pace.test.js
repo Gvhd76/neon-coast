@@ -88,3 +88,13 @@ test('a low level learned before v1.36 is forgotten once, a chosen one is not', 
     else delete globalThis.navigator;
   }
 });
+
+test('a picture that takes over a quarter of a second is given up on too, a pause is not', () => {
+  const p = new Pace(5);
+  let t = 0;
+  for (; t < 60 && p.scale === 1; t += 0.4) p.feed(0.4);
+  assert.ok(p.scale < 1 && p.shed > 0, `after ${t.toFixed(0)} s: ${p.scale}, ${p.shed}`);
+  const q = new Pace(5);
+  for (let i = 0; i < 4000; i++) q.feed(i % 60 === 0 ? 0.9 : 1 / 60);
+  assert.equal(q.rung, 0, 'now and then the tab was away');
+});

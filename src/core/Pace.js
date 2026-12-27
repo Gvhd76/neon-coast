@@ -53,6 +53,7 @@ export class Pace {
     this.useless = 0; // how often giving up was no use
     this.probe = 0; // the frame time on the last rung, while its resolution is tried in full
     this.last = 0; // the frame time of the last window
+    this.long = 0; // very long frames in a row
   }
 
   get scale() {
@@ -65,7 +66,9 @@ export class Pace {
 
   /** One frame took dt seconds. Returns true when `scale` or `shed` has changed. */
   feed(dt) {
-    if (!(dt > 0) || dt > 0.25) return false; // tab switches are not frame rate
+    // A long frame is the tab having been away, or a hitch. Several in a row are a picture far too heavy.
+    this.long = dt > 0.25 ? this.long + 1 : 0;
+    if (!(dt > 0) || dt > 2 || (this.long && this.long < 3)) return false;
     this.sinceUp += dt;
     if (this.rest > 0) this.rest -= dt;
     if (this.skip > 0) {
