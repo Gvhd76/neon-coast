@@ -6,7 +6,7 @@ import { bead, classicParts, lever, line, pod, roundLamp } from './Classic.js';
 import { mouths, shapedHead, shapedTail } from './Faces.js';
 import { fineParts } from './FineParts.js';
 import { lettering, planOf, sideWindows } from './RealCar.js';
-import { packed, packedNames, packFar, packSkin1, packWheels, roofOf, sideOf } from './CarAssets.js';
+import { packed, packedNames, packFar, packSkin1, packWheels, roofOf, topOf, sideOf } from './CarAssets.js';
 import { CHROME, DEFS, PLASTIC, TRIM } from './CarDefs.js';
 import { LENS_SURF, carDetails, headLamp, loadBed, postLamps, tailLamp } from './CarDetails.js';
 
@@ -1065,7 +1065,14 @@ function buildModel(model, lod, D = DEFS[model]) {
       const Y = roofOf(packed(model));
       const out = (z, y) => (X(z, y) ?? S.halfW - 0.02) - 0.012;
       const [zRR, zFR] = packed(model).info.roof;
-      L = planCabin(model, D, S, { ...C, zFR, zRR }, seat, fit.k, wheelAt, pan, (x, z) => (Y(z, x) ?? C.roofY - 0.02) - 0.06);
+      L = planCabin(model, D, S, { ...C, zFR, zRR }, seat, fit.k, wheelAt, { ...pan, y0: 0.215 }, (x, z) => (Y(z, x) ?? C.roofY - 0.02) - 0.06);
+      L.side = (z, y) => X(z, y) ?? S.halfW - 0.1;
+      const top = topOf(packed(model));
+      L.capY = (x, z, y) => Math.min(y, (top(z, Math.abs(x)) ?? 9) - 0.018);
+      L.cowl = packed(model).info.cowl;
+      const w0 = L.wall;
+      const near = new Map();
+      L.wall = (z) => near.get(z) ?? (near.set(z, Math.min(w0(z), L.side(z, L.belt(z) - 0.02) - 0.075, L.side(z, L.belt(z) - 0.25) - 0.075)), near.get(z));
       room = { room: new Geo(), card: new Geo() };
       buildRoom(room.room, L, doorTop, out, room.card);
       room.card.shade = (p) => 0.62 + 0.38 * Math.min(1, Math.max(0, (p[1] - dy0) / (dy1 - dy0)));

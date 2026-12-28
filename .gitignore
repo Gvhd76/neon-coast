@@ -9,3 +9,5 @@ __pycache__/
 tools/hero/out/
 dist-test/
 tools/people/out/
+*.blend1
+tools/cars/out/

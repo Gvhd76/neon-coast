@@ -396,7 +396,8 @@ export function buildRoom(out, L, doorTop, outerX, sill) {
   // Firewall and the roof of the footwell; the wall behind the back seat.
   plane([-hw, under, zF], [hw, under, zF], [hw, belt(zF) - 0.08, zF - 0.06], [-hw, belt(zF) - 0.08, zF - 0.06], dark, [0, 0, -1], { both: true });
   const lid = Math.min(belt(zF), belt(zH1)) - 0.03;
-  sheet(out, [[[-wall(zH1), belt(zH1), zH1], [wall(zH1), belt(zH1), zH1]], [[-wall(zB), lid, Math.max(zB, zH1)], [wall(zB), lid, Math.max(zB, zH1)]], [[-hw, lid - 0.02, zF], [hw, lid - 0.02, zF]]], () => dark, { look: [0, -1, -0.3], flat: true });
+  const edge = L.capY ? L.capY(wall(zH1), zH1, belt(zH1)) : belt(zH1);
+  sheet(out, [[[-wall(zH1), edge, zH1], [wall(zH1), edge, zH1]], [[-wall(zB), lid, Math.max(zB, zH1)], [wall(zB), lid, Math.max(zB, zH1)]], [[-hw, lid - 0.02, zF], [hw, lid - 0.02, zF]]], () => dark, { look: [0, -1, -0.3], flat: true });
   plane([-hw, floor, zA], [hw, floor, zA], [hw, ledge, zA], [-hw, ledge, zA], carpet, [0, 0, 1]);
   const mid = Math.min(belt(zA) - 0.06, L.D.wheelR * 2 + 0.05);
   plane([-wall(zA), ledge, zA], [wall(zA), ledge, zA], [wall(zA), mid, zA], [-wall(zA), mid, zA], carpet, [0, 0, 1]);
@@ -410,7 +411,7 @@ export function buildRoom(out, L, doorTop, outerX, sill) {
   const rows = [0, 0.45, 0.8, 1];
   const side = (s, z0, z1, y0, y1, to = out) => {
     if (z1 - z0 < 0.004) return;
-    sheet(to, range(z0, z1, 0.22).map((z) => rows.map((t) => [s * wall(z), y0(z) + (y1(z) - y0(z)) * t, z])), () => card, { look: [-s, 0, 0] });
+    sheet(to, range(z0, z1, 0.22).map((z) => rows.map((t) => [s * wall(z), y0(z) + ((L.capY ? L.capY(wall(z), z, y1(z)) : y1(z)) - y0(z)) * t, z])), () => card, { look: [-s, 0, 0] });
   };
   const low = () => ledge;
   const high = (z) => belt(z) + 0.022;
@@ -495,7 +496,8 @@ export function buildFurniture(out, L) {
     // Belt: from the pillar down to the seat, the buckle by the console.
     const bz0 = L.D.door[0] + 0.05;
     const by1 = Math.min(belt(bz0) + 0.36, roofAt(s * (wall(bz0) - 0.1), bz0) - 0.05);
-    const wx = wall(bz0) - 0.03 - (by1 - belt(bz0)) * 0.12 * (1 + (L.D.cabinTaper || 0.1) * 3);
+    const wx0 = wall(bz0) - 0.03 - (by1 - belt(bz0)) * 0.12 * (1 + (L.D.cabinTaper || 0.1) * 3);
+    const wx = L.side ? Math.min(wx0, L.side(bz0, by1) - 0.075) : wx0; // (inside the pillar of a modelled body)
     P.box([s * wx, by1, bz0], [0.02, 0.05, 0.04], black);
     const lo = [s * (wall(bz0) - 0.035), ledge + 0.12, bz0 - 0.02];
     const mid = [s * (wx - 0.012), by1, bz0];
@@ -539,7 +541,7 @@ export function buildFurniture(out, L) {
   const grid = xs.map((x) => {
     const h = 0.05 * hood(x);
     const fit = (z) => clamp(x, -wall(z) + 0.004, wall(z) - 0.004);
-    return [
+    const rows = [
       [zH1 + 0.07, L.S.topAt(Math.min(zH1 + 0.07, L.cab.zFB), fit(zH1 + 0.07)) + 0.009],
       [zH1 - 0.02, Math.max(deck + L.S.crown, top - 0.02) + h * 0.3],
       [lip + 0.13, top + h * 0.9],
@@ -552,7 +554,10 @@ export function buildFurniture(out, L) {
       [lip + 0.004, dashLow + 0.02],
       [lip + 0.03, dashLow],
       [lip + 0.2, dashLow + 0.015],
-    ].map(([z, y]) => [fit(z), y, z]);
+    ];
+    // (Up to the foot of the windscreen of a modelled body.)
+    if (L.cowl) rows[0] = [L.cowl - 0.05 * (x / 0.72) ** 2, 9];
+    return rows.map(([z, y]) => [fit(z), L.capY ? L.capY(fit(z), z, y) : y, z]);
   });
   sheet(out, grid, (i, k) => [k === 6 ? face : k > 7 ? lower : dash, SURF.soft], { look: [0, 0.5, -1] });
   // Trim line under the instruments panel, a grab edge on the passenger's side.

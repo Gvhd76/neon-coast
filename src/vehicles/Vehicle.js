@@ -609,7 +609,10 @@ export class Vehicle {
   syncSignals(dt, time, lit) {
     const [reverse, left, right, glare] = this.signals;
     const alive = !!this.driver && !this.wrecked && this.near;
-    reverse.visible = alive && this.forward < -0.3 && this.brake > 0;
+    // (In reverse from the moment it backs under its own power until it stops, or the other pedal is pressed.)
+    if (this.forward > -0.15 || this.throttle > 0) this.backing = false;
+    else if (this.forward < -0.3 && this.brake > 0) this.backing = true;
+    reverse.visible = alive && !!this.backing;
     glare.visible = lit && this.near;
     // One signals while turning in at a corner, and a moment longer.
     const v = Math.abs(this.forward);

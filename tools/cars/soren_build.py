@@ -16,7 +16,7 @@ WHEELS = dict(front=(1.331, 0.292), rear=(-1.340, 0.292), r=0.303, x=0.735, w=0.
 
 
 # What the game needs to know (metres; doors: from z, to z, from y, to y).
-INFO = dict(L=4.527, W=1.72, H=1.456, front=2.262, rear=-2.264, hinge=[.835, .922], door=[-.194, .922, .31, .955])
+INFO = dict(cowl=1.02, L=4.527, W=1.72, H=1.456, front=2.262, rear=-2.264, hinge=[.835, .922], door=[-.194, .922, .31, .955])
 
 
 def wheel(lod):
@@ -69,7 +69,12 @@ def crease(ch, line, h, w, fade=(0.1, 0.1), step=0):
         c = np.array(line)
         below = np.where(Y < np.interp(X, *(c[np.argsort(c[:, 0])].T)), 1, 0)
         f = np.where(below, np.exp(-d / step), f)
-    ch.push(h * f * k)
+    f = f * k
+    for _ in range(3):  # (no sharper than the grid can carry)
+        g = np.pad(f, 1, mode='edge')
+        g = (g[:-2] + 2 * g[1:-1] + g[2:]) / 4
+        f = (g[:, :-2] + 2 * g[:, 1:-1] + g[:, 2:]) / 4
+    ch.push(h * f)
     ch.creases = getattr(ch, 'creases', [])
     for o in (-1.7 * w, -.8 * w, 0, .8 * w, 1.7 * w):
         g = L.parallel_offset(abs(o), 'left' if o > 0 else 'right') if o else L
@@ -98,13 +103,13 @@ def build(lod):
         d, _ = distance(side, line)
         side.push(0.0085 * np.exp(-((d - 0.016) / 0.03) ** 2))
     # The bumpers' creases: a small step along the line, dying out towards the wheel.
-    crease(side, ph.on(side, 'a', [(1318, 492), (1450, 503), (1560, 506), (1640, 506)], step=20), 0.0045, 0.010, (0.2, 0.1), step=0.05)
-    crease(side, smooth([side.back(max(x, .0012), y) for x, y in smooth([(0, .645), (.33, .642), (.5, .63)], 0.03)] + ph.on(side, 'b', [(640, 551), (768, 540)], step=60), 0.02), 0.007, 0.012, (0, 0.25), step=0.06)
-    crease(side, [side.back(max(x, .0012), y) for x, y in smooth([(0, .50), (.33, .497), (.55, .485), (.66, .47)], 0.03)], -0.005, 0.010, (0, 0.15))
+    crease(side, ph.on(side, 'a', [(1318, 492), (1450, 503), (1560, 506), (1640, 506)], step=20), 0.0045, 0.016, (0.2, 0.1), step=0.05)
+    crease(side, smooth([side.back(max(x, .0012), y) for x, y in smooth([(0, .645), (.33, .642), (.5, .63)], 0.03)] + ph.on(side, 'b', [(640, 551), (768, 540)], step=60), 0.02), 0.007, 0.018, (0, 0.25), step=0.06)
+    crease(side, [side.back(max(x, .0012), y) for x, y in smooth([(0, .50), (.33, .497), (.55, .485), (.66, .47)], 0.03)], -0.005, 0.020, (0, 0.15))
     # Lines for the triangles to follow where the boot lid's back turns over into its top.
-    if lod == 1:
-        for y in (.925, .945, .965, .98):
-            side.creases.append([p for x in np.arange(.03, .62, .085) for p in [side.back(x, y)] * 2])
+    if lod < 2:
+        for k, y in enumerate((.925, .945, .965, .98) if lod else np.arange(.905, .99, .014)):
+            side.creases.append([p for x in np.arange(.03 + .02 * (k % 2 if lod == 0 else 0), .62, (.045, .085)[lod]) for p in [side.back(x, y)] * (1 + lod)])
     # Bonnet: a soft raised middle, its edges running from the pillars to the grille.
     x = hood.P[..., 0]
     z = hood.P[..., 2]
@@ -240,6 +245,8 @@ def build(lod):
     for g in (screen, back):
         if lod < 2:
             car.skin('body', side, g.difference(seams(side, g).buffer(-0.022)), BLACK, K['gloss'], lift=-0.0025, depth=0.01)
+            # (Its back, seen from the seats.)
+            panel(m['body'], side, g.buffer(.012).intersection(W).difference(seams(side, g).buffer(-0.022)), Quality(.2, .06, .2, .002), BLACK, 0, lift=-0.0075, lip=False, back=True)
         panel(m['glass'] if lod < 2 else m['body'], side, shrink(side, g, 0.018) if lod < 2 else g, Quality(.16, .08, .12, .002) if lod == 0 else q, GLASS, 5 if lod < 2 else 2, lift=-0.0035 if lod < 2 else 0, lip=False)
     # ---- doors
     door(car, side, 'door', front_door, dlo, 'front', ph)
@@ -254,7 +261,14 @@ def build(lod):
         coarse = Quality(.4, .12, .4, .006)
         panel(m['body'], side, dark, coarse, hexa('#08090a'), 0, lift=-0.0145 if lod == 0 else -0.03, lip=False)
         roof = W.intersection(cab).difference(unary_union([doors, screen.buffer(.004), back.buffer(.004)]))
-        panel(m['body'], side, roof, coarse, hexa('#6f6b64'), K['soft'], lift=-0.03, lip=False, back=True)
+        # (Close under the skin at the feet of the front pillars, where there is little room for it.)
+        for lift, foot in ((-0.03, False), (-0.011, True)):
+            inside = Mesh()
+            panel(inside, side, roof, Quality(.12, .04, .15, .002) if foot else Quality(.25, .06, .25, .003), hexa('#6f6b64'), K['soft'], lift=lift, lip=False, back=True)
+            P, N, C, S, T = inside.arrays()
+            y, z = P[T][..., 1], P[T][..., 2]
+            T = T[((y < 1.24) & (z > .45)).all(1) if foot else ~((y < 1.13) & (z > .45)).any(1)]
+            m['body'].add(P, N, T, C, S)
         for ch in (hood, boot):
             panel(m['body'], ch, ch.whole(), coarse, hexa('#08090a'), 0, lift=-0.0145 if lod == 0 else -0.03, lip=False)
     marker(car, side, ph)
@@ -433,7 +447,13 @@ def door(car, ch, part, region, dlo, which, ph):
         inside = region.buffer(-0.006)
         glassy = unary_union(panes).buffer(-.004)
         trim = lambda V, P: np.where(P[:, 1:2] > .93, hexa('#26282a'), paint(.6))
-        panel(m[part], ch, inside.difference(glassy), co, lambda V, P: np.where(P[:, 1:2] > .93, hexa('#57534e'), np.where(P[:, 1:2] > .62, hexa('#4a4845'), hexa('#2b2a2a'))), K['soft'], lift=-0.058, lip=False, back=True)
+        card = Mesh()
+        panel(card, ch, inside.difference(glassy), co, lambda V, P: np.where(P[:, 1:2] > .93, hexa('#57534e'), np.where(P[:, 1:2] > .62, hexa('#4a4845'), hexa('#2b2a2a'))), K['soft'], lift=-0.058, lip=False, back=True)
+        P, N, C, S, T = card.arrays()
+        if which == 'front':  # (no room for it in the corner by the mirror: there the black sheet has a back of its own)
+            T = T[~((P[T][..., 1] > .92) & (P[T][..., 2] > .62)).any(1)]
+            panel(m[part], ch, win.intersection(sail), co, BLACK, 0, lift=-0.012, lip=False, back=True)
+        m[part].add(P, N, T, C, S)
         lips(m[part], ch, ring(tidy(inside, co)), 1, -0.008, .05, trim, lambda P: np.where(P[:, 1] > .93, 7, 1), 1)
         for w in polys(glassy):
             lips(m[part], ch, ring(tidy(w, co)), -1, -0.006, .052, BLACK, 0, 1)
@@ -467,6 +487,7 @@ def marker(car, ch, ph):
 def mirror(car, ch):
     m = car.m['body'] if car.lod == 2 else car.m['door']
     k = [dict(n=12, m=9), dict(n=5, m=4), dict(n=3, m=2)][car.lod]
+    first = len(m.pos)
     c = np.array([.862, 1.02, .625])
     t = .20
     out = np.array([np.cos(t), .02, np.sin(t) * -1.0])
@@ -486,6 +507,8 @@ def mirror(car, ch):
         # Foot, on the black triangle at the corner of the window.
         superblob(m, (.772, .957, .70), [(.93, .22, -.3), (-.2, .97, 0), (.3, 0, .95)], (.055, .022, .045), BLACK, 0, e=.7, n=6 if car.lod == 0 else 2, m=4 if car.lod == 0 else 1)
         superblob(car.m['blink'], c + out * .077 + fwd * .045 + up * .005, [fwd, up, out], (.028, .009, .024), hexa('#ff8a1a'), 0, n=3, m=2, e=.6)
+        P = np.concatenate(m.pos[first:])
+        INFO['mirror'] = [[round(float(a) - .002, 3), round(float(b) + .002, 3)] for a, b in zip(P.min(0), P.max(0))]
 
 
 def badge(car, p, sgn, h):
@@ -530,8 +553,9 @@ def under(car, arches, ch):
     n = 14 if car.lod == 0 else 8 if car.lod == 1 else 5
     for k, r in arches.items():
         z0, y0 = WHEELS[k]
-        a = np.linspace(-.24, np.pi + .24, n)
         R = max(np.hypot(p[0] - z0, p[1] - y0) for p in r if p[1] > y0) + .003
+        a0 = max(np.arcsin((.238 - y0) / R), -.24)  # (down to the sill, not below it)
+        a = np.linspace(a0, np.pi - a0, n)
         for x0, x1 in ((.80, .50),):
             V, N = [], []
             for t in a:

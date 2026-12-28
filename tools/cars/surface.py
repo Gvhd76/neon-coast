@@ -246,27 +246,22 @@ def interior(chart, poly, big, small, bend, lines=True):
     """Points inside: close together where the surface turns, far apart where it is flat."""
     x0, y0, x1, y1 = poly.bounds
     P = prepared.prep(poly.buffer(-small * 0.35))
-    out = set()
+    # One set of rows and one of columns for the whole panel, so that reflections run on unbroken.
+    n = 48
+    S, T = np.linspace(x0, x1, n), np.linspace(y0, y1, n)
+    G = np.stack(np.meshgrid(S, T, indexing='ij'), -1).reshape(-1, 2)
+    N = chart.normal(G).reshape(n, n, 3)
+    I = np.array([P.contains(Point(p)) for p in G]).reshape(n, n)
 
-    def cell(a, b, w, h):
-        S = np.array([[a, b], [a + w, b], [a, b + h], [a + w, b + h], [a + w / 2, b + h / 2]])
-        N = chart.normal(S)
-        eu = max(np.arccos(np.clip(N[0] @ N[1], -1, 1)), np.arccos(np.clip(N[2] @ N[3], -1, 1)))
-        ev = max(np.arccos(np.clip(N[0] @ N[2], -1, 1)), np.arccos(np.clip(N[1] @ N[3], -1, 1)))
-        su, sv = eu > bend and w > small, ev > bend and h > small
-        if su or sv:
-            for i in range(2 if su else 1):
-                for j in range(2 if sv else 1):
-                    cell(a + i * w / (2 if su else 1), b + j * h / (2 if sv else 1), w / (2 if su else 1), h / (2 if sv else 1))
-            return
-        for q in S[:4]:
-            out.add((round(q[0], 5), round(q[1], 5)))
+    def lines_at(N, I, X):
+        turn = np.arccos(np.clip((N[1:] * N[:-1]).sum(-1), -1, 1)) * (I[1:] & I[:-1])
+        some = [np.percentile(r[r > 0], 85) if (r > 0).any() else 0.0 for r in turn]
+        d = np.diff(X)
+        w = np.r_[0, np.cumsum(np.clip(np.array(some) / bend, d / big, d / (small * 0.6)))]
+        k = max(1, int(np.ceil(w[-1])))
+        return np.interp(np.arange(k + 1) * w[-1] / k, w, X)
 
-    nu, nv = max(1, int(np.ceil((x1 - x0) / big))), max(1, int(np.ceil((y1 - y0) / big)))
-    w, h = (x1 - x0) / nu, (y1 - y0) / nv
-    for i in range(nu):
-        for j in range(nv):
-            cell(x0 + i * w, y0 + j * h, w, h)
+    out = [(a, b) for a in lines_at(N, I, S) for b in lines_at(N.transpose(1, 0, 2), I.T, T)]
     if lines and small < 0.1:  # along creases the triangles follow the crease
         G = [np.array(l[:: 1 if small < 0.035 else 2]) for l in getattr(chart, 'creases', [])]
         if G:
@@ -292,9 +287,37 @@ def fill(poly, inner):
     return vs, np.array(T, int).reshape(-1, 3)
 
 
+def filled(chart, poly, q):
+    """A region filled so that light runs over it as over the surface itself: wherever the normal half-way along
+    an edge is not the one between its ends, there is another point."""
+    inner = interior(chart, poly, q.big, q.small, q.bend)
+    V, T = fill(poly, inner)
+    for _ in range(4 if q.shine else 0):
+        if not len(T):
+            break
+        E = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), axis=1)
+        E, k = np.unique(E, axis=0, return_counts=True)
+        E = E[k == 2]
+        A, B = V[E[:, 0]], V[E[:, 1]]
+        M = (A + B) / 2
+        N = norm(chart.normal(A) + chart.normal(B))
+        off = np.arccos(np.clip((N * chart.normal(M)).sum(1), -1, 1))
+        l = np.linalg.norm(A - B, axis=1)
+        bad = np.nonzero((off > q.shine) & (l > 0.016))[0]
+        if not len(bad):
+            break
+        new = []
+        for i in bad[np.argsort(-off[bad])]:  # the worst first, and none beside another
+            if not new or np.hypot(*(np.array(new) - M[i]).T).min() > max(0.008, l[i] * 0.4):
+                new.append(M[i])
+        inner = inner + [tuple(p) for p in new]
+        V, T = fill(poly, inner)
+    return V, T
+
+
 class Quality:
-    def __init__(self, big, small, bend, tol, lips=2, gap=0.0022):
-        self.big, self.small, self.bend, self.tol, self.lips, self.gap = big, small, bend, tol, lips, gap
+    def __init__(self, big, small, bend, tol, lips=2, gap=0.0022, shine=0):
+        self.big, self.small, self.bend, self.tol, self.lips, self.gap, self.shine = big, small, bend, tol, lips, gap, shine
 
 
 def resample(ring, tol, most):
@@ -332,6 +355,9 @@ def follow(chart, c, q):
         off = np.linalg.norm(M - (A + B) / 2, axis=1)
         turn = np.arccos(np.clip(np.einsum('ij,ij->i', chart.normal(a), chart.normal(b)), -1, 1))
         cut = ((off > q.tol) | (turn > q.bend * 1.6)) & (l > q.small * 0.8)
+        if q.shine:
+            mid = np.arccos(np.clip((norm(chart.normal(a) + chart.normal(b)) * chart.normal(m)).sum(1), -1, 1))
+            cut |= (mid > q.shine) & (l > 0.02)
         if not cut.any():
             break
         out = []
@@ -358,7 +384,7 @@ def panel(out, chart, region, q, color, surf=1, lift=0.0, depth=0.012, lip=True,
     for p in polys(region):
         p = tidy(p, q, chart)
         for p in polys(p):
-            V, T = fill(p, interior(chart, p, q.big, q.small, q.bend))
+            V, T = filled(chart, p, q)
             if not len(T):
                 continue
             N = chart.normal(V)

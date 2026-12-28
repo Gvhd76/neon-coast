@@ -144,12 +144,14 @@ export function packed(model) {
 function sound(car, axis, parts, keep) {
   const o = axis ? 0 : 1; // the other coordinate, besides z
   const tris = [];
+  const m = car.info.mirror; // (the door mirrors do not count: x, y, z from … to)
   for (const k of parts) {
     const g = PACK.parts.get(`${car.name}/1/${k}`);
     const p = g.attributes.position.array;
     const I = g.index.array;
     for (let i = 0; i < I.length; i += 3) {
       const t = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3];
+      if (m && t.every((v) => m.every(([a, b], j) => p[v + j] > a && p[v + j] < b))) continue;
       if (t.every((v) => p[v + axis] > keep)) tris.push(t.flatMap((v) => [p[v + axis], p[v + o], p[v + 2]]));
     }
   }
@@ -169,8 +171,10 @@ function sound(car, axis, parts, keep) {
 }
 
 /** How far out its side stands at (z, y), and how high its roof is over (z, x). */
-export const sideOf = (car) => sound(car, 0, ['door', 'body'], 0.4);
-export const roofOf = (car) => sound(car, 1, ['body', 'door'], 1.2);
+export const sideOf = (car) => sound(car, 0, ['door', 'body', 'pane', 'glass'], 0.4);
+export const roofOf = (car) => sound(car, 1, ['body', 'door', 'glass'], 1.05);
+/** The same, bonnet and window sills too. */
+export const topOf = (car) => sound(car, 1, ['body', 'door', 'glass', 'pane'], 0.75);
 
 const SHARED = ['lights', 'brake', 'reverse', 'blink', 'glare'];
 

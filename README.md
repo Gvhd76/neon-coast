@@ -11,7 +11,9 @@ about 6 MB) built by the scripts in `tools/hero` from the CC0 MakeHuman base mes
 voices (since v1.21, `assets/voices.mp3`), recorded by `tools/voice`. If they cannot load, the game
 falls back to the procedural hero and to subtitles. The people of the town are real bodies as well since v2.6
 (`assets/people.bin`, 2 MB, built by `tools/people` from MakeHuman's CC0 data), with the modelled ones behind them. Since v1.32 steps, doors, crashes, glass, fire and
-birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesised ones behind them.
+birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesised ones behind them. Since v2.9 the cars are being
+modelled one by one after photographs of the real ones (`assets/cars/*.glb`, built by `tools/cars` with Blender's Python; see
+[VEHICLE_PROGRESS.md](VEHICLE_PROGRESS.md)), with the bodies built in code behind them.
 
 **▶ Play: https://gvhd76.github.io/neon-coast/** · offline single file:
 [neon-coast-offline.html](https://gvhd76.github.io/neon-coast/neon-coast-offline.html)
@@ -39,6 +41,9 @@ birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesise
 > **تازه‌های نسخهٔ ۲٫۸:** هر ۱۸ ماشین از روی ماشین واقعی خودش و با طول، عرض و ارتفاع واقعی از نو ساخته شده و اسم اصلی‌اش را دارد:
 > پیکان، پژو ۴۰۵، ۲۰۶ و ۲۰۷، سمند سورن، پراید ۱۳۱ و هاچ‌بک، نیسان آبی، رنو ۵، پاترول، هایلوکس، اسپرینتر، هیوندای کوپه، موستانگ ۱۹۶۹،
 > پورشه ۹۱۱، تاکسی پیکان و سمند و سمند پلیس. شکل هر ماشین در `src/vehicles/CarDefs.js` و اسم‌ها در `src/config/names.js` است.
+>
+> **تازه‌های نسخهٔ ۲٫۹:** سمند سورن از روی عکس‌های ماشین واقعی مدل‌سازی شده: بدنه، درزها، چراغ‌ها، رینگ و شیشه‌های خودش. چراغ ترمز، دنده‌عقب و
+> راهنمای چپ و راست جدا روشن می‌شوند. ماشین‌های دیگر به نوبت می‌آیند؛ وضعیتشان در [VEHICLE_PROGRESS.md](VEHICLE_PROGRESS.md) است.
 
 The site is rebuilt and updated automatically on every push to `main`
 (see `.github/workflows/pages.yml`).
