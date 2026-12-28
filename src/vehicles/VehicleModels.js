@@ -6,7 +6,7 @@ import { bead, classicParts, lever, line, pod, roundLamp } from './Classic.js';
 import { mouths, shapedHead, shapedTail } from './Faces.js';
 import { fineParts } from './FineParts.js';
 import { lettering, planOf, sideWindows } from './RealCar.js';
-import { packed, packedNames, packFar, packSkin1, packWheels, roofOf, topOf, sideOf } from './CarAssets.js';
+import { packBar, packed, packedNames, packFar, packSkin1, packWheels, roofOf, topOf, sideOf } from './CarAssets.js';
 import { CHROME, DEFS, PLASTIC, TRIM } from './CarDefs.js';
 import { LENS_SURF, carDetails, headLamp, loadBed, postLamps, tailLamp } from './CarDetails.js';
 
@@ -2278,7 +2278,9 @@ function template(model) {
   const [dz0, dz1] = D.door;
   let lightbarRed = null;
   let lightbarBlue = null;
-  if (hasEx(D, 'police')) {
+  const car = packed(model);
+  if (car) [lightbarRed, lightbarBlue] = packBar(car) || [];
+  else if (hasEx(D, 'police')) {
     const r = new Geo();
     const b = new Geo();
     r.box([0.35, roofY + 0.13, -0.3], [0.55, 0.13, 0.28], col('#ff1a2a'));
@@ -2286,7 +2288,6 @@ function template(model) {
     lightbarRed = finalize(r);
     lightbarBlue = finalize(b);
   }
-  const car = packed(model);
   const room = car ? { room: finalize(nearM.room.room), card: finalize(nearM.room.card) } : null;
   const skin = car ? packSkin1(car, room) : skinOf(nearM, dz1);
   const far = car ? packFar(car) : mergeFlat([finalize(farM.body), finalize(farM.lights)]);

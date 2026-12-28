@@ -376,21 +376,44 @@ def tidy(p, q, chart=None):
     return Polygon(e, h).buffer(0)
 
 
-def panel(out, chart, region, q, color, surf=1, lift=0.0, depth=0.012, lip=True, open_at=None, edge=None, back=False, field=None):
+def mixed(base, region, color):
+    """A colour that is another one inside a region (for the turned-in edges of a painted panel)."""
+    P = prepared.prep(region.buffer(1e-4))
+
+    def f(V, at):
+        C = np.array(np.broadcast_to(base(V, at) if callable(base) else np.asarray(base, float), (len(V), 3)))
+        C[[P.contains(Point(v)) for v in V]] = color
+        return C
+    return f
+
+
+def panel(out, chart, region, q, color, surf=1, lift=0.0, depth=0.012, lip=True, open_at=None, edge=None, back=False, field=None, paints=()):
     """Fills a region of the chart. lift: height over the surface; lip: turn its edges in by `depth`.
 
     open_at(points) -> mask of outline points whose edge stays as it is (where the panel goes on
-    elsewhere, as on the middle of the car). edge: colour of the turned-in part."""
+    elsewhere, as on the middle of the car). edge: colour of the turned-in part. paints: [(region, colour, surf)]
+    of the same panel in another paint."""
     for p in polys(region):
         p = tidy(p, q, chart)
         for p in polys(p):
-            V, T = filled(chart, p, q)
-            if not len(T):
-                continue
-            N = chart.normal(V)
-            h = lift if field is None else lift + field(V)[:, None]
-            P = chart.at(V) + N * h
-            out.add(P, -N if back else N, T, color(V, P) if callable(color) else color, surf)
+            pieces, rest, hue = [], p, color
+            for r, c2, s2 in paints:
+                r = unary_union([tidy(g, q, chart) for g in polys(r)]) if r.intersects(p) else r
+                over = rest.intersection(r)
+                if over.is_empty or over.area < 1e-6:
+                    continue
+                pieces += [(g, c2, s2) for g in polys(over)]
+                rest = rest.difference(r)
+                hue = mixed(hue, r, c2)
+            pieces += [(g, color, surf) for g in polys(rest)] if pieces else [(p, color, surf)]
+            for g, c1, s1 in pieces:
+                V, T = filled(chart, g, q)
+                if not len(T):
+                    continue
+                N = chart.normal(V)
+                h = lift if field is None else lift + field(V)[:, None]
+                P = chart.at(V) + N * h
+                out.add(P, -N if back else N, T, c1(V, P) if callable(c1) else c1, s1)
             if not lip:
                 continue
             for k, ring in enumerate([p.exterior, *p.interiors]):
@@ -399,7 +422,7 @@ def panel(out, chart, region, q, color, surf=1, lift=0.0, depth=0.012, lip=True,
                 if not a.exterior.is_ccw:
                     c = c[::-1]
                 sign = 1 if k == 0 else -1
-                lips(out, chart, c, sign, lift, depth, color if edge is None else edge, surf, q.lips, open_at)
+                lips(out, chart, c, sign, lift, depth, hue if edge is None else edge, surf, q.lips, open_at)
 
 
 def lips(out, chart, c, sign, lift, depth, color, surf, rings, open_at=None, gloom=0.12):

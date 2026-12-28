@@ -7,7 +7,10 @@ from surface import Mesh
 import look
 
 name, out = sys.argv[1], sys.argv[2]
-B = importlib.import_module(name + '_build')
+mod, _, variant = name.partition('-')  # (samand-taxi: the taxi among the Samands)
+B = importlib.import_module(mod + '_build')
+if variant:
+    B.VARIANT = variant
 os.makedirs(out, exist_ok=True)
 index, blob, at = {}, [], 0
 

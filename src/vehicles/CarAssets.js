@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 // VehicleModels.js builds.
 
 /** Which car (file) each model is. */
-export const CAR_FILES = { rakhsh: 'soren' };
+export const CAR_FILES = { rakhsh: 'soren', taxi: 'samand-taxi', interceptor: 'samand-police' };
 
 let PACK = null; // { cars: name -> { wheels, info }, parts: 'name/lod/part' -> geometry }
 let loading = null;
@@ -203,6 +203,8 @@ function skinFrom(get, { info }, inside) {
 
 export const packSkin1 = (car, inside) => skinFrom((k) => PACK.parts.get(`${car.name}/1/${k}`), car, inside);
 export const packFar = (car) => PACK.parts.get(`${car.name}/2/far`);
+/** The two halves of the light bar of a patrol car: [red, blue], or null. */
+export const packBar = (car) => (PACK.parts.has(`${car.name}/1/barred`) ? ['barred', 'barblue'].map((k) => PACK.parts.get(`${car.name}/1/${k}`)) : null);
 /** [near, far, close by] wheels of a car. */
 export const packWheels = (name) => [1, 2, 0].map((l) => PACK.parts.get(`${name}/${l}/wheel`));
 export const packedNames = () => Object.keys(PACK?.cars || {});

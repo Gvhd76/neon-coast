@@ -22,7 +22,8 @@ PLASTIC, GLASS = hexa('#232529'), hexa('#1b2937')
 # Kinds of surface, as in the car shader (VehicleModels.js).
 S = dict(plain=0, paint=1, gloss=2, metal=3, rubber=4, cloth=6, soft=7, glow=8, trim=9, clear=10, red=11, amber=12)
 
-PARTS = ['body', 'door', 'glass', 'pane', 'lights', 'brake', 'reverse', 'blink', 'glare']
+# (barred, barblue: the two halves of a patrol car's light bar)
+PARTS = ['body', 'door', 'glass', 'pane', 'lights', 'brake', 'reverse', 'blink', 'glare', 'barred', 'barblue']
 
 
 class Car:
@@ -34,12 +35,14 @@ class Car:
         self.m = {k: Mesh() for k in PARTS}
         self.one = {k: Mesh() for k in PARTS}  # what is not mirrored
         self.gap = 0.0025
+        self.paints = {}  # id of a chart -> [(region, colour, surf)]: painted in another colour
 
     def fit(self, ch, region):
         return shrink(ch, region, self.gap) if self.lod < 2 else region
 
     def skin(self, part, ch, region, color=PAINT, surf=1, depth=0.014, **k):
         """A panel of bodywork, with its share of the gaps round it."""
+        k.setdefault('paints', self.paints.get(id(ch), ()))
         panel(self.m[part], ch, self.fit(ch, region), self.q, color, surf, depth=depth, lip=self.lod < 2 and k.pop('lip', True), **k)
 
 

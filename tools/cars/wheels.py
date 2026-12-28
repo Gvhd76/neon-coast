@@ -1,0 +1,87 @@
+"""Road wheels other than the Soren's: pressed steel with covers or small caps. Round the x axis, face towards +x."""
+import numpy as np
+from parts import *
+from parts import wheel as alloy  # noqa: F401
+
+
+def tyre(m, lod, r, w, rim, segs, white=None):
+    T, tread = hexa('#222225'), hexa('#17171a')
+    h, X = w / 2, (1, 0, 0)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, -h), (r, -h * .8), (r, h * .8), (rim, h)], T, 4, segs)
+        return
+    groove = []
+    if lod == 0:
+        for a in (-.36, 0, .36):
+            groove += [(r, h * (a - .055)), (r - .006, h * (a - .045), tread), (r - .006, h * (a + .045), tread), (r, h * (a + .055), tread)]
+    side = [(rim - .003, .74), (rim + .006, .86), (rim + (r - rim) * .32, .985), (rim + (r - rim) * .55, 1.0), (rim + (r - rim) * .8, .93), (r - .006, .82), (r - .0012, .72)]
+    if lod == 1:
+        side = [side[0], side[3], side[5]]
+    P = [(a, -b * h) for a, b in side] + (groove if groove else [(r, 0)]) + [(a, b * h) for a, b in side[::-1]]
+    revolve(m, (0, 0, 0), X, P, T, 4, segs)
+    if white:
+        a, b = white
+        revolve(m, (0, 0, 0), X, [(b, h * .995), ((a + b) / 2, h * 1.02), (a, h * 1.0)], hexa('#d9d8d0'), 4, segs)
+    if lod == 0:
+        for k in range(36):
+            a = 2 * np.pi * k / 36
+            d, t = np.array([0, np.cos(a), np.sin(a)]), np.array([0, -np.sin(a), np.cos(a)])
+            for sd in (-1, 1):
+                p = d * (r + .0004)
+                V = [p + np.array([sd * h * .52, 0, 0]) - t * .002, p + np.array([sd * h * .52, 0, 0]) + t * .002, d * (r - .0045) + np.array([sd * h * .83, 0, 0]) + t * .008, d * (r - .0045) + np.array([sd * h * .83, 0, 0]) + t * .004]
+                m.add(V, [d + np.array([sd * .4, 0, 0])] * 4, [(0, 1, 2), (0, 2, 3)], hexa('#08080a'), 4)
+
+
+def slot(m, prof, a, r0, r1, w0, w1, color, lift=.0012, n=3):
+    """A dark opening pressed into a disc: from radius r0 to r1, half widths w0, w1 there. prof: x at a radius."""
+    d, t = np.array([0, np.cos(a), np.sin(a)]), np.array([0, -np.sin(a), np.cos(a)])
+    V = []
+    for k in np.linspace(0, 1, n + 1):
+        q = r0 + (r1 - r0) * k
+        w = w0 + (w1 - w0) * k
+        V += [d * q + t * s * w + np.array([prof(q) + lift, 0, 0]) for s in (-1, 1)]
+    e = prof(r1) + lift
+    V += [d * (r1 + min(.004, w1 * .5)) + t * s * w1 * .6 + np.array([prof(r1 + .004) + lift, 0, 0]) for s in (-1, 1)]
+    i = np.arange(len(V) // 2 - 1) * 2
+    m.add(V, [(1, 0, 0)] * len(V), np.concatenate([np.stack([i, i + 1, i + 3], 1), np.stack([i, i + 3, i + 2], 1)]), color, 0)
+
+
+def disc(lod, r, w, rim, prof, color, surf, slots=(), cap=None, white=None, lip=None):
+    """prof: [(radius, x)] of the face from the rim to the middle; slots: (count, turn, r0, r1, w0, w1);
+    cap: (radius, height, colour); lip: colour of the rim round it."""
+    m = Mesh()
+    segs = (40, 20, 10)[lod]
+    X = (1, 0, 0)
+    tyre(m, lod, r, w, rim, segs, white)
+    P = np.array(prof, float)
+    f = lambda q: float(np.interp(q, P[::-1, 0], P[::-1, 1]))
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (P[1][0], P[1][1]), (0, P[-1][1])], color, surf, segs)
+        return m
+    if lip is not None:
+        h = w / 2 * .8
+        revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h), (rim - .008, h - .002), (rim - .012, h - .012), (rim - .016, P[0][1])], lip, 9, segs)
+    revolve(m, (0, 0, 0), X, [tuple(p) for p in (P if lod == 0 else P[[0, len(P) // 3, 2 * len(P) // 3, -1]])], color, surf, segs)
+    for n, a0, r0, r1, w0, w1 in slots:
+        if lod == 1 and max(w0, w1) < .004:
+            continue
+        for k in range(n):
+            slot(m, f, a0 + 2 * np.pi * k / n, r0, r1, w0, w1, hexa('#0b0c0d'), n=3 if lod == 0 else 1)
+    if cap:
+        q, hgt, c = cap
+        revolve(m, (0, 0, 0), X, [(q, f(q)), (q * .97, f(q) + hgt * .5), (q * .8, f(q) + hgt * .85), (0, f(q) + hgt)] if lod == 0 else [(q, f(q)), (0, f(q) + hgt)], c, 3, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .35), (.05, -w * .33)], DARK, 0, segs // 2)
+    return m
+
+
+def samand_cover(lod, r=.303, w=.19):
+    """The full cover of the Samand LX: nine broad and nine narrow openings."""
+    P = [(.213, .071), (.209, .077), (.200, .0775), (.186, .073), (.150, .0755), (.110, .079), (.070, .0815), (.042, .082), (.036, .0805), (.034, .0815), (0, .084)]
+    c = hexa('#aeb3b8')
+    return disc(lod, r, w, .206, P, c, 9, [(9, .0, .128, .186, .008, .015), (9, np.pi / 9, .085, .180, .0028, .0042)])
+
+
+def paykan_steel(lod, r=.300, w=.165, white=None):
+    """Pressed steel wheel of the Paykan with its small chrome cap."""
+    P = [(.158, .040), (.146, .022), (.130, .014), (.114, .020), (.098, .040), (.086, .046), (.075, .045), (0, .045)]
+    return disc(lod, r, w, .168, P, hexa('#8f9398'), 9, [(10, 0, .108, .128, .009, .010)], (.074, .030, CHROME), white, hexa('#a4a8ad'))

@@ -47,6 +47,7 @@ window.show = async (model, color, lod) => {
     put(S.lights, lamp);
     put(S.door, mat, [S.hingeX ?? I.hinge[0], 0, I.hinge[1]]);
     if (G.cabin) put(G.cabin, mat);
+    for (const k of ['lightbarRed', 'lightbarBlue']) if (G[k]) put(G[k], lamp);
     if (G.steer) put(G.steer, mat, G.wheelAt).rotation.x = VM.STEER_TILT;
   }
   const kinds = VM.wheelKinds();
