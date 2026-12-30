@@ -1064,8 +1064,8 @@ function buildModel(model, lod, D = DEFS[model]) {
       const X = sideOf(packed(model));
       const Y = roofOf(packed(model));
       const out = (z, y) => (X(z, y) ?? S.halfW - 0.02) - 0.012;
-      const [zRR, zFR] = packed(model).info.roof;
-      L = planCabin(model, D, S, { ...C, zFR, zRR }, seat, fit.k, wheelAt, { ...pan, y0: 0.215 }, (x, z) => (Y(z, x) ?? C.roofY - 0.02) - 0.06);
+      const { roof: [zRR, zFR], H } = packed(model).info;
+      L = planCabin(model, D, S, { ...C, zFR, zRR }, seat, fit.k, wheelAt, { ...pan, y0: 0.215 }, (x, z) => Math.min(Y(z, x) ?? C.roofY - 0.02, H) - 0.06); // (H: not the aerial or the sign on it)
       L.side = (z, y) => X(z, y) ?? S.halfW - 0.1;
       const top = topOf(packed(model));
       L.capY = (x, z, y) => Math.min(y, (top(z, Math.abs(x)) ?? 9) - 0.018);

@@ -657,7 +657,8 @@ export function buildFurniture(out, L) {
   P.rod([0, my + 0.02, mz + 0.01], [0, my + 0.075, mz + 0.03], 0.008, black, SURF.soft, 6);
   for (const s of [1, -1]) {
     const vz = L.cab.zFR - 0.09;
-    P.box([s * sx, roofAt(sx, vz) + 0.026, vz], [0.3, 0.012, 0.11], col('#5d5852'), SURF.soft, [0.1, 0, 0]);
+    const vy = Math.min(roofAt(sx, vz) + 0.026, roofAt(sx + 0.15, vz) + 0.036, roofAt(sx, vz + 0.055) + 0.03, roofAt(sx + 0.15, vz + 0.055) + 0.034); // (under the edge of the glass)
+    P.box([s * sx, vy, vz], [0.3, 0.012, 0.11], col('#5d5852'), SURF.soft, [0.1, 0, 0]);
   }
   const lz = sz + 0.02;
   P.box([0, roofAt(0, lz) + 0.03, lz], [0.09, 0.012, 0.055], col('#e9e4d6'), SURF.soft);

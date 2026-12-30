@@ -418,6 +418,56 @@ class Body:
         superblob(self.m[part], p + n * .001, [u, v, n], (a, b, c), hexa(color), K['clear'], n=5 if self.lod == 0 else 2, m=2, e=e)
         superblob(self.m['blink'], p + n * .002, [u, v, n], (a * .92, b * .9, c * 1.08), hexa('#ff8a1a'), 0, n=3, m=1, e=e)
 
+    def wrap(self, path, prof, color=PAINT, surf=1, arch=None, x0=0.0, part='body', deep=.03, n=None):
+        """One band of a bumper that runs round the corner and ends at the wheel arch, cut to its curve.
+        path: (x, y, z) of the bumper's face from the middle outwards (y counts for nothing); prof: (outwards, y) of the band
+        from its bottom to its top; arch: (z, y, r, flat) of the opening; x0: where the band starts; deep: its returned edges."""
+        P = np.array(path, float)
+        C = smooth_path(P, 240)
+        t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]
+        d = norm(np.gradient(C, axis=0) * [1, 0, 1])
+        d[0] = [1, 0, 0]
+        o = np.cross(d, [0, 1.0, 0])
+        o = o if o[0][2] * C[0][2] > 0 else -o
+        q = smooth(prof, .02 if self.lod == 0 else .06 if self.lod == 1 else .3)
+        a = np.interp(x0, C[:, 0], t)
+        # Columns where the path bends; the last ones close up to the arch, every row to its own end.
+        b = np.r_[0, np.arccos(np.clip((d[1:] * d[:-1]).sum(1), -1, 1))]
+        w = np.cumsum(b / .11 + np.gradient(t) / .22) if self.lod == 0 else np.cumsum(b / .22 + np.gradient(t) / .4)
+        ends = []
+        for u, y in q:
+            e = t[-1]
+            if arch is not None:
+                z0, y0, r, f = arch
+                p = C + o * u
+                into = np.hypot(p[:, 2] - z0, (y - y0) / f) < r
+                e = t[np.argmax(into)] if into.any() else e
+            ends.append(e)
+        k = n or max(4, int(np.ceil(np.interp(max(ends), t, w) - np.interp(a, t, w))) + 1)
+        G, O = np.zeros((k, len(q), 3)), np.zeros((k, len(q), 3))
+        s0 = np.interp(np.linspace(np.interp(a, t, w), np.interp(max(ends), t, w), k), w, t)
+        far = np.clip((s0 - (max(ends) - .30)) / .30, 0, 1)
+        for j, (u, y) in enumerate(q):
+            s = s0 - far * (max(ends) - ends[j])
+            for i in range(3):
+                G[:, j, i] = np.interp(s, t, C[:, i])
+                O[:, j, i] = np.interp(s, t, o[:, i])
+            G[:, j] += O[:, j] * u
+            G[:, j, 1] = y
+        N = np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1))
+        N = N if (N * O).sum() > 0 else -N
+        if x0 <= 0:
+            N[0, :, 0] = 0
+            G[0, :, 0] = 0
+        m, r, w_ = self.m[part], k, len(q)
+        i = (np.arange(r - 1)[:, None] * w_ + np.arange(w_ - 1)).ravel()
+        m.add(G.reshape(-1, 3), norm(N).reshape(-1, 3), np.concatenate([np.stack([i, i + 1, i + w_ + 1], 1), np.stack([i, i + w_ + 1, i + w_], 1)]), color, surf)
+        if self.lod < 2 and deep:  # the returned edges: at the arch, and at the start of a band that leaves the middle free
+            for col, sg in ((-1, 1), (0, -1)) if x0 > 0 else ((-1, 1),):
+                e, b_ = G[col], G[col] - O[col] * deep
+                m.add(np.stack([e, b_], 1).reshape(-1, 3), np.repeat([d[-1] * sg if col else [-1, 0, 0]], 2 * w_, 0), [f for j in range(w_ - 1) for f in ((2 * j, 2 * j + 1, 2 * j + 3), (2 * j, 2 * j + 3, 2 * j + 2))], color, surf)
+        return G, O
+
     def lever(self, part, st, length=.13, color=CHROME, button=True):
         """A chrome lever handle with its push button (cars of the sixties)."""
         if self.lod == 2:
