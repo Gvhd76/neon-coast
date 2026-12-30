@@ -96,7 +96,7 @@ def paykan_cover(lod, r=.300, w=.165):
 def peugeot_cover(lod, r=.298, w=.185):
     """The cover of the Iranian 405 GLX: eight round-ended openings near the rim, a flat middle with its bolts."""
     P = [(.186, .066), (.183, .074), (.175, .0765), (.165, .073), (.140, .0745), (.105, .078), (.075, .082), (.066, .081), (.040, .079), (.030, .083), (0, .084)]
-    m = disc(lod, r, w, .184, P, hexa('#c4c8cc'), 9, [(8, .0, .124, .168, .010, .0195)])
+    m = disc(lod, r, w, .184, P, hexa('#d4d7da'), 1, [(8, .0, .124, .168, .010, .0195)])
     if lod == 0:
         for k in range(4):
             a = np.pi / 4 + k * np.pi / 2

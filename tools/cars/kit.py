@@ -80,7 +80,10 @@ class Body:
 
     def crease(self, pts, h, w, fade=(0.1, 0.1), step=0, grid=0.03, beside=()):
         """beside: distances over and under the fold where the mesh gets rows of points too (LOD0; for folds along the car)."""
-        crease(self.side, self.line(pts, grid), h, w, fade, step)
+        line = self.line(pts, grid)
+        if pts[0][0] in 'fb' and pts[0][1][0] < .01:  # (on past the middle of the car, so that both halves meet evenly)
+            line = [(line[0][0] + (.06 if pts[0][0] == 'b' else -.06), line[0][1]), *line]
+        crease(self.side, line, h, w, fade, step)
         if beside and self.lod == 0:  # every row has its points at the same places along the car, so the light runs smoothly
             L = np.array(self.line(pts, .02))
             L = L[np.argsort(L[:, 0])]
@@ -183,8 +186,8 @@ class Body:
             revolve(m['glare'], c - [0, 0, s * .010 * k], ax, [(r * .93, 0), (r * .4, .004), (0, .005)], hexa('#fff4dc'), 0, segs, squash)
         return c
 
-    def mirror_bowl(self, x0, x1, y0, y1, deep=.045, color=hexa('#eef1f4'), back=.006, view='f'):
-        """The bright, pillow-shaped reflector of an oblong lamp, filling its frame."""
+    def mirror_bowl(self, x0, x1, y0, y1, deep=.045, color=hexa('#eef1f4'), back=.006, view='f', lean=0.0):
+        """The bright, pillow-shaped reflector of an oblong lamp, filling its frame. lean: how far its inner edge slants inwards at the foot."""
         if self.lod == 2:
             return
         n, k = ((14, 8), (6, 4))[self.lod]
@@ -193,7 +196,7 @@ class Body:
         G = np.zeros((n, k, 3))
         for i, a in enumerate(u):
             for j, b in enumerate(v):
-                x, y = (x0 + x1) / 2 + a * (x1 - x0) / 2, (y0 + y1) / 2 + b * (y1 - y0) / 2
+                x, y = (x0 + x1) / 2 + a * (x1 - x0) / 2 - lean * (1 - a) / 2 * (1 - b) / 2, (y0 + y1) / 2 + b * (y1 - y0) / 2
                 G[i, j] = self.side.at(look(x, y))[0] - [0, 0, s * (back + deep * (1 - np.clip(.5 * (a * a + b * b) + .5 * max(abs(a), abs(b)) ** 4, 0, 1)))]
         N = np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1))
         N = N if N[n // 2, k // 2, 2] * s > 0 else -N
@@ -429,7 +432,7 @@ class Body:
         d[0] = [1, 0, 0]
         o = np.cross(d, [0, 1.0, 0])
         o = o if o[0][2] * C[0][2] > 0 else -o
-        q = smooth(prof, .02 if self.lod == 0 else .06 if self.lod == 1 else .3)
+        q = smooth(prof, .02 if self.lod == 0 else .06) if self.lod < 2 else [prof[0][:2], prof[len(prof) // 2][:2], prof[-1][:2]]
         a = np.interp(x0, C[:, 0], t)
         # Columns where the path bends; the last ones close up to the arch, every row to its own end.
         b = np.r_[0, np.arccos(np.clip((d[1:] * d[:-1]).sum(1), -1, 1))]
@@ -443,7 +446,7 @@ class Body:
                 into = np.hypot(p[:, 2] - z0, (y - y0) / f) < r
                 e = t[np.argmax(into)] if into.any() else e
             ends.append(e)
-        k = n or max(4, int(np.ceil(np.interp(max(ends), t, w) - np.interp(a, t, w))) + 1)
+        k = 6 if self.lod == 2 else n or max(4, int(np.ceil(np.interp(max(ends), t, w) - np.interp(a, t, w))) + 1)
         G, O = np.zeros((k, len(q), 3)), np.zeros((k, len(q), 3))
         s0 = np.interp(np.linspace(np.interp(a, t, w), np.interp(max(ends), t, w), k), w, t)
         far = np.clip((s0 - (max(ends) - .30)) / .30, 0, 1)

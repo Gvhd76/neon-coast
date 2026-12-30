@@ -40,12 +40,15 @@ def build(lod):
     end, low, top = side.s[-1], side.t[0], B.top_t()
     # ---- the fold along the side: the upper half stands back behind a fine groove
     line = [(1.85, .728), (1.45, .754), (1.10, .778), (.79, .799), (.48, .817), (.15, .827), (-.15, .834), (-.60, .841), (-1.0, .846), (-1.35, .852), (-1.7, .856), (-2.02, .858)]
-    B.crease([['s', *line]], -.0045, .0065, (.03, .03), beside=(-.055, -.028, .024, .042, .060, .080))
-    B.crease([['b', (0, .860), (.33, .860), (.60, .860)]], -.0028, .0065, (0, .02), beside=(-.045, -.024, .024, .042))
-    B.crease([['b', (0, .728), (.20, .728), (.345, .728)]], .0030, .009, (0, .03), beside=(-.034, .030, .058))
-    if lod < 2:
-        for y in ((.88, .90, .92) if lod else (.913, .923, .932)):
-            side.creases.append([p for x in np.arange(.03, .60, .1) for p in [side.back(x, y)] * (1 + lod)])
+    if lod == 0:
+        B.crease([['s', *line]], -.0045, .0065, (.03, .03), beside=(-.045, -.026, .024, .042, .060, .080))
+        B.crease([['b', (0, .860), (.33, .860), (.60, .860)]], -.0028, .0065, (0, .02), beside=(-.045, -.026, .026, .042, .057, .071))
+        B.crease([['b', (0, .728), (.20, .728), (.345, .728)]], .0030, .009, (0, .03), beside=(-.034, .030, .058))
+    else:  # (broader folds, which the coarser mesh can carry)
+        B.crease([['s', *line]], -.0020, .024, (.03, .03))
+    if lod == 1:
+        for y in (.88, .90, .92):
+            side.creases.append([p for x in np.arange(.03, .60, .1) for p in [side.back(x, y)] * 2])
     # ---- bonnet: flat in the middle, a soft fold towards each side
     hood.creases = []
     x, z = hood.P[..., 0], hood.P[..., 2]
@@ -96,15 +99,18 @@ def build(lod):
     panel(m['body'], hood, hw.difference(bonnet), q, BLACK, 0, lift=-.004, lip=False)
     B.car.skin('body', boot, boot.whole())
     u, t7 = side.u, top
-    B.weld(side, box(u(15) - .012, t7 - .012, u(15) + .001, side.t[-1]).difference(back))
+    B.weld(side, box(u(15) - .012, t7 - .012, u(15) + .003, side.t[-1]).union(box(u(15) - .012, t7 - .008, u(15) + .010, t7 + .012)).difference(back))
     B.weld(side, box(u(7) + .01, t7 - .012, u(8) + .001, t7 + .01).union(box(u(8) - .001, t7 - .012, u(8.6), screen.bounds[1] - .004)).difference(unary_union([screen, front_door])))
+    if lod == 0:  # (where the lid, the wing and the foot of the rear window meet)
+        p, u_, v_, n = frame(side, (u(15), side.v(10)))
+        superblob(m['body'], p + np.array([-.001, -.0052, -.001]), [(1, 0, 0), (0, 1, 0), (0, 0, 1)], (.012, .0045, .013), PAINT, 1, e=.7, n=8, m=4)
     # ---- lamps
     whole = B.W
     ind = max(polys(lamps.difference(seam.buffer(1e-5))), key=lambda p: p.centroid.x)
     head = lamps.difference(ind.buffer(2e-5))
     head, ind = (max(polys(g.difference(seam.buffer(.0012))), key=lambda p: p.area) for g in (head, ind))
     B.lampbox(head, .060, far=(hexa('#a9b2bc'), None), wall=hexa('#c3c8cd'), floor=hexa('#c9ced3'), edge=.0055)
-    B.mirror_bowl(.395, .600, .596, .679, deep=.044, back=.009)
+    B.mirror_bowl(.392, .605, .592, .682, deep=.044, back=.009, lean=.045)
     B.lampbox(ind, .036, far=(hexa('#b9a08a'), None), wall=hexa('#8d8f92'), floor=hexa('#9c8f84'), edge=.0055)
     if lod < 2:
         g = shrink(side, ind, .010)
@@ -133,7 +139,7 @@ def build(lod):
         revolve(m['door'], p, n, [(.0125, 0), (.0118, .003), (.008, .0035), (0, .002)], CHROME, 3, 14)
     B.shelf(-.86, -1.42, .905, .945)
     B.openings(front_door, rear_door)
-    B.linings([front_door, rear_door], [screen, back], cabin, (1.08, .40))
+    B.linings([front_door, rear_door], [screen, back], cabin, (1.08, .40), skip=box(side.u(14.4), top - .02, side.u(15) + .02, side.v(9.6)))
     # ---- mouldings along the doors, sills
     yy = lambda z_: np.interp(z_, [-1.05, -.2, 1.1], [.556, .549, .541])
     for part, z0, z1 in (('body', -.985, -.204), ('door', -.172, .802), ('body', .832, .962)):
@@ -227,9 +233,9 @@ def tail(B, on):
     up = LineString(on('r', [(868, 990), (866, 930), (864, 880), (868, 830), (884, 806, 0)], 8) + [(side.u(17), B.top_t() + .01)])
     # The lock on the panel under the lid.
     s = 1
-    superblob(B.car.one['body'], side.at(side.back(.0012, .610))[0] * [0, 1, 1] + [0, 0, -.004], [(1, 0, 0), (0, 1, 0), (0, 0, -1)], (.030, .016, .006), hexa('#8f9499'), 3, e=.25, n=6 if lod == 0 else 2, m=4 if lod == 0 else 1)
+    superblob(B.car.one['body'], side.at(side.back(.0012, .610))[0] * [0, 1, 1] + [0, 0, -.004], [(1, 0, 0), (0, 1, 0), (0, 0, -1)], (.030, .016, .006), hexa('#8f9499'), 3, e=.18, n=10 if lod == 0 else 2, m=5 if lod == 0 else 1)
     B.recess(line.buffer(.0032, cap_style='flat').intersection(B.W), .012)
-    return lamp, dark, [line.buffer(.0032, cap_style='flat'), up.buffer(.0022, cap_style='flat')]
+    return lamp, dark, [line.buffer(.0032, cap_style='flat'), up.buffer(.0008, cap_style='flat')]
 
 
 F_PATH = [(0, 0, 2.148), (.20, 0, 2.143), (.40, 0, 2.120), (.55, 0, 2.090), (.655, 0, 2.050), (.725, 0, 1.995), (.772, 0, 1.915), (.800, 0, 1.80), (.815, 0, 1.68), (.822, 0, 1.55)]
@@ -267,4 +273,4 @@ def bumpers(B):
     zs = np.linspace(-.99, .97, 12)
     top, bot = [side.side(z, .3345) for z in zs], [side.side(z, .186) for z in zs]
     g = Polygon([*top, *bot[::-1]]).buffer(0).difference(B.arch.buffer(.002))
-    panel(B.m['body'], side, g, B.q if lod else Quality(.2, .04, .16, .0015, 2), BAND, 0, lift=.004, depth=.006, lip=lod < 2)
+    panel(B.m['body'], side, g, B.q if lod else Quality(.2, .04, .16, .0015, 2), BAND, 0, lift=.007, depth=.010, lip=lod < 2)

@@ -72,10 +72,11 @@ def surface(cols, belt, c0, c1, rounds=6, damp=0.9, cu=CELLS_U, cv=CELLS_V):
     return ch
 
 
-def lid(front, side, back, mid, n=60, m=90, power=3.0):
+def lid(front, side, back, mid, n=60, m=90, power=3.0, fade=1.0):
     """Bonnet or boot lid between three edges and its middle line.
 
-    front, back: points from the middle outwards; side: from front to back; mid: the middle line."""
+    front, back: points from the middle outwards; side: from front to back; mid: the middle line.
+    fade: how soon the shape of the front edge gives way to the plain lid (1: evenly, to the very end)."""
     def res(p, k):
         p = np.asarray(p, float)
         s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
@@ -85,8 +86,9 @@ def lid(front, side, back, mid, n=60, m=90, power=3.0):
     a = np.linspace(0, 1, n)[:, None, None]
     b = np.linspace(0, 1, m)[None, :, None]
     ru = (1 - a) * M[None] + a * S[None]
-    rv = (1 - b) * F[:, None] + b * B[:, None]
-    rr = (1 - a) * (1 - b) * M[0] + a * (1 - b) * S[0] + (1 - a) * b * M[-1] + a * b * S[-1]
+    f = (1 - b) ** fade
+    rv = f * F[:, None] + b * B[:, None]
+    rr = (1 - a) * f * M[0] + a * f * S[0] + (1 - a) * b * M[-1] + a * b * S[-1]
     P = ru + rv - rr
     # Across the car it stays flat in the middle and falls towards the edge.
     k = a[..., 0]
