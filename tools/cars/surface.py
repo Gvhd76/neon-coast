@@ -266,9 +266,14 @@ def interior(chart, poly, big, small, bend, lines=True):
         G = [np.array(l[:: 1 if small < 0.035 else 2]) for l in getattr(chart, 'creases', [])]
         if G:
             F = np.concatenate(G)
-            out = [p for p in out if np.hypot(*(F - p).T).min() > small * 0.55]
+            out = [p for p in out if np.hypot(*(F - p).T).min() > small * 0.55 and not quiet(chart, p)]
             out += [tuple(p) for p in F]
     return [p for p in out if P.contains(Point(p))]
+
+
+def quiet(chart, p):
+    """Bands along folds that have their own even rows of points: a point more there would only make a dent in the light."""
+    return any(u[0] < p[0] < u[-1] and np.interp(p[0], u, a) < p[1] < np.interp(p[0], u, b) for u, a, b in getattr(chart, 'quiet', []))
 
 
 def fill(poly, inner):
@@ -304,6 +309,7 @@ def filled(chart, poly, q):
         off = np.arccos(np.clip((N * chart.normal(M)).sum(1), -1, 1))
         l = np.linalg.norm(A - B, axis=1)
         bad = np.nonzero((off > q.shine) & (l > 0.016))[0]
+        bad = np.array([i for i in bad if not quiet(chart, M[i])], int)
         if not len(bad):
             break
         new = []

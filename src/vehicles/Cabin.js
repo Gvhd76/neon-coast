@@ -509,7 +509,7 @@ export function buildFurniture(out, L) {
   }
 
   // --- Behind them.
-  const W = wall(zA) - 0.012;
+  const W = Math.min(wall(zA) - 0.012, L.arch ?? 9); // (between the wheel housings where they reach into the cabin)
   if (L.rear === 'bench') {
     const z0 = zA + 0.05;
     const cl = Math.min(0.5, L.seatRear - z0 - 0.1);

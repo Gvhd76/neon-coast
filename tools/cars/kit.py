@@ -79,10 +79,15 @@ class Body:
         self.body = self.W.difference(self.arch)
 
     def crease(self, pts, h, w, fade=(0.1, 0.1), step=0, grid=0.03, beside=()):
-        """beside: distances over and under the fold where the mesh gets rows of points too (LOD0)."""
+        """beside: distances over and under the fold where the mesh gets rows of points too (LOD0; for folds along the car)."""
         crease(self.side, self.line(pts, grid), h, w, fade, step)
-        for d in beside if self.lod == 0 else ():
-            self.side.creases.append([(a, b + d) for a, b in self.line(pts, .06)])
+        if beside and self.lod == 0:  # every row has its points at the same places along the car, so the light runs smoothly
+            L = np.array(self.line(pts, .02))
+            L = L[np.argsort(L[:, 0])]
+            u = np.arange(2 * np.ceil(L[0, 0] / .06), 2 * L[-1, 0] / .06) * .03  # (a coarse quality takes every other one)
+            v = np.interp(u, *L.T)
+            self.side.creases[-5:] = [list(zip(u, v + o)) for o in (-1.7 * w, -.8 * w, 0, .8 * w, 1.7 * w, *beside)]
+            self.side.quiet = getattr(self.side, 'quiet', []) + [(u, v + min(-1.7 * w, *beside), v + max(1.7 * w, *beside))]
 
     # ---- skins
     def skin(self, region, color=PAINT, surf=1, part='body', **k):
@@ -328,9 +333,21 @@ class Body:
             panel(m['body'], ch, ch.whole(), coarse, hexa('#08090a'), 0, lift=-0.0145 if lod == 0 else -0.03, lip=False)
 
     # ---- small things
-    def under(self, zs, wall=1.03, low=.225, x0=.80, wall_y=.97, ends={}):
+    def shelf(self, z0, z1, y0, y1, color='#26211d', gap=.07):
+        """The shelf between the back seat (z0, y0) and the foot of the rear window (z1, y1), out to the sides."""
+        if self.lod == 2:
+            return
+        zs = np.linspace(z0, z1, 5)
+        ys = np.linspace(y0, y1, 5)
+        w = [self.side.at(self.side.side(z, y))[0][0] - gap for z, y in zip(zs, ys)]
+        V = [p for z, y, x in zip(zs, ys, w) for p in ((0, y, z), (x, y, z))]
+        T = [t for i in range(4) for t in ((2 * i, 2 * i + 1, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 2))]
+        self.m['body'].add(V, [(0, 1, 0)] * len(V), T, hexa(color), 6)
+
+    def under(self, zs, wall=1.03, low=.225, x0=.80, wall_y=.97, ends={}, deep={}):
         """Wheel housings, the floor and the wall before the cabin. zs: (z, half width[, height]) of the floor from the tail on.
-        ends: how low the housings reach before and behind the wheel, where the body ends higher than `low`."""
+        ends: how low the housings reach before and behind the wheel, where the body ends higher than `low`.
+        deep: the room behind a wheel (.14: enough for one that steers)."""
         m, ch = self.m['body'], self.side
         c = hexa('#0b0c0d')
         n = (14, 8, 5)[self.lod]
@@ -339,7 +356,7 @@ class Body:
             R = max(np.hypot(p[0] - z0, p[1] - y0) for p in r if p[1] > y0) + .003
             a0, a1 = (max(np.arcsin(np.clip((e + .013 - y0) / R, -1, 1)), -.24) for e in ends.get(k, (low, low)))
             a = np.linspace(a0, np.pi - a1, n)
-            x1 = self.wheels['x'] - self.wheels['w'] / 2 - .14
+            x1 = self.wheels['x'] - self.wheels['w'] / 2 - deep.get(k, .14)
             V, N = [], []
             for t in a:
                 d = np.array([0, np.sin(t), np.cos(t)])
@@ -366,11 +383,11 @@ class Body:
             V = [(0, low, -1.0), (.74, low, -1.0), (0, low, 1.0), (.74, low, 1.0)]
             m.add(V, [(0, 1, 0)] * 4, [(0, 1, 3), (0, 3, 2)], hexa('#1a1a1b'), 6)
 
-    def mirror(self, c, size=(.102, .061, .06), turn=.20, color=PAINT, surf=1, back=.03, foot=None, e=.62, shell=BLACK, blink=False):
+    def mirror(self, c, size=(.102, .061, .06), turn=.20, color=PAINT, surf=1, back=.03, foot=None, e=.62, shell=BLACK, blink=False, n0=12):
         """A door mirror; c: its middle; foot: (place, half sizes) on the door."""
         lod = self.lod
         m = self.m['body'] if lod == 2 else self.m['door']
-        k = [dict(n=12, m=9), dict(n=5, m=4), dict(n=3, m=2)][lod]
+        k = [dict(n=n0, m=int(n0 * .75)), dict(n=5, m=4), dict(n=3, m=2)][lod]
         first = len(m.pos)
         c = np.array(c, float)
         out = norm(np.array([np.cos(turn), .02, -np.sin(turn)]))

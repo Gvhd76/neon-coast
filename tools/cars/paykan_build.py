@@ -11,7 +11,7 @@ from lettering import word
 CAMS = json.load(open(os.path.join(HERE, 'refs/paykan_cams.json')))['cams']
 CAMS.update(json.load(open(os.path.join(HERE, 'refs/paykan2_cams.json')))['cams'])
 WHEELS = dict(front=(1.428, 0.296), rear=(-1.074, 0.296), r=0.300, x=0.700, w=0.165)
-INFO = dict(cowl=1.00, L=4.30, W=1.61, H=1.436, front=2.19, rear=-2.10, hinge=[.79, .905], door=[-.072, .905, .38, .97])
+INFO = dict(arch=.565, cowl=1.00, L=4.30, W=1.61, H=1.436, front=2.19, rear=-2.10, hinge=[.79, .905], door=[-.072, .905, .38, .97])
 VARIANT = ''
 SILVER = hexa('#6f7378')
 
@@ -33,8 +33,8 @@ def build(lod):
     B.arches(front=(.383, .014, 0, .008, 1.0), rear=(.350, -.036, 0, .008, 1.035))
     end, low, top = side.s[-1], side.t[0], B.top_t()
     # ---- the two folds along the side: the lower one sharp, the upper one soft; the wing ends stand up a little
-    B.crease([['s', (2.02, .753), (1.92, .762), (1.74, .775), (1.34, .784), (.90, .803), (0, .814), (-.60, .814), (-1.21, .800), (-1.60, .803), (-1.90, .800)]], .0055, .016, (.10, .05), step=.035, beside=(-.045, -.018, .014, .030))
-    B.crease([['s', (1.98, .826), (1.81, .866), (1.46, .888), (1.10, .908), (.90, .912), (0, .912), (-.95, .906), (-1.55, .892), (-1.82, .888), (-1.92, .876)]], .004, .020, (.2, .05), beside=(-.024, .024))
+    B.crease([['s', (2.02, .753), (1.92, .762), (1.74, .775), (1.34, .784), (.90, .803), (0, .814), (-.60, .814), (-1.21, .800), (-1.60, .803), (-1.90, .800)]], .0055, .016, (.10, .05), step=.035, beside=(-.115, -.078, -.049, .043))
+    B.crease([['s', (1.98, .826), (1.81, .866), (1.46, .888), (1.10, .908), (.90, .912), (0, .912), (-.95, .906), (-1.55, .892), (-1.82, .888), (-1.92, .876)]], .004, .020, (.2, .05), beside=(-.05, .055))
     if lod < 2:
         for y in ((.86, .885, .905, .925) if lod else np.arange(.835, .935, .014)):
             side.creases.append([p for x in np.arange(.03, .60, .1) for p in [side.back(x, min(y, .87))] * (1 + lod)])
@@ -64,7 +64,12 @@ def build(lod):
     bar_r = LineString([zc(-.645, .93), zc(-.648, 1.15), zc(-.653, 1.36)])
     doors = unary_union([front_door, rear_door])
     cabin = box(side.u(paykan.C0), top, side.u(paykan.C1), side.t[-1])
-    screen = B.uv([(8.03, 14.2), (8.03, 12.5), (8.04, 11.65), (8.10, 11.27), (8.35, 11.15), (9.2, 11.13), (9.78, 11.15), (9.93, 11.4), (9.96, 12.3), (9.97, 14.2)])
+    # (The windscreen's sides are straight lines seen from the front, as on the photographs.)
+    def sides(c):
+        P = side.P[int(round(c * side.cu)), 10 * side.cv:13 * side.cv, :2]
+        off = P[:, 0] - (.664 - .222 * (P[:, 1] - .99))
+        return 10 + np.interp(0, -off, np.arange(len(off))) / side.cv
+    screen = B.uv([(8.03, 14.2), (8.03, 12.6), (8.035, 12.0), (8.06, 11.55), (8.14, sides(8.14) + .16), *[(c, sides(c)) for c in (8.3, 8.5, 8.75, 9, 9.25, 9.5)], (9.76, sides(9.76)), (9.92, 11.12), (9.96, 12.3), (9.97, 14.2)])
     back = B.uv([(13.03, 14.2), (13.03, 12.3), (13.05, 11.5), (13.15, 11.12), (13.45, 11.0), (14.5, 11.0), (14.86, 11.10), (14.94, 11.45), (14.95, 12.4), (14.95, 14.2)])
     # ---- nose: what the front panel holds is cut out of one skin that runs from arch to arch
     fend = Polygon([(-1, low - 1), (side.front(.60, .5)[0], low - 1), (zc(.90, .3)[0], low - 1), *zy(gap_a), zc(.862, .966), (side.u(paykan.C0), top + .01), (-1, top + .01)]).buffer(0)
@@ -106,7 +111,7 @@ def build(lod):
     B.car.skin('body', boot, boot.whole().difference(sill))
     # (No gap where the scuttle and the panel under the rear window are welded in.)
     u, t7 = side.u, top
-    B.weld(side, box(u(7) + .01, t7 - .012, u(8) + .001, t7 + .01).union(box(u(8) - .001, t7 - .012, u(8) + .012, side.t[-1])).difference(unary_union([screen, front_door])))
+    B.weld(side, box(u(7) + .01, t7 - .012, u(8) + .001, t7 + .01).union(box(u(8) - .001, t7 - .012, u(8) + .012, side.t[-1])).union(box(u(8) - .001, t7 - .012, u(8.6), screen.bounds[1] - .004)).difference(unary_union([screen, front_door])))
     B.weld(side, box(u(15) - .012, t7 - .012, u(15) + .001, side.t[-1]).union(box(u(15) - .001, t7 - .012, boot_u(B, cut[-1][1]), t7 + .01)).difference(back))
     B.weld(hood, cowl.difference(cowl.buffer(-.012)).difference(bonnet.buffer(.006)).difference(vent.buffer(.01)))
     B.weld(boot, sill.difference(sill.buffer(-.012)).difference(boot.whole().difference(sill).buffer(.006)))
@@ -120,7 +125,7 @@ def build(lod):
         panel(m[part], side, b_.buffer(.0075, cap_style='flat').intersection(w_), q, CHROME, 3, lift=.001, depth=.010, lip=lod < 2)
     if lod < 2:
         # The rain gutter from the foot of the windscreen over the doors to the rear window's foot.
-        g = zy([(.806, .990), (.650, 1.152), (.496, 1.317), (.456, 1.355), (.405, 1.371), (0, 1.384), (-.40, 1.379), (-.63, 1.368), (-.710, 1.347), (-.757, 1.306), (-.82, 1.225)], .05)
+        g = zy([(.788, 1.008), (.650, 1.152), (.496, 1.317), (.456, 1.355), (.405, 1.371), (0, 1.384), (-.40, 1.379), (-.63, 1.368), (-.710, 1.347), (-.757, 1.306), (-.82, 1.225)], .07)
         rail(m['body'], side, g, .006, .0075, PAINT, 1, flat=.8)
     for part, p in (('door', (.030, .872)), ('body', (-.838, .866))):
         B.lever(part, zc(*p), .135)
@@ -130,13 +135,14 @@ def build(lod):
     if lod == 0:
         p, u, v, n = frame(side, zc(-.029, .770))
         revolve(m['door'], p, n, [(.0115, 0), (.0110, .004), (.0075, .0045), (0, .003)], CHROME, 3, 14)
+    B.shelf(-.80, -1.275, .925, .945)
     B.inside_rear(-.62, -.36, .70, .80)
     B.openings(front_door, rear_door)
     (old_trim if cab else late_trim)(B)
     B.linings([front_door, rear_door], [screen, back], cabin, (1.10, .45), skip=box(side.u(14.35), side.v(7.4), side.u(15) + .1, side.v(11.5)))
     # ---- chrome bumpers: a broad face, a shelf on top, the ends round the corners
-    prof = [(-.030, -.050), (-.004, -.049), (.006, -.040), (.012, -.012), (.014, .010), (.012, .030), (.004, .042), (-.018, .050), (-.050, .054)]
-    path = [(0, .505, 2.168), (.35, .505, 2.164), (.58, .505, 2.146), (.70, .505, 2.102), (.765, .505, 2.03), (.793, .505, 1.96), (.803, .505, 1.888)]
+    prof = [(-.030, -.052, 0), (.004, -.050), (.010, -.044), (.013, -.034, 0), (.015, .018), (.0145, .026), (.010, .032, 0), (-.022, .047), (-.050, .050)]
+    path = [(0, .505, 2.168), (.35, .505, 2.163), (.60, .505, 2.143), (.688, .505, 2.128), (.716, .505, 2.108), (.768, .505, 2.03), (.794, .505, 1.965), (.803, .505, 1.888)]
     B.bumper(path, prof)
     rear = [(0, .545, -2.062), (.35, .545, -2.060), (.58, .545, -2.048), (.70, .545, -2.014), (.765, .545, -1.952), (.792, .545, -1.885), (.800, .545, -1.815)]
     B.bumper(rear, prof)
@@ -147,11 +153,11 @@ def build(lod):
                 z_ = np.interp(x_, [p[0] for p in P], [p[2] for p in P])
                 n = norm(np.array([0, 0, s]) if x_ < .5 else np.array([.55, 0, s]))
                 revolve(m['body'], np.array([x_, y0, z_]) + n * .0125, n, [(.013, 0), (.0115, .005), (.006, .0085), (0, .0095)], CHROME, 3, 12)
-    B.under([(-1.90, .50, .455), (-1.80, .66, .425), (-1.50, .70, .375), (-1.47, .46, .36), (-.74, .46, .30), (-.72, .72, .28), (1.02, .73, .28), (1.04, .46, .30), (1.82, .46, .40), (1.84, .70, .41), (1.93, .66, .40), (2.03, .36, .365)], low=.28, x0=.75, wall_y=.985, ends=dict(front=(.41, .28), rear=(.29, .375)))
+    B.under([(-1.90, .50, .455), (-1.80, .66, .425), (-1.50, .70, .375), (-1.47, .46, .36), (-.74, .46, .30), (-.72, .72, .28), (1.02, .73, .28), (1.04, .46, .30), (1.82, .46, .40), (1.84, .70, .41), (1.93, .66, .40), (2.03, .36, .365)], low=.28, x0=.75, wall_y=.985, ends=dict(front=(.41, .28), rear=(.29, .375)), deep=dict(rear=.035))
     B.wipers(((.58, .06, .33), (-.02, -.54, -.27)) if lod == 0 else (), (1.010, 1.00), y0=1.035, rise=.03, color=CHROME if cab else BLACK)
     one = B.car.one['body']
     if lod < 2:
-        tube(one, [(-.43, .345, -1.70), (-.43, .335, -2.03)], .019, hexa('#6d7177'), 3, 10 if lod == 0 else 6)
+        tube(one, [(-.43, .365, -1.40), (-.43, .372, -1.72), (-.43, .345, -2.03)], .019, hexa('#6d7177'), 3, 10 if lod == 0 else 6)
         # Aerial on the right wing, folded down on this museum car; here it stands.
         p = side.at(side.cast((.655, 3, 1.16), (0, -1, 0)))[0] * [-1, 1, 1]
         revolve(one, p, (0, 1, 0), [(.015, -.004), (.013, .010), (.006, .030), (0, .032)], BLACK, 0, 10 if lod == 0 else 5)
@@ -191,8 +197,8 @@ def lamp_unit(B, g, x, y, w, h):
 def late_face(B):
     """What the later front panel takes out of the skin: grille, lamps and amber corners in one chrome frame."""
     s = B.side
-    B.f_out = B.poly(('f', (0, .7815, 0), (.35, .7805), (.55, .7765), (.690, .770), (.726, .757), (.744, .72), (.7475, .68), (.742, .625), (.722, .589), (.66, .582), (.45, .584), (0, .586, 0)))
-    B.f_in = B.poly(('f', (0, .770, 0), (.35, .769), (.55, .765), (.690, .759), (.719, .746), (.734, .715), (.7375, .68), (.732, .630), (.714, .600), (.66, .596), (.45, .598), (0, .600, 0)))
+    B.f_out = B.poly(('f', (0, .7775, 0), (.35, .7770), (.55, .7762), (.700, .7745), (.727, .7705), (.7385, .762), (.7435, .748), (.7455, .72), (.7475, .68), (.7445, .615), (.736, .592), (.715, .583), (.66, .582), (.45, .584), (0, .586, 0)))
+    B.f_in = B.poly(('f', (0, .765, 0), (.35, .7645), (.55, .7637), (.700, .7620), (.720, .7590), (.7290, .752), (.7335, .738), (.7355, .715), (.7375, .68), (.7345, .620), (.727, .602), (.708, .5965), (.66, .596), (.45, .598), (0, .600, 0)))
     return B.f_out
 
 
@@ -224,16 +230,16 @@ def late_trim(B):
         letters(B.car, 'body', side, 'PAYKAN', .24, .640, .024, side.front)
     # Rubber blocks on the bumper.
     if lod < 2:
-        n = dict(n=10, m=6) if lod == 0 else dict(n=4, m=2)
+        n = dict(n=7, m=5) if lod == 0 else dict(n=4, m=2)
         for z_, s_ in ((2.158, 1), (-2.058, -1)):
             superblob(m['body'], (.395, .485 if s_ > 0 else .525, z_ + s_ * .006), [(1, 0, 0), (0, 1, 0), (0, 0, s_)], (.041, .076, .036), RUBBER, 4, e=.38, **n)
-    B.mirror((.862, 1.040, .640), (.098, .062, .055), .22, BLACK, 0, foot=((.775, .990, .690), (.050, .018, .035)))
-    INFO['plates'] = [plate_at(B, .372, 2.105, 1), plate_at(B, .420, -2.045, -1)]
+    B.mirror((.862, 1.040, .640), (.098, .062, .055), .22, BLACK, 0, foot=((.775, .990, .690), (.050, .018, .035)), n0=9)
+    INFO['plates'] = [plate_at(B, .398, 2.100, 1), plate_at(B, .420, -2.045, -1)]
 
 
 def old_face(B):
     """The dark panel between the lamps of the museum car."""
-    B.f_out = B.poly(('f', (0, .772, 0), (.35, .7715), (.55, .769), (.680, .765), (.704, .756), (.713, .735), (.709, .66), (.700, .618), (.680, .606), (.55, .604), (.35, .604), (0, .604, 0)))
+    B.f_out = B.poly(('f', (0, .773, 0), (.35, .7728), (.55, .7722), (.690, .7700), (.708, .765), (.7155, .748), (.7125, .66), (.706, .620), (.688, .606), (.55, .604), (.35, .604), (0, .604, 0)))
     return B.f_out
 
 
@@ -270,8 +276,8 @@ def old_trim(B):
         superblob(m['body'], (.556, .399, 2.090), A, (.027, .021, .010), hexa('#d9dde0'), K['clear'], e=.3, **k)
     B.signal(side.side(1.893, .712), (.034, .0125, .007))
     # Round-headed chrome mirrors on the doors (as on the cab of the reference).
-    B.mirror((.853, 1.030, .690), (.066, .046, .026), .15, CHROME, 3, back=.012, e=.72, shell=CHROME, foot=((.780, .968, .700), (.034, .034, .016)))
-    INFO['plates'] = [plate_at(B, .380, 2.105, 1), plate_at(B, .420, -2.045, -1)]
+    B.mirror((.853, 1.030, .690), (.066, .046, .026), .15, CHROME, 3, back=.012, e=.72, shell=CHROME, foot=((.780, .968, .700), (.034, .034, .016)), n0=9)
+    INFO['plates'] = [plate_at(B, .400, 2.100, 1), plate_at(B, .420, -2.045, -1)]
 
 
 def tail(B):
@@ -297,7 +303,7 @@ def tail(B):
             B.ribs(g, 7, -.010, .0016, hexa(c), 2)
     # The lid's lower edge.
     line = LineString(B.line([['b', (.0012, .788), (.4, .788), (.640, .790)]]))
-    up = LineString([side.back(.640, .790), side.back(.648, .84), (side.u(17), B.top_t() + .01)])
+    up = LineString([side.back(.640, .790), *[tuple(np.array(side.back(.640, .790)) * (1 - k) + np.array((side.u(17), B.top_t() + .01)) * k) for k in (.33, .66)], (side.u(17), B.top_t() + .01)])
     line = LineString([(side.s[-1] + .05, line.coords[0][1]), *line.coords])
     return lamp, [g.buffer(.0024, cap_style='flat') for g in (line, up)] if lod < 2 else []
 

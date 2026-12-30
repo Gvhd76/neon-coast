@@ -1070,6 +1070,7 @@ function buildModel(model, lod, D = DEFS[model]) {
       const top = topOf(packed(model));
       L.capY = (x, z, y) => Math.min(y, (top(z, Math.abs(x)) ?? 9) - 0.018);
       L.cowl = packed(model).info.cowl;
+      L.arch = packed(model).info.arch;
       const w0 = L.wall;
       const near = new Map();
       L.wall = (z) => near.get(z) ?? (near.set(z, Math.min(w0(z), L.side(z, L.belt(z) - 0.02) - 0.075, L.side(z, L.belt(z) - 0.25) - 0.075)), near.get(z));
