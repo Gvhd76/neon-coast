@@ -85,3 +85,9 @@ def paykan_steel(lod, r=.300, w=.165, white=None):
     """Pressed steel wheel of the Paykan with its small chrome cap."""
     P = [(.158, .040), (.146, .022), (.130, .014), (.114, .020), (.098, .040), (.086, .046), (.075, .045), (0, .045)]
     return disc(lod, r, w, .168, P, hexa('#8f9398'), 9, [(10, 0, .108, .128, .009, .010)], (.074, .030, CHROME), white, hexa('#a4a8ad'))
+
+
+def paykan_cover(lod, r=.300, w=.165):
+    """The ribbed full cover of the later Paykan."""
+    P = [(.170, .058), (.166, .066), (.157, .068), (.150, .060), (.112, .070), (.078, .076), (.070, .082), (.052, .084), (.046, .079), (0, .081)]
+    return disc(lod, r, w, .168, P, hexa('#a3a8ad'), 9, [(30, 0, .082, .149, .0022, .0042)])

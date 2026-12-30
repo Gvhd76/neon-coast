@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 // VehicleModels.js builds.
 
 /** Which car (file) each model is. */
-export const CAR_FILES = { rakhsh: 'soren', taxi: 'samand-taxi', interceptor: 'samand-police' };
+export const CAR_FILES = { rakhsh: 'soren', taxi: 'samand-taxi', interceptor: 'samand-police', kohan: 'paykan', cab: 'paykan-taxi' };
 
 let PACK = null; // { cars: name -> { wheels, info }, parts: 'name/lod/part' -> geometry }
 let loading = null;

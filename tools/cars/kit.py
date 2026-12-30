@@ -78,8 +78,11 @@ class Body:
         self.arch = unary_union([Polygon([side.side(z, y) if y > 0.2 else (side.side(z, 0.24)[0], side.t[0] - 0.05) for z, y in r]).buffer(0) for r in self.rims.values()])
         self.body = self.W.difference(self.arch)
 
-    def crease(self, pts, h, w, fade=(0.1, 0.1), step=0, grid=0.03):
+    def crease(self, pts, h, w, fade=(0.1, 0.1), step=0, grid=0.03, beside=()):
+        """beside: distances over and under the fold where the mesh gets rows of points too (LOD0)."""
         crease(self.side, self.line(pts, grid), h, w, fade, step)
+        for d in beside if self.lod == 0 else ():
+            self.side.creases.append([(a, b + d) for a, b in self.line(pts, .06)])
 
     # ---- skins
     def skin(self, region, color=PAINT, surf=1, part='body', **k):
@@ -127,6 +130,11 @@ class Body:
         g = shrink(self.side, region, inset).difference(shrink(self.side, region, inset + w))
         panel(self.m['body'], self.side, g, Quality(.2, .05, .16, .001, 2) if self.lod == 0 else self.q, color, surf, lift=lift, depth=depth)
 
+    def weld(self, ch, region):
+        """Closes the gap that two panels leave between them where the real car has none (across two charts too)."""
+        if self.lod == 0:
+            panel(self.m['body'], ch, region.intersection(ch.whole()), Quality(.12, .03, .14, .0012, 1, shine=.06), PAINT, 1, lift=-.0012, lip=False)
+
     # ---- lamps
     def lampbox(self, region, deep, lenses=(('clear', None),), far=(GLASS, None), seal=BLACK, wall=hexa('#9aa1a9'), floor=hexa('#7d848c'), wsurf=9, lens_lift=-0.002, edge=0.0045):
         """A lamp: seal, lens in one or more colours, housing with walls and floor. lenses: (kind, region or None for the rest)."""
@@ -169,6 +177,28 @@ class Body:
             bulb(m['lights'], c - [0, 0, s * .024 * k], ax, .0105, hexa('#fff6e2'), 8)
             revolve(m['glare'], c - [0, 0, s * .010 * k], ax, [(r * .93, 0), (r * .4, .004), (0, .005)], hexa('#fff4dc'), 0, segs, squash)
         return c
+
+    def mirror_bowl(self, x0, x1, y0, y1, deep=.045, color=hexa('#eef1f4'), back=.006, view='f'):
+        """The bright, pillow-shaped reflector of an oblong lamp, filling its frame."""
+        if self.lod == 2:
+            return
+        n, k = ((14, 8), (6, 4))[self.lod]
+        look, s = (self.side.front, 1) if view == 'f' else (self.side.back, -1)
+        u, v = np.linspace(-1, 1, n), np.linspace(-1, 1, k)
+        G = np.zeros((n, k, 3))
+        for i, a in enumerate(u):
+            for j, b in enumerate(v):
+                x, y = (x0 + x1) / 2 + a * (x1 - x0) / 2, (y0 + y1) / 2 + b * (y1 - y0) / 2
+                G[i, j] = self.side.at(look(x, y))[0] - [0, 0, s * (back + deep * (1 - np.clip(.5 * (a * a + b * b) + .5 * max(abs(a), abs(b)) ** 4, 0, 1)))]
+        N = np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1))
+        N = N if N[n // 2, k // 2, 2] * s > 0 else -N
+        q = (np.arange(n - 1)[:, None] * k + np.arange(k - 1)).ravel()
+        T = np.concatenate([np.stack([q, q + 1, q + k + 1], 1), np.stack([q, q + k + 1, q + k], 1)])
+        self.m['body'].add(G.reshape(-1, 3), norm(N).reshape(-1, 3), T, color, 9)
+        c = G[n // 2, k // 2]
+        r = min(y1 - y0, x1 - x0) / 2
+        bulb(self.m['lights'], c + [0, 0, s * .022], (0, 0, s), .0105, hexa('#fff6e2'), 8)
+        revolve(self.m['glare'], c + [0, 0, s * .036], (0, 0, s), [(r * .85, 0), (r * .4, .004), (0, .005)], hexa('#fff4dc'), 0, 14, ((x1 - x0) / 2 / r * .85, 1))
 
     def lit(self, part, region, color, lift=-.02, dim=None):
         """A field that lights up behind a lens (brake, blink, reverse); dim: what it looks like when it is off."""
@@ -275,16 +305,17 @@ class Body:
             y1 = self.belt_y
             lips(self.m['body'], self.side, ring(tidy(d.buffer(-0.004), self.rough)), -1, -0.004, 0.075, lambda V, P: np.where(P[:, 1:2] > y1, hexa('#26282a'), paint(.45)), 0, 1)
 
-    def linings(self, doors, glass, cab, foot, roof_color='#6f6b64', bonnet=True):
-        """Something dark behind every gap, and the lining of the cabin. foot: (y, z) under and before which there is little room."""
+    def linings(self, doors, glass, cab, foot, roof_color='#6f6b64', bonnet=True, skip=NONE):
+        """Something dark behind every gap, and the lining of the cabin. foot: (y, z) under and before which there is little room.
+        skip: where the skin bends too sharply for a sheet behind it."""
         if self.lod == 2:
             return
         m, side, lod = self.m, self.side, self.lod
         doors = unary_union(doors)
-        dark = self.body.difference(unary_union([doors.buffer(-0.03), *glass, *self.dark]))
+        dark = self.body.difference(unary_union([doors.buffer(-0.03), *glass, *self.dark, skip]))
         coarse = Quality(.4, .12, .4, .006)
         panel(m['body'], side, dark, coarse, hexa('#08090a'), 0, lift=-0.0145 if lod == 0 else -0.03, lip=False)
-        roof = self.W.intersection(cab).difference(unary_union([doors, *[g.buffer(.004) for g in glass]]))
+        roof = self.W.intersection(cab).difference(unary_union([doors, *[g.buffer(.004) for g in glass], skip]))
         for lift, close in ((-0.03, False), (-0.011, True)):
             inside = Mesh()
             panel(inside, side, roof, Quality(.12, .04, .15, .002) if close else Quality(.25, .06, .25, .003), hexa(roof_color), K['soft'], lift=lift, lip=False, back=True)
@@ -297,16 +328,17 @@ class Body:
             panel(m['body'], ch, ch.whole(), coarse, hexa('#08090a'), 0, lift=-0.0145 if lod == 0 else -0.03, lip=False)
 
     # ---- small things
-    def under(self, zs, wall=1.03, low=.225, x0=.80, wall_y=.97):
-        """Wheel housings, the floor and the wall before the cabin. zs: (z, half width) of the floor from the tail on."""
+    def under(self, zs, wall=1.03, low=.225, x0=.80, wall_y=.97, ends={}):
+        """Wheel housings, the floor and the wall before the cabin. zs: (z, half width[, height]) of the floor from the tail on.
+        ends: how low the housings reach before and behind the wheel, where the body ends higher than `low`."""
         m, ch = self.m['body'], self.side
         c = hexa('#0b0c0d')
         n = (14, 8, 5)[self.lod]
         for k, r in self.rims.items():
             z0, y0 = self.wheels[k]
             R = max(np.hypot(p[0] - z0, p[1] - y0) for p in r if p[1] > y0) + .003
-            a0 = max(np.arcsin((low + .013 - y0) / R), -.24)
-            a = np.linspace(a0, np.pi - a0, n)
+            a0, a1 = (max(np.arcsin(np.clip((e + .013 - y0) / R, -1, 1)), -.24) for e in ends.get(k, (low, low)))
+            a = np.linspace(a0, np.pi - a1, n)
             x1 = self.wheels['x'] - self.wheels['w'] / 2 - .14
             V, N = [], []
             for t in a:
@@ -318,7 +350,8 @@ class Body:
             m.add(V, N, [t for i in range(n - 1) for t in ((2 * i, 2 * i + 1, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 2))], c, 4)
             C = [np.array([x1, y0, z0])] + [np.array([x1, y0, z0]) + np.array([0, np.sin(t), np.cos(t)]) * R for t in a]
             m.add(C, [(1, 0, 0)] * len(C), [(0, i, i + 1) for i in range(1, n)], c, 4)
-        V = [p for z, w in zs for p in ((0, low, z), (w - .03, low + .007, z))]
+        zs = [(*e, low)[:3] for e in zs]
+        V = [p for z, w, y in zs for p in ((0, y, z), (w - .03, y + .007, z))]
         T = [t for i in range(len(zs) - 1) for t in ((2 * i, 2 * i + 1, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 2))]
         m.add(V, [(0, -1, 0)] * len(V), T, c, 4)
         if self.lod < 2 and wall:
@@ -402,7 +435,7 @@ class Body:
         path: (x, y, z); prof: (outwards, up) closed on the outside only, from the bottom to the top."""
         P = np.array(path, float)
         t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
-        k = {0: 26, 1: 10, 2: 6}[self.lod]
+        k = {0: 20, 1: 9, 2: 6}[self.lod]
         C = smooth_path(P, k)
         d = norm(np.gradient(C, axis=0))
         d[0] = norm(np.array([d[0][0], 0, 0]))
@@ -411,7 +444,7 @@ class Body:
         if o[0][2] * np.sign(C[0][2]) < 0:
             o = -o
         o = norm(o)
-        q = smooth(prof, .012 if self.lod == 0 else .05 if self.lod == 1 else .2)
+        q = smooth(prof, .015 if self.lod == 0 else .05 if self.lod == 1 else .2)
         G = C[:, None] + o[:, None] * q[None, :, 0, None] + up * q[None, :, 1, None]
         N = np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1))
         ref = o[:, None] + 0 * G
