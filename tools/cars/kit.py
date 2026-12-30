@@ -423,7 +423,7 @@ class Body:
         if self.lod == 2:
             return
         p, u, v, n = frame(self.side, st)
-        k = dict(n=7, m=5) if self.lod == 0 else dict(n=3, m=2)
+        k = dict(n=5, m=4) if self.lod == 0 else dict(n=3, m=2)
         out, A = self.m[part], [u, v, n]
         superblob(out, p + n * .030, A, (length / 2, .0085, .006), color, 3, e=.45, **k)
         for s, w in ((-1, .020), (1, .016)):

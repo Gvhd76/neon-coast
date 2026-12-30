@@ -261,7 +261,7 @@ def old_trim(B):
         B.recess(hole, .040, wall=BLACK, floor=hexa('#08090a'))
         # Fine bars, bent back in the middle.
         ys = np.linspace(.652, .729, 9 if lod == 0 else 3)
-        B.bars(hole, [[('f', x_, y) for x_ in (.030, .10, .175, .195, .225, .245, .32, .42)] for y in ys], -.010, .0030 if lod == 0 else .008, hexa('#8d9196'), 9, flat=.7, edge=.001)
+        B.bars(hole, [[('f', x_, y) for x_ in (.030, .10, .185, .235, .32, .42)] for y in ys], -.010, .0030 if lod == 0 else .008, hexa('#8d9196'), 9, flat=.7, edge=.001)
         for r_ in (.445, .460, .475) if lod == 0 else ():
             rail(m['body'], side, [side.front(r_, y) for y in np.linspace(.622, .752, 5)], -.004, .0032, hexa('#54585d'), 9)
         B.rim(seat, .0075, CHROME, 3, lift=-.001, depth=.02)
@@ -276,7 +276,7 @@ def old_trim(B):
         superblob(m['body'], (.556, .399, 2.090), A, (.027, .021, .010), hexa('#d9dde0'), K['clear'], e=.3, **k)
     B.signal(side.side(1.893, .712), (.034, .0125, .007))
     # Round-headed chrome mirrors on the doors (as on the cab of the reference).
-    B.mirror((.853, 1.030, .690), (.066, .046, .026), .15, CHROME, 3, back=.012, e=.72, shell=CHROME, foot=((.780, .968, .700), (.034, .034, .016)), n0=9)
+    B.mirror((.853, 1.030, .690), (.066, .046, .026), .15, CHROME, 3, back=.012, e=.72, shell=CHROME, foot=((.780, .968, .700), (.034, .034, .016)), n0=8)
     INFO['plates'] = [plate_at(B, .400, 2.100, 1), plate_at(B, .420, -2.045, -1)]
 
 
@@ -300,7 +300,7 @@ def tail(B):
         B.lit('blink', a_, hexa('#ff8a1a'), -.018)
         B.lit('reverse', c_, hexa('#f4f7ff'), -.018)
         for g, c in ((r_, '#7c1518'), (a_, '#a85a18'), (c_, '#b9bfc5')):
-            B.ribs(g, 7, -.010, .0016, hexa(c), 2)
+            B.ribs(g, 6, -.010, .0016, hexa(c), 2)
     # The lid's lower edge.
     line = LineString(B.line([['b', (.0012, .788), (.4, .788), (.640, .790)]]))
     up = LineString([side.back(.640, .790), *[tuple(np.array(side.back(.640, .790)) * (1 - k) + np.array((side.u(17), B.top_t() + .01)) * k) for k in (.33, .66)], (side.u(17), B.top_t() + .01)])
