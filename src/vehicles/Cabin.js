@@ -656,8 +656,11 @@ export function buildFurniture(out, L) {
   P.box([0, my - 0.0015, mz - 0.0115], [0.22, 0.054, 0.003], col('#d8e2ec'), SURF.metal, [0.14, 0, 0]);
   P.rod([0, my + 0.02, mz + 0.01], [0, my + 0.075, mz + 0.03], 0.008, black, SURF.soft, 6);
   for (const s of [1, -1]) {
-    const vz = L.cab.zFR - 0.09;
-    const vy = Math.min(roofAt(sx, vz) + 0.026, roofAt(sx + 0.15, vz) + 0.036, roofAt(sx, vz + 0.055) + 0.03, roofAt(sx + 0.15, vz + 0.055) + 0.034); // (under the edge of the glass)
+    // As far forward as it still lies flat under the roof: not through the edge of the glass, not in the driver's view.
+    let vz = L.cab.zFR - 0.09;
+    const under = (z) => Math.min(roofAt(sx, z) + 0.026, roofAt(sx + 0.15, z) + 0.036, roofAt(sx, z + 0.055) + 0.03, roofAt(sx + 0.15, z + 0.055) + 0.034);
+    while (vz > L.cab.zFR - 0.27 && under(vz) < roofAt(sx, L.cab.zFR - 0.4) - 0.006) vz -= 0.02;
+    const vy = under(vz);
     P.box([s * sx, vy, vz], [0.3, 0.012, 0.11], col('#5d5852'), SURF.soft, [0.1, 0, 0]);
   }
   const lz = sz + 0.02;
