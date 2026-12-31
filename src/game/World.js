@@ -28,7 +28,7 @@ export class World {
   async build(displayFont, onProgress) {
     const { scene, renderer } = this.engine;
     const q = this.settings.preset;
-    this.mats = createMaterials(displayFont, q);
+    this.mats = createMaterials(displayFont, q, renderer.getContext());
     this.props = new Props(this.mats, this.physics);
     this.city = new CityBuilder(this.mats, this.physics, this.props);
     await this.city.build(scene, (p) => onProgress(p * 0.85));

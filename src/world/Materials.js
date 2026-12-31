@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { LIGHTS, LOOK } from '../config/tuning.js';
 import { GROUND_COMMON, GROUND_COLOR, GROUND_ROUGH, GROUND_BUMP, GROUND_MIRROR } from './ground.glsl.js';
-import { asphaltRelief, rockRelief, rockMaterial } from './Relief.js';
+import { WALL_VERTEX, wallFragment } from './walls.glsl.js';
+import { packing } from '../core/TexPack.js';
+import { asphaltRelief, paveRelief, rockRelief, rockMaterial } from './Relief.js';
 import {
   createFacadeAtlas,
   createSignAtlas,
@@ -18,7 +20,7 @@ import {
  * Shared materials for the whole game. A single uniform `uNight` (0 = day, 1 = night)
  * drives window lights, neon, street lamps and signs so the day/night cycle costs nothing.
  */
-export function createMaterials(displayFont = 'sans-serif', quality = null) {
+export function createMaterials(displayFont = 'sans-serif', quality = null, gl = null) {
   const night = { value: 0 };
   // Wet ground (rain): shared uniforms, driven by the weather.
   let wet = null;
@@ -26,112 +28,38 @@ export function createMaterials(displayFont = 'sans-serif', quality = null) {
     const road = createRoadTexture();
     wet = {
       uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uPool: { value: LOOK.pools },
-      uRoadTex: { value: road }, uRelief: { value: asphaltRelief(road) }, uRoad: { value: new THREE.Color(LOOK.asphalt) },
+      uRoadTex: { value: road }, uRelief: { value: asphaltRelief(road) }, uRoad: { value: new THREE.Color(LOOK.asphalt) }, uKerb: { value: new THREE.Color(LOOK.kerb) }, uJooy: { value: new THREE.Color(LOOK.jooy) }, uTactile: { value: new THREE.Color(LOOK.tactile) }, uPave: { value: null },
       uMirror: { value: null }, uMirrorAt: { value: new THREE.Vector4() },
     };
   }
   const rock = rockRelief();
   // The sky, for its mirror image in the windows (World hands over the sky's own colours).
   const sky = { uTop: { value: null }, uHorizon: { value: null }, uSunColor: { value: null }, uSunDir: { value: null } };
-  const atlas = createFacadeAtlas();
+  const atlas = createFacadeAtlas({ fine: quality?.facade || 1, pack: gl ? packing(gl) : null });
+  const pave = createPaverTexture();
+  if (wet) wet.uPave.value = paveRelief(pave.height);
   const tex = {
     facade: atlas.map,
-    facadeMask: atlas.emissive,
     signs: createSignAtlas(),
     detail: createDetailTexture(),
-    paver: createPaverTexture(),
+    paver: pave.map,
     marble: createMarbleTexture(),
     glow: createGlowTexture(),
     smoke: createSmokeTexture(),
   };
 
-  // Buildings: atlas sampled with per-vertex tile rects so all facades share one material.
-  const buildings = new THREE.MeshLambertMaterial({
-    vertexColors: true,
-    map: tex.facade,
-    emissiveMap: tex.facadeMask,
-    emissive: 0xffffff,
-  });
+  // Buildings: atlas sampled with per-vertex tile rects so all facades share one material. On the
+  // high levels it is physically based, on the others plain diffuse (see walls.glsl.js).
+  const deep = !!wet;
+  const best = deep && !!quality?.finest;
+  const wallLook = { vertexColors: true, map: tex.facade, emissive: 0xffffff };
+  const buildings = best ? new THREE.MeshStandardMaterial({ ...wallLook, roughness: 0.9, metalness: 0 }) : new THREE.MeshLambertMaterial(wallLook);
   buildings.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, sky, { uNight: night });
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-attribute vec4 atlas;
-attribute float seed;
-varying vec4 vAtlas;
-varying vec2 vTile;
-varying float vSeed;
-varying float vUpY;`,
-      )
-      .replace(
-        '#include <uv_vertex>',
-        `#include <uv_vertex>
-vAtlas = atlas;
-vTile = uv;
-vSeed = seed;
-vUpY = position.y;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-uniform float uNight;
-varying vec4 vAtlas;
-varying vec2 vTile;
-varying float vSeed;
-varying float vUpY;
-uniform vec3 uTop;
-uniform vec3 uHorizon;
-uniform vec3 uSunColor;
-uniform vec3 uSunDir;
-// Sin-free hash (stable at any precision) so every window gets one constant value.
-float nhash(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}`,
-      )
-      .replace(
-        '#include <map_fragment>',
-        `vec2 tUv = vAtlas.xy + fract(vTile) * vAtlas.zw;
-vec2 gdx = dFdx(vTile) * vAtlas.zw;
-vec2 gdy = dFdy(vTile) * vAtlas.zw;
-vec4 texelColor = textureGrad(map, tUv, gdx, gdy);
-diffuseColor *= texelColor;
-// Walls get darker towards the pavement, where less of the sky reaches them.
-diffuseColor.rgb *= mix(0.74, 1.0, smoothstep(0.0, 5.0, vUpY));`,
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `float wmask = textureGrad(emissiveMap, tUv, gdx, gdy).r;
-// The seed is interpolated: quantise it so it is identical for every pixel of a facade.
-float qSeed = floor(vSeed * 97.0 + 0.5);
-vec2 cell = floor(vTile) + vec2(qSeed * 17.0, qSeed * 31.0);
-float r1 = nhash(cell);
-float r2 = nhash(cell + 7.31);
-float lit = step(0.45, r1) * uNight;
-// Every room has its own lamp: warm, white, now and then the blue of a television, bright or dim,
-// brighter towards the ceiling, some with the curtains half drawn.
-float r3 = nhash(cell + 13.7);
-vec2 pane = fract(vTile);
-vec3 wcol = r2 < 0.62 ? vec3(1.0, 0.66, 0.32) : r2 < 0.9 ? vec3(1.0, 0.88, 0.7) : vec3(0.42, 0.62, 1.0);
-float room = (0.3 + 0.95 * r3 * r3) * mix(0.55, 1.2, pane.y);
-float drawn = step(0.55, nhash(cell + 21.3));
-room *= mix(1.0, mix(0.4, 1.0, smoothstep(0.02, 0.05, abs(pane.x - 0.5) - 0.12 * r3)), drawn * 0.6);
-totalEmissiveRadiance = wcol * wmask * lit * room * 1.7;
-// The panes mirror the sky, each hung a little differently; the sun flashes in some of them.
-vec3 toEye = normalize(vViewPosition);
-vec3 mir = inverseTransformDirection(reflect(-toEye, normal), viewMatrix);
-mir = normalize(mir + (vec3(r1, r2, nhash(cell + 3.7)) - 0.5) * 0.09);
-float fres = 0.22 + 0.78 * pow(1.0 - abs(dot(toEye, normal)), 3.0);
-vec3 seen = mix(uHorizon * 0.55, mix(uHorizon, uTop, sqrt(max(mir.y, 0.0))), smoothstep(-0.12, 0.06, mir.y));
-seen += uSunColor * pow(max(dot(mir, uSunDir), 0.0), 220.0) * 4.0 * (1.0 - uNight);
-totalEmissiveRadiance += seen * wmask * fres * (1.0 - lit * 0.8) * ${LOOK.glass.toFixed(2)};`,
-      );
+    Object.assign(shader.uniforms, sky, { uNight: night, uWall: { value: atlas.wall }, uGrain: wet ? wet.uRoadTex : { value: tex.detail }, uSoak: wet ? wet.uWet : { value: 0 } });
+    for (const [from, to] of WALL_VERTEX) shader.vertexShader = shader.vertexShader.replace(from, to);
+    for (const [from, to] of wallFragment({ deep, best })) shader.fragmentShader = shader.fragmentShader.replace(from, to);
   };
-  buildings.customProgramCacheKey = () => 'nc-buildings';
+  buildings.customProgramCacheKey = () => `nc-buildings-${deep ? 1 : 0}${best ? 1 : 0}`;
 
   // White stone of the Azadi tower: `glow` says how much floodlight each corner gets at night.
   const marble = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex.marble });
@@ -351,10 +279,10 @@ function addLeaves(m, map, ragged) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLeafTex = { value: map };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = position;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 card;\nvarying vec2 vCard;\nvarying vec3 vLeaf;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = position;\nvCard = card;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uLeafTex;\nvarying vec3 vLeaf;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uLeafTex;\nvarying vec2 vCard;\nvarying vec3 vLeaf;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -364,10 +292,16 @@ function addLeaves(m, map, ragged) {
   vec3 fn = abs(cross(dFdx(vLeaf), dFdy(vLeaf)));
   vec2 luv = fn.x > max(fn.y, fn.z) ? vLeaf.zy : fn.y > fn.z ? vLeaf.xz : vLeaf.xy;
   vec2 lf = texture2D(uLeafTex, luv * 0.62).rg;
-${ragged ? `  vec3 eye = normalize(vViewPosition);
+  float twig = max(abs(vCard.x), abs(vCard.y));
+  // The leaves of a twig: whole in its middle, only the topmost ones reach its edge.
+  if (twig > 0.0 && lf.g < 0.42 + 0.62 * smoothstep(0.25, 1.0, length(vCard))) discard;
+  // Bark: furrows along the trunk.
+  float bark = texture2D(uLeafTex, vec2(atan(vLeaf.x, vLeaf.z) * 0.32, vLeaf.y * 0.11)).r;
+${ragged ? `  if (twig == 0.0) {  vec3 eye = normalize(vViewPosition);
   float turned = min(abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), eye)), abs(dot(normalize(vNormal), eye)) + 0.12);
-  if (lf.g < green * 0.8 * (1.0 - smoothstep(0.12, 0.62, turned))) discard;` : ''}
-  diffuseColor.rgb *= mix(1.0, 0.3 + 1.35 * lf.r, green);
+  if (lf.g < green * 0.8 * (1.0 - smoothstep(0.12, 0.62, turned))) discard;
+  }` : ''}
+  diffuseColor.rgb *= mix(0.62 + 0.75 * bark, 0.3 + 1.35 * lf.r, green);
 }`,
       );
   };
@@ -413,10 +347,11 @@ function addWetness(m, U, key) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWetPos;\nvarying float vWetNY;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWetPos;\nvarying float vWetNY;\nvarying vec2 vNcUv;')
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
+${key === 'markings' ? '' : 'vNcUv = uv;'}
 vWetPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vWetNY = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;`,
       );

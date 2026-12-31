@@ -39,7 +39,8 @@ export class TrafficLights {
     };
     const pole = col('#3b4048');
     const dark = col('#22262c');
-    const yellow = col('#e8b400');
+    const black = col('#121417');
+    const yellow = col('#d9a80a');
     const _m = new THREE.Matrix4();
     for (const node of roads.nodes) {
       if (!node.signal) continue;
@@ -51,23 +52,49 @@ export class TrafficLights {
         const px = ox + rx * lat;
         const pz = oz + rz * lat;
         const H = 5.6;
-        B.cylinder(px, CURB, pz, 0.12, 0.15, H, 8, pole);
-        B.box(px, CURB + 0.25, pz, 0.45, 0.5, 0.45, dark, { rotY: Math.atan2(dx, dz) });
-        // Arm over the lanes.
+        const rot = Math.atan2(dx, dz);
+        // p(right, up, back): a point beside the pole, seen from the approaching traffic.
+        const at = (cx, cz, r, u, d) => [cx + rx * r - dx * d, u, cz + rz * r - dz * d];
+        B.box(px, CURB + 0.03, pz, 0.5, 0.06, 0.5, dark, { rotY: rot });
+        B.tube([[px, CURB + 0.05, pz, 0.19], [px, CURB + 0.7, pz, 0.165], [px, CURB + 0.78, pz, 0.135], [px, CURB + 3, pz, 0.115], [px, CURB + H, pz, 0.09]], 10, pole, { cap: true });
+        // Arm over the lanes: rises a little, thinner towards its end, held by a brace.
         const armLen = lat - 1.2;
-        const ax = px - rx * (armLen / 2);
-        const az = pz - rz * (armLen / 2);
-        B.box(ax, CURB + H - 0.2, az, armLen, 0.14, 0.14, pole, { rotY: Math.atan2(dx, dz) });
-        // Head facing the approaching traffic (towards -d).
+        const y = CURB + H - 0.28;
+        B.tube([[...at(px, pz, 0, y - 0.1, 0), 0.075], [...at(px, pz, -armLen * 0.4, y + 0.06, 0), 0.062], [...at(px, pz, -armLen, y + 0.1, 0), 0.042]], 8, pole, { cap: true });
+        B.tube([[...at(px, pz, 0, y - 0.85, 0), 0.03], [...at(px, pz, -0.95, y - 0.02, 0), 0.03]], 6, pole);
+        // Head facing the approaching traffic (towards -d), and a second, smaller one on the pole.
         const hx = px - rx * (lat * 0.62);
         const hz = pz - rz * (lat * 0.62);
         const hy = CURB + H - 1.0;
-        B.box(hx, hy, hz, 0.5, 1.45, 0.5, dark, { rotY: Math.atan2(dx, dz) });
-        B.box(hx - dx * 0.27, hy, hz - dz * 0.27, 0.75, 1.65, 0.05, yellow, { rotY: Math.atan2(dx, dz) });
-        // A second, smaller head on the pole itself.
         const sx = px - dx * 0.2;
         const sz = pz - dz * 0.2;
-        B.box(sx, CURB + 3.0, sz, 0.36, 1.05, 0.36, dark, { rotY: Math.atan2(dx, dz) });
+        const signal = (cx, cy, cz, k) => {
+          B.box(cx, cy, cz, 0.44 * k, 1.36 * k, 0.24, dark, { rotY: rot, bottom: true });
+          const front = 0.25;
+          // A board with a yellow rim behind the lamps.
+          const board = (w, h, d, c) => {
+            const q = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([r, u]) => at(cx, cz, -r * k, cy + u * k, d));
+            B.quad(q[0], q[1], q[2], q[3], c);
+            B.quad(q[1], q[0], q[3], q[2], c);
+          };
+          board(0.42, 0.86, 0.118, yellow);
+          board(0.375, 0.815, 0.123, black);
+          for (let i = 0; i < 3; i++) {
+            const u = cy + (0.42 - i * 0.42) * k;
+            // Each lamp sits under a hood.
+            const n = 7;
+            for (let j = 0; j < n; j++) {
+              const [a0, a1] = [j, j + 1].map((m) => -0.35 + ((Math.PI + 0.7) * m) / n);
+              const P = (a, d, r) => at(cx, cz, Math.cos(a) * r * k, u + Math.sin(a) * r * k, d);
+              const q = [P(a0, front, 0.175), P(a1, front, 0.175), P(a1, front + 0.21, 0.18), P(a0, front + 0.21, 0.18)];
+              B.quad(q[0], q[1], q[2], q[3], black);
+              B.quad(q[1], q[0], q[3], q[2], dark);
+            }
+          }
+        };
+        signal(hx, hy, hz, 1);
+        signal(sx, CURB + 3.0, sz, 0.72);
+        B.tube([[...at(hx, hz, 0, hy + 0.6, 0), 0.035], [...at(hx, hz, 0, y + 0.09, 0), 0.035]], 6, pole);
         const head = { node, dir, cell: C, lamps: [], state: '' };
         for (let i = 0; i < 3; i++) {
           head.lamps.push(lampSlots.length);

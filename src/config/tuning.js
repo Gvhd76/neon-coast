@@ -535,6 +535,11 @@ export const LOOK = {
   fillPlain: 1.25, // times as much on the low preset, which has no picture finish to lift the shadows
   fillNight: 1.2,
   asphalt: '#666461', // dry road
+  kerb: '#a29d92', // kerb stones   سنگ جدول
+  jooy: '#6d6a62', // the water channel along old streets   جوی آب
+  tactile: '#c79a2c', // the yellow strip for the blind along the pavement   نوار برجستهٔ نابینایان
+  jooyDeep: 0.42, // m   عمق جوی
+  paintWorn: 0.62, // how worn the lines on the road are (0 = fresh)   فرسودگی خط‌کشی
   asphaltGrain: 1.35, // how much its stones differ from the tar   نمایان بودن سنگ‌دانه‌های آسفالت
   asphaltBump: 0.85, // how rough it is to the light (normal map)   برجستگی آسفالت
   dust: 0.42, // dust blown over the streets (0 = none)   گرد و خاک روی خیابان
@@ -543,6 +548,8 @@ export const LOOK = {
   mirror: 1.5, // how strongly wet streets mirror cars and houses   شدت بازتاب روی خیابان خیس
   asphaltPatch: 0.74, // how dark its mended patches are
   glass: 0.85, // the sky mirrored in windows (0 = none)   بازتاب آسمان در شیشه‌ها
+  reveal: 0.2, // how deep windows lie in the wall (m)   عمق پنجره در دیوار
+  wallRelief: 0.9, // how strongly joints and mouldings catch the light   برجستگی آجر و سنگ نما
   sunlight: 1.18, // the sun itself by day   شدت آفتاب
   haze: 0.75, // glow of the sun in the distant haze (0 = none)   تابش خورشید در مه دوردست
   shafts: 0.55, // rays of the low sun between houses and trees (0 = none)   پرتوهای آفتاب

@@ -43,6 +43,9 @@ export function asphaltRelief(road) {
   return reliefTexture(N, h, (i) => 0.97 - (data[i * 4] / 255) * 0.3 - (data[i * 4 + 2] / 255) * 0.35, 3.2, 4);
 }
 
+/** Paving stones, from createPaverTexture's heights. */
+export const paveRelief = ({ N, h }) => reliefTexture(N, h, () => 0.9, 2.6, 4);
+
 /** Rock: broken faces with ledges, split by cracks large and small. */
 export function rockRelief(N = 256) {
   const rng = new RNG(311);

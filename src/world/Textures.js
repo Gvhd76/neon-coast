@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { paintSigns } from './Signs.js';
 import { RNG } from '../core/math.js';
+import { packedTexture } from '../core/TexPack.js';
 import { TEHRAN_TILES, TEHRAN_PANES } from './TehranTiles.js';
 
 // All textures are drawn procedurally on canvases: no external image assets, tiny download.
@@ -44,7 +45,6 @@ export const TILE = {
 const COLS = 4;
 const ROWS = 8;
 const S = 256;
-const MASK = 0.5; // the picture of what is glass is this much smaller
 
 export function atlasRect(tile) {
   const cx = tile % COLS;
@@ -74,26 +74,75 @@ function toTexture(c, { repeat = false, srgb = true, mips = true } = {}) {
 
 // ---- Facade atlas ---------------------------------------------------------------------------
 
-function glassGradient(g, x, y, w, h, top = '#9fd3ea', bottom = '#24506a') {
-  const gr = g.createLinearGradient(x, y, x + w * 0.4, y + h);
-  gr.addColorStop(0, top);
-  gr.addColorStop(0.55, bottom);
-  gr.addColorStop(1, '#1a3346');
+/**
+ * A pane: seen by day it is dark, with a curtain at either side and a paler ceiling. (The sky mirrored
+ * in it comes from the shader, on the better levels the room behind it as well: walls.glsl.js.)
+ */
+function glassGradient(g, x, y, w, h) {
+  if (g.pane) return g.pane(x, y, w, h); // (only the shape is wanted, see Stencil)
+  const gr = g.createLinearGradient(x, y, x, y + h);
+  gr.addColorStop(0, '#5b5f60');
+  gr.addColorStop(0.16, '#3b4145');
+  gr.addColorStop(0.7, '#23292e');
+  gr.addColorStop(1, '#1b1f22');
   g.fillStyle = gr;
   g.fillRect(x, y, w, h);
-  g.fillStyle = 'rgba(255,255,255,0.18)';
-  g.beginPath();
-  g.moveTo(x + w * 0.15, y);
-  g.lineTo(x + w * 0.35, y);
-  g.lineTo(x + w * 0.05, y + h);
-  g.lineTo(x - w * 0.15, y + h);
-  g.closePath();
-  g.save();
-  g.beginPath();
-  g.rect(x, y, w, h);
-  g.clip();
-  g.fill();
-  g.restore();
+  if (w < 40) return;
+  for (const [a, b] of [[0, 0.17], [0.84, 1]]) {
+    for (let k = 0; k < 6; k++) {
+      g.fillStyle = k % 2 ? 'rgba(196,188,172,0.55)' : 'rgba(150,143,130,0.6)';
+      g.fillRect(x + w * (a + ((b - a) * k) / 6), y, (w * (b - a)) / 6 + 0.5, h);
+    }
+  }
+}
+
+/**
+ * Takes the place of a canvas while a tile is drawn once more for the shape of its windows only.
+ * `glass`: white where a pane is seen, black where a frame, a rail or a wall covers it. Otherwise
+ * the whole opening in the wall, with whatever is painted in front of the pane.
+ */
+class Stencil {
+  constructor(g, glass) {
+    this.g = g;
+    this.glass = glass;
+    this.fillStyle = this.strokeStyle = '#000';
+    this.lineWidth = 1;
+    this.globalAlpha = 1;
+    this.found = false;
+  }
+  pane(x, y, w, h) {
+    this.found = true;
+    this.g.fillStyle = '#fff';
+    this.g.fillRect(x, y, w, h);
+  }
+  covers(style) {
+    if (!this.glass || this.globalAlpha < 0.6) return false;
+    const a = typeof style === 'string' && /^rgba\(.*,\s*([\d.]+)\)$/.exec(style);
+    if (a && +a[1] < 0.6) return false;
+    this.g.fillStyle = this.g.strokeStyle = '#000';
+    this.g.lineWidth = this.lineWidth;
+    return true;
+  }
+  fillRect(...a) {
+    if (this.covers(this.fillStyle)) this.g.fillRect(...a);
+  }
+  strokeRect(...a) {
+    if (this.covers(this.strokeStyle)) this.g.strokeRect(...a);
+  }
+  fill() {
+    if (this.covers(this.fillStyle)) this.g.fill();
+  }
+  stroke() {
+    if (this.covers(this.strokeStyle)) this.g.stroke();
+  }
+  createLinearGradient() {
+    return { addColorStop() {} };
+  }
+}
+for (const k of ['save', 'restore', 'translate', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'arc', 'ellipse', 'rect', 'clip']) {
+  Stencil.prototype[k] = function (...a) {
+    this.g[k](...a);
+  };
 }
 
 function noiseFill(g, x, y, w, h, rng, alpha = 0.05, count = 900) {
@@ -408,31 +457,82 @@ export function windowAt(tile, u, v) {
   return !!PANES[tile]?.some((p) => x >= p[0] && x <= p[0] + p[2] && y >= p[1] && y <= p[1] + p[3]);
 }
 
-export function createFacadeAtlas() {
-  const color = canvas(COLS * S, ROWS * S);
-  const mask = canvas(COLS * S * MASK, ROWS * S * MASK);
-  const g = color.getContext('2d');
-  const m = mask.getContext('2d');
-  const rng = new RNG(42);
-  m.scale(MASK, MASK);
+/** Runs `draw(tile, column, row)` for every tile, clipped to its square in each of the canvases. */
+function eachTile(list, draw) {
   for (let t = 0; t < COLS * ROWS; t++) {
-    const x = (t % COLS) * S;
-    const y = Math.floor(t / COLS) * S;
-    g.save();
-    m.save();
-    g.translate(x, y);
-    m.translate(x, y);
-    g.beginPath();
-    g.rect(0, 0, S, S);
-    g.clip();
-    m.beginPath();
-    m.rect(0, 0, S, S);
-    m.clip();
-    TILE_DRAW[t](g, m, rng);
-    g.restore();
-    m.restore();
+    for (const [g, k] of list) {
+      g.save();
+      g.setTransform(k, 0, 0, k, (t % COLS) * S * k, Math.floor(t / COLS) * S * k);
+      g.beginPath();
+      g.rect(0, 0, S, S);
+      g.clip();
+    }
+    draw(t, t % COLS, Math.floor(t / COLS));
+    for (const [g] of list) g.restore();
   }
-  return { map: toTexture(color), emissive: toTexture(mask, { srgb: false }) };
+}
+
+/**
+ * The faces of the houses. map: their colours, `fine` times as sharp, packed the way this graphics
+ * chip likes it (`pack`, see core/TexPack.js). wall: at half that size the relief (red, green: the
+ * slope along u and v), how much light comes out at night (blue; above 0.75 there is a pane) and
+ * the openings in the wall (alpha).
+ */
+export function createFacadeAtlas({ fine = 1, pack = null } = {}) {
+  const color = canvas(COLS * S * fine, ROWS * S * fine);
+  const N = (S * fine) / 2; // points of the relief for each tile
+  const k = N / S;
+  const small = () => canvas(COLS * N, ROWS * N).getContext('2d', { willReadFrequently: true });
+  const g = color.getContext('2d', { willReadFrequently: true });
+  const [m, hole, pane, half] = [small(), small(), small(), small()];
+  const rng = new RNG(42);
+  const seen = [];
+  eachTile([[g, fine], [m, k], [hole, k], [pane, k]], (t) => {
+    TILE_DRAW[t](g, m, rng);
+    const st = new Stencil(hole, false);
+    TILE_DRAW[t](st, new Stencil(hole, false), new RNG(1));
+    TILE_DRAW[t](new Stencil(pane, true), new Stencil(pane, false), new RNG(1));
+    seen.push(st.found);
+  });
+  half.drawImage(color, 0, 0, COLS * N, ROWS * N);
+  const W = COLS * N;
+  const [cp, mp, hp, pp] = [half, m, hole, pane].map((c) => c.getImageData(0, 0, W, ROWS * N).data);
+  const out = new Uint8Array(W * ROWS * N * 4);
+  const H = new Float32Array(N * N);
+  for (let t = 0; t < COLS * ROWS; t++) {
+    const x0 = (t % COLS) * N;
+    const y0 = Math.floor(t / COLS) * N;
+    const at = (x, y) => (x0 + x + (y0 + y) * W) * 4;
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const i = at(x, y);
+        const lum = (cp[i] * 0.3 + cp[i + 1] * 0.59 + cp[i + 2] * 0.11) / 255;
+        // What is painted dark (joints, shadows, gaps) lies deep; panes are flat and lie in a hole.
+        H[x + y * N] = lum * (1 - pp[i] / 255) * 0.8 - (hp[i] / 255) * 0.35;
+      }
+    }
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const i = at(x, y);
+        const o = (x0 + x + (ROWS * N - 1 - y0 - y) * W) * 4; // (rows from the bottom up)
+        const r = H[((x + 1) % N) + y * N] - H[((x + N - 1) % N) + y * N];
+        const u = H[x + ((y + N - 1) % N) * N] - H[x + ((y + 1) % N) * N];
+        const s = 1.5 * fine;
+        const l = 1 / Math.sqrt((r * r + u * u) * s * s + 1);
+        out[o] = 127.5 - r * s * l * 127;
+        out[o + 1] = 127.5 - u * s * l * 127;
+        out[o + 2] = seen[t] ? pp[i] : mp[i] * 0.62;
+        out[o + 3] = hp[i];
+      }
+    }
+  }
+  const wall = new THREE.DataTexture(out, W, ROWS * N);
+  wall.magFilter = THREE.LinearFilter;
+  wall.minFilter = THREE.LinearMipmapLinearFilter;
+  wall.generateMipmaps = true;
+  wall.anisotropy = 4;
+  wall.needsUpdate = true;
+  return { map: pack ? packedTexture(color, pack) : toTexture(color), wall };
 }
 
 /** All the signs of the town in one texture (Signs.js). */
@@ -592,20 +692,41 @@ export function createRoadTexture() {
   return tex;
 }
 
+/**
+ * Cement tiles of the pavements, 40 cm a side, ten to a picture of 4 m: most with sixteen little
+ * squares pressed into them, a few smooth. Returns the picture and its heights for the relief.
+ */
 export function createPaverTexture() {
-  const c = canvas(256, 256);
+  const N = 512;
+  const c = canvas(N, N);
   const g = c.getContext('2d');
+  const img = g.createImageData(N, N);
+  const h = new Float32Array(N * N);
   const rng = new RNG(9);
-  g.fillStyle = '#b9b2a8';
-  g.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 32) {
-    for (let x = 0; x < 256; x += 32) {
-      const v = 0.9 + rng.next() * 0.12;
-      g.fillStyle = `rgb(${Math.floor(240 * v)},${Math.floor(236 * v)},${Math.floor(228 * v)})`;
-      g.fillRect(x + 1.5, y + 1.5, 29, 29);
+  const M = 10;
+  const kind = Array.from({ length: M * M }, () => [rng.next(), 0.93 + rng.next() * 0.1, (rng.next() - 0.5) * 0.1, (rng.next() - 0.5) * 0.1]);
+  const speck = Float32Array.from({ length: N * N }, () => rng.next());
+  const groove = (t, w) => Math.max(0, 1 - Math.min(t, 1 - t) / w);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const u = (x / N) * M;
+      const v = (y / N) * M;
+      const [k, tone, lx, ly] = kind[Math.floor(u) + Math.floor(v) * M];
+      const [a, b] = [u % 1, v % 1];
+      const joint = Math.min(1, Math.max(groove(a, 0.035), groove(b, 0.035)) * 1.6);
+      const cut = k < 0.86 ? Math.max(groove((a * 4) % 1, 0.13), groove((b * 4) % 1, 0.13)) : 0;
+      const i = x + y * N;
+      const s = speck[i];
+      h[i] = 0.75 + (a - 0.5) * lx + (b - 0.5) * ly - joint * 0.6 - cut * 0.26 + (s - 0.5) * 0.06;
+      const l = 236 * tone * (1 - joint * 0.5) * (1 - cut * 0.17) * (0.94 + s * 0.1);
+      img.data.set([l, l * 0.985, l * 0.95, 255], i * 4);
     }
   }
-  return toTexture(c, { repeat: true });
+  g.putImageData(img, 0, 0);
+  // (The rows of the relief run from the bottom up, as those of the picture will.)
+  const up = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) up.set(h.subarray(y * N, (y + 1) * N), (N - 1 - y) * N);
+  return { map: toTexture(c, { repeat: true }), height: { N, h: up } };
 }
 
 /** White marble cladding: big slabs with fine joints and faint veins (one tile = 4 m). */

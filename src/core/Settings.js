@@ -62,6 +62,7 @@ export const QUALITY = {
     bloomLevels: 4,
     rainDrops: 1600,
     wet: true,
+    facade: 2, // how sharp the fronts of the houses are painted (x 256 points a storey)
     lightField: 112,
     beams: true,
     ao: 6, // light kept out of corners: spots looked at for each point (0 = off)
@@ -94,6 +95,8 @@ export const QUALITY = {
     bloomLevels: 5,
     rainDrops: 2800,
     wet: true,
+    facade: 2,
+    finest: true, // physically based walls, sun in the window reveals, furnished rooms
     lightField: 144,
     beams: true,
     ao: 10,

@@ -9,18 +9,40 @@ import { groundHeightAt, squareAt } from './CityLayout.js';
 
 // ---- Prop geometry ------------------------------------------------------------------------------
 
-function lampGeo() {
+/** A street lamp: a flanged foot, a tapering pole, an arm that swings out and a flat LED head. */
+function lampGeo(detail = true) {
   const b = new MeshBuilder();
-  const metal = col('#3a4048');
-  b.cylinder(0, 0, 0, 0.16, 0.2, 0.5, 8, col('#2d3238'));
-  b.cylinder(0, 0.5, 0, 0.08, 0.11, 6.6, 7, metal);
-  b.box(0, 7.0, 1.05, 0.12, 0.12, 2.2, metal);
-  b.box(0, 6.92, 2.1, 0.38, 0.16, 0.7, col('#2a2f36'));
+  const metal = col('#4b525a');
+  const dark = col('#33393f');
+  if (!detail) {
+    b.cylinder(0, 0, 0, 0.16, 0.19, 0.5, 6, dark);
+    b.cylinder(0, 0.5, 0, 0.075, 0.12, 6.3, 5, metal);
+    b.box(0, 7.0, 1.05, 0.09, 0.09, 2.2, metal);
+    b.box(0, 6.92, 2.1, 0.3, 0.1, 0.72, dark);
+    return b.build();
+  }
+  b.box(0, 0.025, 0, 0.46, 0.05, 0.46, dark);
+  for (const [x, z] of [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]]) b.cylinder(x, 0.05, z, 0.022, 0.03, 0.05, 6, col('#8d9297'));
+  b.tube([[0, 0.05, 0, 0.17], [0, 0.12, 0, 0.165], [0, 0.95, 0, 0.145], [0, 1.02, 0, 0.115]], 12, dark);
+  b.box(0, 0.6, 0.15, 0.13, 0.42, 0.025, col('#5b626a')); // the little door to its wires
+  b.tube([[0, 1.0, 0, 0.112], [0, 3.4, 0, 0.092], [0, 6.1, 0, 0.068]], 12, metal);
+  b.tube([[0, 1.42, 0, 0.119], [0, 1.5, 0, 0.119]], 12, col('#c9a23a'));
+  const arm = [];
+  for (let i = 0; i <= 7; i++) {
+    const a = (i / 7) * Math.PI * 0.46;
+    arm.push([0, 6.1 + Math.sin(a) * 0.9, (1 - Math.cos(a)) * 1.02, 0.066 - i * 0.0022]);
+  }
+  arm.push([0, 7.03, 1.85, 0.042]);
+  b.tube(arm, 9, metal);
+  // The head: cooling ribs above, glass below.
+  b.tube([[0, 7.03, 1.66, 0.055], [0, 7.03, 1.86, 0.06]], 9, dark);
+  b.box(0, 6.98, 2.14, 0.27, 0.085, 0.66, dark, { bottom: true });
+  for (let i = 0; i < 5; i++) b.box(-0.1 + i * 0.05, 7.035, 2.1, 0.014, 0.04, 0.42, metal);
   return b.build();
 }
 function lampBulbGeo() {
   const b = new MeshBuilder();
-  b.box(0, 6.82, 2.1, 0.3, 0.05, 0.6, col('#ffe2a8'));
+  b.box(0, 6.93, 2.16, 0.21, 0.02, 0.5, col('#ffe2a8'), { bottom: true });
   return b.build();
 }
 function poolGeo(r = 5.5, z = 2.1) {
@@ -107,6 +129,48 @@ export function foliage(b, lumps, c, rx, ry, pal, seed = 1, lo = false) {
   });
 }
 
+/**
+ * Twigs with leaves on the outside of a crown: small squares that stand off its lumps, cut to the
+ * shape of leaves by the shader (it tells them by `card`: where on the square, -1..1).
+ */
+function twigs(b, lumps, c, rx, ry, pal, seed, each) {
+  const [dark, mid, light] = pal.map((h) => col(h));
+  const u = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const o = new THREE.Vector3();
+  const cc = new THREE.Color();
+  const g = Math.PI * (3 - Math.sqrt(5));
+  lumps.forEach(([lx, ly, lz, r], li) => {
+    for (let i = 0; i < each; i++) {
+      const y = 1 - (2 * (i + 0.5)) / each;
+      const w = Math.sqrt(1 - y * y);
+      const a = i * g + li * 1.7;
+      n.set(Math.cos(a) * w, y, Math.sin(a) * w);
+      const p = [lx + n.x * r * 0.97, ly + n.y * r * 0.9, lz + n.z * r * 0.97];
+      // (Not where the next lump covers it anyway.)
+      if (lumps.some((k, j) => j !== li && Math.hypot(p[0] - k[0], p[1] - k[1], p[2] - k[2]) < k[3] * 0.8)) continue;
+      const h = (k) => vhash(i * 1.31 + li * 7.7, seed + k, k * 2.3) - 0.5;
+      const out = i % 3 === 0; // these stand out from the crown and break up its edge
+      u.set(h(1), h(2) + (out ? 0 : 0.2), h(3)).cross(n).normalize();
+      v.crossVectors(n, u);
+      if (out) v.copy(n).addScaledVector(u, 0).normalize();
+      else v.addScaledVector(n, 0.45).normalize();
+      const s = r * (0.36 + 0.2 * (h(4) + 0.5));
+      o.set((p[0] - c[0]) / rx, (p[1] - c[1]) / ry, (p[2] - c[2]) / rx).normalize().multiplyScalar(0.6).addScaledVector(n, 0.4).normalize();
+      const t = Math.min(1, Math.max(0, ((p[1] - c[1]) / ry) * 0.42 + 0.52 + h(5) * 0.45));
+      if (t < 0.5) cc.copy(dark).lerp(mid, t * 2);
+      else cc.copy(mid).lerp(light, t * 2 - 1);
+      const at = (k, l) => [p[0] + u.x * s * k + v.x * s * (l + (out ? 0.35 : 0)), p[1] + u.y * s * k + v.y * s * (l + (out ? 0.35 : 0)), p[2] + u.z * s * k + v.z * s * (l + (out ? 0.35 : 0))];
+      const N = [o.x, o.y, o.z];
+      const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      const put = (...ids) => ids.forEach((k) => b._vert(at(...q[k]), N, cc, null, { card: q[k] }));
+      put(0, 1, 2, 0, 2, 3);
+      if (out) put(0, 2, 1, 0, 3, 2);
+    }
+  });
+}
+
 /** Crown lumps scattered over an ellipsoid shell around c. */
 export function crownLumps(c, rx, ry, n, rMin, rMax, seed) {
   const out = [[c[0], c[1], c[2], (rMin + rMax) * 0.62]];
@@ -122,52 +186,62 @@ export function crownLumps(c, rx, ry, n, rMin, rMax, seed) {
 
 const LEAF = ['#24481f', '#3a6a2e', '#6b9a48'];
 
+/** A mesh whose leaves stand on squares (see twigs); `far`: seen from afar, without them. */
+const leafy = () => new MeshBuilder({ extra: { card: 2 } });
+
+/** A limb that bends from the trunk into the crown. */
+function limb(b, from, a, out, up, r0, r1, color) {
+  const path = [];
+  for (let i = 0; i <= 5; i++) {
+    const t = i / 5;
+    const bend = Math.pow(t, 0.75);
+    path.push([Math.cos(a) * out * bend, from + up * t, Math.sin(a) * out * bend, r0 + (r1 - r0) * t]);
+  }
+  b.tube(path, 6, color);
+}
+
 function treeGeo(detail = true) {
-  const b = new MeshBuilder();
+  const b = leafy();
   const bark = col('#4e3d30');
-  b.cylinder(0, 0, 0, 0.13, 0.22, 2.7, detail ? 7 : 4, bark);
   const c = [0, 4.15, 0];
   if (!detail) {
+    b.cylinder(0, 0, 0, 0.13, 0.22, 2.7, 4, bark);
     foliage(b, crownLumps(c, 2.0, 1.55, 5, 0.85, 1.2, 3), c, 2.0, 1.6, LEAF, 3, true);
     return b.build();
   }
-  // A few limbs into the crown.
-  for (const [a, tilt, len] of [[0.4, 0.6, 1.3], [2.5, 0.7, 1.2], [4.4, 0.55, 1.1]]) {
-    const m = new THREE.Matrix4().makeTranslation(0, 2.5, 0);
-    m.multiply(new THREE.Matrix4().makeRotationY(a));
-    m.multiply(new THREE.Matrix4().makeRotationZ(tilt));
-    m.multiply(new THREE.Matrix4().makeTranslation(0, len / 2, 0));
-    b.addGeometry(new THREE.CylinderGeometry(0.05, 0.09, len, 5, 1), m, bark);
-  }
-  foliage(b, crownLumps(c, 2.0, 1.55, 8, 0.78, 1.15, 3), c, 2.0, 1.6, LEAF, 3);
+  const tone = [col('#59483a'), col('#43342a'), col('#4e3d30')];
+  b.tube([[0, -0.05, 0, 0.32], [0.01, 0.12, 0, 0.23], [0.03, 0.6, 0.01, 0.18], [0.0, 1.5, 0.03, 0.155], [0.02, 2.6, 0, 0.13], [0, 3.6, 0, 0.07]], 9, (t, k) => tone[(k + Math.floor(t * 9)) % 3]);
+  for (const [a, out, from] of [[0.4, 0.9, 2.1], [2.5, 1.0, 2.4], [4.4, 0.8, 2.25], [5.6, 0.7, 2.8]]) limb(b, from, a, out, 1.5, 0.085, 0.03, bark);
+  const lumps = crownLumps(c, 2.0, 1.55, 8, 0.78, 1.15, 3);
+  foliage(b, lumps.map(([x, y, z, r]) => [x, y, z, r * 0.86]), c, 2.0, 1.6, ['#1b3818', '#2f5826', '#53793a'], 3, true);
+  twigs(b, lumps, c, 2.0, 1.6, LEAF, 3, 42);
   return b.build();
 }
 
 /** A plane tree (chenar): a tall trunk with pale flaking bark and a high, wide crown. */
 function chenarGeo(detail = true) {
-  const b = new MeshBuilder();
+  const b = leafy();
   const bark = col('#a59a84');
   const patch = [col('#cfc7b0'), col('#7f7763'), col('#b8ae96')];
-  const segs = detail ? 5 : 1;
   const H = 4.4;
-  for (let i = 0; i < segs; i++) {
-    const r = (t) => 0.27 - t * 0.12;
-    b.cylinder(0, (i * H) / segs, 0, r((i + 1) / segs), r(i / segs), H / segs, detail ? 8 : 5, bark, detail ? { open: true, rotY: i * 0.7, colorFn: (p0) => (vhash(p0[0] * 9 + i, p0[1] * 3, p0[2] * 9) > 0.55 ? patch[Math.floor(vhash(i, p0[2] * 7, p0[0] * 5) * 3) % 3] : bark) } : {});
-  }
   const c = [0, 6.3, 0];
   const pal = ['#2f5522', '#4f7f34', '#86ab4e'];
   if (!detail) {
+    b.cylinder(0, 0, 0, 0.15, 0.27, H, 5, bark);
     foliage(b, crownLumps(c, 2.5, 2.1, 5, 1.05, 1.5, 11), c, 2.5, 2.1, pal, 11, true);
     return b.build();
   }
-  for (const [a, tilt, len] of [[0.2, 0.55, 2.0], [2.2, 0.65, 1.9], [4.1, 0.5, 2.1]]) {
-    const m = new THREE.Matrix4().makeTranslation(0, H - 0.3, 0);
-    m.multiply(new THREE.Matrix4().makeRotationY(a));
-    m.multiply(new THREE.Matrix4().makeRotationZ(tilt));
-    m.multiply(new THREE.Matrix4().makeTranslation(0, len / 2, 0));
-    b.addGeometry(new THREE.CylinderGeometry(0.06, 0.12, len, 5, 1), m, patch[0]);
-  }
-  foliage(b, crownLumps(c, 2.5, 2.1, 8, 0.95, 1.4, 11), c, 2.5, 2.1, pal, 11);
+  // It leans and swells a little, and stands on roots.
+  const trunk = [[0, -0.05, 0, 0.46], [0, 0.1, 0, 0.34], [0.01, 0.35, 0, 0.29]];
+  for (let i = 1; i <= 9; i++) trunk.push([Math.sin(i * 0.9) * 0.045, 0.35 + i * 0.5, Math.cos(i * 1.2) * 0.04, 0.29 - i * 0.0165 + (i % 3 === 1 ? 0.012 : 0)]);
+  b.tube(trunk, 12, (t, k) => {
+    const h = vhash(Math.floor(k / 2) * 1.7, Math.floor(t * 13), 3.1);
+    return h > 0.5 ? patch[Math.floor(h * 97) % 3] : bark;
+  });
+  for (const [a, out, from, r] of [[0.2, 1.5, 3.6, 0.13], [2.2, 1.4, 3.9, 0.12], [4.1, 1.6, 3.75, 0.13], [5.3, 1.0, 4.3, 0.09], [1.2, 0.9, 4.5, 0.08]]) limb(b, from, a, out, 2.3, r, 0.035, patch[0]);
+  const lumps = crownLumps(c, 2.5, 2.1, 8, 0.95, 1.4, 11);
+  foliage(b, lumps.map(([x, y, z, r]) => [x, y, z, r * 0.86]), c, 2.5, 2.1, ['#23421b', '#3b6429', '#5f8038'], 11, true);
+  twigs(b, lumps, c, 2.5, 2.1, pal, 11, 52);
   return b.build();
 }
 
@@ -334,8 +408,9 @@ function rockGeo(fine) {
  * Colliders are created per instance and registered with the physics world.
  */
 function makeTypes(mats) {
+  const lampLight = [{ geo: lampBulbGeo(), mat: mats.lamps }, { geo: poolGeo(), mat: mats.lightPool, nightOnly: true }, { geo: beamGeometry([{ x: 0, y: 6.9, z: 2.16, r0: 0.16, r1: 2.7, len: 6.7, color: [1, 0.74, 0.44] }], true), mat: mats.beams, nightOnly: true, beam: true }];
   return {
-    lamp: { parts: [{ geo: lampGeo(), mat: mats.props, shadow: true }, { geo: lampBulbGeo(), mat: mats.lamps }, { geo: poolGeo(), mat: mats.lightPool, nightOnly: true }, { geo: beamGeometry([{ x: 0, y: 6.8, z: 2.1, r0: 0.16, r1: 2.7, len: 6.6, color: [1, 0.74, 0.44] }], true), mat: mats.beams, nightOnly: true, beam: true }], lod: 1.0, collider: { circle: 0.16, h: 7 }, breakSpeed: 13, glow: [0, 6.75, 2.1] },
+    lamp: { parts: [{ geo: lampGeo(), mat: mats.props, shadow: true }, ...lampLight], far: [{ geo: lampGeo(false), mat: mats.props }, ...lampLight], lod: 0.3, farLod: 1.0, collider: { circle: 0.16, h: 7 }, breakSpeed: 13, glow: [0, 6.87, 2.16] },
     tree: { parts: [{ geo: treeGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: treeGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
     chenar: { parts: [{ geo: chenarGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: chenarGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
     cypress: { parts: [{ geo: cypressGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: cypressGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.8, collider: { circle: 0.45, h: 7 } },
@@ -473,6 +548,7 @@ export class Props {
   /** Rebuild visible instance lists around the camera (distance LOD). */
   refresh(cx, cz, quality, force = false) {
     const night = this.mats.night.value;
+    const wanted = (m) => (!m.userData.nightOnly || night > 0.12) && (!m.userData.beam || (quality.beams && night > 0.3));
     for (const type in this.meshes) {
       const T = this.types[type];
       const M = this.meshes[type];
@@ -508,13 +584,13 @@ export class Props {
         m.count = cn;
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
-        m.visible = cn > 0 && (!m.userData.nightOnly || night > 0.12) && (!m.userData.beam || (quality.beams && night > 0.3));
+        m.visible = cn > 0 && wanted(m);
       }
       for (const m of M.far) {
         send(m.instanceMatrix, cf);
         m.count = cf;
         m.instanceMatrix.needsUpdate = true;
-        m.visible = cf > 0;
+        m.visible = cf > 0 && wanted(m);
       }
     }
     if (this.glow) this.glow.visible = night > 0.12;

@@ -116,19 +116,15 @@ export function buildBlockGround(city) {
       for (const p of pieces(b.pts, b.lots, plots)) city.paver.poly(p, CURB, col('#c6bfb4'), 4);
       for (const l of b.lots) for (const p of pieces(l, lake ? [SHORE] : [], plots)) city.ground.poly(p, CURB, lot, 6);
       kerb(city, O);
+      if (!['lake', 'airport'].includes(b.zone)) tactile(city, O);
     });
   }
 }
 
-/** The kerb round a block: its upright face and a paler line of stones on top. */
-function kerb(city, O) {
-  const { pts, turn } = O;
+/** Every corner of an outline moved inwards (or, below 0, outwards) by `d` metres. */
+function moved({ pts, turn }, d) {
   const n = pts.length;
-  const c = col('#9d988e');
-  const edge = col('#c9c3b8');
-  const y = CURB + 0.003;
-  // Every corner moved inwards by the width of the stones.
-  const inner = pts.map((p, i) => {
+  return pts.map((p, i) => {
     const a = pts[(i + n - 1) % n];
     const b = pts[(i + 1) % n];
     const u = [p[0] - a[0], p[1] - a[1]];
@@ -138,14 +134,60 @@ function kerb(city, O) {
     const nx = (u[1] / lu + v[1] / lv) * turn;
     const nz = -(u[0] / lu + v[0] / lv) * turn;
     const l = Math.hypot(nx, nz) || 1;
-    return [p[0] - (nx / l) * 0.35, p[1] - (nz / l) * 0.35];
+    return [p[0] - (nx / l) * d, p[1] - (nz / l) * d];
   });
+}
+
+const STONE = 0.24; // width of a kerb stone
+const LIP = 0.02; // it stands a little higher than the pavement
+const GUTTER = 0.38;
+
+/**
+ * The kerb round a block: stones with a bevelled edge (their joints are in the shader, which reads the
+ * metres along the kerb from uv.x), the concrete gutter in front of them.
+ */
+function kerb(city, O) {
+  const { pts, turn } = O;
+  const n = pts.length;
+  const c = col(LOOK.kerb);
+  const top = CURB + LIP;
+  const rows = [
+    [pts, 0],
+    [pts, top - 0.035],
+    [moved(O, 0.035), top],
+    [moved(O, STONE), top],
+  ];
+  const out = moved(O, -GUTTER);
+  const cement = col('#827e75');
+  let s = 0;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    const [p, q] = turn > 0 ? [pts[j], pts[i]] : [pts[i], pts[j]];
-    const [pi, qi] = turn > 0 ? [inner[j], inner[i]] : [inner[i], inner[j]];
-    city.ground.quad([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], CURB, q[1]], [p[0], CURB, p[1]], c);
-    city.markings.quad([p[0], y, p[1]], [q[0], y, q[1]], [qi[0], y, qi[1]], [pi[0], y, pi[1]], edge);
+    const l = Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]);
+    const [a, b, sa, sb] = turn > 0 ? [j, i, s + l, s] : [i, j, s, s + l];
+    for (let k = 0; k < 3; k++) {
+      const [lo, y0] = rows[k];
+      const [hi, y1] = rows[k + 1];
+      city.ground.quad([lo[a][0], y0, lo[a][1]], [lo[b][0], y0, lo[b][1]], [hi[b][0], y1, hi[b][1]], [hi[a][0], y1, hi[a][1]], c, [[sa, k], [sb, k], [sb, k + 1], [sa, k + 1]]);
+    }
+    city.markings.quad([out[a][0], 0.008, out[a][1]], [out[b][0], 0.008, out[b][1]], [pts[b][0], 0.014, pts[b][1]], [pts[a][0], 0.014, pts[a][1]], cement);
+    s += l;
+  }
+}
+
+/** The ribbed yellow strip that leads the blind along the pavement of the larger streets. */
+function tactile(city, O, from = 2.05, w = 0.4) {
+  const c = col(LOOK.tactile);
+  const y = CURB + 0.012;
+  const [a, b] = [moved(O, from), moved(O, from + w)];
+  const n = a.length;
+  let s = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const l = Math.hypot(O.pts[j][0] - O.pts[i][0], O.pts[j][1] - O.pts[i][1]);
+    const q = [[a[j], s + l, 0], [a[i], s, 0], [b[i], s, 1], [b[j], s + l, 1]];
+    if (O.turn < 0) q.reverse();
+    city.paver.quad(...q.map(([p]) => [p[0], y, p[1]]), c, q.map(([, u, v]) => [u, v]));
+    s += l;
   }
 }
 
@@ -339,37 +381,37 @@ export function buildBorder(city) {
   }
 }
 
-/** The water channels along the old streets: dark water between two rows of stones. */
+/**
+ * The water channels along the old streets: a slot in the pavement between two rows of stones. The
+ * shader looks into it (uv: metres along, metres from its middle).
+ */
 export function buildJooys(city, roads, zebras) {
-  const stone = col('#8f8b82');
-  const dark = col('#3c4f52');
-  const glint = col('#6f9aa2');
+  const c = col(LOOK.jooy);
   const groups = new Map();
   for (const line of jooys(roads, zebras)) {
     const key = `${Math.floor(line[2][0] / 60)}|${Math.floor(line[2][1] / 60)}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(line);
   }
+  const y = CURB + 0.016;
+  const e = JOOY.half + 0.13;
   for (const list of groups.values()) {
     const xs = list.flat().map((p) => p[0]);
     const zs = list.flat().map((p) => p[1]);
     city.geoJob([Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], () => {
-      const M = city.markings;
-      const strip = (line, a, b, y, c) => {
+      for (const line of list) {
+        let s = 0;
         for (let i = 0; i + 1 < line.length; i++) {
           const [p, q] = [line[i], line[i + 1]];
-          const P = (k, v) => [k[0] - k[2] * v, y, k[1] - k[3] * v];
-          const v = [P(p, a), P(q, a), P(q, b), P(p, b)];
+          const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          const P = (k, v, u) => [[k[0] - k[2] * v, y, k[1] - k[3] * v], [u, v]];
+          const v = [P(p, -e, s), P(q, -e, s + l), P(q, e, s + l), P(p, e, s)];
           // (Whichever way round the block is written, the strip looks up.)
-          const up = (v[1][2] - v[0][2]) * (v[3][0] - v[0][0]) - (v[1][0] - v[0][0]) * (v[3][2] - v[0][2]) > 0;
-          M.quad(...(up ? v : v.reverse()), c);
+          const [a, b, d] = [v[0][0], v[1][0], v[3][0]];
+          if ((b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]) <= 0) v.reverse();
+          city.ground.quad(...v.map((k) => k[0]), c, v.map((k) => k[1]));
+          s += l;
         }
-      };
-      for (const line of list) {
-        const h = JOOY.half;
-        strip(line, -h - 0.13, h + 0.13, CURB + 0.005, stone);
-        strip(line, -h, h, CURB + 0.009, dark);
-        strip(line, -h + 0.1, h - 0.24, CURB + 0.012, glint);
       }
     });
   }

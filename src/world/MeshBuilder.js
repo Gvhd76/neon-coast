@@ -170,6 +170,41 @@ export class MeshBuilder {
     g.dispose();
   }
 
+  /**
+   * A round pipe along a path [[x, y, z, radius], ...] with soft shading. color: one colour, or
+   * (t 0..1 along it, k of the side, segs) => colour.
+   */
+  tube(path, segs, color, { cap = false, flutes = 0 } = {}) {
+    const rings = path.map((p, i) => {
+      const a = path[Math.max(0, i - 1)];
+      const b = path[Math.min(path.length - 1, i + 1)];
+      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+      const u = new THREE.Vector3(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize();
+      const v = new THREE.Vector3().crossVectors(d, u);
+      const lean = (a[3] - b[3]) / (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1);
+      return Array.from({ length: segs + 1 }, (_, k) => {
+        const t = (k / segs) * Math.PI * 2;
+        const [c, s] = [Math.cos(t), Math.sin(t)];
+        const r = p[3] * (flutes && k % 2 ? 1 - flutes : 1);
+        const n = new THREE.Vector3(u.x * c + v.x * s + d.x * lean, u.y * c + v.y * s + d.y * lean, u.z * c + v.z * s + d.z * lean).normalize();
+        const at = i / (path.length - 1);
+        return { p: [p[0] + (u.x * c + v.x * s) * r, p[1] + (u.y * c + v.y * s) * r, p[2] + (u.z * c + v.z * s) * r], n: [n.x, n.y, n.z], c: typeof color === 'function' ? color(at, k % segs, segs) : color };
+      });
+    });
+    const tri = (a, b, c) => this.triN(a.p, b.p, c.p, a.n, b.n, c.n, a.c, b.c, c.c);
+    for (let i = 0; i + 1 < rings.length; i++) {
+      for (let k = 0; k < segs; k++) {
+        const [a, b, c, d] = [rings[i][k], rings[i][k + 1], rings[i + 1][k + 1], rings[i + 1][k]];
+        tri(a, b, c);
+        tri(a, c, d);
+      }
+    }
+    if (cap) {
+      const e = rings.at(-1);
+      for (let k = 1; k + 1 < segs; k++) this.tri(e[0].p, e[k].p, e[k + 1].p, e[0].c);
+    }
+  }
+
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
