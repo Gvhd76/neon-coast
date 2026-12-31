@@ -33,13 +33,18 @@
 | `c207` | پژو ۲۰۷ | ۶ عکس مدل ایران‌خودرو | مدل‌شده | **تمام (۲٫۱۱)**، اندازه‌های کلی منتشرشده پیدا نشد |
 | `pars` | پژو پارس | ۴ عکس | مدل‌شده | **تمام (۲٫۱۲)**، اندازه‌های کلی منتشرشده پیدا نشد |
 | `dena` | دنا پلاس (مدل ۲۰۱۷ تا ۲۰۱۹) | ۴ عکس برای اندازه، ۲ عکس برای جزئیات | مدل‌شده | **تمام (۲٫۱۲)**، سقف شیشه‌ای مدل‌های تازه را ندارد |
-| `pico` | رنو ۵ | ۴ عکس | کدی | مانده |
-| `tidal` | نیسان پاترول | ۵ عکس | کدی | مانده |
-| `hauler` | تویوتا هایلوکس | **عکس مرجع هنوز جمع نشده** | کدی | مانده |
-| `parcel` | بنز اسپرینتر | **عکس مرجع هنوز جمع نشده** | کدی | مانده |
-| `sable` | هیوندای کوپه (تیبرون) | ۴ عکس | کدی | مانده |
-| `brawler` | فورد موستانگ ۱۹۶۹ | ۴ عکس | کدی | مانده |
-| `vortex` | پورشه ۹۱۱ کاررا (۹۹۷) | ۴ عکس | کدی | مانده |
+| `pico` | رنو ۵ سه‌در (۱۹۸۱ تا ۱۹۸۴) | ۵ عکس | مدل‌شده | **تمام (۲٫۱۳)**، جلو از روی مدل پنج‌در هم اندازه شده |
+| `tidal` | نیسان پاترول سری ۱۶۰، شاسی بلند | ۵ عکس | مدل‌شده | **تمام (۲٫۱۳)**، طول و عرض و ارتفاع منتشرشده پیدا نشد |
+| `hauler` | تویوتا هایلوکس تک‌کابین (۲۰۰۴ تا ۲۰۱۱) | ۵ عکس | مدل‌شده | **تمام (۲٫۱۳)**، پشت از روی مدل دوکابین |
+| `parcel` | بنز اسپرینتر W906 | ۳ عکس | مدل‌شده | **تمام (۲٫۱۳)**، ارتفاع سقف حدود ۵ سانتی‌متر نامعلوم، داخل بار ساخته نشده |
+| `sable` | هیوندای کوپه (تیبرون، ۲۰۰۵ تا ۲۰۰۷) | ۶ عکس | مدل‌شده | **تمام (۲٫۱۳)** |
+| `brawler` | فورد موستانگ ۱۹۶۹ اسپورتس‌روف | ۶ عکس | مدل‌شده | **تمام (۲٫۱۳)** |
+| `vortex` | پورشه ۹۱۱ کاررا (۹۹۷) | ۶ عکس | مدل‌شده | **تمام (۲٫۱۳)**، ارتفاع تأییدنشده |
+| `peyk` | هوندا CG 125 | ۲ عکس (یکی در خیابان تهران) | مدل‌شده | **تمام (۲٫۱۳)**، منبع‌ها دربارهٔ فاصلهٔ محورها اختلاف دارند |
+| `parvaneh` | هوندا CH 80 (اسکوتر) | ۳ عکس | مدل‌شده | **تمام (۲٫۱۳)**، طول و عرض و ارتفاع منتشرشده پیدا نشد |
+| `sahra` | هوندا XR 250 تورنادو | ۲ عکس | مدل‌شده | **تمام (۲٫۱۳)** |
+| `tondbad` | یاماها R6 (۲۰۰۶ تا ۲۰۰۹) | ۳ عکس | مدل‌شده | **تمام (۲٫۱۳)** |
+| `gasht` | موتور پلیس | **عکس موتور پلیس ایران در دست نبود** | مدل‌شده روی بدنهٔ XR 250 | **تقریبی (۲٫۱۳)**: رنگ‌آمیزی، جعبه، شیشه و چراغ گردان طراحی خود بازی است |
 
 ## ۳. سمند سورن: معیار کیفیت
 
@@ -224,11 +229,83 @@
 
 **تصویرها:** [دنا پلاس](docs/cars/dena-views.jpg) · [پژو پارس](docs/cars/pars-views.jpg). سرعت و حافظه: [سند گرافیک](docs/GRAPHICS_AUDIT.md).
 
-## ۷. ساختن دوباره
+## ۷. نسخهٔ ۲٫۱۳: هفت ماشین باقی‌مانده و پنج موتورسیکلت
+
+با این نسخه هیچ ماشین یا موتوری با بدنهٔ کدی نمانده است (بدنهٔ کدی فقط وقتی به کار می‌رود که فایل مدل بارگذاری نشود).
+
+**عکس‌های مرجع** (ویکی‌انبار؛ هیچ عکسی در بازی یا مخزن نیست):
+
+| وسیله | عکس‌هایی که اندازه از آن‌ها درآمده |
+|---|---|
+| رنو ۵ | [قرمز تیره، عقب](https://commons.wikimedia.org/wiki/File:Renault_5_TL,_KK-75-HY_(51059606756).jpg)، [سفید، جلو](https://commons.wikimedia.org/wiki/File:Renault5front.JPG) و [عقب](https://commons.wikimedia.org/wiki/File:Renault5rear.JPG)؛ جلو روی پنج‌در: [۱](https://commons.wikimedia.org/wiki/File:1983_Renault_5_1.1_TL.jpg)، [۲](https://commons.wikimedia.org/wiki/File:1983_Renault_5_TL_(3984415105).jpg) |
+| پاترول | [سفید](https://commons.wikimedia.org/wiki/File:1985_Nissan_Patrol_LWB.JPG)، [آبی](https://commons.wikimedia.org/wiki/File:Nissan_Patrol_160_TD33_Station_Wagon_light_blue.jpg)؛ جلو و پهلو روی [وانت ارتش ژاپن](https://commons.wikimedia.org/wiki/File:JGSDF_Power_Supply_Vehicle(Nissan_Safari,_04-1569)_front_view_at_Camp_Akeno_November_4,_2017.jpg) با همان اتاق، عقب روی [شاسی کوتاه](https://commons.wikimedia.org/wiki/File:1985_Nissan_Safari_Hardtop_4WD_AD_rear.jpg) |
+| هایلوکس | [نقره‌ای ۱](https://commons.wikimedia.org/wiki/File:Toyota_HiLux_DX_2.5_Cabina_Simple_2008_-_(1).jpg)، [۲](https://commons.wikimedia.org/wiki/File:Toyota_HiLux_DX_2.5_Cabina_Simple_2008_-_(2).jpg)؛ جلو و عقب روی دوکابین: [۳](https://commons.wikimedia.org/wiki/File:Toyota_Hilux_KUN15_2.5_J_Super_White_II_01.jpg)، [۴](https://commons.wikimedia.org/wiki/File:Toyota_Hilux_KUN15_2.5_J_Super_White_II_02.jpg)، [۵](https://commons.wikimedia.org/wiki/File:2006_Toyota_Hilux_2.5_J_4x2,_06-16-2024.jpg) |
+| اسپرینتر | [ون پست](https://commons.wikimedia.org/wiki/File:2006-2013_Mercedes-Benz_Sprinter_(W_906)_SWB_van,_Australia_Post_(2018-11-22).jpg)، [سفید، جلو](https://commons.wikimedia.org/wiki/File:2012_Mercedes-Benz_Sprinter_(W_906_MY12)_313_CDI_van_(2018-11-22)_01.jpg) و [عقب](https://commons.wikimedia.org/wiki/File:2012_Mercedes-Benz_Sprinter_(W_906_MY12)_313_CDI_van_(2018-11-22)_02.jpg) |
+| هیوندای کوپه | [قرمز، جلو](https://commons.wikimedia.org/wiki/File:2005_Hyundai_Tiburon_Coupe_(15292837170).jpg) و [عقب](https://commons.wikimedia.org/wiki/File:2005_Hyundai_Tiburon_Coupe_(15476421051).jpg)، [زرد ۱](https://commons.wikimedia.org/wiki/File:2006-Hyundai-Tiburon.jpg) و [۲](https://commons.wikimedia.org/wiki/File:2006_Hyundai_Tiburon.jpg)، [نقره‌ای از عقب](https://commons.wikimedia.org/wiki/File:2005-2007_Hyundai_Tiburon_(GK_MY05)_V6_coupe_01.jpg)، [نقره‌ای از جلو](https://commons.wikimedia.org/wiki/File:2005_silver_Hyundai_Tiburon_front.JPG) |
+| موستانگ | [قرمز](https://commons.wikimedia.org/wiki/File:Ford_Mustang_Mach_I_Right_Side.jpg)، [زرد، عقب](https://commons.wikimedia.org/wiki/File:1969_Ford_Mustang_-_yellow_-_rvr.jpg) و [جلو](https://commons.wikimedia.org/wiki/File:1969_Ford_Mustang_-_yellow_-_fvl.jpg)، [سیاه از روبه‌رو](https://commons.wikimedia.org/wiki/File:1969_Ford_Mustang_SportsRoof,_black,_front,_Golden_Super_Cruise_2026-09-05.jpg)، [آبی از پشت](https://commons.wikimedia.org/wiki/File:1969_Ford_Mustang,_blue,_rear,_Golden_Super_Cruise_2026-10-03.jpg)، [سبز](https://commons.wikimedia.org/wiki/File:Oldtimer_Show_2008_-_053_-_Ford_Mustang_(rear).jpg) |
+| ۹۱۱ | [سفید](https://commons.wikimedia.org/wiki/File:Porsche_911_Carrera_(1018634233).jpg)، [آبی](https://commons.wikimedia.org/wiki/File:Porsche_911_Carrera_(1018634369).jpg)، [سیاه، جلو](https://commons.wikimedia.org/wiki/File:2007_Porsche_911_(997)_Carrera_Coup%C3%A9_in_Black,_front_right.jpg) و [عقب](https://commons.wikimedia.org/wiki/File:2007_Porsche_911_(997)_Carrera_Coup%C3%A9_in_Black,_rear_left.jpg)، [سفید از عقب](https://commons.wikimedia.org/wiki/File:2007_Porsche_911_Carrera_S_rear.jpg)، [خاکستری](https://commons.wikimedia.org/wiki/File:Porsche_911_(997)_Carrera_4_(8457471308).jpg) |
+| CG 125 | [هوندا CG125](https://commons.wikimedia.org/wiki/File:%E3%83%9B%E3%83%B3%E3%83%80_CG125.jpg) و یک عکس از خیابان تهران |
+| CH 80 | [صورتی، پهلو](https://commons.wikimedia.org/wiki/File:Honda_CH80.jpg)، [خاکستری، جلو](https://commons.wikimedia.org/wiki/File:Honda_Elite_CH80.jpg)، [سفید، عقب](https://commons.wikimedia.org/wiki/File:Honda_Elite_CH80_white_rear.jpg) |
+| XR 250 تورنادو | [سیاه، پهلو](https://commons.wikimedia.org/wiki/File:Honda_Tornado.jpg)، [زرد، جلو](https://commons.wikimedia.org/wiki/File:Honda_XR250_de_Prosegur.jpg) |
+| R6 | [آبی ۲۰۰۸](https://commons.wikimedia.org/wiki/File:Yamaha_YZF-R6_2007.jpg)، [قرمز و سفید](https://commons.wikimedia.org/wiki/File:Yamaha_YZF_R6_2006_red.jpg)، [سیاه از روبه‌رو](https://commons.wikimedia.org/wiki/File:Yamaha_YZF-R6_2006-front.jpg) |
+
+**اندازه‌ها (میلی‌متر).** «منتشرشده» از منبع آمده، «از عکس» با دوربین عکس اندازه گرفته شده و تأییدنشده است.
+
+| وسیله | فاصلهٔ محورها | طول × عرض × ارتفاع | منبع |
+|---|---|---|---|
+| رنو ۵ | ۲۴۱۹ (منتشرشده: ۲۴۰۴ یک طرف و ۲۴۳۴ طرف دیگر) | ۳۵۲۱ × ۱۵۲۵ × ۱۴۰۰، منتشرشده | [ویکی‌پدیا](https://en.wikipedia.org/wiki/Renault_5) |
+| پاترول | ۲۹۷۰ (منتشرشده) | ۴۸۶۰ × ۱۷۰۰ × ۱۸۰۰ (از عکس) | [Nissan Patrol](https://www.wikipedia.com/wiki/Nissan_Patrol) |
+| هایلوکس | ۳۰۸۵ (منتشرشده) | ۵۰۸۰ × ۱۷۲۰ × ۱۷۴۲ (از عکس؛ عرض منتشرشده ۱۷۶۰) | [CarExpert](https://www.carexpert.com.au/toyota/hilux/2008/dimensions) |
+| اسپرینتر | ۳۲۵۰ (منتشرشده) | ۵۲۵۰ × ۱۹۹۰ (منتشرشده) × ۲۳۰۰ (منبع‌ها یکی نیستند) | [CarExpert](https://www.carexpert.com.au/mercedes-benz/sprinter/2006/dimensions) |
+| هیوندای کوپه | ۲۵۳۰ | ۴۳۹۵ × ۱۷۶۰ × ۱۳۳۰، همه منتشرشده | [Auto123](https://www.auto123.com/en/new-cars/technical-specs/hyundai/tiburon/2005/base/base/) |
+| موستانگ | ۲۷۴۳ | ۴۷۶۰ × ۱۸۱۰ × ۱۲۸۵، همه منتشرشده | [motor-car.net](https://motor-car.net/ford-usa/item/13536-ford-mustang-1st-gen) |
+| ۹۱۱ | ۲۳۵۰ | ۴۴۲۷ × ۱۸۰۸ (منتشرشده) × ۱۳۰۰ (منتشرشده ۱۳۱۰) | [Carsales](https://www.carsales.com.au/research/porsche/911/2005/carrera/929c2617-cc55-4cbc-95a3-f69c0a9f6c2f/) |
+| CG 125 | ۱۲۶۰ (منبع‌ها از ۱۲۰۴ تا ۱۲۹۷) | از عکس | [Atlas Honda](https://www.atlashonda.com.pk/?p=11486)، [bikez](https://bikez.com/motorcycles/honda_cg_125_2022.php) |
+| CH 80 | ۱۱۷۱ (منتشرشده) | از عکس | [Honda](https://www.hondanews.com/en-US/powersports/releases/release-80f69b718224137129f37c004c34bf71-2007-honda-elite-80-specifications) |
+| XR 250 | ۱۴۲۷ (منتشرشده) | از عکس؛ زین ۸۸۰ منتشرشده | [بروشور هوندا](https://adventure-motorcycling.com/wp-content/uploads/2015/03/xr250-tornado-brochure.pdf) |
+| R6 | ۱۳۸۰ (منتشرشده) | زاویهٔ فرمان ۲۴ درجه و زین ۸۵۰ منتشرشده؛ بدنه از عکس | [Cycle Online](https://www.cycleonline.com.au/2009/01/01/full-test-2008-yamaha-yzf-r6/) |
+
+بدنهٔ هیوندای، موستانگ و ۹۱۱ چند درصد کشیده شده تا به اندازهٔ منتشرشده برسد (در موستانگ ۵٫۷ درصد در عرض).
+
+| شناسه | LOD0 (ماشین با کابین) | LOD1 | LOD2 | چرخ نزدیک / متوسط | فایل |
+|---|---|---|---|---|---|
+| `pico` | ۴۴٬۵۸۱ | ۱۶٬۰۵۸ | ۸۹۲ | ۳٬۴۱۰ / ۵۲۰ | `renault5.glb`، ۲۶۹ کیلوبایت |
+| `tidal` | ۵۶٬۹۳۶ | ۱۸٬۱۵۰ | ۱٬۲۵۶ | ۳٬۶۶۰ / ۵۵۶ | `patrol.glb`، ۳۴۱ |
+| `hauler` | ۴۹٬۸۷۸ | ۱۵٬۱۵۹ | ۱٬۰۳۴ | ۳٬۶۲۸ / ۵۲۸ | `hilux.glb`، ۲۸۷ |
+| `parcel` | ۵۲٬۷۵۴ | ۱۸٬۴۳۶ | ۱٬۲۰۸ | ۳٬۶۸۸ / ۵۷۱ | `sprinter.glb`، ۳۲۶ |
+| `sable` | ۵۴٬۵۱۸ | ۱۶٬۵۵۹ | ۸۰۸ | ۳٬۴۲۱ / ۶۲۱ | `hyundai.glb`، ۳۲۴ |
+| `brawler` | ۵۶٬۹۹۴ | ۱۸٬۳۰۰ | ۱٬۲۰۶ | ۳٬۶۳۱ / ۵۳۲ | `mustang.glb`، ۳۳۴ |
+| `vortex` | ۵۱٬۷۸۰ | ۱۸٬۲۲۶ | ۸۹۴ | ۳٬۶۸۱ / ۶۹۵ | `p911.glb`، ۳۲۳ |
+| `peyk` | ۳۶٬۳۸۶ | ۸٬۸۹۸ | ۱٬۴۶۴ | هر دو چرخ: ۸٬۸۶۴ / ۳٬۶۵۲ | `cg125.glb`، ۲۱۶ |
+| `parvaneh` | ۲۴٬۸۵۸ | ۶٬۱۵۵ | ۱٬۳۴۴ | ۱۰٬۵۹۲ / ۳٬۰۳۶ | `ch80.glb`، ۱۶۰ |
+| `sahra` | ۴۴٬۰۷۳ | ۱۰٬۶۴۷ | ۱٬۷۲۱ | ۱۳٬۶۸۸ / ۳٬۹۰۸ | `xr250.glb`، ۲۵۹ |
+| `tondbad` | ۵۷٬۷۴۲ | ۱۵٬۱۴۹ | ۲٬۰۷۴ | ۱۸٬۷۸۸ / ۴٬۲۸۰ | `r6.glb`، ۳۳۳ |
+| `gasht` | ۵۲٬۲۳۹ | ۱۲٬۳۷۱ | ۲٬۲۷۷ | ۱۳٬۶۸۸ / ۳٬۹۰۸ | `xr250-police.glb`، ۳۰۱ |
+
+`cars.glb` (سطح متوسط، دور و چرخ هر بیست مدل) ۳٬۴۸۶ کیلوبایت و `bikes.glb` ۱٬۱۶۲ کیلوبایت است. سقف آزمون خودکار برای LOD1 از ۱۶٫۵ به ۱۸٫۵ هزار رفت.
+
+**موتورها.** دوشاخه، چراغ و گلگیر جلو با فرمان می‌چرخند (چراغ R6 روی فیرینگ ثابت است)، هر چرخ مدل خودش را دارد، و جای دست، پا، زین، پلاک و جعبهٔ پیک برای هر موتور جداست.
+
+**تصویرها:** [ماشین‌ها، قبل و بعد](docs/cars/v213-cars-before-after.jpg) · [موتورها، قبل و بعد](docs/cars/v213-bikes-before-after.jpg) (چپ ۲٫۱۲، راست ۲٫۱۳).
+
+### ایرادهای باقی‌مانده
+
+- **داخل کابین** همهٔ ماشین‌ها طرح مشترک بازی است، نه کپی داشبورد واقعی. نشان‌ها عمداً ساده‌اند.
+- **رنو ۵:** کنار درز عقب در یک خط مویی و روی لبهٔ کاپوت در مدل متوسط لکهٔ ریز هست.
+- **پاترول:** زاپاس در مدل متوسط چندضلعی است و بازتاب نور کمی موج دارد.
+- **هایلوکس:** زیر شیشهٔ عقب یک بریدگی تیرهٔ ریز هست؛ ارتفاع کف بار تخمینی است.
+- **اسپرینتر:** مثلثی شیشهٔ جلو همراه در باز می‌شود.
+- **هیوندای و موستانگ:** پای ستون‌ها و گوشهٔ بالچه در مدل متوسط بریدگی ریز دارد. راهنمای عقب موستانگ مثل مدل آمریکایی همان چراغ قرمز است.
+- **۹۱۱:** قاب پلاک جلو کمی بیرون زده و روی چراغ عقب خط‌های ریز هست.
+- **موتورها:** دست موتورسوار رهگذر روی R6 کمی داخل‌تر از دسته است، و وقتی فرمان خیلی چرخیده باشد دست با آن نمی‌چرخد.
+- **موتور پلیس** از روی عکس ساخته نشده و تقریبی است.
+
+## ۸. ساختن دوباره
 
 ```
 cd tools/cars
 python export.py soren out source/soren.blend   # نیاز به bpy 5.1، shapely، numpy
+python export_bike.py cg125 out source/cg125.blend   # موتورها
 cd ../.. && node tools/cars/pack.mjs tools/cars/out
 node tools/cars/inspect/inspect.mjs out.jpg rakhsh '#a9adb2' 0
 node tools/cars/inspect/compare.mjs soren rakhsh '#a9adb2' out.jpg front.png rear.png
@@ -241,8 +318,12 @@ node tools/cars/inspect/compare.mjs soren rakhsh '#a9adb2' out.jpg front.png rea
 | `soren.py`, `soren_build.py`, `refs/soren*` | خود سورن |
 | `export.py`, `pack.mjs`, `inside_out.py` | خروجی، فشرده‌سازی GLB و آزمون پشت‌ورو بودن |
 | `inspect/` | صحنهٔ جدای بازرسی و مقایسه با عکس |
-| `source/*.blend` | مدل‌های قابل ویرایش در Blender (سورن، سمند پلیس، پیکان، ۴۰۵، نیسان، پراید ۱۳۱ و هاچ‌بک، ۲۰۶، ۲۰۷، پارس، دنا پلاس) |
+| `source/*.blend` | مدل‌های قابل ویرایش در Blender: بیست ماشین (تاکسی‌ها با سمند پلیس و پیکان یک فایل دارند) و پنج موتور |
 | `kit.py`, `wheels.py`, `lettering.py` | قطعه‌های مشترک: چراغ، شیشه، سپر دورپیچ، چرخ‌ها، نوشته‌های فارسی |
 | `samand_build.py`, `paykan*.py`, `p405*.py` | خود ماشین‌های نسخهٔ ۲٫۱۰ |
 | `pars*.py`, `dena*.py` | پژو پارس و دنا پلاس |
 | `nissan*.py`, `pride131*.py`, `nasim*.py`, `p206*.py`, `p207*.py`, `curvefit.py` | خود ماشین‌های نسخهٔ ۲٫۱۱ |
+| `renault5*.py`, `patrol*.py`, `hilux*.py`, `sprinter*.py`, `hyundai*.py`, `mustang*.py`, `p911*.py` | خود ماشین‌های نسخهٔ ۲٫۱۳ |
+| `bikekit.py`, `export_bike.py`, `cg125_build.py`, `ch80_build.py`, `xr250_build.py`, `r6_build.py` | قطعه‌های مشترک موتور، خروجی و خود موتورها؛ `xr250-police` همان XR 250 با تجهیزات پلیس است |
+
+از نسخهٔ ۲٫۱۳ سه سطح جزئیات هر مدل هم‌زمان خروجی گرفته می‌شود. مدل‌های نسخه‌های قبل با ابزار تازه دوباره ساخته نشده‌اند؛ اگر دوباره خروجی گرفته شوند ممکن است در جزئیات ریز فرق کنند و باید دوباره دیده شوند.

@@ -11,8 +11,8 @@ about 6 MB) built by the scripts in `tools/hero` from the CC0 MakeHuman base mes
 voices (since v1.21, `assets/voices.mp3`), recorded by `tools/voice`. If they cannot load, the game
 falls back to the procedural hero and to subtitles. The people of the town are real bodies as well since v2.6
 (`assets/people.bin`, 2 MB, built by `tools/people` from MakeHuman's CC0 data), with the modelled ones behind them. Since v1.32 steps, doors, crashes, glass, fire and
-birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesised ones behind them. Since v2.9 the cars are being
-modelled one by one after photographs of the real ones (`assets/cars/*.glb`, built by `tools/cars` with Blender's Python; see
+birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesised ones behind them. Since v2.13 all the cars and
+motorcycles are modelled after photographs of the real ones (`assets/cars/*.glb`, built by `tools/cars` with Blender's Python; see
 [VEHICLE_PROGRESS.md](VEHICLE_PROGRESS.md)), with the bodies built in code behind them. Since v2.12 the light of the sky
 between the houses is baked (`assets/light.bin`, 0.9 MB): after a change to the town's layout run `node tools/light/bake.mjs`.
 
@@ -53,6 +53,9 @@ between the houses is baked (`assets/light.bin`, 0.9 MB): after a change to the 
 >
 > **تازه‌های نسخهٔ ۲٫۱۲:** دنا پلاس و پژو پارس از روی عکس مدل‌سازی و به بازی اضافه شدند (۱۳ ماشین از ۲۰). شهر جزئیات تازه دارد: پنجرهٔ فرورفته با اتاق پشتش، آجر و سنگ برجسته،
 > جدول و جوی آب، نوار نابینایان، درخت با برگ تک‌تک، چمن، پرچین و گل. نور آسمان بین ساختمان‌ها از پیش محاسبه شده و سطح کیفیت «فوق‌العاده» اضافه شد ([سند گرافیک](docs/GRAPHICS_AUDIT.md)).
+>
+> **تازه‌های نسخهٔ ۲٫۱۳:** هفت ماشین باقی‌مانده (رنو ۵، پاترول، هایلوکس، اسپرینتر، هیوندای کوپه، موستانگ ۱۹۶۹ و پورشه ۹۱۱) و موتورها (هوندا CG 125، اسکوتر CH 80،
+> XR 250 و یاماها R6) از روی عکس مدل‌سازی شدند. حالا هر ۲۰ ماشین و ۵ موتور مدل خودشان را دارند؛ موتور پلیس روی بدنهٔ XR 250 و طراحی خود بازی است ([سند](VEHICLE_PROGRESS.md)).
 
 The site is rebuilt and updated automatically on every push to `main`
 (see `.github/workflows/pages.yml`).
@@ -390,17 +393,18 @@ through its scope.
 - Health. Death sends you to the hospital, an arrest to the police station; each charges a fee.
 
 **Vehicles**
-- 18 cars and 5 motorcycles, each with its own acceleration, top speed, mass, grip, handling,
+- 20 cars and 5 motorcycles, each with its own acceleration, top speed, mass, grip, handling,
   gearbox and engine sound. Since v2.8 every car is modelled on a real one, with its true length,
   width and height, and goes by its real name:
   - Iranian streets: Paykan (the starter car), Peugeot 405 GLX, Samand Soren, Pride 131, Pride
     hatchback, Peugeot 206 and 207, the blue Nissan pickup, Renault 5, Nissan Patrol, the orange
-    Paykan taxi, the yellow Samand taxi and the Samand patrol car;
+    Paykan taxi, the yellow Samand taxi and the Samand patrol car, Peugeot Pars and Dena Plus;
   - from further away: Hyundai Coupe, Ford Mustang 1969, Porsche 911 Carrera, Toyota Hilux and
     Mercedes Sprinter;
-  - motorcycles: a 125 commuter, a scooter, an XR 250, an R6 and the police bike. They lean into
+  - motorcycles: a Honda CG 125, a CH 80 scooter, an XR 250 Tornado, a Yamaha R6 and the police bike. They lean into
     corners, lift the front wheel (gas + the handbrake button) and throw the rider in a hard crash;
-  - the shapes are drawn from scratch in code (`src/vehicles/CarDefs.js`): plain lettering on the
+  - each has its own mesh in three levels of detail (`assets/cars/*.glb`, sources and sizes in
+    [VEHICLE_PROGRESS.md](VEHICLE_PROGRESS.md)), with the bodies built in code behind them: plain lettering on the
     boot, no makers' logos. This is a fan-made game; the names belong to their makers.
 - Rounded, smooth-shaded bodies: tucked sills, shoulder lines, wheel arches cut into the body,
   window glass with pillars and seals, lamps, grilles, number plates, door seams, handles, mirrors
