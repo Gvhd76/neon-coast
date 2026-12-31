@@ -429,7 +429,7 @@ def sprinter_steel(lod, r=.345, w=.215):
     if lod == 0:
         for k in range(6):
             a = 2 * np.pi * k / 6
-            revolve(m, np.array([.0545, .078 * np.cos(a), .078 * np.sin(a)]), X, [(.0125, .003), (.0095, .0045), (0, .001)], hexa('#2c2e30'), 4, 7)
+            revolve(m, np.array([.0545, .078 * np.cos(a), .078 * np.sin(a)]), X, [(.0125, .003), (.0095, .0045), (0, .001)], hexa('#2c2e30'), 4, 6)
     revolve(m, (0, 0, 0), X, [(.186, .026), (.050, .010), (0, .010)], hexa('#0d0e0f'), 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     return m
