@@ -100,12 +100,12 @@ export const DEFS = {
   // هیوندای کوپه: a low two-door: a long, pinched nose with slanting twin lamps, gills behind the front
   // wheels, a fast roof and a short, high tail with a lip.
   sable: {
-    L: 4.395, W: 1.76, wheelR: 0.322, wheelW: 0.225, axles: [1.29, -1.24], track: 0.765,
+    L: 4.395, W: 1.76, wheelR: 0.316, wheelW: 0.205, axles: [1.265, -1.265], track: 0.77,
     top: [[-2.197, 0.76], [-2.12, 0.93], [-1.75, 0.95], [-0.9, 0.915], [0.95, 0.88], [1.55, 0.8], [2.05, 0.67], [2.197, 0.5]], round: 0.12,
     sill: 0.2, archGap: 0.04, tumble: 0.09, tuck: 0.09, crown: 0.04, flare: 0.05, rs: 0.06, noseTuck: 0.09, tailTuck: 0.06, square: 2.6, squareR: 3, cornerF: 0.6, cornerR: 0.42, lipF: 0.0, lipR: 0.05,
     cabin: [[-1.8, 0.94], [-0.72, 1.29], [0.14, 1.315], [1.0, 0.88]], cabinW: 0.8, cabinTaper: 0.2, cpillar: -1.26, bow: 0.05, arch: 0.02, rwIn: 0.05, rw: [0.2, 0.84],
     dlo: { front: [0.83, 0.235], rear: [-1.28, -0.95], posts: [[-0.62, -0.58, 0.06]] },
-    door: [-0.62, 0.86, 0.33, 0.9], seat: [0.36, -0.16, -0.22],
+    door: [-0.55, 0.81, 0.28, 0.92], seat: [0.36, -0.16, -0.22],
     head: [[0.6, 0.63, 2.05]], tail: [[0.6, 0.77, -2.18]],
     lamp: { wrap: true, rx: 0.21, ry: 0.055, n: 3, soft: 0.03, tone: '#3b4149', shape: [[0.4, 0.6], [0.6, 0.59], [0.9, 0.665], [1.02, 0.745], [0.86, 0.745], [0.58, 0.69]], bulbs: [[0.57, 0.634, 0.04], [0.72, 0.672, 0.042]], blink: [[0.88, 0.69], [0.97, 0.72], [0.97, 0.735], [0.86, 0.73]], blinkTone: 'clear' },
     tlamp: { wrap: true, rx: 0.23, ry: 0.058, n: 4, soft: 0.03, shape: [[0.42, 0.83], [0.86, 0.85], [1.02, 0.8], [0.92, 0.71], [0.45, 0.71]], zones: [[[[0.46, 0.8], [0.6, 0.8], [0.6, 0.74], [0.46, 0.74]], 'clear']], at: [0.76, 0.78] },

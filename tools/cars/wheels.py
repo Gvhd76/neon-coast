@@ -433,3 +433,37 @@ def sprinter_steel(lod, r=.345, w=.215):
     revolve(m, (0, 0, 0), X, [(.186, .026), (.050, .010), (0, .010)], hexa('#0d0e0f'), 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     return m
+
+
+def hyundai_alloy(lod, r=.316, w=.205):
+    """The 16-inch alloy of the Hyundai Coupe: five broad, slightly swept spokes, five nuts deep in their roots, a dark ringed cap."""
+    from shapely.geometry import Polygon, Point
+    from shapely.affinity import rotate
+    from shapely.ops import unary_union
+    m, X = Mesh(), (1, 0, 0)
+    segs = (38, 16, 10)[lod]
+    rim, c = .217, hexa('#c3c6c9')
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.18, .066), (0, .058)], hexa('#7d8186'), 9, segs)
+        return m
+    h = w / 2 * .8
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h + .001), (rim - .008, h + .001), (rim - .012, h - .008)], hexa('#c8cacc'), 3, segs)
+    face = lambda q: float(np.interp(q, [0, .035, .060, .095, .14, .18, .205], [.0500, .0500, .0540, .0610, .0680, .0700, .0680]))
+    # One spoke, its middle line swinging a little: (radius, angle of the middle line, half width)
+    S = [(.060, .00, .034), (.085, .02, .0285), (.115, .05, .0275), (.150, .09, .0310), (.180, .125, .0365), (.232, .19, .0450)]
+    a = [(q * np.cos(t) - s * np.sin(t), q * np.sin(t) + s * np.cos(t)) for sg, L in ((1, S), (-1, S[::-1])) for q, t, s_ in L for s in [sg * s_]]
+    arms = unary_union([rotate(Polygon(a).buffer(0), 90 + 72 * k, origin=(0, 0)) for k in range(5)])
+    ring = Point(0, 0).buffer(.2015, quad_segs=9 if lod == 0 else 4).difference(Point(0, 0).buffer(.070, quad_segs=5 if lod == 0 else 2)).difference(arms)
+    holes = [g.buffer(-.009).buffer(.009, quad_segs=3).simplify(.0006) if lod == 0 else g.simplify(.004) for g in ring.geoms if g.area > 2e-4]
+    at = np.pi / 2 + np.arange(5) * 2 * np.pi / 5
+    bolts = [Point(.0572 * np.cos(t), .0572 * np.sin(t)).buffer(.0125, quad_segs=2) for t in at] if lod == 0 else []
+    cut_disc(m, face, holes + bolts, .207, .030, c, 9, n=40 if lod == 0 else 14)
+    for b in bolts:
+        z, y = b.centroid.coords[0]
+        revolve(m, (0, y, z), X, [(.0085, .022), (.0078, .040), (0, .042)], hexa('#5c5f64'), 3, 6)
+    revolve(m, (0, 0, 0), X, [(.033, .049), (.031, .0545), (.027, .0552), (.025, .0530), (0, .0540)] if lod == 0 else [(.033, .049), (0, .0540)], hexa('#54585d'), 9, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .011, .058), (rim - .016, .018), (rim - .014, -w * .35)], hexa('#3c3f43'), 9, segs)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(.138, .004), (.138, .014), (.07, .014), (.055, .030), (0, .030)], hexa('#45484c'), 9, segs // 2)
+    return m

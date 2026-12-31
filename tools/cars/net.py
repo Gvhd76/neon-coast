@@ -104,18 +104,22 @@ def join(ch, c, r):
     return out
 
 
-def lid(front, side, back, mid, n=60, m=90, power=3.0, fade=1.0, rise=1.0):
+def lid(front, side, back, mid, n=60, m=90, power=3.0, fade=1.0, rise=1.0, even=0, level=0):
     """Bonnet or boot lid between three edges and its middle line.
 
     front, back: points from the middle outwards; side: from front to back; mid: the middle line.
     fade: how soon the shape of the front edge gives way to the plain lid (1: evenly, to the very end);
-    rise: how late that of the back edge comes in."""
-    def res(p, k):
+    rise: how late that of the back edge comes in; even: the points of front and back stand evenly across the car rather than
+    along the edge (an edge that turns back along the car near its end would otherwise fold the lid over itself);
+    level: over what part of the width the lid runs out level in the middle of the car (0: as the edges have it)."""
+    def res(p, k, even=0):
         p = np.asarray(p, float)
         s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+        if even:
+            s = (1 - even) * s / s[-1] + even * np.maximum.accumulate(p[:, 0]) / p[:, 0].max()
         t = np.linspace(0, s[-1], k)
         return np.stack([np.interp(t, s, p[:, i]) for i in range(3)], 1)
-    F, B, S, M = res(front, n), res(back, n), res(side, m), res(mid, m)
+    F, B, S, M = res(front, n, even), res(back, n, even), res(side, m), res(mid, m)
     a = np.linspace(0, 1, n)[:, None, None]
     b = np.linspace(0, 1, m)[None, :, None]
     ru = (1 - a) * M[None] + a * S[None]
@@ -126,4 +130,6 @@ def lid(front, side, back, mid, n=60, m=90, power=3.0, fade=1.0, rise=1.0):
     # Across the car it stays flat in the middle and falls towards the edge.
     k = a[..., 0]
     P[..., 1] += (M[None, :, 1] - S[None, :, 1]) * (k - k ** power) * np.sin(np.pi * np.clip(b[..., 0], 0, 1)) ** 0.5
+    if level:
+        P[..., 1] -= (P[1, :, 1] - P[0, :, 1])[None] / k[1, 0] * k * np.clip(1 - k / level, 0, 1) ** 2
     return Chart(P)
