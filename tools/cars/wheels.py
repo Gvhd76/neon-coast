@@ -183,3 +183,38 @@ def pride_cover(lod, r=.272, w=.165):
     P = [(.170, .060), (.168, .067), (.162, .0695), (.154, .0670), (.120, .0690), (.112, .0725), (.080, .0735), (.040, .074), (.037, .0725), (0, .073)]
     a = np.pi / 7
     return disc(lod, r, w, .169, P, hexa('#b4b8bb'), 1, [(7, .3 + a * k, .124, .153, .0085, .0125) for k in (-.40, .40)])
+
+
+def peugeot_206_cover(lod, r=.285, w=.172):
+    """The cover of the Peugeot 206: a dished face with eight rounded openings close to the rim, four wheel bolts and a flat cap."""
+    from shapely.geometry import Polygon, Point
+    m, X = Mesh(), (1, 0, 0)
+    segs = (40, 16, 10)[lod]
+    rim, c = .182, hexa('#bfc2c5')
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.155, .070), (0, .064)], hexa('#85898e'), 9, segs)
+        return m
+    h = w / 2 * .8
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h + .001), (rim - .008, h + .001), (rim - .012, h - .004)], c, 9, segs)
+    face = lambda q: float(np.interp(q, [0, .035, .07, .10, .125, .150, .172], [.058, .058, .0615, .0665, .0690, .0685, .0650]))
+    holes = []
+    for k in range(8):
+        a = 2 * np.pi * (k + .5) / 8
+        # (wide towards the rim, narrower inside)
+        g = []
+        for b in np.linspace(0, 2 * np.pi, 14 if lod == 0 else 6, endpoint=False):
+            u, v = np.sign(np.cos(b)) * abs(np.cos(b)) ** .8, np.sign(np.sin(b)) * abs(np.sin(b)) ** .8
+            q, t = .1405 + .0255 * u, v * (.0325 + .004 * u) / .1405
+            g.append((q * np.cos(a + t), q * np.sin(a + t)))
+        holes.append(Polygon(g))
+    bolts = [Point(.054 * np.cos(t), .054 * np.sin(t)).buffer(.0115, quad_segs=2) for t in np.pi / 4 + np.arange(4) * np.pi / 2] if lod == 0 else []
+    cut_disc(m, face, holes + bolts, .172, .022, c, 1, n=40 if lod == 0 else 12)
+    for b in bolts:
+        z, y = b.centroid.coords[0]
+        revolve(m, (0, y, z), X, [(.0075, .036), (.0070, .052), (0, .054)], hexa('#8d9094'), 3, 6)
+    revolve(m, (0, 0, 0), X, [(.024, .056), (.022, .0605), (0, .0615)], hexa('#b3b6b9'), 9, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .010, .058), (rim - .016, .020), (rim - .014, -w * .35)], hexa('#4c4f54'), 9, segs)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(.120, .010), (.120, .022), (.06, .022), (.05, .036), (0, .036)], hexa('#55595e'), 9, segs // 2)
+    return m

@@ -294,12 +294,12 @@ DEFS.cab = {
 // ۲۰۶: a small five-door hatchback of the 1380s: a round, sloping nose with long cat's-eye lamps that
 // climb onto the wings, a narrow slot of a grille, strong wheel arches and lamps high on the tail.
 DEFS.c206 = {
-  L: 3.835, W: 1.652, wheelR: 0.292, wheelW: 0.185, axles: [1.13, -1.312], track: 0.705,
+  L: 3.835, W: 1.652, wheelR: 0.285, wheelW: 0.172, axles: [1.221, -1.221], track: 0.702,
   top: [[-1.917, 0.84], [-1.86, 0.96], [-0.9, 0.955], [0.95, 0.925], [1.3, 0.875], [1.72, 0.74], [1.917, 0.52]], round: 0.16,
   sill: 0.2, archGap: 0.035, tumble: 0.055, tuck: 0.09, crown: 0.05, flare: 0.045, crease: 0.006, rs: 0.055, noseTuck: 0.05, tailTuck: 0.05, square: 2.5, squareR: 2.8, cornerF: 0.55, cornerR: 0.36, lipF: 0.0, lipR: 0.03,
   cabin: [[-1.82, 0.955], [-1.34, 1.375], [0.06, 1.41], [1.02, 0.925]], cabinW: 0.8, cabinTaper: 0.17, cpillar: -1.2, fall: 0.06, bow: 0.05, arch: 0.025, rwIn: 0.05,
   dlo: { front: [0.91, 0.205], rear: [-1.3, -1.04], posts: [[-0.29, -0.29, 0.085], [-0.99, -0.95, 0.028]] },
-  door: [-0.34, 0.78, 0.32, 0.93], seat: [0.33, -0.02, -0.1], rearDoor: -1.02,
+  door: [-0.24, 0.785, 0.35, 0.94], seat: [0.33, -0.02, -0.1], rearDoor: -1.02,
   head: [[0.58, 0.69, 1.82]], tail: [[0.665, 0.78, -1.88]],
   lamp: { wrap: true, rx: 0.2, ry: 0.1, n: 3, soft: 0.05, tone: '#a3aeb9', shape: [[0.36, 0.585], [0.52, 0.58], [0.72, 0.625], [0.9, 0.725], [0.965, 0.815], [0.88, 0.815], [0.68, 0.745], [0.48, 0.67]], bulbs: [[0.55, 0.635, 0.044], [0.69, 0.685, 0.048]], blink: [[0.79, 0.7], [0.87, 0.735], [0.93, 0.802], [0.88, 0.8], [0.79, 0.765]] },
   tlamp: { wrap: true, rx: 0.1, ry: 0.13, n: 3, soft: 0.045, shape: [[0.62, 0.905], [0.84, 0.92], [0.93, 0.83], [0.9, 0.7], [0.8, 0.64], [0.66, 0.7]], zones: [[[[0.66, 0.81], [0.9, 0.815], [0.895, 0.755], [0.67, 0.75]], 'amber'], [[[0.69, 0.74], [0.885, 0.745], [0.85, 0.69], [0.79, 0.665]], 'clear']], at: [0.76, 0.86] },
@@ -311,7 +311,7 @@ DEFS.c206 = {
   plateF: 0.44, plateR: 0.45, cutF: 0.56, cutX: 0.32, cutR: 0.6, guards: [0.36, 0.74, 0.47, 0.036], hood: [0.5, 1.78, 0.1], lid: [[0.58, 0.62], [0.6, 0.92]],
   words: [{ t: 'PEUGEOT', x: 0.36, y: 0.665, h: 0.03, wide: 1.25 }, { t: '206', x: -0.42, y: 0.665, h: 0.036, wide: 1.25 }],
   strip: { y: 0.475, h: 0.05, color: '#1c1d20' }, rocker: { rows: 0.08, color: TRIM }, mirror: S,
-  exhaust: [[-0.42, 0.04]], wheels: 'cover', extras: 'hot',
+  exhaust: [[-0.42, 0.04]], wheels: 'cover', extras: 'hatch',
 };
 
 // ۲۰۷: the same body with the face of the next model: one great mouth, lamps drawn far back over the

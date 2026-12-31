@@ -267,14 +267,20 @@ class Body:
                     if l.length > .012:
                         rail(self.m['body'], self.side, [l.interpolate(a, normalized=True).coords[0] for a in np.linspace(0, 1, k if self.lod == 0 else 4)], lift, r if self.lod == 0 else r * 2.4, color, surf)
 
+    def gaps(self, doors, but=NONE, w=.0017):
+        """The dark line of the gaps round the doors."""
+        if self.lod < 2:
+            g = unary_union([LineString(p.exterior.coords) for d in doors for p in polys(d)]).buffer(w, join_style=2)
+            panel(self.m['body'], self.side, g.difference(but).intersection(self.body), self.q, hexa('#0a0b0c'), 0, lift=.0005, lip=False)
+
     # ---- glass
-    def screen(self, region, frame=.018, style='black', bright=None):
-        """Windscreen or rear window. style black: printed edge; rubber: a seal standing proud (bright: with a chrome bead)."""
+    def screen(self, region, frame=.018, style='black', bright=None, clear=None):
+        """Windscreen or rear window. clear: the part the printed edge leaves free, where it isn't equally wide all round. style black: printed edge; rubber: a seal standing proud (bright: with a chrome bead)."""
         side, m, lod = self.side, self.m, self.lod
         if lod == 2:
             panel(m['body'], side, region, self.q, GLASS, 2, lip=False)
             return
-        inner = seams(side, region).buffer(-(frame + .004))
+        inner = seams(side, region).buffer(-(frame + .004)) if clear is None else seams(side, clear)
         flat = Quality(.2, .06, .2, .002)
         if style == 'black':
             self.skin(region.difference(inner), BLACK, K['gloss'], lift=-0.0025, depth=0.01)
@@ -286,7 +292,7 @@ class Body:
                 panel(m['body'], side, a.difference(b).intersection(self.W), q, bright, 3, lift=.0055, depth=.004)
         # (Its back, seen from the seats.)
         panel(m['body'], side, region.buffer(.012).intersection(self.W).difference(inner), flat, BLACK, 0, lift=-0.0075, lip=False, back=True)
-        panel(m['glass'], side, shrink(side, region, frame), Quality(.16, .08, .12, .002) if lod == 0 else self.q, GLASS, 5, lift=-0.0035, lip=False)
+        panel(m['glass'], side, shrink(side, region, frame) if clear is None else inner.buffer(.004).intersection(self.W), Quality(.16, .08, .12, .002) if lod == 0 else self.q, GLASS, 5, lift=-0.0035, lip=False)
 
     # ---- doors
     def door(self, which, region, dlo, panes, sail=None, frame=BLACK, fsurf=None, pane_in=.009, trim=None, hole=None, chrome=None):

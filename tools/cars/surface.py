@@ -68,7 +68,38 @@ class Chart:
             i = 0 if at == (self.s if ax == 0 else self.t)[0] else -1
             (N[i] if ax == 0 else N[:, i])[..., 0] = 0
         self.N = norm(N)
+        if hasattr(self, 'joint'):
+            self.rims()
+            self.blend(*self.joint)
         self._tree = None
+
+    def rims(self):
+        """Where the grid goes on without cells, the light comes from the cells that exist, not from what lies beyond."""
+        P, dom = self.P, self.dom
+        n = norm(np.cross(P[1:, 1:] - P[:-1, :-1], P[:-1, 1:] - P[1:, :-1])) * dom[..., None]
+        sum_, cnt = np.zeros(P.shape), np.zeros(P.shape[:2], int)
+        for a in (0, 1):
+            for b in (0, 1):
+                sum_[a:a + dom.shape[0], b:b + dom.shape[1]] += n
+                cnt[a:a + dom.shape[0], b:b + dom.shape[1]] += dom
+        full = np.full(cnt.shape, 4)
+        full[[0, -1]] //= 2
+        full[:, [0, -1]] //= 2
+        at = (cnt > 0) & (cnt < full)
+        sum_[np.abs(P[..., 0]) < 1e-4, 0] = 0  # (square to the middle plane of the car)
+        self.N[at] = norm(sum_[at])
+
+    def blend(self, i, j, n, cu, cv, deep=.45):
+        """One light over the line where the cabin ends on the tail (net.join): both sides turn to the mean of their normals."""
+        N, a, v = self.N, np.arange(self.N.shape[0] - i) / cu, np.arange(n + 1) / cv
+        A, B = N[i:, j].copy(), N[i, j:j + n + 1].copy()
+        put = lambda x, xp, F: np.stack([np.interp(x, xp, F[:, k]) for k in range(3)], 1)
+        dA, dB = (put(a, v, B) - A) / 2, (put(v, a, A) - B) / 2
+        f = lambda m: (lambda x: x * x * (3 - 2 * x))(1 - np.arange(m + 1) / m)[:, None]
+        ka, kb = int(cv * deep), int(cu * deep)
+        N[i:, j - ka:j + 1] += f(ka)[::-1][None] * dA[:, None]
+        N[i - kb:i + 1, j:j + n + 1] += f(kb)[::-1][:, None] * dB[None]
+        self.N = norm(N)
 
     @property
     def tree(self):
@@ -352,7 +383,19 @@ def seams(chart, region):
 
 def shrink(chart, region, d):
     """Pulls the outline in by d, except along the middle of the car."""
-    return seams(chart, region).buffer(-d, join_style=1, quad_segs=3).intersection(chart.half)
+    region = seams(chart, region)
+    if not hasattr(chart, 'joint'):
+        return region.buffer(-d, join_style=1, quad_segs=3).intersection(chart.half)
+    # (Where the cabin ends on the tail the skin goes on round the bend: no gap there either.)
+    i, j = chart.joint[:2]
+    e, b, o = chart.s[i], chart.t[j], 1.5 * d
+    wide = [region]
+    for line, dx, dy in ((LineString([(e, b), (e, 99)]), o, 0), (LineString([(e, b), (99, b)]), 0, o)):
+        for g in getattr(region.buffer(2e-4).intersection(line), 'geoms', [region.buffer(2e-4).intersection(line)]):
+            if g.length > 1e-3:
+                x0, y0, x1, y1 = g.bounds
+                wide.append(box(x0 - (1e-3 if dx else 0), y0 - (1e-3 if dy else 0), x1 + dx, y1 + dy))
+    return unary_union(wide).buffer(-d, join_style=1, quad_segs=3).intersection(chart.half).intersection(region.buffer(1e-6))
 
 
 def follow(chart, c, q):
@@ -384,7 +427,38 @@ def tidy(p, q, chart=None):
     f = (lambda c: follow(chart, c, q)) if chart else (lambda c: c)
     e = f(resample(p.exterior.coords, q.tol, q.big))
     h = [f(resample(r.coords, q.tol, q.big)) for r in p.interiors if Polygon(r).area > 2e-5]
-    return Polygon(e, h).buffer(0)
+    out = Polygon(e, h).buffer(0)
+    if hasattr(chart, 'joint'):
+        out = unary_union([Polygon(meet(chart, g.exterior.coords), [r.coords for r in g.interiors]) for g in polys(out)])
+    return out
+
+
+def meet(ch, c, step=4):
+    """Along the bend where the cabin ends on the tail (net.join) both sides get their points at the very same places."""
+    i, j, _, cu, cv = ch.joint
+    e, b = ch.s[i], ch.t[j]
+    c = np.array(c)[:-1]
+    A = (np.abs(c[:, 0] - e) < .0012) & (c[:, 1] > b - .0012)
+    B = (np.abs(c[:, 1] - b) < .0012) & (c[:, 0] > e - .0012)
+    kA = np.interp(c[:, 1], ch.t[j:], np.arange(len(ch.t) - j) / cv) * step
+    kB = np.interp(c[:, 0], ch.s[i:], np.arange(len(ch.s) - i) / cu) * step
+    at = {'A': lambda k: (e, np.interp(k / step * cv, np.arange(len(ch.t) - j), ch.t[j:])), 'B': lambda k: (np.interp(k / step * cu, np.arange(len(ch.s) - i), ch.s[i:]), b)}
+    n, out = len(c), []
+    for a in range(n):
+        z = (a + 1) % n
+        for on, k, w in ((A, kA, 'A'), (B, kB, 'B')):
+            if on[a] and on[z] and abs(k[a] - k[z]) > 1e-6:
+                lo, hi = sorted((k[a], k[z]))
+                ks = [x for x in np.arange(np.ceil(lo), np.floor(hi) + 1) if lo + .02 < x < hi - .02]
+                ks = ks if k[a] < k[z] else ks[::-1]
+                inner = on[a - 1] and abs(k[a] - round(k[a])) > .02
+                out += ([] if inner else [tuple(c[a])]) + [at[w](x) for x in ks]
+                break
+        else:
+            on, k = (A, kA) if A[a] else (B, kB)
+            if not (on[a] and on[a - 1] and on[z] and abs(k[a] - round(k[a])) > .02):
+                out.append(tuple(c[a]))
+    return out
 
 
 def mixed(base, region, color):

@@ -10,8 +10,10 @@ from surface import Chart, spline_rows
 CELLS_U, CELLS_V = 22, 36
 
 
-def complete(net, known):
-    """Ghost points round the known ones, so that the surface ends on them."""
+def complete(net, known, fold=None):
+    """Ghost points round the known ones, so that the surface ends on them.
+
+    fold: (column, row) behind and over which the surface goes on as the columns before it do, not as the rows under it."""
     nc, nr = known.shape
     G = np.full((nc + 2, nr + 2, 3), np.nan)
     G[1:-1, 1:-1][known] = net[known]
@@ -26,7 +28,8 @@ def complete(net, known):
             for j in range(nr + 2):
                 if not np.isnan(G[i, j, 0]):
                     continue
-                for a, b in ((0, -1), (0, 1), (1, 0), (-1, 0)):
+                on = fold and i > fold[0] + 1 and j > fold[1] + 1
+                for a, b in ((-1, 0), (0, -1), (0, 1), (1, 0)) if on else ((0, -1), (0, 1), (1, 0), (-1, 0)):
                     p, q = (i + a, j + b), (i + 2 * a, j + 2 * b)
                     if all(0 <= x[0] < nc + 2 and 0 <= x[1] < nr + 2 for x in (p, q)) and not np.isnan(G[p][0]) and not np.isnan(G[q][0]):
                         G[i, j] = 2 * G[p] - G[q]
@@ -43,8 +46,9 @@ def limit(G):
     return sum(w[k] * H[:, k:H.shape[1] - 2 + k] for k in range(3))
 
 
-def surface(cols, belt, c0, c1, rounds=6, damp=0.9, cu=CELLS_U, cv=CELLS_V):
-    """cols: for every column a list of (x, y, z) from the bottom row up."""
+def surface(cols, belt, c0, c1, rounds=6, damp=0.9, cu=CELLS_U, cv=CELLS_V, fold=False):
+    """cols: for every column a list of (x, y, z) from the bottom row up. fold: the cabin ends in a sharp bend on the tail
+    (a rear window in a tailgate): it is laid through the points on its own, so that it doesn't swing over before the bend."""
     nr = max(len(c) for c in cols)
     nc = len(cols)
     want = np.zeros((nc, nr, 3))
@@ -52,15 +56,21 @@ def surface(cols, belt, c0, c1, rounds=6, damp=0.9, cu=CELLS_U, cv=CELLS_V):
     for i, c in enumerate(cols):
         want[i, :len(c)] = c
         known[i, :len(c)] = True
-    net = want.copy()
-    for _ in range(rounds):
-        L = limit(complete(net, known))
-        net[known] += damp * (want - L)[known]
-    G = complete(net, known)
     us = np.linspace(0, nc - 1, (nc - 1) * cu + 1)
     vs = np.linspace(0, nr - 1, (nr - 1) * cv + 1)
-    P = spline_rows(np.swapaxes(spline_rows(G, us), 0, 1), vs)
-    P = np.swapaxes(P, 0, 1)
+
+    def through(at):
+        net = want.copy()
+        for _ in range(rounds):
+            net[known] += damp * (want - limit(complete(net, known, at)))[known]
+        G = complete(net, known, at)
+        return np.swapaxes(spline_rows(np.swapaxes(spline_rows(G, us), 0, 1), vs), 0, 1), G
+    P, G = through(None)
+    if fold:
+        b = belt * cv
+        A = through((c1, belt))[0]
+        k = np.clip(1 - np.arange(A.shape[1] - b) / cv, 0, 1)[None, :, None]
+        P[:, b:] = A[:, b:] + (P[:, b] - A[:, b])[:, None] * k * k * (3 - 2 * k)
     dom = np.zeros((P.shape[0] - 1, P.shape[1] - 1), bool)
     dom[:, :belt * cv] = True
     dom[c0 * cu:c1 * cu, belt * cv:] = True
@@ -89,14 +99,17 @@ def join(ch, c, r):
     P[-1, :, 0] = P[:, -1, 0] = 0  # (the middle of the car)
     out = Chart(P, ch.dom)
     out.u, out.v, out.cu, out.cv, out.miss = lambda x: float(out.s[int(round(x * cu))]), lambda x: float(out.t[int(round(x * cv))]), cu, cv, ch.miss
+    out.joint = c * cu, r * cv, n, cu, cv
+    out.refresh()
     return out
 
 
-def lid(front, side, back, mid, n=60, m=90, power=3.0, fade=1.0):
+def lid(front, side, back, mid, n=60, m=90, power=3.0, fade=1.0, rise=1.0):
     """Bonnet or boot lid between three edges and its middle line.
 
     front, back: points from the middle outwards; side: from front to back; mid: the middle line.
-    fade: how soon the shape of the front edge gives way to the plain lid (1: evenly, to the very end)."""
+    fade: how soon the shape of the front edge gives way to the plain lid (1: evenly, to the very end);
+    rise: how late that of the back edge comes in."""
     def res(p, k):
         p = np.asarray(p, float)
         s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
@@ -106,9 +119,9 @@ def lid(front, side, back, mid, n=60, m=90, power=3.0, fade=1.0):
     a = np.linspace(0, 1, n)[:, None, None]
     b = np.linspace(0, 1, m)[None, :, None]
     ru = (1 - a) * M[None] + a * S[None]
-    f = (1 - b) ** fade
-    rv = f * F[:, None] + b * B[:, None]
-    rr = (1 - a) * f * M[0] + a * f * S[0] + (1 - a) * b * M[-1] + a * b * S[-1]
+    f, g = (1 - b) ** fade, b ** rise
+    rv = f * F[:, None] + g * B[:, None]
+    rr = (1 - a) * f * M[0] + a * f * S[0] + (1 - a) * g * M[-1] + a * g * S[-1]
     P = ru + rv - rr
     # Across the car it stays flat in the middle and falls towards the edge.
     k = a[..., 0]
