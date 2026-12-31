@@ -1107,7 +1107,8 @@ function floorPan(D, body, open) {
 
 /**
  * Room for the driver: the underside of the roof over the head (the head sits a little behind
- * the hips when reclined) and the lowest floor under the seat and pedals.
+ * the hips when reclined; D.headRoom: how much lower the modelled roof's lining is there) and the
+ * lowest floor under the seat and pedals.
  */
 function fitCabin(D, C, caster, pan) {
   const [sx, sy, sz] = D.seat;
@@ -1119,7 +1120,7 @@ function fitCabin(D, C, caster, pan) {
         if (h) roof = Math.min(roof, h.p[1]);
       }
     }
-    return (Number.isFinite(roof) ? roof : C ? C.roofY : D.sill + 1.6) - 0.02;
+    return (Number.isFinite(roof) ? roof : C ? C.roofY : D.sill + 1.6) - 0.02 - (D.headRoom || 0);
   };
   const floorUpTo = (dz) => {
     let floor = -Infinity;
@@ -2328,7 +2329,7 @@ function template(model) {
     const { hinge, door, ...own } = car.info;
     const w = car.wheels;
     Object.assign(info, own, { halfW: own.W / 2, hinge, door, doorLen: door[1] - door[0], doorStand: [own.W / 2 + 0.55, (door[0] + door[1]) / 2], doorFoot: [own.W / 2 + 0.5, door[0] - 0.12] });
-    Object.assign(info, { wheelR: w.r, wheelW: w.w, wheelKind: car.name, oneFaced: true, wheels: [1, -1].map((s) => ({ x: s * w.x, z: w.front[0], front: true })).concat([1, -1].map((s) => ({ x: s * w.x, z: w.rear[0], front: false }))) });
+    Object.assign(info, { wheelR: w.r, wheelW: w.w, wheelKind: car.name, oneFaced: true, wheels: ['front', 'rear'].flatMap((k) => [1, -1].map((s) => ({ x: s * (w[`${k}_x`] || w.x), z: w[k][0], front: k === 'front', w: w[`${k}_w`] || w.w }))) });
   }
   T = { ...skin, room, far, lightbarRed, lightbarBlue, info, wheelAt: nearM.wheelAt, steer, cabin };
   MODEL_CACHE.set(model, T);

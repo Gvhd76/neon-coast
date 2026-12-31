@@ -645,7 +645,7 @@ export class Vehicle {
       _e.set((wd.front ? this.wheelSpin : this.wheelSpinR) * (turned ? -1 : 1), (wd.front ? steerA : 0) + (turned ? Math.PI : 0), 0, 'YXZ');
       _q.setFromEuler(_e);
       _v.set(wd.x, info.wheelR, wd.z);
-      _m.compose(_v, _q, _s.set(info.wheelW, info.wheelR, info.wheelR));
+      _m.compose(_v, _q, _s.set(wd.w || info.wheelW, info.wheelR, info.wheelR));
       _m.premultiply(this.root.matrixWorld);
       this.setWheel(i, _m);
     }

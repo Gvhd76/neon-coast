@@ -69,7 +69,7 @@ if len(sys.argv) > 3:
     scene.reset(1280, 720)
     car, side = B.build(0)
     W = B.WHEELS
-    look.stand(car, B.wheel(0), [(sx * W['x'], W['r'], W[k][0]) for k in ('front', 'rear') for sx in (1, -1)])
+    look.stand(car, B.wheel(0), [(sx * W.get(f'{k}_x', W['x']), W['r'], W[k][0]) for k in ('front', 'rear') for sx in (1, -1)])
     for k in ('brake', 'reverse', 'blink', 'glare'):
         scene.put(k, look.whole(car, k))
     scene.camera(np.array([5, 2.2, 6.5]), at=[0, .65, 0], fov=32)

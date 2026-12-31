@@ -261,7 +261,11 @@ def gills(B, vent, door):
 
 
 def handle_(B, hole):
-    """An oval dish with the grip across it, all in the car's colour."""
+    handle_oval(B, hole, (-.341, .793), (.107, .0165, .0085), (-.420, .755))
+
+
+def handle_oval(B, hole, at, size, key):
+    """An oval dish with the grip across it, all in the car's colour. at, key: where (z, y) the grip and the lock are."""
     side, lod = B.side, B.lod
     if lod == 2:
         return
@@ -287,10 +291,10 @@ def handle_(B, hole):
         np.add.at(S, np.array(T)[:, j], g)
     S[-n:] = S[-n:] * .5 + norm(N[-n:]) * np.linalg.norm(S[-n:], axis=1, keepdims=True)
     out.add(P, norm(S), T, PAINT, 1)
-    p, u, v, nn = frame(side, side.side(-.341, .793))
-    superblob(out, p + nn * .006, [u, v, nn], (.107, .0165, .0085), PAINT, 1, n=10 if lod == 0 else 5, m=6 if lod == 0 else 2, e=.6)
+    p, u, v, nn = frame(side, side.side(*at))
+    superblob(out, p + nn * .006, [u, v, nn], size, PAINT, 1, n=10 if lod == 0 else 5, m=6 if lod == 0 else 2, e=.6)
     if lod == 0:
-        q, _, _, nn = frame(side, side.side(-.420, .755))
+        q, _, _, nn = frame(side, side.side(*key))
         revolve(out, q - nn * .008, nn, [(.0105, -.004), (.0100, .001), (.007, .0015), (0, .0005)], hexa('#a4a8ac'), 3, 12)
 
 

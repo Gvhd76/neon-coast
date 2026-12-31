@@ -504,3 +504,45 @@ def magnum_steel(lod, r=.328, w=.205):
     revolve(m, (0, 0, 0), X, [(.170, .012), (.060, .012), (0, .020)], hexa('#0f1011'), 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     return m
+
+
+def carrera_alloy(lod, r=.325, w=.235):
+    """The 19-inch wheel of the Carrera S: five spokes, each forked where it meets the rim, a three-cornered hole in every root and
+    a deep nut between them; the hub lies well behind the rim."""
+    from shapely.geometry import Polygon, Point
+    from shapely.affinity import rotate
+    from shapely.ops import unary_union
+    m, X = Mesh(), (1, 0, 0)
+    segs = (38, 18, 10)[lod]
+    rim, c = .2525, hexa('#d3d6d8')
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.215, .072), (0, .050)], hexa('#74787d'), 9, segs)
+        return m
+    h = w / 2 * .86
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .008), (rim - .001, h + .001), (rim - .010, h - .001), (rim - .016, h - .020), (rim - .024, h - .036), (rim - .026, -w * .10)] if lod == 0 else [(rim + .001, h - .006), (rim - .008, h), (rim - .026, -w * .10)], hexa('#aeb1b5'), 9, segs)
+    face = lambda q: float(np.interp(q, [0, .055, .080, .105, .140, .180, .215, .238], [.0560, .0560, .0585, .0660, .0790, .0895, .0955, .0975]))
+    S = [(.066, .046), (.095, .0400), (.125, .0355), (.155, .0355), (.185, .0390), (.215, .0450), (.246, .0540)]
+    arm = Polygon([(q, -s) for q, s in S] + [(q, s) for q, s in S[::-1]])
+    fork = Polygon([(.190, -.0155), (.184, -.0100), (.184, .0100), (.190, .0155), (.215, .0205), (.260, .0270), (.260, -.0270), (.215, -.0205)])
+    arm = arm.difference(fork)
+    arms = unary_union([Point(0, 0).buffer(.083, quad_segs=6)] + [rotate(arm, 90 + 72 * k, origin=(0, 0)) for k in range(5)])
+    if lod == 0:
+        arms = arms.buffer(.007).buffer(-.007).buffer(-.002).buffer(.002)
+    ring = Point(0, 0).buffer(.2385, quad_segs=12 if lod == 0 else 5).difference(arms)
+    holes = [g.simplify(.0013 if lod == 0 else .0065) for g in getattr(ring, 'geoms', [ring]) if g.area > 1e-4]
+    tri = Polygon([(.080, 0), (.086, -.0090), (.114, -.0195), (.123, -.0170), (.126, 0), (.123, .0170), (.114, .0195), (.086, .0090)])
+    tri = tri.buffer(-.004).buffer(.004, quad_segs=1) if lod == 0 else Polygon([(.082, 0), (.114, -.0195), (.126, 0), (.114, .0195)])
+    holes += [rotate(tri, 90 + 72 * k, origin=(0, 0)) for k in range(5)]
+    at = np.pi / 2 + np.pi / 5 + np.arange(5) * 2 * np.pi / 5
+    bolts = [Point(.064 * np.cos(t), .064 * np.sin(t)).buffer(.0135, quad_segs=2) for t in at] if lod == 0 else []
+    cut_disc(m, face, holes + bolts, .2455, .026, c, 9, deep=.040, n=42 if lod == 0 else 15)
+    for b in bolts:
+        z, y = b.centroid.coords[0]
+        revolve(m, (0, y, z), X, [(.0145, .020), (.0095, .021), (.0085, .040), (0, .042)], hexa('#8f9398'), 3, 6)
+    revolve(m, (0, 0, 0), X, [(.030, .054), (.0285, .0590), (0, .0610)] if lod == 0 else [(.030, .055), (0, .0610)], hexa('#8d9196'), 9, segs // 2)
+    if lod == 0:
+        revolve(m, (0, 0, 0), X, [(.021, .0612), (0, .0626)], hexa('#8a8d92'), 9, 14)
+    revolve(m, (0, 0, 0), X, [(rim - .02, -w * .12), (.165, -w * .12)], DARK, 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(.168, .004), (.168, .016), (.088, .016), (.080, .030), (0, .030)], hexa('#5b5e62'), 9, segs // 2)  # the brake disc
+    return m

@@ -431,7 +431,7 @@ class Body:
             R = max(np.hypot(p[0] - z0, p[1] - y0) for p in r if p[1] > y0) + .003
             a0, a1 = (max(np.arcsin(np.clip((e + .013 - y0) / R, -1, 1)), -.24) for e in ends.get(k, (low, low)))
             a = np.linspace(a0, np.pi - a1, n)
-            x1 = self.wheels['x'] - self.wheels['w'] / 2 - deep.get(k, .14)
+            x1 = self.wheels.get(f'{k}_x', self.wheels['x']) - self.wheels.get(f'{k}_w', self.wheels['w']) / 2 - deep.get(k, .14)
             V, N = [], []
             for t in a:
                 d = np.array([0, np.sin(t), np.cos(t)])
