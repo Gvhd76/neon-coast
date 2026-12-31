@@ -295,8 +295,9 @@ class Body:
         panel(m['glass'], side, shrink(side, region, frame) if clear is None else inner.buffer(.004).intersection(self.W), Quality(.16, .08, .12, .002) if lod == 0 else self.q, GLASS, 5, lift=-0.0035, lip=False)
 
     # ---- doors
-    def door(self, which, region, dlo, panes, sail=None, frame=BLACK, fsurf=None, pane_in=.009, trim=None, hole=None, chrome=None):
-        """One door: skin with its window cut out, frame, panes, inner lining. panes: polygons in (s, t)."""
+    def door(self, which, region, dlo, panes, sail=None, frame=BLACK, fsurf=None, pane_in=.009, trim=None, hole=None, chrome=None, slim=False):
+        """One door: skin with its window cut out, frame, panes, inner lining. panes: polygons in (s, t).
+        slim: beside a thin pillar its lining would come out through the windscreen; what does is left out."""
         lod, m, q, ch = self.lod, self.m, self.q, self.side
         part = 'door' if which == 'front' else 'body'
         win = region.buffer(-0.0042).intersection(dlo) if lod < 2 else region.intersection(dlo)
@@ -332,10 +333,12 @@ class Body:
             T = T[~((P[T][..., 1] > y1 - .01) & (P[T][..., 2] > self.sail_z)).any(1)]
             if sail is not None:
                 panel(m[part], ch, win.intersection(sail), co, BLACK, 0, lift=-0.012, lip=False, back=True)
-        m[part].add(P, N, T, C, S)
-        lips(m[part], ch, ring(tidy(inside, co)), 1, -0.008, .05, lambda V, P: np.where(P[:, 1:2] > y1, hexa('#26282a'), paint(.6)), lambda P: np.where(P[:, 1] > y1, 7, 1), 1)
+        rims = Mesh()
+        lips(rims, ch, ring(tidy(inside, co)), 1, -0.008, .05, lambda V, P: np.where(P[:, 1:2] > y1, hexa('#26282a'), paint(.6)), lambda P: np.where(P[:, 1] > y1, 7, 1), 1)
         for w in polys(open_):
-            lips(m[part], ch, ring(tidy(w, co)), -1, -0.006, .052, BLACK, 0, 1)
+            lips(rims, ch, ring(tidy(w, co)), -1, -0.006, .052, BLACK, 0, 1)
+        for (P, N, C, S, T) in ((P, N, C, S, T), rims.arrays()):
+            m[part].add(P, N, self.hidden(P, T) if slim else T, C, S)
 
     def inside_rear(self, z_rest, z_pull, y_rest, y_pull):
         """Armrest and pull of the rear door (those of the front doors are fitted by the game)."""
@@ -359,7 +362,7 @@ class Body:
 
     def linings(self, doors, glass, cab, foot, roof_color='#6f6b64', bonnet=True, skip=NONE, fine=.25):
         """Something dark behind every gap, and the lining of the cabin. foot: (y, z) under and before which there is little room.
-        skip: where the skin bends too sharply for a sheet behind it."""
+        skip: where the skin bends too sharply for a sheet behind it. fine: over .25 it is made with fewer triangles (a large cabin)."""
         if self.lod == 2:
             return
         m, side, lod = self.m, self.side, self.lod
@@ -373,7 +376,7 @@ class Body:
         roof = self.W.intersection(cab).difference(unary_union([doors, *[g.buffer(.004) for g in glass], skip]))
         for lift, close in ((-0.03, False), (-0.011, True)):
             inside = Mesh()
-            panel(inside, side, roof, Quality(.12, .04, .15, .002) if close else Quality(fine, .06, fine, .003), hexa(roof_color), K['soft'], lift=lift, lip=False, back=True)
+            panel(inside, side, roof, Quality(.4, .14, .4, .008) if lod and fine > .25 else Quality(.12, .04, .15, .002) if close else Quality(fine, .06, fine, .003), hexa(roof_color), K['soft'], lift=lift, lip=False, back=True)
             P, N, C, S, T = inside.arrays()
             y, z = P[T][..., 1], P[T][..., 2]
             yf, zf = foot

@@ -343,3 +343,36 @@ def renault_steel(lod, r=.272, w=.145):
     revolve(m, (0, 0, 0), X, [(.158, .026), (.050, .010), (0, .010)], hexa('#0f1011'), 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     return m
+
+
+def patrol_steel(lod, r=.372, w=.200, hub=True):
+    """The white steel wheel of the Nissan Patrol 160: eight openings in the disc, six nuts round a hub that stands out."""
+    from shapely.geometry import Polygon
+    c, X = hexa('#c3c5c3'), (1, 0, 0)
+    rim, segs = .212, (40, 16, 10)[lod]
+    m = Mesh()
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.17, .030), (0, .055)], hexa('#8f9190'), 9, segs)
+        return m
+    h = w / 2 * .86
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h + .001), (rim - .008, h), (rim - .013, h - .009), (rim - .017, .036), (.186, .024), (.176, .020)] if lod == 0 else [(rim + .001, h - .006), (rim - .008, h), (.176, .020)], c, 9, segs)
+    face = lambda q: float(np.interp(q, [0, .085, .100, .125, .150, .167, .182], [.036, .036, .040, .046, .044, .034, .018]))
+    holes = []
+    for k in range(8):
+        a = 2 * np.pi * (k + .5) / 8
+        P = [(.110, -.012), (.110, .012), (.160, .027), (.160, -.027)]
+        g = Polygon([(q * np.cos(a) - t * np.sin(a), q * np.sin(a) + t * np.cos(a)) for q, t in P])
+        holes.append(g.buffer(-.006).buffer(.006, quad_segs=2) if lod == 0 else g)
+    cut_disc(m, face, holes, .180, .050, c, 9, deep=.016, n=56 if lod == 0 else 20)
+    if hub:
+        dark = hexa('#2b2d30')
+        revolve(m, (0, 0, 0), X, [(.052, .030), (.052, .066), (.048, .070), (.040, .071), (.039, .092), (.034, .098), (0, .0985)] if lod == 0 else [(.052, .034), (.042, .085), (0, .098)], dark, 3, segs // 2)
+    else:
+        revolve(m, (0, 0, 0), X, [(.052, .034), (.050, .010), (0, .008)], hexa('#15161a'), 0, segs // 2)
+    for k in range(6):
+        a = 2 * np.pi * (k + .25) / 6
+        revolve(m, np.array([.034, .073 * np.cos(a), .073 * np.sin(a)]), X, [(.0115, -.002), (.0115, .014), (.0085, .018), (0, .0185)] if lod == 0 else [(.012, 0), (0, .017)], hexa('#85888b'), 3, 6 if lod == 0 else 4)
+    revolve(m, (0, 0, 0), X, [(.180, .012), (.050, .004), (0, .004)], hexa('#0f1011'), 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    return m

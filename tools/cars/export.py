@@ -1,6 +1,8 @@
 """Writes a built car for pack.mjs (raw arrays) and as an editable Blender file.
    python export.py soren out_dir [blend_file]"""
 import sys, os, json, importlib
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')  # (three processes on few cores)
+os.environ.setdefault('OMP_NUM_THREADS', '1')
 import numpy as np
 from parts import PARTS
 from surface import Mesh
@@ -15,17 +17,10 @@ os.makedirs(out, exist_ok=True)
 index, blob, at = {}, [], 0
 
 
-def put(key, mesh):
-    global at
+def put(out, key, mesh):
     P, N, C, S, T = mesh.arrays()
-    if not len(T):
-        return
-    rec = {'verts': len(P), 'tris': len(T), 'at': at}
-    for a in (P.astype('<f4'), N.astype('<f4'), C.astype('<f4'), S.astype('<f4'), T.astype('<u4')):
-        b = a.tobytes()
-        blob.append(b)
-        at += len(b)
-    index[key] = rec
+    if len(T):
+        out.append((key, len(P), len(T), b''.join(a.tobytes() for a in (P.astype('<f4'), N.astype('<f4'), C.astype('<f4'), S.astype('<f4'), T.astype('<u4')))))
 
 
 def flat(car, k):
@@ -33,24 +28,40 @@ def flat(car, k):
     return look.whole(car, k)
 
 
-for lod in range(3):
+def level(lod):
+    out = []
     car, side = B.build(lod)
     if lod == 2:
         a = Mesh()
         for k in ('body', 'door', 'glass', 'pane', 'lights'):
             a.merge(flat(car, k))
-        put('2/far', a)
+        put(out, '2/far', a)
     else:
         for k in PARTS:  # (door, pane and turn signals: the left one, the other is its mirror image)
-            put(f'{lod}/{k}', car.m[k] if k in ('door', 'pane', 'blink') else flat(car, k))
+            put(out, f'{lod}/{k}', car.m[k] if k in ('door', 'pane', 'blink') else flat(car, k))
     w, r = B.WHEELS['w'], B.WHEELS['r']
     m = B.wheel(lod)
     P, N, C, S, T = m.arrays()
     u = Mesh()
     n = N * [w, r, r]
     u.add(P / [w, r, r], n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9), T, C, S)
-    put(f'{lod}/wheel', u)
-json.dump({'name': name, 'wheels': B.WHEELS, 'info': getattr(B, 'INFO', {}), 'parts': index}, open(f'{out}/{name}.json', 'w'))
+    put(out, f'{lod}/wheel', u)
+    return out, getattr(B, 'INFO', {})
+
+
+from multiprocessing import get_context
+with get_context('fork').Pool(3) as pool:  # the three levels side by side
+    levels = pool.map(level, range(3))
+info = {}
+for parts, told in levels:
+    info = {**info, **told}
+    if 'mirror' not in told:  # (only the levels that have one tell where it is)
+        info.pop('mirror', None)
+    for key, v, t, b in parts:
+        index[key] = {'verts': v, 'tris': t, 'at': at}
+        blob.append(b)
+        at += len(b)
+json.dump({'name': name, 'wheels': B.WHEELS, 'info': info, 'parts': index}, open(f'{out}/{name}.json', 'w'))
 open(f'{out}/{name}.bin', 'wb').write(b''.join(blob))
 print(name, {k: v['tris'] for k, v in index.items()}, f'{at / 1e6:.1f} MB raw')
 if len(sys.argv) > 3:
