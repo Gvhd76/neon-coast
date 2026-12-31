@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from camfit import rot
 name, out = sys.argv[1:3]
 side, hood, boot = importlib.import_module(name).charts()
+bed = sys.modules[name].bed() if hasattr(sys.modules[name], 'bed') else None  # (a pickup's load bed)
 WIDTH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'../refs/{name}.json'))).get('width', 1900)
 cams = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'../refs/{name}_cams.json')))['cams']
 
@@ -27,7 +28,7 @@ for a in sys.argv[3:]:
     c = cams[k]
     eye = np.array(c[3:6])
     for sx in ((-1, 1) if not os.environ.get("LEFT") else (1,)):
-        for ch, col in ((side, None), (hood, (255, 230, 0)), (boot, (255, 230, 0))):
+        for ch, col in ((side, None), (hood, (255, 230, 0)), (boot, (255, 230, 0)), (bed, (255, 140, 0))):
             if ch is None:
                 continue
             P = ch.P * [sx, 1, 1]
@@ -41,12 +42,13 @@ for a in sys.argv[3:]:
             ok &= z > .3
             if col is None:
                 known = np.zeros(P.shape[:2], bool)
-                known[:, :7 * side.cv + 1] = True
-                known[8 * side.cu:getattr(sys.modules[name], "C1", 15) * side.cu + 1] = True
+                known[:, :getattr(sys.modules[name], 'BELT', 7) * side.cv + 1] = True
+                known[getattr(sys.modules[name], 'C0', 8) * side.cu:getattr(sys.modules[name], "C1", 15) * side.cu + 1] = True
                 ok &= known
                 L = [(px[i], ok[i], (255, 60, 255)) for i in range(0, P.shape[0], side.cu)] + [(px[:, j], ok[:, j], (0, 235, 255)) for j in range(0, P.shape[1], side.cv)]
             else:
-                L = [(px[i], ok[i], col) for i in (0, -1)] + [(px[:, j], ok[:, j], col) for j in (0, -1)]
+                m, n = (P.shape[0] // 14, P.shape[1] // 14) if ch is bed else (P.shape[0] - 1, P.shape[1] - 1)
+                L = [(px[i], ok[i], col) for i in range(0, P.shape[0], m)] + [(px[:, j], ok[:, j], col) for j in range(0, P.shape[1], n)]
             for q, v, co in L:
                 for i in range(len(q) - 1):
                     if v[i] and v[i + 1]:

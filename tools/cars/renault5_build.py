@@ -40,14 +40,14 @@ def flush(B, ch, region, openly, color=PAINT, surf=1, d=.0025):
     panel(B.m['body'], ch, g, B.q, color, surf, depth=.014, open_at=lambda c: (ch.at(c)[:, 0] < 2e-4) | (shapely.distance(shapely.points(c), L) < .0022))
 
 
-def marry(side, hood, n, back):
+def marry(side, hood, n, back, belt=7, c0=8):
     """The bonnet's light runs on from the front panel's and, behind its gap, from the wing's: no crease where the charts meet."""
-    P = side.P[:, 7 * side.cv]
-    N = side.N[:, 7 * side.cv]
+    P = side.P[:, belt * side.cv]
+    N = side.N[:, belt * side.cv]
     e = n * side.cu
     ix = lambda q, a, b: np.array([a + np.argmin(np.linalg.norm(P[a:b] - p, axis=1)) for p in q])
     F = N[ix(hood.P[:, 0], 0, e + 1)]
-    S = N[ix(hood.P[-1], e, 8 * side.cu + 1)]
+    S = N[ix(hood.P[-1], e, c0 * side.cu + 1)]
     t = hood.t
     k = np.clip(1 - t / .10, 0, 1)
     k = (k * k * (3 - 2 * k))[None, :, None]

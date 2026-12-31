@@ -223,13 +223,13 @@ export const DEFS = {
   // تویوتا هایلوکس: a tall single cab with a deep, upright nose: a three-bar grille between lamps that
   // rise towards the wings, and a smooth-sided load bed.
   hauler: {
-    L: 5.1, W: 1.78, wheelR: 0.375, wheelW: 0.25, axles: [1.66, -1.42], track: 0.745,
+    L: 5.08, W: 1.72, wheelR: 0.36, wheelW: 0.205, axles: [1.66, -1.425], track: 0.755,
     top: [[-2.55, 1.08], [-0.55, 1.08], [1.4, 1.075], [2.0, 1.04], [2.42, 0.96], [2.55, 0.74]], round: 0.12,
-    sill: 0.42, tumble: 0.05, tuck: 0.05, crown: 0.045, flare: 0.05, rs: 0.06, noseTuck: 0.06, tailTuck: 0.02, square: 3.2, squareR: 5, cornerF: 0.36, cornerR: 0.16, archGap: 0.06, bed: -0.58, lipF: -0.02,
-    cabin: [[-0.55, 1.07], [-0.47, 1.76], [0.7, 1.78], [1.5, 1.07]], cabinW: 0.84, cabinTaper: 0.13, cpillar: -0.4, rearNarrow: true, bow: 0.05, arch: 0.02, rwIn: 0.14,
-    dlo: { front: [1.37, 0.815], rear: [-0.34, -0.3], posts: [] },
-    door: [-0.45, 1.16, 0.53, 1.05], seat: [0.38, 0.36, 0.22],
-    box: { kind: 'smooth', x: 0.87, y0: 0.9, y1: 1.33, z0: 0.02, gate: 0.75 },
+    sill: 0.52, tumble: 0.05, tuck: 0.05, crown: 0.045, flare: 0.05, rs: 0.06, noseTuck: 0.06, tailTuck: 0.02, square: 3.2, squareR: 5, cornerF: 0.36, cornerR: 0.16, archGap: 0.06, bed: -0.05, lipF: -0.02,
+    cabin: [[-0.1, 1.07], [-0.02, 1.72], [0.66, 1.73], [1.4, 1.2]], cabinW: 0.84, cabinTaper: 0.13, cpillar: 0.04, rearNarrow: true, bow: 0.05, arch: 0.02, rwIn: 0.14,
+    dlo: { front: [1.3, 0.74], rear: [0.12, 0.14], posts: [] },
+    door: [0.04, 1.19, 0.51, 1.17], floor: 0.49, seat: [0.36, 0.26, 0.36],
+    box: { kind: 'smooth', x: 0.87, y0: 0.9, y1: 1.29, z0: 0, gate: 0.75 },
     head: [[0.66, 0.9, 2.48]], tail: [[0.79, 1.09, -2.55]],
     lamp: { wrap: true, rx: 0.16, ry: 0.085, n: 5, soft: 0.03, tone: '#98a3ae', shape: [[0.43, 0.945], [0.72, 0.985], [1.0, 1.0], [0.99, 0.9], [0.82, 0.83], [0.46, 0.8]], bulbs: [[0.58, 0.885, 0.055], [0.73, 0.905, 0.045]], blink: [[0.86, 0.975], [0.975, 0.982], [0.965, 0.9], [0.85, 0.87]], blinkTone: 'clear' }, tlamp: { rx: 0.058, ry: 0.2, n: 6 },
     grille: null, badgeF: 0.875, mouths: [

@@ -83,14 +83,14 @@ class Body:
         self.arch = unary_union([Polygon([side.side(z, y) if y > 0.2 else (side.side(z, 0.24)[0], side.t[0] - 0.05) for z, y in r]).buffer(0) for r in self.rims.values()])
         self.body = self.W.difference(self.arch)
 
-    def crease(self, pts, h, w, fade=(0.1, 0.1), step=0, grid=0.03, beside=(), room=None, pitch=.03):
+    def crease(self, pts, h, w, fade=(0.1, 0.1), step=0, grid=0.03, beside=(), room=None, pitch=.03, near=False):
         """beside: distances over and under the fold where the mesh gets rows of points too (LOD0; for folds along the car);
-        pitch: how far apart those points lie along the fold; room: (places, height left over the fold there): where a window comes close, the rows move together."""
+        pitch: how far apart those points lie along the fold; room: (places, height left over the fold there): where a window comes close, the rows move together; near: at LOD1 as well."""
         line = self.line(pts, grid)
         if pts[0][0] in 'fb' and pts[0][1][0] < .01:  # (on past the middle of the car, so that both halves meet evenly)
             line = [(line[0][0] + (.06 if pts[0][0] == 'b' else -.06), line[0][1]), *line]
         crease(self.side, line, h, w, fade, step)
-        if beside and self.lod == 0:  # every row has its points at the same places along the car, so the light runs smoothly
+        if beside and (self.lod == 0 or near and self.lod == 1):  # every row has its points at the same places along the car, so the light runs smoothly
             L = np.array(self.line(pts, .02))
             L = L[np.argsort(L[:, 0])]
             u = np.arange(2 * np.ceil(L[0, 0] / pitch / 2), 2 * L[-1, 0] / pitch / 2) * pitch  # (a coarse quality takes every other one)

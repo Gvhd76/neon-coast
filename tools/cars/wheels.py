@@ -376,3 +376,33 @@ def patrol_steel(lod, r=.372, w=.200, hub=True):
     revolve(m, (0, 0, 0), X, [(.180, .012), (.050, .004), (0, .004)], hexa('#0f1011'), 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     return m
+
+
+def hilux_steel(lod, r=.360, w=.205):
+    """The silver steel wheel of the Toyota Hilux DX: six rounded openings between broad spokes, a black cap over the hub."""
+    from shapely.geometry import Polygon
+    c, X = hexa('#b4b7bb'), (1, 0, 0)
+    rim, segs = .206, (40, 16, 10)[lod]
+    m = Mesh()
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.17, .030), (0, .055)], hexa('#85888c'), 9, segs)
+        return m
+    h = w / 2 * .86
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h + .001), (rim - .008, h), (rim - .012, h - .008), (rim - .015, .050), (.186, .036), (.178, .030)] if lod == 0 else [(rim + .001, h - .006), (rim - .008, h), (.178, .030)], c, 9, segs)
+    face = lambda q: float(np.interp(q, [0, .062, .080, .100, .130, .158, .180], [.034, .034, .050, .058, .056, .046, .028]))
+    holes = []
+    for k in range(6):
+        a = 2 * np.pi * (k + .5) / 6
+        P = [(.106, -.020), (.106, .020), (.158, .036), (.158, -.036)]
+        g = Polygon([(q * np.cos(a) - t * np.sin(a), q * np.sin(a) + t * np.cos(a)) for q, t in P])
+        holes.append(g.buffer(-.014).buffer(.014, quad_segs=3) if lod == 0 else g)
+    cut_disc(m, face, holes, .182, .050, c, 9, deep=.018, n=60 if lod == 0 else 24)
+    dark = hexa('#17181a')
+    revolve(m, (0, 0, 0), X, [(.052, .028), (.052, .058), (.047, .063), (.036, .066), (.030, .072), (0, .074)] if lod == 0 else [(.052, .030), (.044, .062), (0, .074)], dark, 3, segs // 2)
+    for k in range(6):
+        a = 2 * np.pi * k / 6
+        revolve(m, np.array([.036, .070 * np.cos(a), .070 * np.sin(a)]), X, [(.0115, -.002), (.0115, .016), (.0085, .020), (0, .0205)] if lod == 0 else [(.012, 0), (0, .019)], hexa('#8b8e92'), 3, 6 if lod == 0 else 4)
+    revolve(m, (0, 0, 0), X, [(.182, .016), (.050, .006), (0, .006)], hexa('#0d0e0f'), 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    return m
