@@ -126,7 +126,7 @@ const spread = (g, pick) => {
 
 test('every car has the size of the real one', () => {
   // length, width and height (m)
-  const real = { c206: [3.84, 1.65, 1.43], c207: [3.87, 1.65, 1.44], arya: [4.41, 1.71, 1.41], rakhsh: [4.5, 1.72, 1.46], c131: [3.94, 1.61, 1.46], nasim: [3.57, 1.61, 1.46],
+  const real = { c206: [3.84, 1.65, 1.43], c207: [3.87, 1.65, 1.44], arya: [4.41, 1.71, 1.41], rakhsh: [4.5, 1.72, 1.46], dena: [4.56, 1.72, 1.46], pars: [4.5, 1.7, 1.39], c131: [3.94, 1.61, 1.46], nasim: [3.57, 1.61, 1.46],
     kohan: [4.3, 1.61, 1.43], taxi: [4.5, 1.72], interceptor: [4.5, 1.72], cab: [4.3, 1.61], vanet: [4.7, 1.69], hauler: [5.1, 1.77], tidal: [4.69, 1.69], parcel: [5.25, 1.99],
     pico: [3.52, 1.53, 1.4], sable: [4.4, 1.76, 1.33], vortex: [4.43, 1.81, 1.31], brawler: [4.76, 1.82, 1.29] };
   for (const [m, [l, w, h]] of Object.entries(real)) {

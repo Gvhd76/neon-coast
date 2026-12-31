@@ -279,6 +279,14 @@ const SAMAND = {
   cutF: 0.63, cutX: 0, guards: [0.34, 0.74, 0.515, 0.045], strip: { y: 0.5, h: 0.055, color: '#1c1d20' }, wheels: 'cover',
   words: [{ t: 'SAMAND', x: 0.42, y: 0.91, h: 0.028, wide: 1.2, color: S }, { t: 'LX', x: -0.48, y: 0.91, h: 0.028, wide: 1.2, color: S }],
 };
+// دنا پلاس: on the Samand's floor with a skin and a glasshouse of its own (this body stands in only until the model is there).
+DEFS.dena = {
+  ...DEFS.rakhsh,
+  L: 4.558, axles: [1.335, -1.336],
+  top: [[-2.296, 0.9], [-2.21, 1.04], [-1.62, 1.07], [-0.95, 1.03], [1.0, 0.97], [1.6, 0.92], [2.12, 0.83], [2.262, 0.66]],
+  door: [-0.195, 0.912, 0.33, 0.985], strip: null, plateF: 0.484, plateR: 0.826,
+  words: [{ t: 'IKCO', x: 0.44, y: 0.985, h: 0.024, wide: 1.3, color: S }, { t: 'DENA', x: -0.44, y: 0.985, h: 0.024, wide: 1.3, color: S }],
+};
 DEFS.taxi = { ...SAMAND, extras: ['samand', 'taxi'] };
 DEFS.interceptor = { ...SAMAND, strip: null, guards: [0.34, 0.74, 0.515, 0.045], words: [{ t: 'POLICE', x: 0.42, y: 0.91, h: 0.032, wide: 1.2, color: '#14603a' }, { t: 'LX', x: -0.48, y: 0.91, h: 0.028, wide: 1.2, color: S }], extras: ['samand', 'police'] };
 

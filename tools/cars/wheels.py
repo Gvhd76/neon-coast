@@ -282,3 +282,35 @@ def pars_cover(lod, r=.290, w=.185):
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(.125, .010), (.125, .022), (.06, .022), (.05, .036), (0, .036)], hexa('#2b2d30'), 9, segs // 2)
     return m
+
+
+def dena_alloy(lod, r=.303, w=.19):
+    """The 15-inch alloy of the Dena Plus: four single flat spokes and, on the diagonals, four pairs that meet at the wheel bolts."""
+    from shapely.geometry import Polygon, Point
+    from shapely.affinity import rotate
+    from shapely.ops import unary_union
+    m, X = Mesh(), (1, 0, 0)
+    segs = (38, 16, 10)[lod]
+    rim, c = .207, hexa('#c6c9cc')
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.175, .070), (0, .064)], hexa('#85898e'), 9, segs)
+        return m
+    h = w / 2 * .8
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h + .001), (rim - .007, h + .001), (rim - .011, h - .008)], hexa('#c8cacc'), 3, segs)
+    face = lambda q: float(np.interp(q, [0, .045, .08, .12, .165, .194], [.0590, .0590, .0615, .0650, .0665, .0640]))
+    spoke = lambda x0, w0, x1, w1: Polygon([(.05, x0 - w0 / 2), (.05, x0 + w0 / 2), (.215, x1 + w1 / 2), (.215, x1 - w1 / 2)])
+    pair = unary_union([spoke(.0125, .024, .0315, .026), spoke(-.0125, .024, -.0315, .026), Point(.070, 0).buffer(.022, quad_segs=3)])
+    arms = unary_union([rotate(spoke(0, .027, 0, .031), a, origin=(0, 0)) for a in (0, 90, 180, 270)] + [rotate(pair, a, origin=(0, 0)) for a in (45, 135, 225, 315)])
+    ring = Point(0, 0).buffer(.1915, quad_segs=9 if lod == 0 else 4).difference(Point(0, 0).buffer(.083, quad_segs=5 if lod == 0 else 2)).difference(arms)
+    holes = [g.buffer(-.004).buffer(.004, quad_segs=2).simplify(.0006) if lod == 0 else g.simplify(.004) for g in ring.geoms if g.area > 2e-4]
+    bolts = [Point(.054 * np.cos(t), .054 * np.sin(t)).buffer(.0115, quad_segs=2) for t in np.pi / 4 + np.arange(4) * np.pi / 2] if lod == 0 else []
+    cut_disc(m, face, holes + bolts, .197, .026, c, 9, n=36 if lod == 0 else 12)
+    for b in bolts:
+        z, y = b.centroid.coords[0]
+        revolve(m, (0, y, z), X, [(.0080, .034), (.0074, .049), (0, .051)], hexa('#6f7277'), 3, 6)
+    revolve(m, (0, 0, 0), X, [(.028, .057), (.026, .0615), (.023, .0622), (.021, .0605), (0, .0612)] if lod == 0 else [(.028, .057), (0, .0615)], hexa('#c3c6c8'), 3, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .010, .056), (rim - .016, .018), (rim - .014, -w * .35)], hexa('#3c3f43'), 9, segs)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(.130, .006), (.130, .016), (.06, .016), (.05, .032), (0, .032)], hexa('#45484c'), 9, segs // 2)
+    return m

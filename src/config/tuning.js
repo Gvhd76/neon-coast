@@ -40,6 +40,7 @@ export const CARS = {
   pico: { mass: 960, accel: 6.4, punch: 9, maxSpeed: 44, maxReverse: 9, brake: 11.6, turnRate: 2.8, steerFalloff: 0.045, grip: 9, maxLat: 13, driftGrip: 1.7, roll: 0.006, pitch: 0.0055, value: 500 },
   cab: { mass: 1450, accel: 6.6, punch: 10, maxSpeed: 49, maxReverse: 9, brake: 11.2, turnRate: 2.05, steerFalloff: 0.038, grip: 8.4, maxLat: 12, driftGrip: 1.4, roll: 0.0065, pitch: 0.006, value: 600 },
   rakhsh: { mass: 1210, accel: 6.7, punch: 10.5, maxSpeed: 54, maxReverse: 9, brake: 11.6, turnRate: 2.1, steerFalloff: 0.039, grip: 8.8, maxLat: 12.5, driftGrip: 1.5, roll: 0.007, pitch: 0.006, value: 650 },
+  dena: { mass: 1258, accel: 7.2, punch: 11, maxSpeed: 57, maxReverse: 9, brake: 12, turnRate: 2.1, steerFalloff: 0.038, grip: 9, maxLat: 12.9, driftGrip: 1.5, roll: 0.0066, pitch: 0.0056, value: 950 },
   taxi: { mass: 1230, accel: 6.5, punch: 10.5, maxSpeed: 52, maxReverse: 9, brake: 11.6, turnRate: 2.1, steerFalloff: 0.039, grip: 8.8, maxLat: 12.3, driftGrip: 1.5, roll: 0.007, pitch: 0.006, value: 700 },
   hauler: { mass: 2300, accel: 6.2, punch: 9, maxSpeed: 43, maxReverse: 9, brake: 9, turnRate: 1.7, steerFalloff: 0.042, grip: 6.8, maxLat: 9.6, driftGrip: 1.2, roll: 0.0095, pitch: 0.0085, value: 800 },
   tidal: { mass: 2150, accel: 6.6, punch: 10, maxSpeed: 47, maxReverse: 9, brake: 10, turnRate: 1.8, steerFalloff: 0.04, grip: 7.8, maxLat: 10.6, driftGrip: 1.4, roll: 0.0085, pitch: 0.007, value: 900 },

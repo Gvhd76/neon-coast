@@ -96,7 +96,7 @@ addStrings('fa', {
 });
 
 /** Cars on sale, cheapest first. Prices are a multiple of each car's street value. */
-export const FOR_SALE = ['peyk', 'parvaneh', 'kohan', 'nasim', 'vanet', 'c131', 'sahra', 'arya', 'pico', 'pars', 'cab', 'rakhsh', 'taxi', 'c206', 'hauler', 'c207', 'tidal', 'sable', 'brawler', 'tondbad', 'vortex'];
+export const FOR_SALE = ['peyk', 'parvaneh', 'kohan', 'nasim', 'vanet', 'c131', 'sahra', 'arya', 'pico', 'pars', 'cab', 'rakhsh', 'taxi', 'c206', 'hauler', 'c207', 'tidal', 'dena', 'sable', 'brawler', 'tondbad', 'vortex'];
 export const carPrice = (id) => VEHICLES[id].value * PRICES.carMultiplier;
 
 /** Stat bars (0..1) from a car's handling numbers, scaled across the cars on sale. */

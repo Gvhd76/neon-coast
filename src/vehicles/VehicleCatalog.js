@@ -24,6 +24,11 @@ export const VEHICLES = {
     engine: { idle: 800, redline: 6200, cyl: 4, tone: 1.0, gears: 5, bright: 1.1, rough: 0.7, vol: 0.95 },
     colors: ['#f2f2f2', '#b9bcc1', '#17181b', '#1f3355', '#cbbd9e', '#6e1a1c'],
   },
+  dena: {
+    kind: 'sedan',
+    engine: { idle: 780, redline: 6300, cyl: 4, tone: 1.02, gears: 5, bright: 1.15, rough: 0.55, vol: 0.95 },
+    colors: ['#f2f2f0', '#f2f2f0', '#8c8c86', '#1a1b1e', '#5a5f66', '#5c1a1f'],
+  },
   vanet: {
     kind: 'pickup',
     engine: { idle: 700, redline: 4800, cyl: 4, tone: 0.8, gears: 5, bright: 0.7, rough: 1.8, vol: 1.1 },
@@ -144,7 +149,8 @@ export const TRAFFIC_POOL = [
   ['c206', 4.5],
   ['arya', 3],
   ['pars', 3.5],
-  ['rakhsh', 3.5],
+  ['rakhsh', 2.5],
+  ['dena', 2.5],
   ['c207', 2.5],
   ['kohan', 2.5],
   ['vanet', 2.5],
