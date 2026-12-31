@@ -314,3 +314,32 @@ def dena_alloy(lod, r=.303, w=.19):
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(.130, .006), (.130, .016), (.06, .016), (.05, .032), (0, .032)], hexa('#45484c'), 9, segs // 2)
     return m
+
+
+def renault_steel(lod, r=.272, w=.145):
+    """The pressed 13-inch wheel of the Renault 5: eight oblong openings in a step of the disc, three studs round a dark cap."""
+    from shapely.geometry import Polygon
+    c, X = hexa('#b4b6b6'), (1, 0, 0)
+    rim, segs = .180, (40, 16, 10)[lod]
+    m = Mesh()
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.15, .035), (0, .055)], hexa('#8b8e90'), 9, segs)
+        return m
+    h = w / 2 * .8
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h + .001), (rim - .007, h), (rim - .011, h - .008), (rim - .015, .032), (.156, .028)] if lod == 0 else [(rim + .001, h - .006), (rim - .007, h), (.156, .028)], c, 9, segs)
+    face = lambda q: float(np.interp(q, [0, .045, .070, .090, .108, .132, .146, .158], [.044, .044, .040, .030, .040, .045, .040, .028]))
+    holes = []
+    for k in range(8):
+        a = 2 * np.pi * (k + .5) / 8
+        P = [(.111, -.0235), (.111, .0235), (.138, .0265), (.138, -.0265)]
+        g = Polygon([(q * np.cos(a) - t * np.sin(a), q * np.sin(a) + t * np.cos(a)) for q, t in P])
+        holes.append(g.buffer(-.003).buffer(.003, quad_segs=2) if lod == 0 else g)
+    cut_disc(m, face, holes, .158, .030, c, 9, deep=.014, n=56 if lod == 0 else 20)
+    revolve(m, (0, 0, 0), X, [(.034, .042), (.033, .052), (.029, .055), (.024, .0545), (0, .0555)] if lod == 0 else [(.034, .042), (0, .055)], hexa('#1a1b1d'), 3, segs // 2)
+    for k in range(3):
+        a = 2 * np.pi * (k + .25) / 3
+        revolve(m, np.array([.038, .058 * np.cos(a), .058 * np.sin(a)]), X, [(.0105, -.002), (.0105, .010), (.0075, .014), (0, .0145)] if lod == 0 else [(.011, 0), (0, .013)], hexa('#8d9194'), 3, 6 if lod == 0 else 4)
+    revolve(m, (0, 0, 0), X, [(.158, .026), (.050, .010), (0, .010)], hexa('#0f1011'), 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    return m

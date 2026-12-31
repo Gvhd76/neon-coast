@@ -181,12 +181,12 @@ export const DEFS = {
   // رنو ۵: a tiny two-door with a short, sloping nose, two rectangular lamps, great grey plastic bumpers
   // and a slanting tailgate between upright lamps.
   pico: {
-    L: 3.52, W: 1.53, wheelR: 0.268, wheelW: 0.15, axles: [1.14, -1.28], track: 0.645,
+    L: 3.52, W: 1.53, wheelR: 0.27, wheelW: 0.145, axles: [1.2095, -1.2095], track: 0.628,
     top: [[-1.76, 0.8], [-1.72, 0.895], [0.85, 0.89], [1.25, 0.84], [1.66, 0.735], [1.76, 0.58]], round: 0.07,
     sill: 0.22, archGap: 0.035, tumble: 0.09, tuck: 0.06, crown: 0.03, flare: 0.03, crease: 0.004, rs: 0.05, noseTuck: 0.02, tailTuck: 0.02, square: 3.2, squareR: 3.4, cornerF: 0.26, cornerR: 0.24, lipF: 0.0, lipR: 0.0,
     cabin: [[-1.71, 0.89], [-1.14, 1.375], [0.02, 1.39], [0.86, 0.89]], cabinW: 0.715, cabinTaper: 0.16, cpillar: -1.4, bow: 0.04, arch: 0.02, rwIn: 0.06, rw: [0.12, 0.86],
     dlo: { front: [0.72, 0.165], rear: [-1.36, -1.04], posts: [[-0.48, -0.48, 0.07]], dark: [[-1.6, -1.2], [-1.5, -1.12]] },
-    door: [-0.5, 0.74, 0.34, 0.88], seat: [0.3, -0.08, -0.13],
+    door: [-0.47, 0.735, 0.375, 0.915], seat: [0.3, -0.08, -0.13],
     head: [[0.56, 0.64, 1.72]], tail: [[0.64, 0.76, -1.74]],
     lamp: { rx: 0.14, ry: 0.075, n: 9, soft: 0.02, tone: '#b7c0c9', shape: [[0.375, 0.71], [0.65, 0.71], [0.65, 0.565], [0.375, 0.565]], bulbs: [[0.52, 0.637, 0.05]] },
     tlamp: { wrap: true, rx: 0.07, ry: 0.15, n: 8, soft: 0.015, shape: [[0.6, 0.905], [0.745, 0.905], [0.755, 0.61], [0.6, 0.61]], zones: [[[[0.605, 0.9], [0.74, 0.9], [0.742, 0.825], [0.605, 0.825]], 'amber'], [[[0.605, 0.7], [0.748, 0.7], [0.75, 0.64], [0.605, 0.64]], 'clear']], at: [0.67, 0.77] },

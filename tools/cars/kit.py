@@ -347,13 +347,13 @@ class Body:
         p, u, v, n = frame(self.side, self.side.side(z_pull, y_pull))
         superblob(self.m['body'], p - n * .062, [u, v, n], (.045, .012, .010), CHROME, 9, n=4 if self.lod == 0 else 2, m=2 if self.lod == 0 else 1)
 
-    def openings(self, *doors):
-        """The door openings seen when a door stands open, and past the gaps."""
+    def openings(self, *doors, deep=.075):
+        """The door openings seen when a door stands open, and past the gaps. deep: less where the windscreen's pillar is slim."""
         if self.lod == 2:
             return
         for d in doors:
             y1, M = self.belt_y, Mesh()
-            lips(M, self.side, ring(tidy(d.buffer(-0.004), self.rough)), -1, -0.004, 0.075, lambda V, P: np.where(P[:, 1:2] > y1, hexa('#26282a'), paint(.45)), 0, 1)
+            lips(M, self.side, ring(tidy(d.buffer(-0.004), self.rough)), -1, -0.004, deep, lambda V, P: np.where(P[:, 1:2] > y1, hexa('#26282a'), paint(.45)), 0, 1)
             P, N, C, S, T = M.arrays()  # (at the foot of the windscreen's pillar they would come out through the glass)
             self.m['body'].add(P, N, self.hidden(P, T), C, S)
 
