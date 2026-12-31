@@ -12,6 +12,7 @@ export const QUALITY = {
     shadowRange: 30,
     drawDistance: 170,
     propDistance: 70,
+    crowns: 0.55, // how far off trees keep their single twigs (share of the usual distance)
     detailDistance: 90,
     traffic: 8,
     peds: 10,
@@ -45,6 +46,7 @@ export const QUALITY = {
     shadowRange: 38,
     drawDistance: 250,
     propDistance: 110,
+    crowns: 0.5, // how far off trees keep their single twigs (share of the usual distance)
     detailDistance: 140,
     traffic: 14,
     peds: 18,

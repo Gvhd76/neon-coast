@@ -13,7 +13,8 @@ falls back to the procedural hero and to subtitles. The people of the town are r
 (`assets/people.bin`, 2 MB, built by `tools/people` from MakeHuman's CC0 data), with the modelled ones behind them. Since v1.32 steps, doors, crashes, glass, fire and
 birds are recordings too (`assets/sounds.mp3`, 0.5 MB, CC0), with the synthesised ones behind them. Since v2.9 the cars are being
 modelled one by one after photographs of the real ones (`assets/cars/*.glb`, built by `tools/cars` with Blender's Python; see
-[VEHICLE_PROGRESS.md](VEHICLE_PROGRESS.md)), with the bodies built in code behind them.
+[VEHICLE_PROGRESS.md](VEHICLE_PROGRESS.md)), with the bodies built in code behind them. Since v2.12 the light of the sky
+between the houses is baked (`assets/light.bin`, 0.9 MB): after a change to the town's layout run `node tools/light/bake.mjs`.
 
 **▶ Play: https://gvhd76.github.io/neon-coast/** · offline single file:
 [neon-coast-offline.html](https://gvhd76.github.io/neon-coast/neon-coast-offline.html)
@@ -49,6 +50,9 @@ modelled one by one after photographs of the real ones (`assets/cars/*.glb`, bui
 > در ۲٫۱۰٫۱ عقب پژو ۴۰۵ (گوشه‌ها، شیار دور صندوق، شیشه، چراغ‌ها و نوشته‌ها) از روی عکس دوباره ساخته شد.
 >
 > **تازه‌های نسخهٔ ۲٫۱۱:** نیسان آبی، پراید ۱۳۱، پراید هاچ‌بک، پژو ۲۰۶ و پژو ۲۰۷ از روی عکس مدل‌سازی شدند و جلو و پهلوی ۴۰۵ بازنگری شد. حالا ۱۱ ماشین از ۱۸ ماشین مدل خودشان را دارند ([سند](VEHICLE_PROGRESS.md)).
+>
+> **تازه‌های نسخهٔ ۲٫۱۲:** دنا پلاس و پژو پارس از روی عکس مدل‌سازی و به بازی اضافه شدند (۱۳ ماشین از ۲۰). شهر جزئیات تازه دارد: پنجرهٔ فرورفته با اتاق پشتش، آجر و سنگ برجسته،
+> جدول و جوی آب، نوار نابینایان، درخت با برگ تک‌تک، چمن، پرچین و گل. نور آسمان بین ساختمان‌ها از پیش محاسبه شده و سطح کیفیت «فوق‌العاده» اضافه شد ([سند گرافیک](docs/GRAPHICS_AUDIT.md)).
 
 The site is rebuilt and updated automatically on every push to `main`
 (see `.github/workflows/pages.yml`).

@@ -1074,7 +1074,7 @@ try {
     const q = R.laneAt(l, 0.08);
     let past = 0;
     const why = [];
-    for (const model of ['pico', 'arya']) {
+    for (const model of ['pico', 'arya', 'pars', 'dena']) {
       const v = g.vehicles.spawn(model, q.x, q.z, h, { npcDriver: true });
       v.vx = p.dx * 7;
       v.vz = p.dz * 7;
@@ -1097,7 +1097,7 @@ try {
     g.vehicles.remove(w);
     return out;
   });
-  check('drivers go round a broken-down car', round.past === 2 && !round.touched, JSON.stringify(round));
+  check('drivers go round a broken-down car', round.past === 4 && !round.touched, JSON.stringify(round));
 
   // Six stars: the helicopter comes, can be lost under a roof, and can be shot down.
   const sky = await game(() => {
@@ -1652,7 +1652,7 @@ try {
     C.muzzle.clear();
     const S = g.settings;
     const was = S.get('quality');
-    const levels = ['low', 'medium', 'high', 'auto'].map((q) => {
+    const levels = ['low', 'medium', 'high', 'ultra', 'auto'].map((q) => {
       S.set('quality', q);
       return [S.level, S.preset.traffic];
     });
@@ -1662,7 +1662,7 @@ try {
   check('impacts know what they meet: ground, car and walls', ['asphalt', 'concrete', 'soil', 'sand', 'wood'].includes(fxs.mats.ground) && fxs.mats.car?.join() === 'metal,true' && fxs.mats.walls === 'concrete,glass,metal', JSON.stringify(fxs.mats));
   check('marks, tracers and flashes come from pools', fxs.before.join() === fxs.after.join() && fxs.full === fxs.cap, JSON.stringify([fxs.before, fxs.after, fxs.full, fxs.cap]));
   check('bullet marks fade away after a while', fxs.kept === fxs.cap && fxs.gone === 0, `${fxs.kept} ${fxs.gone}`);
-  check('three graphics levels, and one chosen by the game', fxs.levels.map((l) => l[0]).join() === `low,medium,high,${fxs.auto}` && fxs.levels[0][1] < fxs.levels[2][1], JSON.stringify(fxs.levels));
+  check('four graphics levels, and one chosen by the game', fxs.levels.map((l) => l[0]).join() === `low,medium,high,ultra,${fxs.auto}` && fxs.levels[0][1] < fxs.levels[2][1], JSON.stringify(fxs.levels));
 
   // Inside the car: a room with a seat and a dashboard; hands on the wheel and on the gear stick.
   const cabin = await game(() => {

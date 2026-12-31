@@ -471,8 +471,8 @@ function makeTypes(mats) {
   const lampLight = [{ geo: lampBulbGeo(), mat: mats.lamps }, { geo: poolGeo(), mat: mats.lightPool, nightOnly: true }, { geo: beamGeometry([{ x: 0, y: 6.9, z: 2.16, r0: 0.16, r1: 2.7, len: 6.7, color: [1, 0.74, 0.44] }], true), mat: mats.beams, nightOnly: true, beam: true }];
   return {
     lamp: { parts: [{ geo: lampGeo(), mat: mats.props, shadow: true }, ...lampLight], far: [{ geo: lampGeo(false), mat: mats.props }, ...lampLight], lod: 0.3, farLod: 1.0, collider: { circle: 0.16, h: 7 }, breakSpeed: 13, glow: [0, 6.87, 2.16] },
-    tree: { parts: [{ geo: treeGeo(true), mat: mats.leaves }, caster(treeGeo(false))], far: [{ geo: treeGeo(false), mat: mats.leaves }], lod: 0.4, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
-    chenar: { parts: [{ geo: chenarGeo(true), mat: mats.leaves }, caster(chenarGeo(false))], far: [{ geo: chenarGeo(false), mat: mats.leaves }], lod: 0.4, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
+    tree: { crown: true, parts: [{ geo: treeGeo(true), mat: mats.leaves }, caster(treeGeo(false))], far: [{ geo: treeGeo(false), mat: mats.leaves }], lod: 0.4, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
+    chenar: { crown: true, parts: [{ geo: chenarGeo(true), mat: mats.leaves }, caster(chenarGeo(false))], far: [{ geo: chenarGeo(false), mat: mats.leaves }], lod: 0.4, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
     cypress: { parts: [{ geo: cypressGeo(true), mat: mats.leaves }, caster(cypressGeo(false))], far: [{ geo: cypressGeo(false), mat: mats.leaves }], lod: 0.4, farLod: 1.8, collider: { circle: 0.45, h: 7 } },
     bush: { parts: [{ geo: bushGeo(), mat: mats.leaves }], lod: 0.6 },
     hedge: { parts: [{ geo: hedgeGeo(), mat: mats.leaves }, { geo: bloomGeo(ROSES), mat: mats.props, tint: true }], lod: 0.45 },
@@ -499,6 +499,7 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 const _c = new THREE.Color();
+const _near = [];
 
 export class Props {
   constructor(materials, physics) {
@@ -619,26 +620,33 @@ export class Props {
       const T = this.types[type];
       const M = this.meshes[type];
       const recs = this.items[type];
-      const nearD = quality.propDistance * T.lod;
+      const nearD = quality.propDistance * T.lod * (T.crown ? quality.crowns ?? 1 : 1);
       const farD = T.far ? quality.propDistance * (T.farLod || 2) : 0;
       const n2 = nearD * nearD;
       const f2 = Math.min(farD, quality.drawDistance) ** 2;
       let cn = 0;
       let cf = 0;
+      _near.length = 0;
       for (let i = 0; i < recs.length; i++) {
         const r = recs[i];
         if (r.broken) continue;
         const d2 = (r.x - cx) * (r.x - cx) + (r.z - cz) * (r.z - cz);
         if (d2 < n2) {
-          for (const m of M.near) {
-            m.instanceMatrix.array.set(r.matrix, cn * 16);
-            if (m.userData.tint && r.color) m.instanceColor.setXYZ(cn, r.color.r, r.color.g, r.color.b);
-          }
-          cn++;
+          r.d2 = d2;
+          _near.push(r);
         } else if (d2 < f2) {
           for (const m of M.far) m.instanceMatrix.array.set(r.matrix, cf * 16);
           cf++;
         }
+      }
+      // The nearest crowns first: they hide much of those behind them.
+      if (T.crown) _near.sort((a, b) => a.d2 - b.d2);
+      for (const r of _near) {
+        for (const m of M.near) {
+          m.instanceMatrix.array.set(r.matrix, cn * 16);
+          if (m.userData.tint && r.color) m.instanceColor.setXYZ(cn, r.color.r, r.color.g, r.color.b);
+        }
+        cn++;
       }
       const send = (attr, n) => {
         attr.clearUpdateRanges();
