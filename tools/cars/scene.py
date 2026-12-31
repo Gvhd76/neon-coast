@@ -46,6 +46,7 @@ def put(name, mesh, paint=(.5, .52, .55), glass=False, parent=None):
     P, N, C, S, T = mesh.arrays()
     if not len(T):
         return None
+    T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]  # (Blender crashes on a triangle with a corner twice.)
     P, N = P @ TO.T, N @ TO.T
     if np.linalg.det(TO) < 0:
         T = T[:, [0, 2, 1]]

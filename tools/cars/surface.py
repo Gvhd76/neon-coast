@@ -266,7 +266,16 @@ class Mesh:
     def arrays(self):
         if not self.n:
             return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3), int)
-        return tuple(np.concatenate(a) for a in (self.pos, self.nor, self.col, self.surf, self.tri))
+        P, N, C, S, T = (np.concatenate(a) for a in (self.pos, self.nor, self.col, self.surf, self.tri))
+        none = np.linalg.norm(N, axis=1) < .5
+        if none.any():  # (Points that were given no direction take that of the triangles they belong to.)
+            t = T[none[T].any(1)]
+            f, sum_ = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]), np.zeros_like(P)
+            for k in range(3):
+                np.add.at(sum_, t[:, k], f)
+            d = np.linalg.norm(sum_, axis=1)
+            N = np.where((none & (d > 0))[:, None], sum_ / np.maximum(d, 1e-30)[:, None], N)
+        return P, N, C, S, T
 
     @property
     def tris(self):
