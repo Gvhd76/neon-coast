@@ -107,14 +107,43 @@ export const QUALITY = {
   },
 };
 
+/**
+ * Everything 'high' has, sharper and further: for the strongest phones and for computers. The town is
+ * no busier than on 'high'. It has to be chosen: 'auto' does not go up to it by itself.
+ */
+QUALITY.ultra = {
+  ...QUALITY.high,
+  maxPixelRatio: 2.5,
+  shadowMapSize: 4096,
+  shadowRange: 72,
+  shadowTaps: 16, // looks at the edge of a shadow (8 on the other levels)
+  drawDistance: 420,
+  propDistance: 210,
+  detailDistance: 300,
+  carDetailDistance: 60,
+  closeCar: 24,
+  closeCars: 6,
+  particles: 1.2,
+  rainDrops: 3600,
+  lightField: 176,
+  ao: 16,
+  mist: 20,
+  motion: 11,
+  mirror: 0.75,
+};
+const AUTO = ['low', 'medium', 'high']; // what 'auto' chooses from
+
 /** Phones and tablets: touch-first devices with a mobile GPU. */
 export function isMobile() {
   const nav = typeof navigator !== 'undefined' ? navigator : {};
   return /Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent || '') || (nav.maxTouchPoints || 0) > 1;
 }
 
-// On phones the sun's shadow map stays at 1024 even on the high preset.
-if (isMobile()) QUALITY.high.shadowMapSize = 1024;
+// On phones the sun's shadow map stays at 1024 even on the high preset, and at 2048 on ultra.
+if (isMobile()) {
+  QUALITY.high.shadowMapSize = 1024;
+  QUALITY.ultra.shadowMapSize = 2048;
+}
 
 /**
  * Steps taken, one at a time, when the frame rate stays low at a reduced resolution, and taken
@@ -175,7 +204,7 @@ function detectQuality(gpu) {
 }
 
 export const DEFAULTS = {
-  quality: 'auto', // 'low', 'medium', 'high', or 'auto': the game chooses (see Settings.level)
+  quality: 'auto', // 'low', 'medium', 'high', 'ultra', or 'auto': the game chooses (see Settings.level)
   musicVolume: 0.55,
   sfxVolume: 0.85,
   voiceVolume: 1,
@@ -223,7 +252,7 @@ export class Settings {
     if (old || Date.now() - (this.values.autoCapAt || 0) > CAP_DAYS * 864e5) delete this.values.autoCap;
     this.values.autoLearned = 2;
     // What 'auto' stands for until the game is started again.
-    this.autoLevel = QUALITY[this.values.autoLevel] ? this.values.autoLevel : guess;
+    this.autoLevel = AUTO.includes(this.values.autoLevel) ? this.values.autoLevel : guess;
     // The game starts in Persian for everyone. (Before v1.15 the language came from the phone.)
     if (saved && !saved.persian) this.values.language = 'fa';
     this.values.persian = true;
@@ -240,7 +269,7 @@ export class Settings {
     writeJSON(KEY, this.values);
     this.bus?.emit('settings', { key, value });
   }
-  /** The graphics level in force: 'low', 'medium' or 'high'. */
+  /** The graphics level in force: 'low', 'medium', 'high' or 'ultra'. */
   get level() {
     const q = this.values.quality;
     return q === 'auto' ? this.autoLevel : q;
@@ -253,7 +282,7 @@ export class Settings {
    */
   learn(step) {
     if (this.values.quality !== 'auto') return;
-    const all = Object.keys(QUALITY);
+    const all = AUTO;
     const at = all.indexOf(this.autoLevel);
     const to = all[Math.max(0, Math.min(all.length - 1, at + step))];
     if (step > 0 && this.values.autoCap && all.indexOf(to) > all.indexOf(this.values.autoCap)) return;

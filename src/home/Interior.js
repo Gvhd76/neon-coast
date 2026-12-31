@@ -724,7 +724,7 @@ function roomLight(m) {
         '#include <lights_fragment_begin>',
         THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\ndirectLight.color *= uSun;'),
       )
-      .replace('#include <lights_fragment_end>', THREE.ShaderChunk.lights_fragment_end.replace(/if \(ncFieldAt[^\n]*\n?/, ''))
+      .replace('#include <lights_fragment_end>', THREE.ShaderChunk.lights_fragment_end.replace(/if \(ncFieldAt[^\n]*\n?/, '').replace('ncBounce.w > 0.0', 'false'))
       .replace(
         '#include <aomap_fragment>',
         /* glsl */ `

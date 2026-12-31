@@ -531,6 +531,9 @@ export const LOOK = {
   exposure: 1.12, // overall brightness by day   روشنایی کلی روز
   nightExposure: 0.4, // added at night   روشنایی اضافه‌ی شب
   gamma: 0.88, // below 1 lifts the shadows   هرچه کمتر، سایه‌ها روشن‌تر
+  bakedOpen: 1.22, // light of the sky where nothing hides it (between houses it is less: world/BakedLight.js)   نور آسمان در فضای باز
+  bakedNight: 0.45, // how much of that difference is gone at night
+  bounce: 0.34, // light that sunlit walls throw across the street   نور بازتابیده از دیوارهای آفتابی
   fill: 1.08, // light from the sky into the shade (1 = as before v1.22)
   fillPlain: 1.25, // times as much on the low preset, which has no picture finish to lift the shadows
   fillNight: 1.2,

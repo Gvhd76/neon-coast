@@ -23,6 +23,7 @@ import { viewport } from '../ui/Viewport.js';
 import { Character, setFooting, setViewer } from '../entities/Character.js';
 import * as CharacterModel from '../entities/CharacterModel.js';
 import { loadPeople } from '../entities/People.js';
+import { loadBakedLight } from '../world/BakedLight.js';
 import { loadCarPack } from '../vehicles/CarAssets.js';
 import { loadHeroAsset, heroMaterials, prepareHero, HERO_WET } from '../entities/HeroModel.js';
 import { WEAPONS, createWeaponMesh, holdWeapon, wearGuns, showGun, showWorn, setWeaponEnvMap } from '../combat/Weapons.js';
@@ -116,6 +117,7 @@ export class Game {
       // The hero's high-detail model downloads while the city is built.
       const heroAsset = loadHeroAsset();
       const people = loadPeople();
+      loadBakedLight();
       const cars = loadCarPack();
       await this.loadFonts();
       this.engine = new Engine(this.glRoot, this.settings);

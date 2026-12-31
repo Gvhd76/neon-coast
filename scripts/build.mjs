@@ -89,6 +89,11 @@ function peopleInline() {
   return existsSync(p) ? `<script>window.__NC_PEOPLE='${readFileSync(p).toString('base64')}';</script>\n` : '';
 }
 
+function lightInline() {
+  const p = join(root, 'public/assets/light.bin');
+  return existsSync(p) ? `<script>window.__NC_LIGHT='${readFileSync(p).toString('base64')}';</script>\n` : '';
+}
+
 function carsInline() {
   const d = join(root, 'public/assets/cars');
   const files = readdirSync(d).filter((f) => f.endsWith('.glb'));
@@ -127,7 +132,7 @@ export async function buildStandalone() {
     .replace(/<link rel="apple-touch-icon"[^>]*>\n?/, icon ? `<link rel="apple-touch-icon" href="${icon}">\n` : '')
     .replace('<link rel="stylesheet" href="game.css">', () => `<style>${css}</style>`)
     // The hero model, the voices and the sounds travel inline too (base64, read by HeroModel.loadHeroAsset and Voices.load).
-    .replace('<script src="game.js"></script>', () => `${heroInline()}${peopleInline()}${carsInline()}${voicesInline()}${soundsInline()}<script type="text/plain" id="nc-fine">${fine.replace(/<\/script/gi, '<\\/script')}</script>\n<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`)
+    .replace('<script src="game.js"></script>', () => `${heroInline()}${peopleInline()}${lightInline()}${carsInline()}${voicesInline()}${soundsInline()}<script type="text/plain" id="nc-fine">${fine.replace(/<\/script/gi, '<\\/script')}</script>\n<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`)
     .replace('</body>', () => `<script type="text/plain" id="third-party-licenses">\n${thirdPartyNotices().replace(/<\/script/gi, '<\\/script')}</script>\n</body>`);
   writeFileSync(join(single, 'neon-coast.html'), html);
   console.log(`standalone: ${(html.length / 1024 / 1024).toFixed(2)} MB`);

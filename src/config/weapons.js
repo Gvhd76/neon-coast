@@ -291,7 +291,7 @@ export const TRACER = {
 
 // جای گلوله                                      bullet marks: a fixed number, the oldest is used again
 export const MARKS = {
-  count: { low: 40, medium: 96, high: 160 },
+  count: { low: 40, medium: 96, high: 160, ultra: 240 },
   life: 30, // بعد از چند ثانیه شروع به محو شدن می‌کند          seconds before a mark starts to fade
   fade: 6, // ... و در چند ثانیه محو می‌شود                    ... and how long that takes (s)
   near: 60, // دورتر از این جایی نمی‌ماند (متر)                 none further away than this (m)

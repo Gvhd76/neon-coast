@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { lerp, smoothstep } from '../core/math.js';
 import { LOOK } from '../config/tuning.js';
 import { setSunHaze } from '../fx/LightField.js';
+import { setBakedLight } from './BakedLight.js';
 
 // Lighting keyframes over a 24h day. Sun rises over the hills (east) and sets over the ocean (west).
 const KEYS = [
@@ -222,7 +223,7 @@ export class Sky {
       cam.near = 1;
       cam.far = 400;
       cam.updateProjectionMatrix();
-      this.softness = Math.min(3, Math.max(1, LOOK.shadowSoft / ((r * 2) / q.shadowMapSize)));
+      this.softness = Math.min(q.shadowTaps > 8 ? 5 : 3, Math.max(1, LOOK.shadowSoft / ((r * 2) / q.shadowMapSize)));
     }
     this.fogNear = q.drawDistance * LOOK.hazeFrom;
     this.fogFar = q.drawDistance;
@@ -300,6 +301,8 @@ export class Sky {
     }
 
     setSunHaze(this.sunDir, U.uSunColor.value, (1 - this.night * 0.85) * (1 - oc * 0.8) * smoothstep(-0.25, -0.02, this.sunDir.y));
+
+    setBakedLight(this.sun.color, this.sun.intensity, this.lightDir, this.night);
 
     // The shadows' area lies around the player, a little ahead of where the camera looks. It moves in
     // whole texels as the sun sees them, so the edges of the shadows do not crawl.

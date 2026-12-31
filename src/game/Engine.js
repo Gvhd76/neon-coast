@@ -3,7 +3,7 @@ import '../core/facing.js';
 import { viewport } from '../ui/Viewport.js';
 import { PostFX } from './PostFX.js';
 import { FlashLight } from '../fx/FlashLight.js';
-import { LightField } from '../fx/LightField.js';
+import { LightField, setShadowTaps } from '../fx/LightField.js';
 import { Pace } from '../core/Pace.js';
 import { SHED_STEPS } from '../core/Settings.js';
 import { Mirror } from '../fx/Mirror.js';
@@ -18,6 +18,7 @@ const HARD = 60; // ...and before it settles for one less
 export class Engine {
   constructor(container, settings) {
     this.settings = settings;
+    setShadowTaps(settings.preset.shadowTaps || 8);
     let renderer;
     try {
       renderer = new THREE.WebGLRenderer({

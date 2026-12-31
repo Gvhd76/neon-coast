@@ -63,11 +63,15 @@ export function setSunHaze(dir, color, k) {
   Object.assign(sunHaze.color, { x: color.r * k, y: color.g * k, z: color.b * k });
 }
 
-// The soft edge of shadows: eight looks spread over a disc instead of three's five, so that it stays
-// smooth when it is wide.
-C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(/shadow = \(\s*(texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( \d, 5, phi \) \* radius, shadowCoord\.z \) \)\s*\+?\s*)+\) \* 0\.2;/, `shadow = 0.0;
-				for ( int nk = 0; nk < 8; nk ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( nk, 8, phi ) * radius, shadowCoord.z ) );
-				shadow *= 0.125;`);
+// The soft edge of shadows: more looks spread over a disc instead of three's five, so that it stays
+// smooth when it is wide. (`n` is settled before the first material is compiled.)
+const SHADOWS = C.shadowmap_pars_fragment;
+export function setShadowTaps(n) {
+  C.shadowmap_pars_fragment = SHADOWS.replace(/shadow = \(\s*(texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( \d, 5, phi \) \* radius, shadowCoord\.z \) \)\s*\+?\s*)+\) \* 0\.2;/, `shadow = 0.0;
+				for ( int nk = 0; nk < ${n}; nk ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( nk, ${n}, phi ) * radius, shadowCoord.z ) );
+				shadow *= ${(1 / n).toFixed(5)};`);
+}
+setShadowTaps(8);
 
 const clone = THREE.UniformsUtils.clone;
 THREE.UniformsUtils.clone = (src) => {
