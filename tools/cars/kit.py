@@ -297,7 +297,7 @@ class Body:
     # ---- doors
     def door(self, which, region, dlo, panes, sail=None, frame=BLACK, fsurf=None, pane_in=.009, trim=None, hole=None, chrome=None, slim=False):
         """One door: skin with its window cut out, frame, panes, inner lining. panes: polygons in (s, t).
-        slim: beside a thin pillar its lining would come out through the windscreen; what does is left out."""
+        slim: beside a thin pillar its lining would come out through the windscreen: a sheet close behind the skin instead."""
         lod, m, q, ch = self.lod, self.m, self.q, self.side
         part = 'door' if which == 'front' else 'body'
         win = region.buffer(-0.0042).intersection(dlo) if lod < 2 else region.intersection(dlo)
@@ -337,8 +337,15 @@ class Body:
         lips(rims, ch, ring(tidy(inside, co)), 1, -0.008, .05, lambda V, P: np.where(P[:, 1:2] > y1, hexa('#26282a'), paint(.6)), lambda P: np.where(P[:, 1] > y1, 7, 1), 1)
         for w in polys(open_):
             lips(rims, ch, ring(tidy(w, co)), -1, -0.006, .052, BLACK, 0, 1)
-        for (P, N, C, S, T) in ((P, N, C, S, T), rims.arrays()):
-            m[part].add(P, N, self.hidden(P, T) if slim else T, C, S)
+        if slim:  # (in their place the frame gets a back of its own, close behind the skin)
+            T = T[~(P[T][..., 1] > y1 - .01).any(1)]
+            low = dlo.bounds[1] if ch.at(dlo.bounds[:2])[0][1] < ch.at((dlo.bounds[0], dlo.bounds[3]))[0][1] else dlo.bounds[3]
+            panel(m[part], ch, inside.difference(open_).intersection(box(-99, low - .03, 99, 99)), co, hexa('#3a3936'), K['soft'], lift=-0.0125, lip=False, back=True)
+        m[part].add(P, N, T, C, S)
+        P, N, C, S, T = rims.arrays()
+        if slim:
+            T = T[~(P[T][..., 1] > y1 + .02).any(1)]
+        m[part].add(P, N, T, C, S)
 
     def inside_rear(self, z_rest, z_pull, y_rest, y_pull):
         """Armrest and pull of the rear door (those of the front doors are fitted by the game)."""

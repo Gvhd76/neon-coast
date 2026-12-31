@@ -47,8 +47,8 @@ export function seatExtent(k) {
  * roof's underside over the top of the head when it is dz from the seat; prefer: the seat origin
  * y the model asks for. Returns { y, k }: the seat origin and the most upright lowness that fits.
  */
-export function fitSeat(floorUpTo, roofOver, prefer) {
-  let k = 0;
+export function fitSeat(floorUpTo, roofOver, prefer, from = 0) {
+  let k = from; // (under a high roof with low windows one still sits with the legs stretched out)
   for (;;) {
     const e = seatExtent(k);
     const roof = roofOver(e.headZ);

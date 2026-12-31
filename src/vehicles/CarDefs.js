@@ -167,7 +167,7 @@ export const DEFS = {
     sill: 0.42, floor: 0.405, tumble: 0.02, tuck: 0.03, crown: 0.02, flare: 0.03, crease: 0.012, rs: 0.04, noseTuck: 0.01, tailTuck: 0.01, square: 7, cornerF: 0.12, cornerR: 0.08, archGap: 0.06,
     cabin: [[-2.33, 1.12], [-2.27, 1.79], [0.4, 1.8], [0.88, 1.13]], cabinW: 0.82, cabinTaper: 0.07, cpillar: -2.02, bow: 0.02, arch: 0.01, rwIn: 0.14,
     dlo: { front: [0.79, 0.475], rear: [-2.1, -2.08], posts: [[-0.2, -0.2, 0.1, 1], [-1.03, -1.03, 0.1, 1], [-1.58, -1.58, 0.022]] },
-    door: [-0.17, 0.9, 0.46, 1.14], seat: [0.37, 0.37, 0.02], rearDoor: -1.03,
+    door: [-0.17, 0.9, 0.46, 1.14], seat: [0.37, 0.2, 0.02], recline: 0.5, rearDoor: -1.03,
     head: [[0.63, 0.89, 2.34]], tail: [[0.73, 0.86, -2.35]],
     lamp: { rx: 0.098, ry: 0.083, n: 9, square: true }, tlamp: { rx: 0.052, ry: 0.15, n: 8 },
     grille: { w: 0.76, y0: 0.785, y1: 0.995, n: 14, frame: CHROME, slats: 'h', count: 2 }, plateF: null, plateR: 0.72, roof: '#efefec',

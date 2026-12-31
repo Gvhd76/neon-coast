@@ -1132,7 +1132,7 @@ function fitCabin(D, C, caster, pan) {
     }
     return (Number.isFinite(floor) ? floor : D.sill) + 0.02;
   };
-  return fitSeat(floorUpTo, roofOver, sy);
+  return fitSeat(floorUpTo, roofOver, sy, D.recline);
 }
 
 /** A box spanning a -> b (a limb or a strut) of cross-section w x h. */

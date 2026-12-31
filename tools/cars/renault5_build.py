@@ -372,7 +372,7 @@ def build(lod):
                 rail(m['body'], side, [L.interpolate(k, normalized=True).coords[0] for k in (0, .5, 1)], -.004, .0022, hexa('#2b2d30'), 0)
         for t in (.33, .67):
             rail(m['body'], side, [p[0] + (p[1] - p[0]) * t + ((p[3] + (p[2] - p[3]) * t) - (p[0] + (p[1] - p[0]) * t)) * k for k in np.linspace(.02, .98, 6)], -.004, .0022, hexa('#2b2d30'), 0)
-    B.door('front', door, win, [door.difference(sail)], sail)
+    B.door('front', door, win, [door.difference(sail)], sail, slim=True)
     if lod < 2:
         panel(m['door'], side, win.intersection(sail), q, BLACK, 0, lift=.004, depth=.012)
         # A card under the fixed window, seen from the seats.
