@@ -424,6 +424,8 @@ def panel(out, chart, region, q, color, surf=1, lift=0.0, depth=0.012, lip=True,
                 N = chart.normal(V)
                 h = lift if field is None else lift + field(V)[:, None]
                 P = chart.at(V) + N * h
+                if getattr(q, 'coarse', False):  # so few points: where one falls into a sharp bend, its light would run over the whole panel
+                    N = steady(P, N, T)
                 out.add(P, -N if back else N, T, c1(V, P) if callable(c1) else c1, s1)
             if not lip:
                 continue
@@ -434,6 +436,18 @@ def panel(out, chart, region, q, color, surf=1, lift=0.0, depth=0.012, lip=True,
                     c = c[::-1]
                 sign = 1 if k == 0 else -1
                 lips(out, chart, c, sign, lift, depth, hue if edge is None else edge, surf, q.lips, open_at)
+
+
+def steady(P, N, T, most=.94):
+    """The normals of a coarse panel: those of its own triangles wherever the surface's differ too much from them."""
+    g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    g *= np.where(np.einsum('ij,ij->i', g, N[T].sum(1)) < 0, -1, 1)[:, None]
+    M = np.zeros_like(P)
+    for k in range(3):
+        np.add.at(M, T[:, k], g)
+    M[np.abs(P[:, 0]) < 1e-4, 0] = 0
+    M = norm(M)
+    return np.where((np.einsum('ij,ij->i', M, norm(N)) < most)[:, None], M, N)
 
 
 def lips(out, chart, c, sign, lift, depth, color, surf, rings, open_at=None, gloom=0.12):

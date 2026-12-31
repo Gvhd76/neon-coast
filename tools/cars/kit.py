@@ -83,9 +83,9 @@ class Body:
         self.arch = unary_union([Polygon([side.side(z, y) if y > 0.2 else (side.side(z, 0.24)[0], side.t[0] - 0.05) for z, y in r]).buffer(0) for r in self.rims.values()])
         self.body = self.W.difference(self.arch)
 
-    def crease(self, pts, h, w, fade=(0.1, 0.1), step=0, grid=0.03, beside=(), room=None):
+    def crease(self, pts, h, w, fade=(0.1, 0.1), step=0, grid=0.03, beside=(), room=None, pitch=.03):
         """beside: distances over and under the fold where the mesh gets rows of points too (LOD0; for folds along the car);
-        room: (places, height left over the fold there): where a window comes close, the rows move together."""
+        pitch: how far apart those points lie along the fold; room: (places, height left over the fold there): where a window comes close, the rows move together."""
         line = self.line(pts, grid)
         if pts[0][0] in 'fb' and pts[0][1][0] < .01:  # (on past the middle of the car, so that both halves meet evenly)
             line = [(line[0][0] + (.06 if pts[0][0] == 'b' else -.06), line[0][1]), *line]
@@ -93,7 +93,7 @@ class Body:
         if beside and self.lod == 0:  # every row has its points at the same places along the car, so the light runs smoothly
             L = np.array(self.line(pts, .02))
             L = L[np.argsort(L[:, 0])]
-            u = np.arange(2 * np.ceil(L[0, 0] / .06), 2 * L[-1, 0] / .06) * .03  # (a coarse quality takes every other one)
+            u = np.arange(2 * np.ceil(L[0, 0] / pitch / 2), 2 * L[-1, 0] / pitch / 2) * pitch  # (a coarse quality takes every other one)
             v = np.interp(u, *L.T)
             k = 1.0 if room is None else np.clip((np.interp(u, *room) - .012) / max(beside), .05, 1)
             self.side.creases[-5:] = [list(zip(u, v + o * (k if o > 1.8 * w else 1))) for o in (-1.7 * w, -.8 * w, 0, .8 * w, 1.7 * w, *beside)]
@@ -399,7 +399,7 @@ class Body:
             V, N = [], []
             for t in a:
                 d = np.array([0, np.sin(t), np.cos(t)])
-                xe = ch.at(ch.side(z0 + R * d[2], max(low + .01, y0 + R * d[1])))[0][0] - .004
+                xe = ch.at(ch.side(z0 + R * d[2], max(low + .01, y0 + R * d[1])))[0][0] - (.004 if len(r) == 42 else .012)
                 for x in (xe, x1):
                     V.append(np.array([x, y0, z0]) + d * R)
                     N.append(-d)
@@ -463,7 +463,7 @@ class Body:
         from its bottom to its top; arch: (z, y, r, flat) of the opening; x0: where the band starts; deep: its returned edges;
         rake: (heights, how far the bumper stands back there, along the car)."""
         P = np.array(path, float)
-        C = smooth_path(P, 240)
+        C = smooth_path(P, 1200)
         t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]
         d = norm(np.gradient(C, axis=0) * [1, 0, 1])
         d[0] = [1, 0, 0]
@@ -535,7 +535,7 @@ class Body:
                 P.append(((p + n * .008) * f, n * f))
             tube(out, [p for p, _ in P], .0045, BLACK, 4, 5, up=np.array([n for _, n in P]))
             a = P[4][0]
-            b = np.array([xp, *base])
+            b = np.array([xp, *base] if np.isscalar(xp) else xp)
             tube(out, [b, (a + b) / 2 + [0, .02, .01], a + [0, .006, .004]], .005, color, 0 if color is BLACK else 3, 5)
 
     def bumper(self, path, prof, color=CHROME, surf=3, part='body'):

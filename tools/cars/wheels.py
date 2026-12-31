@@ -115,3 +115,64 @@ def nissan_steel(lod, r=.385, w=.185):
         c = np.array([.038, .080 * np.cos(a), .080 * np.sin(a)])
         revolve(m, c, X, [(.0115, -.002), (.0115, .017), (.0085, .021), (0, .0215)] if lod == 0 else [(.012, 0), (0, .020)], hexa('#6d7075'), 3, 6 if lod == 0 else 4)
     return m
+
+
+def cut_disc(m, face, holes, r, center, color, surf, deep=.034, n=48):
+    """A cast face (seen along the axis) with openings: `holes` are shapely polygons in its plane, face(q): x at a radius."""
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+    from surface import fill
+    g = Point(0, 0).buffer(r, quad_segs=n // 4).difference(unary_union(holes)).difference(Point(0, 0).buffer(center, quad_segs=4))
+    pts = [(q * np.cos(a), q * np.sin(a)) for q in np.linspace(center, r, 6)[1:-1] for a in np.linspace(0, 2 * np.pi, n // 2, endpoint=False)]
+    pts = [p for p in pts if g.buffer(-.006).contains(Point(p))]
+    V, T = fill(g, pts)
+    q = np.hypot(*V.T)
+    X = np.array([face(k) for k in q])
+    d = np.array([(face(k + 1e-3) - face(k - 1e-3)) / 2e-3 for k in q])
+    N = np.stack([np.ones(len(V)), -d * V[:, 1] / np.maximum(q, 1e-6), -d * V[:, 0] / np.maximum(q, 1e-6)], 1)
+    P = np.stack([X, V[:, 1], V[:, 0]], 1)
+    e = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])[:, 0]
+    T = np.where((e > 0)[:, None], T, T[:, ::-1])
+    m.add(P, N / np.linalg.norm(N, axis=1, keepdims=True), T, color, surf)
+    for h in holes:  # the walls of the openings
+        c = np.array(h.exterior.coords)[:-1]
+        if not h.exterior.is_ccw:
+            c = c[::-1]
+        x = np.array([face(k) for k in np.hypot(*c.T)])
+        c2, x2 = np.roll(c, -1, 0), np.roll(x, -1)
+        t = c2 - c
+        nn = np.stack([-t[:, 1], t[:, 0]], 1)
+        nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9)
+        for a, b, xa, xb, k in zip(c, c2, x, x2, nn):
+            m.add([(xa, a[1], a[0]), (xb, b[1], b[0]), (xb - deep, b[1], b[0]), (xa - deep, a[1], a[0])], [(0, k[1], k[0])] * 4, [(0, 1, 2), (0, 2, 3)] if True else [], color, surf)
+    return m
+
+
+def pride_alloy(lod, r=.272, w=.168):
+    """The five-spoke wheel of the Pride 131 SE: broad flat spokes that widen towards the rim, four deep bolt holes, a small cap."""
+    from shapely.geometry import Polygon, Point
+    m, X = Mesh(), (1, 0, 0)
+    segs = (40, 20, 10)[lod]
+    rim, c = .172, hexa('#a9adb1')
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.15, .070), (0, .066)], hexa('#85898e'), 9, segs)
+        return m
+    h = w / 2 * .8
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h), (rim - .007, h - .001), (rim - .010, h - .006)], c, 9, segs)
+    face = lambda q: float(np.interp(q, [0, .05, .09, .13, .150, .163], [.066, .066, .0655, .064, .0625, .0612]))
+    holes = []
+    for k in range(5):
+        a = np.pi / 2 + 2 * np.pi * (k + .5) / 5
+        P = [(.146, -.43), (.150, -.2), (.150, 0), (.150, .2), (.146, .43), (.115, .43), (.086, .40), (.0755, .20), (.073, 0), (.0755, -.20), (.086, -.40), (.115, -.43)]
+        if lod:
+            P = P[0::2]
+        g = Polygon([(q * np.cos(a + t), q * np.sin(a + t)) for q, t in P])
+        holes.append(g.buffer(-.004).buffer(.004, quad_segs=2) if lod == 0 else g)
+    bolts = [Point(.050 * np.cos(t), .050 * np.sin(t)).buffer(.0105, quad_segs=3) for t in np.pi / 4 + np.arange(4) * np.pi / 2] if lod == 0 else []
+    cut_disc(m, face, holes + bolts, .163, .027, c, 9, n=48 if lod == 0 else 20)
+    revolve(m, (0, 0, 0), X, [(.031, .064), (.029, .068), (.026, .0685), (.024, .0665), (0, .0675)] if lod == 0 else [(.031, .066), (0, .068)], hexa('#c3c6c9'), 3, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .010, .058), (rim - .016, .020), (rim - .014, -w * .35)], hexa('#5d6166'), 9, segs)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(.115, .010), (.115, .020), (.06, .020), (.05, .034), (0, .034)], hexa('#5f6368'), 9, segs // 2)
+    return m

@@ -33,11 +33,11 @@ test('levels of detail stay within their budgets', () => {
     const G = getVehicleGeometry(m, paint);
     const sum = (S) => tris(S.body) + tris(S.door) + tris(S.glass) + tris(S.lights);
     // (Both with the room inside the car, and the passenger's door as a part of the body.)
-    assert.ok(sum(F) > 25000 && sum(F) < 46000, `${m}: close by ${sum(F)}`);
+    assert.ok(sum(F) > 25000 && sum(F) < 52000, `${m}: close by ${sum(F)}`);
     assert.ok(sum(G) > 8000 && sum(G) < 18500, `${m}: near ${sum(G)}`);
     assert.ok(tris(G.far) < 1700, `${m}: far ${tris(G.far)}`);
     const w = wheelKinds();
-    assert.ok(tris(w[CAR_FILES[m]][0]) < 700 && tris(w[CAR_FILES[m]][1]) < 110 && tris(w[`${CAR_FILES[m]}!`][0]) < 3600);
+    assert.ok(tris(w[CAR_FILES[m]][0]) < 700 && tris(w[CAR_FILES[m]][1]) < 110 && tris(w[`${CAR_FILES[m]}!`][0]) < 3700, `${m}: wheels ${tris(w[CAR_FILES[m]][0])} ${tris(w[CAR_FILES[m]][1])} ${tris(w[`${CAR_FILES[m]}!`][0])}`);
   }
 });
 

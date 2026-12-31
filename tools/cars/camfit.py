@@ -54,27 +54,66 @@ def fit(J):
     level = [(names.index(a), names.index(b), ax) for a, b, ax in J.get('same', [])]
     dist = [(names.index(a), names.index(b), ax, d) for a, b, ax, d in J.get('apart', [])]
 
-    def res(v):
-        C = v[:nc].reshape(-1, 9)
-        P = v[nc:].reshape(-1, 3)
-        r = []
-        for k, i, uv, w in seen:
-            r += list((project(C[k], P[i])[0] - uv) * w / 3)
-        for i, n in enumerate(names):
-            for ax, sd in enumerate(J['points'][n].get('sd', [0.05, 1, 1])):
-                r.append((P[i, ax] - p0[i, ax]) / sd)
-        for a, b in pairs:
-            r += [(P[a, 0] + P[b, 0]) / 0.004, (P[a, 1] - P[b, 1]) / 0.004, (P[a, 2] - P[b, 2]) / 0.004]
-        for a, b, ax in level:
-            r.append((P[a, ax] - P[b, ax]) / 0.004)
-        for a, b, ax, d in dist:
-            r.append((P[a, ax] - P[b, ax] - d) / 0.003)
-        for k, name in enumerate(cams):
-            pp = J['cams'][name]['pp']
-            r += [(C[k, 7] - pp[0]) / J.get('ppsd', 60), (C[k, 8] - pp[1]) / J.get('ppsd', 60) / J['cams'][name].get('ppy', 1), (C[k, 6] - np.log(J['cams'][name]['f'])) / 0.5]
-        return np.array(r)
+    ck, pi = np.array([k for k, *_ in seen]), np.array([i for _, i, *_ in seen])
+    uv, wt = np.array([u for *_, u, _ in seen]), np.array([w for *_, w in seen]) / 3
+    at = [np.nonzero(ck == k)[0] for k in range(len(cams))]
 
-    s = least_squares(res, np.concatenate([c0, p0.ravel()]), loss='soft_l1', max_nfev=4000, x_scale='jac')
+    def shots(v):
+        """What the pictures say: how far each point is seen from its place."""
+        C, P = v[:nc].reshape(-1, 9), v[nc:].reshape(-1, 3)
+        r = np.zeros((len(seen), 2))
+        for k, j in enumerate(at):
+            r[j] = project(C[k], P[pi[j]]) - uv[j]
+        return (r * wt[:, None]).ravel()
+
+    # Everything else is a straight line in the unknowns: rows (weight, unknown)…, wanted.
+    A, b = [], []
+
+    def row(terms, want):
+        z = np.zeros(nc + p0.size)
+        for i, f in terms:
+            z[i] += f
+        A.append(z); b.append(want)
+    at_p = lambda i, ax: nc + 3 * i + ax
+    for i, n in enumerate(names):
+        for ax, sd in enumerate(J['points'][n].get('sd', [0.05, 1, 1])):
+            row([(at_p(i, ax), 1 / sd)], p0[i, ax] / sd)
+    for i, j in pairs:
+        for ax, s in ((0, 1), (1, -1), (2, -1)):
+            row([(at_p(i, ax), 250), (at_p(j, ax), 250 * s)], 0)
+    for i, j, ax in level:
+        row([(at_p(i, ax), 250), (at_p(j, ax), -250)], 0)
+    for i, j, ax, d in dist:
+        row([(at_p(i, ax), 1 / .003), (at_p(j, ax), -1 / .003)], d / .003)
+    for k, name in enumerate(cams):
+        c, sd = J['cams'][name], J.get('ppsd', 60)
+        row([(9 * k + 7, 1 / sd)], c['pp'][0] / sd)
+        row([(9 * k + 8, 1 / sd / c.get('ppy', 1))], c['pp'][1] / sd / c.get('ppy', 1))
+        row([(9 * k + 6, 2)], 2 * np.log(c['f']))
+    A, b = np.array(A), np.array(b)
+
+    def res(v):
+        return np.r_[shots(v), A @ v - b]
+
+    def jac(v):
+        D = np.zeros((2 * len(seen), len(v)))
+        rows = np.arange(2 * len(seen)).reshape(-1, 2)
+        for q in range(12):
+            d = np.zeros(len(v))
+            if q < 9:
+                h = 1e-6 * max(1, 100 * (q > 6))
+                d[q:nc:9] = h
+                col = 9 * ck + q
+            else:
+                h = 1e-6
+                d[nc + q - 9::3] = h
+                col = nc + 3 * pi + q - 9
+            g = ((shots(v + d) - shots(v - d)) / (2 * h)).reshape(-1, 2)
+            for e in (0, 1):
+                D[rows[:, e], col] = g[:, e]
+        return np.vstack([D, A])
+
+    s = least_squares(res, np.concatenate([c0, p0.ravel()]), jac=jac, loss='soft_l1', max_nfev=4000, x_scale='jac')
     C = s.x[:nc].reshape(-1, 9)
     P = s.x[nc:].reshape(-1, 3)
     err = {}

@@ -337,12 +337,12 @@ DEFS.c207 = {
 // پراید ۱۳۱: the little saloon everyone has driven: short bonnet, short boot, narrow and upright, with
 // larger lamps than the old hatchback, bumpers in its own colour and a chromed slot of a grille.
 DEFS.c131 = {
-  L: 3.935, W: 1.605, wheelR: 0.278, wheelW: 0.165, axles: [1.19, -1.155], track: 0.68,
+  L: 3.935, W: 1.605, wheelR: 0.272, wheelW: 0.168, axles: [1.1725, -1.1725], track: 0.695,
   top: [[-1.967, 0.86], [-1.92, 0.965], [-1.3, 0.985], [-0.9, 0.925], [0.96, 0.905], [1.4, 0.875], [1.83, 0.8], [1.967, 0.62]], round: 0.08,
-  sill: 0.22, archGap: 0.035, tumble: 0.055, tuck: 0.05, crown: 0.035, flare: 0.022, crease: 0.006, rs: 0.045, noseTuck: 0.04, tailTuck: 0.03, square: 3, squareR: 3.6, cornerF: 0.34, cornerR: 0.24, lipF: 0.0, lipR: 0.02,
-  cabin: [[-1.34, 0.98], [-0.86, 1.4], [0.12, 1.43], [0.94, 0.905]], cabinW: 0.765, cabinTaper: 0.12, cpillar: -1.03, bow: 0.04, arch: 0.015, rwIn: 0.06,
-  dlo: { front: [0.81, 0.22], rear: [-1.09, -0.87], posts: [[-0.24, -0.24, 0.085], [-0.9, -0.84, 0.026]] },
-  door: [-0.29, 0.83, 0.32, 0.9], seat: [0.31, -0.02, -0.08], rearDoor: -1.03,
+  sill: 0.25, archGap: 0.055, tumble: 0.055, tuck: 0.05, crown: 0.035, flare: 0.022, crease: 0.006, rs: 0.045, noseTuck: 0.04, tailTuck: 0.03, square: 3, squareR: 3.6, cornerF: 0.34, cornerR: 0.24, lipF: 0.0, lipR: 0.02,
+  cabin: [[-1.48, 0.99], [-0.98, 1.4], [0.2, 1.4], [0.95, 0.94]], cabinW: 0.765, cabinTaper: 0.12, cpillar: -1.13, bow: 0.04, arch: 0.015, rwIn: 0.06,
+  dlo: { front: [0.72, 0.15], rear: [-1.13, -0.89], posts: [[-0.27, -0.32, 0.085], [-0.75, -0.86, 0.026]] },
+  door: [-0.255, 0.766, 0.305, 0.92], seat: [0.33, -0.08, -0.06], rearDoor: -1.09,
   head: [[0.57, 0.69, 1.9]], tail: [[0.68, 0.79, -1.95]],
   lamp: { wrap: true, rx: 0.19, ry: 0.085, n: 5, soft: 0.04, tone: '#a3aeb9', shape: [[0.37, 0.645], [0.375, 0.76], [0.56, 0.785], [0.84, 0.79], [0.87, 0.73], [0.82, 0.645], [0.6, 0.62]], bulbs: [[0.48, 0.702, 0.046], [0.61, 0.705, 0.05]], blink: [[0.73, 0.65], [0.81, 0.66], [0.845, 0.73], [0.825, 0.775], [0.73, 0.775]] },
   tlamp: { wrap: true, rx: 0.125, ry: 0.115, n: 5, soft: 0.03, shape: [[0.5, 0.88], [0.84, 0.895], [0.88, 0.76], [0.86, 0.655], [0.53, 0.655]], zones: [[[[0.515, 0.872], [0.835, 0.885], [0.855, 0.825], [0.52, 0.815]], 'amber'], [[[0.535, 0.735], [0.865, 0.735], [0.855, 0.675], [0.54, 0.672]], 'clear']], at: [0.69, 0.775] },

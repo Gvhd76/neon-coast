@@ -32,6 +32,7 @@ class Car:
     def __init__(self, lod):
         self.lod = lod
         self.q = [Quality(0.16, 0.035, 0.16, 0.0011, 2, shine=0.03), Quality(0.24, 0.05, 0.2, 0.003, 1), Quality(0.5, 0.25, 0.5, 0.014, 0)][lod]
+        self.q.coarse = lod == 2
         self.m = {k: Mesh() for k in PARTS}
         self.one = {k: Mesh() for k in PARTS}  # what is not mirrored
         self.gap = 0.0025
