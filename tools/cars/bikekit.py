@@ -390,11 +390,7 @@ def spring(B, out, a, b, R, wire, turns, color, surf=1):
         P = a + (b - a) * t[:, None] + R * (np.cos(A)[:, None] * u + np.sin(A)[:, None] * v)
         pipe_straight(out, P, wire, color, surf, 5)
     elif B.lod == 1:
-        n = int(turns)
-        p = []
-        for i in range(n):
-            p += [((i + .02) / n, R - wire * .7), ((i + .5) / n, R + wire)]
-        turned(out, a, b, p + [(1, R - wire)], color, surf, 7)
+        cyl(out, a + (b - a) * .08, a + (b - a) * .92, R * .84, color, surf, 8)
     else:
         cyl(out, a, b, R, color, surf, 5)
 

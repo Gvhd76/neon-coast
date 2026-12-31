@@ -31,7 +31,8 @@ export class FoodBox {
       m.rotation.y = ry;
       this.group.add(m);
     }
-    this.group.position.set(0, 1.05, -0.87); // (room for the backpack of whoever rides)
+    const [y, z] = v.info.carry || [1.05, -0.87]; // (room for the backpack of whoever rides)
+    this.group.position.set(0, y, z);
     v.bodyGroup.add(this.group);
   }
 

@@ -606,6 +606,7 @@ function infoOf(D) {
     yBase: 0.2,
     head: [hy, hz],
     lamps: D.lamps,
+    carry: D.carry,
     axis: [0, Math.cos(D.rake), -Math.sin(D.rake)],
     ride: { ...D.ride, seatTop: D.seatTop },
   };
@@ -613,12 +614,13 @@ function infoOf(D) {
 
 /**
  * Where things are on the modelled bikes, if not where the simple ones have them. (Wheels, steering head and rake
- * come from the model's own file.) plate: [y, z, tilt].
+ * come from the model's own file.) plate: [y, z, tilt]; carry: middle of a box on the tail, [y, z].
  */
 const REAL = {
-  parvaneh: { seatTop: 0.77, lamps: [[0.955, 0.47], [0.67, -0.87]], plate: [0.352, -0.943, 0.24], ride: { grip: [0.3, 0.99, 0.19], peg: [0.11, 0.275, 0.2] } },
-  sahra: { seatTop: 0.885, lamps: [[0.99, 0.5], [0.93, -1.06]], plate: [0.745, -1.06, 0.44], ride: { grip: [0.345, 1.12, 0.165], peg: [0.2, 0.345, -0.085] } },
-  tondbad: { seatTop: 0.85, seatZ: -0.27, lamps: [[0.86, 0.78], [0.95, -0.72]], plate: [0.735, -0.88, 0.42], ride: { grip: [0.285, 0.94, 0.385], peg: [0.185, 0.41, -0.262] } },
+  parvaneh: { seatTop: 0.77, lamps: [[0.955, 0.47], [0.67, -0.87]], plate: [0.352, -0.943, 0.24], carry: [0.985, -0.87], ride: { grip: [0.3, 0.99, 0.19], peg: [0.11, 0.275, 0.2] } },
+  sahra: { seatTop: 0.885, lamps: [[0.99, 0.5], [0.93, -1.06]], plate: [0.745, -1.06, 0.44], carry: [1.13, -0.88], ride: { grip: [0.345, 1.12, 0.165], peg: [0.2, 0.345, -0.085] } },
+  gasht: { seatTop: 0.885, seatZ: -0.14, lamps: [[0.99, 0.5], [0.93, -1.06]], plate: [0.745, -1.06, 0.44], ride: { lean: 0.26, grip: [0.345, 1.12, 0.165], peg: [0.2, 0.345, -0.085], knee: 0.24 } },
+  tondbad: { seatTop: 0.85, seatZ: -0.27, lamps: [[0.86, 0.78], [0.95, -0.72]], plate: [0.735, -0.88, 0.42], carry: [1.23, -0.76], ride: { grip: [0.285, 0.94, 0.385], peg: [0.185, 0.41, -0.262] } },
 };
 
 /** A definition with what the model's file and the list above say. */

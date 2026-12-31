@@ -1,5 +1,6 @@
 """Honda XR 250 Tornado, the trail bike: after a black one from its right side and a yellow one from the front
-(sources in VEHICLE_PROGRESS.md), measured through a camera fitted to its wheels."""
+(sources in VEHICLE_PROGRESS.md), measured through a camera fitted to its wheels.
+xr250-police: the same one as a patrol of the game: white and green, a screen, crash bars, a case with lamps on it."""
 from bikekit import *
 
 ZF, ZR, RF, RR = .727, -.70, .348, .325
@@ -7,7 +8,17 @@ WHEELS = {'front': dict(z=ZF, r=RF, w=.092), 'rear': dict(z=ZR, r=RR, w=.120)}
 RAKE = .43
 HEAD = (1.0, .378)
 SILVER = hexa('#c4c7ca')
+WHITE = hexa('#f1f3f4')
 GREY = hexa('#9aa1a8')
+GREEN = hexa('#0f6b3c')
+VARIANT = ''  # police (set by export_bike.py from the name)
+
+
+def script(s, z, y, h, sd):
+    """A Persian word on the side sd, its middle at (z, y)."""
+    from lettering import word
+    from shapely.affinity import scale, translate
+    return translate(scale(word(s, h), -sd, 1, origin=(0, 0)), z, y)
 
 
 def leg(y, off=0.0):
@@ -51,10 +62,10 @@ def tank(B):
     for s in (1, -1):
         t = Mesh()
         skin(t, line, H, PAINT, 1, (.024, .055, .14), .009, .03, s)
-        if B.lod < 2:
-            t = paint_on(t, silver, GREY, 1, s)
+        if B.lod < 2 or VARIANT:
+            t = paint_on(t, silver, GREEN if VARIANT else GREY, 1, s)
         if B.lod == 0:
-            t = paint_on(t, words('XR250', .295, .868, .030, 1.4, .11, flip=s > 0, slant=.25), hexa('#b01218'), 1, s)
+            t = paint_on(t, script('پلیس', .275, .872, .046, s), WHITE, 1, s) if VARIANT else paint_on(t, words('XR250', .295, .868, .030, 1.4, .11, flip=s > 0, slant=.25), hexa('#b01218'), 1, s)
             t = paint_on(t, stripe([(.205, .78), (.30, .795), (.42, .80)], .0035, False), hexa('#50555b'), 1, s)
             t = paint_on(t, stripe([(.16, .77), (.25, .785), (.36, .79)], .0025, False), hexa('#50555b'), 1, s)
         o.merge(t)
@@ -83,7 +94,9 @@ def rear(B):
     for s in (1, -1):
         t = Mesh()
         skin(t, line, H, PAINT, 1, (.024, .055, .14), .008, .025, s)
-        if B.lod == 0:
+        if VARIANT:
+            t = paint_on(t, Polygon([(-.88, .915), (-.80, .915), (-.62, .845), (-.42, .765), (-.40, .725), (-.60, .775), (-.74, .845)]), GREEN, 1, s)
+        elif B.lod == 0:
             t = paint_on(t, stripe([(-.735, .848), (-.62, .80), (-.50, .748), (-.43, .708)], .004, False), GREY, 1, s)
             t = paint_on(t, stripe([(-.70, .80), (-.60, .762), (-.51, .725)], .003, False), GREY, 1, s)
         o.merge(t)
@@ -280,4 +293,51 @@ def front(B):
         mirror(B, o, sd, (.238, 1.145, .215), [(.262, 1.20, .215)], (.335, 1.318, .185), (.056, .050, .013), 2.1, PLASTIC, (0, .12), .0055)
 
 
-PIECES = (tank, seat, rear, engine, frame, exhaust, front)
+def patrol(B):
+    """What the police bike has over the plain one."""
+    if not VARIANT:
+        return
+    o = B.body
+    # The case on the tail, on its rack.
+    y0, y1, z = 1.005, 1.245, -.875
+    t = Mesh()
+    slab(t, (0, (y0 + y1) / 2, z), (.37, y1 - y0, .30), PAINT, 1, B.q(.028, .02, 0))
+    t = paint_on(t, box(-1.1, 1.045, -.6, 1.155), GREEN, 1, 0)
+    for s in (1, -1):
+        t = paint_on(t, box(-.3, 1.045, .3, 1.155), GREEN, 1, s, 'z', most=.5)
+    if B.lod < 2:
+        t = paint_on(t, box(-1.1, 1.185, -.6, 1.190), hexa('#17181a'), 0, 0)
+        if B.lod == 0:
+            for s in (1, -1):
+                t = paint_on(t, script('پلیس', z, 1.10, .085, s), WHITE, 1, s, most=.8)
+            t = paint_on(t, script('پلیس', 0, 1.10, .085, 1), WHITE, 1, -1, 'z', most=.8)
+    o.merge(t)
+    if B.lod == 0:
+        slab(o, (0, 1.188, z - .153), (.05, .032, .010), STEEL, 9, .003)
+    slab(o, (0, .992, z), (.20, .014, .26), IRON, 9, B.q(.004, 0, 0))
+    for s in (1, -1):
+        pipe(o, [(s * .09, .985, -.76), (s * .10, .95, -.80), (s * .105, .87, -.78)], .009, IRON, 9, B.q(8, 5, 3), B.q(7, 4, 2))
+        pipe(o, [(s * .09, .985, -.99), (s * .085, .95, -.97), (s * .085, .89, -.93)], .009, IRON, 9, B.q(8, 5, 3), B.q(7, 4, 2))
+    # Red and blue on top of it, a bright middle.
+    slab(o, (0, y1 + .010, z), (.27, .022, .10), hexa('#17181a'), 0, B.q(.005, 0, 0))
+    slab(o, (0, y1 + .042, z), (.050, .044, .080), hexa('#d5d9de'), 3, B.q(.010, .006, 0))
+    for s, k, c in ((1, 'barred', '#ff1a2a'), (-1, 'barblue', '#1a4dff')):
+        dome = B.body if B.lod == 2 else getattr(B, k)
+        slab(dome, (s * .082, y1 + .044, z), (.102, .050, .090), hexa(c), 2, B.q(.016, .012, 0))
+    # Bars round the engine.
+    for s in (1, -1):
+        pipe(o, [(s * .03, .71, .325), (s * .15, .70, .33), (s * .225, .60, .30), (s * .225, .45, .24), (s * .15, .345, .18), (s * .085, .30, .125)], .0125, hexa('#1b1c1e'), 1, B.q(10, 6, 3), B.q(18, 8, 5), corner=.05)
+    if B.lod == 2:
+        return
+    # A clear screen over the mask, turning with the bars.
+    rows = []
+    for y, w, z0 in ((1.165, .118, .385), (1.24, .165, .352), (1.33, .185, .315), (1.41, .165, .283), (1.455, .115, .266)):
+        x = np.linspace(-1, 1, B.q(19, 9, 5))
+        rows.append(np.stack([x * w, np.full(len(x), y) - .012 * x ** 2, z0 - .055 * x ** 2], 1))
+    sheet(B.forkglass, np.array(rows), hexa('#1b242c'), 5)
+    if B.lod == 0:
+        for s in (1, -1):
+            pipe(B.fork, [(s * .09, 1.20, .345), (s * .10, 1.17, .30), (s * .11, 1.10, .29)], .005, IRON, 9, 6, 7)
+
+
+PIECES = (tank, seat, rear, engine, frame, exhaust, front, patrol)
