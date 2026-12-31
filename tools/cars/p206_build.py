@@ -3,6 +3,7 @@
    python export.py p206 …"""
 import json
 import os
+import sys
 import p206
 import wheels
 from kit import *
@@ -14,6 +15,11 @@ CAMS = json.load(open(os.path.join(HERE, 'refs/p206_cams.json')))['cams']
 WHEELS = dict(front=(1.221, .285), rear=(-1.221, .285), r=.285, x=.702, w=.172)
 INFO = dict(arch=.66, cowl=.985, L=3.835, W=1.652, H=1.433, front=1.965, rear=-1.830, hinge=[.79, .785], door=[-.24, .785, .35, .94])
 RUBBER = hexa('#1d1f22')
+FLAP, POCKET = (BLACK, 0), (hexa('#0e0f11'), 0)  # the door handles' colours
+PILLARS = True  # (black ones between the side windows)
+RIDGE = [(1.0, .585), (1.3, .520), (1.6, .430), (1.85, .345)]  # the bonnet's soft ridges: (z, x)
+UNDER = dict(zs=[(-1.70, .50), (-1.60, .62), (-1.55, .48), (-.875, .48), (-.855, .74), (.855, .74), (.875, .48), (1.575, .48), (1.60, .66), (1.72, .58), (1.80, .28)], wall=.97, wall_y=.93, low=.235, deep=dict(rear=.05), ends=dict(front=(.235, .245), rear=(.245, .255)))
+charts = p206.charts
 GAP_A = [(.690, .354), (.732, .372), (.755, .400), (.766, .450), (.776, .52), (.788, .60), (.798, .68), (.804, .76), (.798, .86), (.784, .92), (.770, .985)]
 GUTTER = [(.770, .985), (.724, 1.028), (.688, 1.058), (.636, 1.097), (.519, 1.172), (.373, 1.248), (.280, 1.288), (.184, 1.321), (.058, 1.352), (-.10, 1.376), (-.353, 1.388)]
 GAP_B = [(-.205, .352), (-.172, .43), (-.156, .54), (-.170, .65), (-.192, .755), (-.203, .817), (-.218, .87), (-.236, .915), (-.247, .943), (-.275, 1.05), (-.305, 1.18), (-.335, 1.30), (-.353, 1.388)]
@@ -37,8 +43,8 @@ def other(B, M, part='body'):
 class Tracer:
     """Lines on a chart behind the pixels of the photographs."""
 
-    def __init__(self):
-        self.ph = Photos(CAMS)
+    def __init__(self, cams=None):
+        self.ph = Photos(cams or CAMS)
 
     def __call__(self, ch, k, pts, step=3):
         return self.ph.on(ch, k, pts, side=-1, step=step)
@@ -173,6 +179,27 @@ def nose(B, on, doors, cabin):
     return lamp
 
 
+def window(B):
+    """The rear window: under the edge of the roof, along the pillar, down to the edge of the gate."""
+    side, W = B.side, B.W
+    P = [(.561, 1.290, -1.192), (.580, 1.255, -1.220), (.598, 1.212, -1.268), (.615, 1.165, -1.326), (.628, 1.113, -1.392), (.637, 1.070, -1.453), (.638, 1.038, -1.497), (.631, 1.021, -1.520), (.6225, 1.012, -1.537)]
+    edge = [side.near(p) for p in P]
+    u, v = side.u, side.v
+    foot = u(17)
+    G = [(u(15.04), 99), (u(15.04), v(12.0)), (u(15.03), v(11.45)), *smooth([(*edge[0], 0), *edge[1:-1], (*edge[-1], 0)], .01), (foot - .012, v(9.15)), (foot, v(9.6)), (foot, 99)]
+    glass = Polygon(G).buffer(0).intersection(W)
+    return glass, edge
+
+
+def spoiler(B, edge):
+    """The high brake lamp's field and the gap before the spoiler, round its corner to the window."""
+    side, W = B.side, B.W
+    high = Polygon([(a, b if x > .002 else side.t[-1] + .05) for x, y in [(.0012, 1.3395), (.125, 1.3395), (.138, 1.344), (.140, 1.352), (.138, 1.360), (.125, 1.3645), (.0012, 1.3645)] for a, b in [side.back(x, y)]]).buffer(0).intersection(W)
+    top = lambda x, z: side.cast((x, 4, z), (0, -1, 0))
+    roof = LineString([(top(.002, -1.155)[0], 99), *[top(x, z) for x, z in smooth([(.002, -1.155), (.20, -1.150), (.36, -1.135), (.462, -1.110), (.510, -1.110)], .03)], side.near((.548, 1.325, -1.135)), side.near((.558, 1.300, -1.180)), edge[0]])
+    return high, roof
+
+
 def tail(B, on):
     """Lamps, tailgate with its gap, the grip over the plate, rubber strip, fog lamp. Returns what is cut out of the skin."""
     side, m, lod, q, W = B.side, B.m, B.lod, B.q, B.W
@@ -197,23 +224,15 @@ def tail(B, on):
     ST = [(479, 468), (480, 461), (490, 456.5), (520, 453.5), (560, 450.5), (590, 448.5), (605, 453), (625, 453.5), (660, 448), (700, 439.5), (730, 433)]
     SL = [(715, 484), (680, 490.5), (640, 497), (600, 502.5), (580, 504), (540, 502), (510, 496), (488, 485), (479, 468)]
     strip = Polygon([*on(side, 'r', ST), (end, yb(.662)), (end, yb(.558)), *on(side, 'r', SL)]).buffer(0).intersection(W)
-    # The rear window: under the edge of the roof, along the pillar, down to the edge of the gate.
-    P = [(.561, 1.290, -1.192), (.580, 1.255, -1.220), (.598, 1.212, -1.268), (.615, 1.165, -1.326), (.628, 1.113, -1.392), (.637, 1.070, -1.453), (.638, 1.038, -1.497), (.631, 1.021, -1.520), (.6225, 1.012, -1.537)]
-    edge = [side.near(p) for p in P]
-    u, v = side.u, side.v
-    foot = u(17)
-    G = [(u(15.04), 99), (u(15.04), v(12.0)), (u(15.03), v(11.45)), *smooth([(*edge[0], 0), *edge[1:-1], (*edge[-1], 0)], .01), (foot - .012, v(9.15)), (foot, v(9.6)), (foot, 99)]
-    glass = Polygon(G).buffer(0).intersection(W)
+    glass, edge = window(B)
     if lod == 2:
         B.info['plates'].append(plate_at(B, .768, -1.788, -1))
         panel(m['body'], side, strip, q, RUBBER, 0, lip=False)
         return [lamp, strip], [], NONE, glass
     half = lambda y, a, b, p=2.0: B.poly(('b', *[(max(a * abs(np.cos(t)) ** (2 / p), 0), y + b * np.sign(np.sin(t)) * abs(np.sin(t)) ** (2 / p)) for t in np.linspace(-np.pi / 2, np.pi / 2, 15)]), step=.01)
     fogl = half(.452, .056, .027)
-    high = Polygon([(a, b if x > .002 else side.t[-1] + .05) for x, y in [(.0012, 1.3395), (.125, 1.3395), (.138, 1.344), (.140, 1.352), (.138, 1.360), (.125, 1.3645), (.0012, 1.3645)] for a, b in [side.back(x, y)]]).buffer(0).intersection(W)
+    high, roof = spoiler(B, edge)
     # The gate's gap: across the roof before the spoiler, round its corner to the window; from the window to the lamp; under the lamp.
-    top = lambda x, z: side.cast((x, 4, z), (0, -1, 0))
-    roof = LineString([(top(.002, -1.155)[0], 99), *[top(x, z) for x, z in smooth([(.002, -1.155), (.20, -1.150), (.36, -1.135), (.462, -1.110), (.510, -1.110)], .03)], side.near((.548, 1.325, -1.135)), side.near((.558, 1.300, -1.180)), edge[0]])
     up = LineString(on(side, 'r', [(541, 302.5), (552, 317), (567, 337)]))
     down = LineString(on(side, 'r', [(586, 406), (590, 425), (597, 449)]))
     bits = [g.buffer(.0021, cap_style='flat') for g in (roof, up, down)]
@@ -244,18 +263,18 @@ def tail(B, on):
     return [lamp, strip, rec, grip.buffer(-.004), fogl, high], bits, NONE, glass
 
 
-def handle(B, part, z, y):
+def handle(B, part, z, y, flap=FLAP, pocket=POCKET):
     """A round pocket in the door, its upper half covered by the black flap. Returns what is cut out."""
     side, m, q = B.side, B.m, B.q
     if B.lod == 2:
-        panel(m['body'], side, oval(side, side.side, z, y, .058, .046, 10), q, BLACK, 0, lift=.002, lip=False)
+        panel(m['body'], side, oval(side, side.side, z, y, .058, .046, 10), q, *flap, lift=.002, lip=False)
         return None
     hole = oval(side, side.side, z, y, .0600, .0470)
     split = side.side(z, y - .004)[1]
     lid = hole.buffer(-.0010).intersection(box(-99, split, 99, 99))
-    lips(m[part], side, ring(tidy(hole, q)), 1, -.0005, .014, BLACK, 0, 1)
-    panel(m[part], side, hole, Quality(.05, .02, .2, .001) if B.lod == 0 else q, hexa('#0e0f11'), 0, lift=-.013, lip=False)
-    panel(m[part], side, lid, q, BLACK, 0, lift=.0035, depth=.012)
+    lips(m[part], side, ring(tidy(hole, q)), 1, -.0005, .014, *(flap if flap[1] else (BLACK, 0)), 1)
+    panel(m[part], side, hole, Quality(.05, .02, .2, .001) if B.lod == 0 else q, *pocket, lift=-.013, lip=False)
+    panel(m[part], side, lid, q, *flap, lift=.0035, depth=.012)
     return hole
 
 
@@ -271,14 +290,32 @@ def strips(B):
         panel(B.m[part], side, g, (Quality(.14, .02, .16, .0015, 2) if lod == 0 else B.q), RUBBER, 0, lift=.010 if lod < 2 else .004, depth=.012, lip=lod < 2)
 
 
-def build(lod):
-    B = Body(lod, p206.charts(), WHEELS, c1=17)
+def LIPS(side):
+    """Where the mesh is close because of the bumpers' lips."""
+    a, b = side.side(1.50, .33), side.side(-1.50, .37)
+    return unary_union([box(side.s[0] - .1, side.t[0] - .1, a[0], a[1] + .07), box(b[0], side.t[0] - .1, side.s[-1] + .1, b[1] + .09)])
+
+
+def lips_of(B):
+    """The lips of the two bumpers: a ledge, over it the skin stands back."""
+    lod = B.lod
+    if lod < 2:
+        w = .006 if lod == 0 else .014
+        B.crease([['f', (.06, .322), (.30, .324), (.50, .326), (.62, .326)], ['s', (1.73, .326), (1.66, .326), (1.585, .326)]], .0085, w, (.10, 0), step=.040, beside=(-.044, -.030, -.019, .018, .032, .050), pitch=.015)
+        B.crease([['b', (.20, .428), (.33, .402), (.46, .382), (.58, .372)], ['s', (-1.72, .369), (-1.64, .367), (-1.545, .366)]], .0100, w, (.16, 0), step=.045, beside=(-.048, -.032, -.019, .018, .032, .050), pitch=.015)
+
+
+def build(lod, V=None):
+    """V: the module whose nose, tail, colours and sizes are used (the 207 is built on this car's middle)."""
+    V = V or sys.modules[__name__]
+    INFO, ARCH = V.INFO, V.ARCH
+    B = Body(lod, V.charts(), V.WHEELS, c1=17)
     INFO.pop('mirror', None)
     B.info, B.belt_y, B.sail_z = INFO, .94, .56
     side, hood, m, q, W = B.side, B.hood, B.m, B.q, B.W
     zc, top, u, v = side.side, B.top_t(), side.u, side.v
     zy = lambda pts, step=.02: [zc(*p) for p in smooth(pts, step)]
-    on = Tracer()
+    on = Tracer(V.CAMS)
     B.arches(**ARCH)
     X, Y = np.meshgrid(side.s, side.t, indexing='ij')
     for k in ('front', 'rear'):  # the wheel openings' edges swell a little, less towards their feet
@@ -286,25 +323,26 @@ def build(lod):
         line = [zc(*p) for p in R]
         d, _ = distance(side, line)
         side.push(.006 * np.exp(-((d - .016) / .03) ** 2) * np.clip((side.P[..., 1] - .30) / .18, 0, 1))
-    # The lips of the two bumpers: a ledge, over it the skin stands back.
-    if lod < 2:
-        w = .006 if lod == 0 else .014
-        B.crease([['f', (.06, .322), (.30, .324), (.50, .326), (.62, .326)], ['s', (1.73, .326), (1.66, .326), (1.585, .326)]], .0085, w, (.10, 0), step=.040, beside=(-.044, -.030, -.019, .018, .032, .050))
-        B.crease([['b', (.20, .428), (.33, .402), (.46, .382), (.58, .372)], ['s', (-1.72, .369), (-1.64, .367), (-1.545, .366)]], .0100, w, (.16, 0), step=.045, beside=(-.048, -.032, -.019, .018, .032, .050))
+    V.lips_of(B)
     # ---- the two soft ridges of the bonnet
     x, z = hood.P[..., 0], hood.P[..., 2]
-    e = np.interp(z, [1.0, 1.3, 1.6, 1.85], [.585, .520, .430, .345])
+    e = np.interp(z, *zip(*V.RIDGE))
     t = np.clip((1.88 - z) / .30, 0, 1) * np.clip((z - .98) / .12, 0, 1)
     hood.push(.0055 * t * (np.exp(-np.clip(e - x, 0, 9) / .085) * (x <= e) + np.exp(-((x - e) / .016) ** 2) * (x > e)))
     side.creases = getattr(side, 'creases', [])
+    if lod < 2:  # (the edges beside the lips and the sills get points as close as the rows of the mesh there)
+        side.dense = [(LineString([zc(-.86, .30), zc(.86, .30)]).buffer(.085), .032 if lod == 0 else .055), (V.LIPS(side), .03 if lod == 0 else .10)]
     if lod == 0:
+        side.close = .0006
+        for y in (.254, .278, .302, .324):  # (over the sill the light runs in straight bands)
+            side.creases.append([p for z in np.arange(-.80, .81, .032) for p in [side.side(z, y)]])
         for z0, r, dy in ((1.221, .362, 1.11), (-1.221, .345, 1.03)):
             for d in (.022, .046, .072, .10):
                 R = [zc(z0 + (r + d) * np.cos(a), .285 + (r + d) * dy * np.sin(a)) for a in np.linspace(.12, np.pi - .12, 21)]
                 side.creases.append([p for p in R if not quiet(side, p) for _ in (0, 1)])
     if lod == 1:  # (the coarser mesh too has its points along the sill and the foot of the rear window)
-        for y in (.262, .300, .350, .392, .450):
-            side.creases.append([p for z in np.arange(-.80, .84, .10) for p in [side.side(z, y)] * 2])
+        for y in (.262, .300, .378):
+            side.creases.append([p for z in np.arange(-.80, .84, .055) for p in [side.side(z, y)] * 2])
         for d in (.012, .040, .085, .14):
             side.creases.append([p for c in np.arange(18.6, 24, .5) for p in [(side.u(c), side.t[7 * side.cv] - d)] * 2])
     body = B.body
@@ -319,8 +357,8 @@ def build(lod):
     win_r = Polygon(zy([(-.335, .950, 0), (-.60, .966), (-.80, .985), (-.90, 1.005), (-.965, 1.040), (-.998, 1.10), (-1.008, 1.18), (-1.000, 1.24), (-.968, 1.290), (-.91, 1.320), (-.76, 1.344), (-.56, 1.352), (-.450, 1.352, 0), (-.405, 1.22), (-.366, 1.08), (-.335, .950, 0)])).buffer(0).intersection(rear_door.buffer(-.012))
     sail = Polygon(zy([(.560, .86, 0), (.545, .95), (.530, 1.20, 0), (.80, 1.20, 0), (.80, .86, 0), (.560, .86, 0)])).buffer(0)
     pillar = Polygon(zy([(-.150, .948, 0), (-.196, 1.10), (-.250, 1.350, 0), (-.450, 1.356, 0), (-.390, 1.15), (-.345, .953, 0), (-.150, .948, 0)])).buffer(0)
-    nose(B, on, doors, cabin)
-    tail_o, bits, hidden, back = tail(B, on)
+    V.nose(B, on, doors, cabin)
+    tail_o, bits, hidden, back = V.tail(B, on)
     fend = Polygon([(-1, side.t[0] - 1), (zc(.70, .3)[0], side.t[0] - 1), *zy(GAP_A), (u(8), top + .01), (-1, top + .01)]).buffer(0)
     front = body.intersection(fend).difference(unary_union([doors, cabin]))
     # ---- the black strips along the roof, on from the edge of the windscreen
@@ -350,11 +388,11 @@ def build(lod):
     c = on(side, 't', [(480, 101), (400, 104), (325, 107), (308, 113), (302, 130), (300, 180), (300, 220), (303, 237), (312, 251), (325, 257), (360, 261), (420, 265), (480, 266)])
     B.screen(back, .034, clear=Polygon([(c[0][0], side.t[-1] + .05), *c, (c[-1][0], side.t[-1] + .05)]).buffer(0).intersection(back))
     # ---- doors
-    hf, hr = handle(B, 'door', -.062, .789), handle(B, 'body', -.890, .832)
+    hf, hr = handle(B, 'door', -.062, .789, V.FLAP, V.POCKET), handle(B, 'body', -.890, .832, V.FLAP, V.POCKET)
     B.door('front', front_door, win_f, [front_door.difference(sail)], sail, hole=hf)
     B.door('rear', rear_door, win_r, [rear_door], hole=hr)
     if lod < 2:
-        for part, d in (('door', front_door), ('body', rear_door)):
+        for part, d in (('door', front_door), ('body', rear_door)) if V.PILLARS else ():
             g = pillar.intersection(d.buffer(-.004)).difference(unary_union([win_f, win_r]).buffer(-.0005))
             panel(m[part], side, g, q, hexa('#17181b'), 0, lift=.0014, lip=False)
         corner = win_f.intersection(sail)
@@ -366,23 +404,24 @@ def build(lod):
     B.shelf(-.98, -1.635, .935, .974)
     B.openings(front_door, rear_door.difference(Polygon([zc(-1.221 + .400 * np.cos(t), .285 + .400 * np.sin(t)) for t in np.linspace(-.2, np.pi, 30)]).buffer(0)))
     B.linings([front_door, rear_door], [screen, back], cabin, (.99, .46), skip=box(u(14.0), v(11.0), u(17) + .02, 99).union(box(u(16.4), top - .02, u(17) + .02, 99)).union(box(u(7.3), top - .05, u(8.2), v(11.0))))
-    strips(B)
+    V.strips(B)
     B.gaps([front_door, rear_door])
     if lod == 0:  # the seal along the foot of the rear window
         R = side.P[17 * side.cu, int(9.05 * side.cv)::9]
         N = side.N[17 * side.cu, int(9.05 * side.cv)::9]
         L = np.r_[R, R[-2::-1] * [-1, 1, 1]] + np.r_[N, N[-2::-1] * [-1, 1, 1]] * .0005
         tube(B.car.one['body'], list(L), .0042, BLACK, 4, 5)
-    extras(B, on)
-    B.under([(-1.70, .50), (-1.60, .62), (-1.55, .48), (-.875, .48), (-.855, .74), (.855, .74), (.875, .48), (1.575, .48), (1.60, .66), (1.72, .58), (1.80, .28)], wall=.97, wall_y=.93, low=.235, deep=dict(rear=.05), ends=dict(front=(.235, .245), rear=(.245, .255)))
+    V.extras(B, on)
+    B.under(**V.UNDER)
     return B.car, side
 
 
-def extras(B, on):
+def extras(B, on, mirror=True, aerial=-1.03):
     """Filler cap, exhaust, wipers, aerial, mirrors, flaps."""
     side, lod, one, m, q = B.side, B.lod, B.car.one['body'], B.m, B.q
     zc = side.side
-    B.mirror((.853, .970, .535), (.100, .064, .060), turn=.18, color=BLACK, surf=0, foot=((.762, .935, .600), (.050, .024, .045)), n0=12, e=.72)
+    if mirror:
+        B.mirror((.853, .970, .535), (.100, .064, .060), turn=.18, color=BLACK, surf=0, foot=((.762, .935, .600), (.050, .024, .045)), n0=12, e=.72)
     if lod == 2:
         return
     M = Mesh()
@@ -400,6 +439,6 @@ def extras(B, on):
     superblob(one, foot, [(1, 0, 0), (0, .8, .6), (0, -.6, .8)], (.030, .026, .018), BLACK, 0, n=7 if lod == 0 else 3, m=4 if lod == 0 else 2, e=.8)
     tube(one, [foot, at(-.08, 1.034, .020), mid, at(-.30, 1.050, .014)], [.010, .008, .006, .005], BLACK, 0, 6 if lod == 0 else 4)
     tube(one, [at(x, y, .006) for x, y in ((-.10, 1.030), (-.20, 1.040), (-.30, 1.050), (-.40, 1.062), (-.47, 1.074))], .0055, BLACK, 4, 5)
-    p = side.at(side.cast((.001, 4, -1.03), (0, -1, 0)))[0]  # aerial at the roof's rear
+    p = side.at(side.cast((.001, 4, aerial), (0, -1, 0)))[0]
     superblob(one, p + [0, .004, .012], [(1, 0, 0), (0, 1, 0), (0, 0, 1)], (.016, .016, .040), BLACK, 0, n=7 if lod == 0 else 3, m=4 if lod == 0 else 2)
     tube(one, [p + [0, .015, .0], p + [0, .10, -.055], p + [0, .24, -.150]], [.0032, .0026, .0018], hexa('#2a2b2e'), 3, 5)

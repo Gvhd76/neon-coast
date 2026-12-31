@@ -185,6 +185,40 @@ def pride_cover(lod, r=.272, w=.165):
     return disc(lod, r, w, .169, P, hexa('#b4b8bb'), 1, [(7, .3 + a * k, .124, .153, .0085, .0125) for k in (-.40, .40)])
 
 
+def peugeot_207_alloy(lod, r=.292, w=.180):
+    """The 14-inch alloy of the Peugeot 207i: five flat spokes that widen towards the rim, wide openings between them, four bolts, a small cap."""
+    from shapely.geometry import Polygon, Point
+    m, X = Mesh(), (1, 0, 0)
+    segs = (40, 16, 10)[lod]
+    rim, c = .187, hexa('#b2b5b8')
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.160, .070), (0, .064)], hexa('#85898e'), 9, segs)
+        return m
+    h = w / 2 * .8
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h + .001), (rim - .007, h + .001), (rim - .011, h - .008)], c, 9, segs)
+    face = lambda q: float(np.interp(q, [0, .045, .08, .12, .150, .174], [.0600, .0600, .0625, .0655, .0660, .0640]))
+    holes = []
+    for k in range(5):
+        a = np.pi / 2 + 2 * np.pi * (k + .5) / 5
+        # (between two spokes: a broad arc at the rim, narrowing to a round end by the hub)
+        P = [(.156, -.40), (.162, -.32), (.1635, -.16), (.1635, 0), (.1635, .16), (.162, .32), (.156, .40), (.135, .385), (.110, .33), (.092, .22), (.086, 0), (.092, -.22), (.110, -.33), (.135, -.385)]
+        if lod:
+            P = [P[i] for i in (0, 3, 6, 8, 10, 12)]
+        g = Polygon([(q * np.cos(a + t), q * np.sin(a + t)) for q, t in P])
+        holes.append(g.buffer(-.005).buffer(.005, quad_segs=2) if lod == 0 else g)
+    bolts = [Point(.054 * np.cos(t), .054 * np.sin(t)).buffer(.0115, quad_segs=2) for t in np.pi / 4 + np.arange(4) * np.pi / 2] if lod == 0 else []
+    cut_disc(m, face, holes + bolts, .174, .026, c, 9, n=40 if lod == 0 else 12)
+    for b in bolts:
+        z, y = b.centroid.coords[0]
+        revolve(m, (0, y, z), X, [(.0080, .036), (.0074, .050), (0, .052)], hexa('#6f7277'), 3, 6)
+    revolve(m, (0, 0, 0), X, [(.028, .058), (.026, .0625), (.023, .0632), (.021, .0615), (0, .0622)] if lod == 0 else [(.028, .058), (0, .0625)], hexa('#b9bcbf'), 3, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .010, .056), (rim - .016, .018), (rim - .014, -w * .35)], hexa('#5d6166'), 9, segs)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(.122, .008), (.122, .018), (.06, .018), (.05, .034), (0, .034)], hexa('#5f6368'), 9, segs // 2)
+    return m
+
+
 def peugeot_206_cover(lod, r=.285, w=.172):
     """The cover of the Peugeot 206: a dished face with eight rounded openings close to the rim, four wheel bolts and a flat cap."""
     from shapely.geometry import Polygon, Point

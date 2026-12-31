@@ -423,8 +423,19 @@ def follow(chart, c, q):
     return c
 
 
+def dense(chart, c):
+    """Beside folds an outline has its points as close as the rows of the fold: (region, distance) in chart.dense."""
+    for region, d in getattr(chart, 'dense', []):
+        g, out = prepared.prep(region), [c[0]]
+        for a, b in zip(c[:-1], c[1:]):
+            k = int(np.ceil(np.linalg.norm(b - a) / d)) if g.contains(Point((a + b) / 2)) else 1
+            out += [a + (b - a) * i / k for i in range(1, k + 1)]
+        c = np.array(out)
+    return c
+
+
 def tidy(p, q, chart=None):
-    f = (lambda c: follow(chart, c, q)) if chart else (lambda c: c)
+    f = (lambda c: dense(chart, follow(chart, c, q))) if chart else (lambda c: c)
     e = f(resample(p.exterior.coords, q.tol, q.big))
     h = [f(resample(r.coords, q.tol, q.big)) for r in p.interiors if Polygon(r).area > 2e-5]
     out = Polygon(e, h).buffer(0)

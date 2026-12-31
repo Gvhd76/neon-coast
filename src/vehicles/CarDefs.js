@@ -318,7 +318,7 @@ DEFS.c206 = {
 // wings, everything in the colour of the body, dark tail lamps and a lip over the rear window.
 DEFS.c207 = {
   ...DEFS.c206,
-  L: 3.872, wheelR: 0.3, wheelW: 0.2,
+  L: 3.872, W: 1.655, wheelR: 0.292, wheelW: 0.18, track: 0.704, archGap: 0.03,
   top: [[-1.917, 0.84], [-1.86, 0.96], [-0.9, 0.955], [0.95, 0.925], [1.35, 0.88], [1.78, 0.75], [1.955, 0.52]],
   cornerF: 0.6,
   head: [[0.58, 0.72, 1.86]],

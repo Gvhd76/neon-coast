@@ -59,13 +59,14 @@ BELT, C0, C1 = 7, 8, 17
 CROWN = [(1.930,.690),(1.900,.735),(1.850,.775),(1.780,.818),(1.700,.855),(1.500,.912),(1.336,.951),(1.167,.993)]  # the bonnet's middle line: (z, y)
 
 
-def bonnet(side):
+def bonnet(side, crown=CROWN, front=1.86):
+    z0, z1 = crown[0][0], crown[-1][0]
     cu, cv, P = side.cu, side.cv, side.P
     b = BELT * cv
     top = P[:, b]
-    zs = np.r_[np.linspace(1.930, 1.86, 10), np.linspace(1.85, 1.167, 44)]
+    zs = np.r_[np.linspace(z0, front, 10), np.linspace(front - .01, z1, 44)]
     from scipy.interpolate import PchipInterpolator
-    z, y = np.array(CROWN)[::-1].T
+    z, y = np.array(crown)[::-1].T
     mid = np.stack([0 * zs, PchipInterpolator(z, y)(zs), zs], 1)
     # Its rear corner is the windscreen's; from the wing's edge it climbs up there.
     c = P[C0 * cu, 11 * cv]
