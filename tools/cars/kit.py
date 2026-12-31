@@ -79,8 +79,9 @@ class Body:
         self.arch = unary_union([Polygon([side.side(z, y) if y > 0.2 else (side.side(z, 0.24)[0], side.t[0] - 0.05) for z, y in r]).buffer(0) for r in self.rims.values()])
         self.body = self.W.difference(self.arch)
 
-    def crease(self, pts, h, w, fade=(0.1, 0.1), step=0, grid=0.03, beside=()):
-        """beside: distances over and under the fold where the mesh gets rows of points too (LOD0; for folds along the car)."""
+    def crease(self, pts, h, w, fade=(0.1, 0.1), step=0, grid=0.03, beside=(), room=None):
+        """beside: distances over and under the fold where the mesh gets rows of points too (LOD0; for folds along the car);
+        room: (places, height left over the fold there): where a window comes close, the rows move together."""
         line = self.line(pts, grid)
         if pts[0][0] in 'fb' and pts[0][1][0] < .01:  # (on past the middle of the car, so that both halves meet evenly)
             line = [(line[0][0] + (.06 if pts[0][0] == 'b' else -.06), line[0][1]), *line]
@@ -90,7 +91,8 @@ class Body:
             L = L[np.argsort(L[:, 0])]
             u = np.arange(2 * np.ceil(L[0, 0] / .06), 2 * L[-1, 0] / .06) * .03  # (a coarse quality takes every other one)
             v = np.interp(u, *L.T)
-            self.side.creases[-5:] = [list(zip(u, v + o)) for o in (-1.7 * w, -.8 * w, 0, .8 * w, 1.7 * w, *beside)]
+            k = 1.0 if room is None else np.clip((np.interp(u, *room) - .012) / max(beside), .05, 1)
+            self.side.creases[-5:] = [list(zip(u, v + o * (k if o > 1.8 * w else 1))) for o in (-1.7 * w, -.8 * w, 0, .8 * w, 1.7 * w, *beside)]
             # (Where the fold crosses the middle of the car, a last column of points right beside it.)
             mid = [e - d * .0015 for e, d in ((self.side.s[0], -1), (self.side.s[-1], 1)) if np.abs(L[:, 0] - e).min() < .005]
             self.side.middle = getattr(self.side, 'middle', []) + [(e, np.interp(e, *L.T) + o) for e in mid for o in (-1.7 * w, -.8 * w, 0, .8 * w, 1.7 * w, *beside)]
@@ -451,10 +453,11 @@ class Body:
         superblob(self.m[part], p + n * .001, [u, v, n], (a, b, c), hexa(color), K['clear'], n=5 if self.lod == 0 else 2, m=2, e=e)
         superblob(self.m['blink'], p + n * .002, [u, v, n], (a * .92, b * .9, c * 1.08), hexa('#ff8a1a'), 0, n=3, m=1, e=e)
 
-    def wrap(self, path, prof, color=PAINT, surf=1, arch=None, x0=0.0, part='body', deep=.03, n=None):
+    def wrap(self, path, prof, color=PAINT, surf=1, arch=None, x0=0.0, part='body', deep=.03, n=None, rake=None):
         """One band of a bumper that runs round the corner and ends at the wheel arch, cut to its curve.
         path: (x, y, z) of the bumper's face from the middle outwards (y counts for nothing); prof: (outwards, y) of the band
-        from its bottom to its top; arch: (z, y, r, flat) of the opening; x0: where the band starts; deep: its returned edges."""
+        from its bottom to its top; arch: (z, y, r, flat) of the opening; x0: where the band starts; deep: its returned edges;
+        rake: (heights, how far the bumper stands back there, along the car)."""
         P = np.array(path, float)
         C = smooth_path(P, 240)
         t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]
@@ -464,6 +467,7 @@ class Body:
         o = o if o[0][2] * C[0][2] > 0 else -o
         q = smooth(prof, .02 if self.lod == 0 else .06) if self.lod < 2 else [prof[0][:2], prof[len(prof) // 2][:2], prof[-1][:2]]
         a = np.interp(x0, C[:, 0], t)
+        back = lambda y: 0.0 if rake is None else float(np.interp(y, *rake)) * np.sign(C[0][2])
         # Columns where the path bends; the last ones close up to the arch, every row to its own end.
         b = np.r_[0, np.arccos(np.clip((d[1:] * d[:-1]).sum(1), -1, 1))]
         w = np.cumsum(b / .11 + np.gradient(t) / .22) if self.lod == 0 else np.cumsum(b / .22 + np.gradient(t) / .4)
@@ -472,7 +476,7 @@ class Body:
             e = t[-1]
             if arch is not None:
                 z0, y0, r, f = arch
-                p = C + o * u
+                p = C + o * u - [0, 0, back(y)]
                 into = np.hypot(p[:, 2] - z0, (y - y0) / f) < r
                 e = t[np.argmax(into)] if into.any() else e
             ends.append(e)
@@ -485,7 +489,7 @@ class Body:
             for i in range(3):
                 G[:, j, i] = np.interp(s, t, C[:, i])
                 O[:, j, i] = np.interp(s, t, o[:, i])
-            G[:, j] += O[:, j] * u
+            G[:, j] += O[:, j] * u - [0, 0, back(y)]
             G[:, j, 1] = y
         N = np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1))
         N = N if (N * O).sum() > 0 else -N

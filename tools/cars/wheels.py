@@ -93,12 +93,8 @@ def paykan_cover(lod, r=.300, w=.165):
     return disc(lod, r, w, .168, P, hexa('#a3a8ad'), 9, [(30, 0, .082, .149, .0022, .0042)])
 
 
-def peugeot_cover(lod, r=.298, w=.185):
-    """The cover of the Iranian 405 GLX: eight round-ended openings near the rim, a flat middle with its bolts."""
-    P = [(.186, .066), (.183, .074), (.175, .0765), (.165, .073), (.140, .0745), (.105, .078), (.075, .082), (.066, .081), (.040, .079), (.030, .083), (0, .084)]
-    m = disc(lod, r, w, .184, P, hexa('#d4d7da'), 1, [(8, .0, .124, .168, .010, .0195)])
-    if lod == 0:
-        for k in range(4):
-            a = np.pi / 4 + k * np.pi / 2
-            revolve(m, (.079, .054 * np.cos(a), .054 * np.sin(a)), (1, 0, 0), [(.0085, 0), (.0080, .006), (0, .0065)], hexa('#6e7276'), 3, 8)
+def peugeot_cover(lod, r=.290, w=.185):
+    """The cover of the Iranian 405 GLX: eight openings right at the rim and a plain, flat middle."""
+    P = [(.194, .066), (.191, .075), (.184, .0775), (.176, .0745), (.152, .0755), (.131, .0785), (.126, .0815), (.085, .0835), (.030, .0845), (.026, .083), (0, .083)]
+    m = disc(lod, r, w, .192, P, hexa('#b6babe'), 1, [(8, .0, .136, .177, .0135, .0185)])
     return m

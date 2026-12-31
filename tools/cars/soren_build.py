@@ -511,13 +511,13 @@ def mirror(car, ch):
         INFO['mirror'] = [[round(float(a) - .002, 3), round(float(b) + .002, 3)] for a, b in zip(P.min(0), P.max(0))]
 
 
-def badge(car, p, sgn, h):
+def badge(car, p, sgn, h, wide=1.0):
     """A plain shield (no maker's emblem)."""
     out = car.one['body']
     z = np.array([0, 0, sgn], float)
     for k, d, c, s in ((1, .004, CHROME, 3), (.80, .0055, DARK, 2)):
         P = [(-.62, .95), (0, 1.0), (.62, .95), (.70, .45), (.52, -.35), (0, -1.0), (-.52, -.35), (-.70, .45)]
-        V = [np.array(p) + z * (d + .003) + np.array([x * h * k, y * h * k, 0]) for x, y in P]
+        V = [np.array(p) + z * (d + .003) + np.array([x * h * k * wide, y * h * k, 0]) for x, y in P]
         T = [(0, i, i + 1) for i in range(1, 7)]
         out.add(V, [z] * 8, T, c, s)
         for i in range(8):

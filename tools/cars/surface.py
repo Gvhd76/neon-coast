@@ -268,6 +268,10 @@ def interior(chart, poly, big, small, bend, lines=True):
             F = np.concatenate(G)
             out = [p for p in out if np.hypot(*(F - p).T).min() > small * 0.55 and not quiet(chart, p)]
             out += [tuple(p) for p in F]
+            if getattr(chart, 'close', 0):  # (the rows of a fold run up to the very edge of the panel)
+                at_edge = prepared.prep(poly.buffer(-chart.close).difference(poly.buffer(-small * 0.34)))
+                rim = [tuple(p) for p in F if at_edge.contains(Point(p))]
+                return [p for p in out if P.contains(Point(p))] + rim + ([p for p in getattr(chart, 'middle', []) if prepared.prep(poly.buffer(-.001)).contains(Point(p))])
     near = prepared.prep(poly.buffer(-.001))  # (points right beside the middle of the car)
     return [p for p in out if P.contains(Point(p))] + ([p for p in getattr(chart, 'middle', []) if near.contains(Point(p))] if lines and small < .1 else [])
 
