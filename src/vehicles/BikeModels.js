@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { col } from '../world/MeshBuilder.js';
+import { packBike, packed, packFar } from './CarAssets.js';
 import { Geo, finalize, painted, mergeFlat, strut, PAINT, paintF, GEO_CACHE, CHROME } from './VehicleModels.js';
 
 // Procedural motorcycles: a 125 commuter, a step-through scooter, a faired sport
@@ -22,8 +23,8 @@ const RED = '#5a0d0d';
 export const BIKE_DEFS = {
   // City 125: round headlamp, teardrop tank, long flat seat, chrome fenders, luggage rack.
   peyk: {
-    wheelR: 0.3, wheelW: 0.085, rearW: 0.095, zf: 0.64, zr: -0.62, kind: 'wire', W: 0.7, H: 1.1,
-    head: [0.9, 0.345], rake: 0.46, seatTop: 0.79, seatZ: -0.2, lamps: [[0.86, 0.52], [0.68, -0.98]],
+    wheelR: 0.295, wheelW: 0.076, rearW: 0.088, zf: 0.64, zr: -0.62, kind: 'wire', W: 0.7, H: 1.1, plate: [0.585, -0.948, 0.43],
+    head: [0.9, 0.31], rake: 0.46, seatTop: 0.79, seatZ: -0.2, lamps: [[0.845, 0.48], [0.76, -0.95]],
     ride: { lean: 0.16, grip: [0.31, 1.045, 0.27], peg: [0.2, 0.31, 0.02], knee: 0.16 },
     build: buildPeyk,
   },
@@ -578,30 +579,12 @@ function buildCross(L, P, D) {
 
 const T_CACHE = new Map();
 
-function template(model) {
-  let T = T_CACHE.get(model);
-  if (T) return T;
-  const D = BIKE_DEFS[model];
-  const make = (near) => {
-    const L = { near, tube: near ? 9 : 4, seg: near ? 18 : 7 };
-    const P = { body: new Geo(), fork: new Geo(), lens: new Geo(), brake: new Geo(), stand: new Geo(), barRed: new Geo(), barBlue: new Geo() };
-    D.build(L, P, D);
-    return P;
-  };
-  const N = make(true);
-  const F = make(false);
+/** What the rest of the game needs to know of a bike (metres, its own frame). */
+function infoOf(D) {
   const [hy, hz] = D.head;
-  // The front end turns about the head: its meshes are stored relative to it.
-  const local = (g) => {
-    for (let i = 0; i < g.pos.length; i += 3) {
-      g.pos[i + 1] -= hy;
-      g.pos[i + 2] -= hz;
-    }
-    return finalize(g);
-  };
   const L = D.zf - D.zr + D.wheelR * 2;
   const seatY = D.seatTop - 0.42; // (the seated hips are 0.53 above the seat origin)
-  const info = {
+  return {
     L,
     W: D.W,
     H: D.H,
@@ -623,18 +606,71 @@ function template(model) {
     yBase: 0.2,
     head: [hy, hz],
     lamps: D.lamps,
-    plates: N.body.plates,
     axis: [0, Math.cos(D.rake), -Math.sin(D.rake)],
     ride: { ...D.ride, seatTop: D.seatTop },
   };
+}
+
+/**
+ * Where things are on the modelled bikes, if not where the simple ones have them. (Wheels, steering head and rake
+ * come from the model's own file.) plate: [y, z, tilt].
+ */
+const REAL = {
+  parvaneh: { seatTop: 0.77, lamps: [[0.955, 0.47], [0.67, -0.87]], plate: [0.352, -0.943, 0.24], ride: { grip: [0.3, 0.99, 0.19], peg: [0.11, 0.275, 0.2] } },
+  sahra: { seatTop: 0.885, lamps: [[0.99, 0.5], [0.93, -1.06]], plate: [0.745, -1.06, 0.44], ride: { grip: [0.345, 1.12, 0.165], peg: [0.2, 0.345, -0.085] } },
+  tondbad: { seatTop: 0.85, seatZ: -0.27, lamps: [[0.86, 0.78], [0.95, -0.72]], plate: [0.735, -0.88, 0.42], ride: { grip: [0.285, 0.94, 0.385], peg: [0.185, 0.41, -0.262] } },
+};
+
+/** A definition with what the model's file and the list above say. */
+function realOf(model, pack) {
+  const D = BIKE_DEFS[model];
+  const M = REAL[model] || {};
+  const { front, rear } = pack.wheels;
+  return { ...D, ...M, ride: { ...D.ride, ...M.ride }, zf: front.z, zr: rear.z, wheelR: front.r, wheelW: front.w, rearW: rear.w, head: pack.info.head, rake: pack.info.rake };
+}
+
+/** The number plate's place on a modelled bike: [y, z, tilt]. */
+const platesOf = (D) => D.plate && [{ y: D.plate[0], z: D.plate[1], f: -1, tilt: D.plate[2], w: 0.2, h: 0.15 }];
+
+function template(model) {
+  let T = T_CACHE.get(model);
+  if (T) return T;
+  const D = BIKE_DEFS[model];
+  const pack = packed(model);
+  if (pack) {
+    // (Its far body has the bars straight, as one mesh with the rest.)
+    const R = realOf(model, pack);
+    T = { ...packBike(pack), far: packFar(pack), info: { ...infoOf(R), wheelKind: pack.name, modelled: true, fixedLamp: !!pack.info.fixed, plates: platesOf(R) } };
+    ['front', 'rear'].forEach((k, i) => Object.assign(T.info.wheels[i], { z: pack.wheels[k].z, w: pack.wheels[k].w, r: pack.wheels[k].r, kind: i ? `${pack.name}~r` : pack.name }));
+    T_CACHE.set(model, T);
+    return T;
+  }
+  const make = (near) => {
+    const L = { near, tube: near ? 9 : 4, seg: near ? 18 : 7 };
+    const P = { body: new Geo(), fork: new Geo(), lens: new Geo(), brake: new Geo(), stand: new Geo(), barRed: new Geo(), barBlue: new Geo() };
+    D.build(L, P, D);
+    return P;
+  };
+  const N = make(true);
+  const F = make(false);
+  const [hy, hz] = D.head;
+  // The front end turns about the head: its meshes are stored relative to it.
+  const local = (g) => {
+    for (let i = 0; i < g.pos.length; i += 3) {
+      g.pos[i + 1] -= hy;
+      g.pos[i + 2] -= hz;
+    }
+    return finalize(g);
+  };
+  const info = { ...infoOf(D), plates: N.body.plates };
   T = {
     body: finalize(N.body),
     fork: local(N.fork),
     lens: local(N.lens),
     brake: finalize(N.brake),
     stand: finalize(N.stand),
-    barRed: D.police ? finalize(N.barRed) : null,
-    barBlue: D.police ? finalize(N.barBlue) : null,
+    barred: D.police ? finalize(N.barRed) : null,
+    barblue: D.police ? finalize(N.barBlue) : null,
     far: mergeFlat([finalize(F.body), finalize(F.fork), finalize(F.lens)]),
     info,
   };
@@ -642,13 +678,16 @@ function template(model) {
   return T;
 }
 
+/** A motorcycle's parts in a colour: the paint is on the body and on what turns with the bars. */
+export const paintBike = (skin, c) => ({ ...skin, body: painted(skin.body, c), fork: painted(skin.fork, c) });
+
 /** Geometries for a motorcycle in a paint colour (cached with the cars'). */
 export function getBikeGeometry(model, paint) {
   const key = `${model}|${paint}`;
   if (GEO_CACHE.has(key)) return GEO_CACHE.get(key);
   const T = template(model);
   const c = col(paint);
-  const out = { body: painted(T.body, c), fork: painted(T.fork, c), lens: T.lens, brake: T.brake, stand: T.stand, lightbarRed: T.barRed, lightbarBlue: T.barBlue, far: painted(T.far, c), info: T.info };
+  const out = { ...paintBike(T, c), far: painted(T.far, c) };
   GEO_CACHE.set(key, out);
   return out;
 }

@@ -292,7 +292,7 @@ export class DealerSystem {
     v.z = POI.dealer.z;
     v.vx = v.vz = v.w = 0;
     v.syncBox();
-    if (!v.bike) v.setClose(g.settings.preset.closeCar > 0); // (the finest bodywork, as soon as it is there)
+    if (!v.bike || v.info.modelled) v.setClose(g.settings.preset.closeCar > 0); // (the finest bodywork, as soon as it is there)
     v.postUpdate(Math.max(dt, 1 / 60), 0, g.world.time);
     const cam = g.engine.camera;
     const wide = cam.aspect > 1.1;

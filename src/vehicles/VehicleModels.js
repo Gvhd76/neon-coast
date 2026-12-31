@@ -6,7 +6,7 @@ import { bead, classicParts, lever, line, pod, roundLamp } from './Classic.js';
 import { mouths, shapedHead, shapedTail } from './Faces.js';
 import { fineParts } from './FineParts.js';
 import { lettering, planOf, sideWindows } from './RealCar.js';
-import { packBar, packed, packedNames, packFar, packSkin1, packWheels, roofOf, topOf, sideOf } from './CarAssets.js';
+import { packBar, packed, packedNames, packFar, packSkin1, packWheels, roofOf, topOf, sideOf, twoWheels } from './CarAssets.js';
 import { CHROME, DEFS, PLASTIC, TRIM } from './CarDefs.js';
 import { LENS_SURF, carDetails, headLamp, loadBed, postLamps, tailLamp } from './CarDetails.js';
 
@@ -2764,7 +2764,12 @@ export function wheelKinds() {
     disc: [bikeWheelGeometry('disc', true), bikeWheelGeometry('disc', false)],
     ...Object.fromEntries(packedNames().flatMap((n) => {
       const [near, far, close] = packWheels(n);
-      return [[n, [near, far]], [`${n}!`, [close, far]]];
+      const kinds = [[n, [near, far]], [`${n}!`, [close, far]]];
+      if (twoWheels(n)) {
+        const [a, b, c] = packWheels(n, 'wheelr');
+        kinds.push([`${n}~r`, [a, b]], [`${n}~r!`, [c, b]]);
+      }
+      return kinds;
     })),
   };
 }

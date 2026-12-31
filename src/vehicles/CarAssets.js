@@ -10,6 +10,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 /** Which car (file) each model is. */
 export const CAR_FILES = { rakhsh: 'soren', dena: 'dena', taxi: 'samand-taxi', interceptor: 'samand-police', kohan: 'paykan', cab: 'paykan-taxi', arya: 'p405', pars: 'pars', vanet: 'nissan', nasim: 'nasim', c131: 'pride131', c206: 'p206', c207: 'p207', pico: 'renault5', tidal: 'patrol', hauler: 'hilux', parcel: 'sprinter', sable: 'hyundai', brawler: 'mustang', vortex: 'p911' };
+/** The same for the motorcycles, whose far bodies are in assets/cars/bikes.glb (built by tools/cars/export_bike.py). */
+export const BIKE_FILES = { peyk: 'cg125', parvaneh: 'ch80', sahra: 'xr250', tondbad: 'r6' };
 
 let PACK = null; // { cars: name -> { wheels, info }, parts: 'name/lod/part' -> geometry }
 let loading = null;
@@ -121,8 +123,7 @@ function join(list) {
 export function loadCarPack() {
   return (loading ||= (async () => {
     try {
-      const { extras, parts } = await readCars(await bytes('cars'));
-      PACK = { cars: extras.cars, parts };
+      setCarPack(...(await Promise.all(['cars', 'bikes'].map(async (n) => readCars(await bytes(n))))));
     } catch (e) {
       console.warn('[cars] modelled bodies unavailable, building plain ones:', e);
     }
@@ -131,11 +132,11 @@ export function loadCarPack() {
 }
 
 /** For the tests: a pack read elsewhere. */
-export const setCarPack = (p) => (PACK = p && { cars: p.extras.cars, parts: p.parts });
+export const setCarPack = (...packs) => (PACK = packs[0] && { cars: Object.assign({}, ...packs.map((p) => p.extras.cars)), parts: new Map(packs.flatMap((p) => [...p.parts])) });
 
 /** What the pack knows of a model: { name, wheels, info }, or null. */
 export function packed(model) {
-  const name = CAR_FILES[model];
+  const name = CAR_FILES[model] || BIKE_FILES[model];
   const car = name && PACK?.cars[name];
   return car ? { name, ...car } : null;
 }
@@ -207,12 +208,27 @@ export const packFar = (car) => PACK.parts.get(`${car.name}/2/far`);
 /** The two halves of the light bar of a patrol car: [red, blue], or null. */
 export const packBar = (car) => (PACK.parts.has(`${car.name}/1/barred`) ? ['barred', 'barblue'].map((k) => PACK.parts.get(`${car.name}/1/${k}`)) : null);
 /** [near, far, close by] wheels of a car. */
-export const packWheels = (name) => [1, 2, 0].map((l) => PACK.parts.get(`${name}/${l}/wheel`));
+export const packWheels = (name, part = 'wheel') => [1, 2, 0].map((l) => PACK.parts.get(`${name}/${l}/${part}`));
 export const packedNames = () => Object.keys(PACK?.cars || {});
+/** Whether its rear wheel is another than its front one (the motorcycles'). */
+export const twoWheels = (name) => PACK.parts.has(`${name}/1/wheelr`);
 
 /** The car in full detail (a promise of a skin). */
 export async function loadFineCar(model, inside) {
   const car = packed(model);
   const { parts } = await readCars(await bytes(car.name));
   return skinFrom((k) => parts.get(`${car.name}/0/${k}`), car, inside);
+}
+
+const BIKE_PARTS = ['body', 'fork', 'lens', 'glass', 'forkglass', 'brake', 'blink', 'stand', 'barred', 'barblue'];
+const bikeSkin = (get) => ({ bike: true, ...Object.fromEntries(BIKE_PARTS.map((k) => [k, get(k) || null])) });
+
+/** A modelled motorcycle from some way off: its parts (see tools/cars/bikekit.py), null for those it has not. */
+export const packBike = (car) => bikeSkin((k) => PACK.parts.get(`${car.name}/1/${k}`));
+
+/** The motorcycle in full detail (a promise of the same). */
+export async function loadFineBike(model) {
+  const { name } = packed(model);
+  const { parts } = await readCars(await bytes(name));
+  return bikeSkin((k) => parts.get(`${name}/0/${k}`));
 }

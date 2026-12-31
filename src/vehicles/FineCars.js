@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { FINE } from '../config/tuning.js';
 import { unpackSkin } from './FineData.js';
-import { loadFineCar, packed } from './CarAssets.js';
+import { BIKE_FILES, loadFineBike, loadFineCar, packed } from './CarAssets.js';
 import { paintSkin, roomIn } from './VehicleModels.js';
+import { BIKE_DEFS, paintBike } from './BikeModels.js';
 
 // The finely modelled bodies of the cars the camera is close to. They are built by a worker when a
 // car first comes near; until one is there (or where workers are not allowed) the car keeps its
@@ -49,22 +50,22 @@ function drop() {
   const idle = [...SKINS].filter(([, s]) => ![...s.colors.values()].some((c) => c.users > 0)).sort((a, b) => a[1].used - b[1].used);
   for (const [model, s] of idle.slice(0, SKINS.size - FINE.keep)) {
     for (const c of s.colors.values()) free(c.set);
-    for (const k of ['body', 'glass', 'glassOpen', 'pane', 'door', 'lights', 'brake', 'reverse', 'blink', 'glare']) s.skin[k]?.dispose();
+    for (const g of Object.values(s.skin)) g?.dispose?.();
     SKINS.delete(model);
   }
 }
 
-const free = (set) => [set.body, set.bodyOpen, set.door].forEach((g) => g.dispose());
+const free = (set) => [set.body, set.bodyOpen, set.door, set.bike && set.fork].forEach((g) => g && g.dispose());
 
 /** Have the body of this model built, if it is not there yet. */
 export function wantFine(model) {
   if (SKINS.has(model) || asked.has(model)) return;
   if (packed(model)) {
     asked.add(model);
-    loadFineCar(model, roomIn(model)).then((skin) => keep(model, skin), () => setTimeout(() => asked.delete(model), 20000));
+    (BIKE_FILES[model] ? loadFineBike(model) : loadFineCar(model, roomIn(model))).then((skin) => keep(model, skin), () => setTimeout(() => asked.delete(model), 20000));
     return;
   }
-  if (!start()) return;
+  if (BIKE_DEFS[model] || !start()) return; // (a motorcycle without its file keeps its plain body)
   asked.add(model);
   worker.postMessage({ model });
 }
@@ -82,7 +83,7 @@ export function takeFine(model, color) {
       free(o.set);
       s.colors.delete(k);
     }
-    s.colors.set(color, (c = { set: paintSkin(s.skin, new THREE.Color(color)), users: 0 }));
+    s.colors.set(color, (c = { set: (s.skin.bike ? paintBike : paintSkin)(s.skin, new THREE.Color(color)), users: 0 }));
   }
   c.users++;
   return c.set;

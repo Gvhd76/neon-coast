@@ -1,6 +1,7 @@
 // Packs the cars that export.py wrote into GLB files the game loads:
 //   public/assets/cars/cars.glb    all cars, seen from some way off and from afar, and their wheels
 //   public/assets/cars/<name>.glb  one car in full detail (fetched when the player comes close)
+//   public/assets/cars/bikes.glb   what cars.glb is, for the motorcycles (of export_bike.py)
 // node tools/cars/pack.mjs <dir of export.py> [--raw]   (--raw: without meshopt compression)
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -155,23 +156,27 @@ function glb(items, extras) {
   return Buffer.concat([head, js, bh, bin]);
 }
 
-const all = [];
-const cars = {};
+const packs = { cars: [], bikes: [] };
+const told = { cars: {}, bikes: {} };
 for (const f of readdirSync(src).filter((n) => n.endsWith('.json')).sort()) {
   const meta = JSON.parse(readFileSync(join(src, f), 'utf8'));
   const bin = readFileSync(join(src, f.replace('.json', '.bin')));
   const own = [];
+  const kind = meta.bike ? 'bikes' : 'cars';
   for (const [key, r] of Object.entries(meta.parts)) {
     const item = { name: `${meta.name}/${key}`, m: weld(bin, r) };
     // (All wheels travel with the pack: they are drawn for every car that is near.)
-    (key.startsWith('0/') && key !== '0/wheel' ? own : all).push(item);
+    (key.startsWith('0/') && !key.startsWith('0/wheel') ? own : packs[kind]).push(item);
   }
   console.log('turned round:', Object.entries(meta.parts).filter(([, r]) => r.turned).map(([k, r]) => `${k} ${r.turned}/${r.tris}`).join(', '));
-  cars[meta.name] = { wheels: meta.wheels, info: meta.info };
+  told[kind][meta.name] = { wheels: meta.wheels, info: meta.info };
   const b = glb(own, { car: meta.name });
   writeFileSync(join(outDir, `${meta.name}.glb`), b);
   console.log(`${meta.name}.glb ${(b.length / 1024).toFixed(0)} KB, ${own.reduce((s, i) => s + i.m.idx.length / 3, 0)} triangles`);
 }
-const b = glb(all, { cars });
-writeFileSync(join(outDir, 'cars.glb'), b);
-console.log(`cars.glb ${(b.length / 1024).toFixed(0)} KB`);
+for (const [kind, items] of Object.entries(packs)) {
+  if (!items.length) continue;
+  const b = glb(items, { cars: told[kind] });
+  writeFileSync(join(outDir, `${kind}.glb`), b);
+  console.log(`${kind}.glb ${(b.length / 1024).toFixed(0)} KB`);
+}

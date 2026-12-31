@@ -143,7 +143,7 @@ export class VehicleManager {
         v._near = near;
         v.setDetail(near);
       }
-      if (!v.bike) {
+      if (!v.bike || v.info.modelled) {
         // (The nearest few only; one that has it keeps it until another is clearly nearer.)
         const e2 = v.close ? d2 / 1.2 : d2;
         const rank = v.driver === 'player' ? 0 : e2;

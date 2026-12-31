@@ -56,17 +56,38 @@ export class Motorcycle extends Vehicle {
     this.forkMesh = new THREE.Mesh(this.geo.fork, M.paint);
     this.forkMesh.castShadow = true;
     this.lightsMesh = new THREE.Mesh(this.geo.lens, M.lights);
-    this.forkGroup.add(this.forkMesh, this.lightsMesh);
+    this.forkGroup.add(this.forkMesh);
+    (this.info.fixedLamp ? this.bodyGroup : this.forkGroup).add(this.lightsMesh); // (a full fairing keeps its lamps)
     this.brakeMesh = new THREE.Mesh(this.geo.brake, M.brake);
     this.brakeMesh.visible = false;
     this.standMesh = new THREE.Mesh(this.geo.stand, M.paint); // side stand, folded away while riding
     this.farMesh = new THREE.Mesh(this.geo.far, M.paint);
     this.farMesh.visible = false;
     this.bodyGroup.add(this.bodyMesh, this.forkGroup, this.brakeMesh, this.standMesh, this.farMesh);
-    if (this.geo.lightbarRed) {
-      this.barRed = new THREE.Mesh(this.geo.lightbarRed, M.redOff);
-      this.barBlue = new THREE.Mesh(this.geo.lightbarBlue, M.blueOff);
+    if (this.geo.barred) {
+      this.barRed = new THREE.Mesh(this.geo.barred, M.redOff);
+      this.barBlue = new THREE.Mesh(this.geo.barblue, M.blueOff);
       this.bodyGroup.add(this.barRed, this.barBlue);
+    }
+    // Clear things of the modelled bikes: the cover of the headlamp or a windscreen, turning with the bars or not.
+    this.clear = [['forkglass', this.forkGroup], ['glass', this.bodyGroup]].filter(([k]) => this.geo[k]).map(([k, to]) => {
+      const m = new THREE.Mesh(this.geo[k], M.glass);
+      m.name = k;
+      m.renderOrder = 1;
+      to.add(m);
+      return m;
+    });
+    if (this.geo.blink) {
+      // Turn signals, as the cars have them (there is no reversing lamp).
+      this.turnHeld = this.turn = 0;
+      const [left, right] = [1, -1].map((s) => {
+        const m = new THREE.Mesh(this.geo.blink, M.blink);
+        m.scale.x = s;
+        m.visible = false;
+        this.bodyGroup.add(m);
+        return m;
+      });
+      this.signals = [{}, left, right, {}];
     }
     this.doorPivot = new THREE.Group(); // (no door; the shared code turns it)
     this.riderMesh = null;
@@ -80,8 +101,9 @@ export class Motorcycle extends Vehicle {
     this.pool.scale.set(0.75, 1, 1);
     this.pool.visible = false;
     this.flat.add(this.pool);
-    this.wheelSet = this.sys.wheelSet(this.info.wheelKind);
-    this.wheelSlots = this.wheelSet.alloc(2);
+    // (The front and the rear wheel of a modelled bike are of two kinds.)
+    this.wheelSets = this.info.wheels.map((w) => this.sys.wheelSet(w.kind || this.info.wheelKind));
+    this.wheelSlots = this.wheelSets.map((s) => s.alloc(1)[0]);
     this.sys.scene.add(this.root, this.flat);
     this.syncRider();
     this.syncVisual(0);
@@ -114,9 +136,53 @@ export class Motorcycle extends Vehicle {
   setPaint(color) {
     this.color = color;
     this.geo = this.geometryFor(color);
-    this.bodyMesh.geometry = this.geo.body;
-    this.forkMesh.geometry = this.geo.fork;
     this.farMesh.geometry = this.geo.far;
+    this.dropFine();
+    this.wear(this.geo);
+    if (this.close) this.setClose(true);
+  }
+
+  /** Put on a set of bodywork: the plain one, or the finely modelled one. */
+  wear(skin) {
+    this.skin = skin;
+    this.bodyMesh.geometry = skin.body;
+    this.forkMesh.geometry = skin.fork;
+    this.lightsMesh.geometry = skin.lens;
+    this.brakeMesh.geometry = skin.brake;
+    this.standMesh.geometry = skin.stand;
+    for (const m of this.clear) m.geometry = skin[m.name];
+    if (this.signals) this.signals[1].geometry = this.signals[2].geometry = skin.blink;
+    if (this.barRed) {
+      this.barRed.geometry = skin.barred;
+      this.barBlue.geometry = skin.barblue;
+    }
+    if (this.nearSlots) {
+      this.nearWheels(true);
+      this.syncVisual();
+    }
+  }
+
+  setWheel(i, m) {
+    if (this.nearSlots && this.nearSlots[i] >= 0) this.nearSets[i].setNear(this.nearSlots[i], m);
+    else this.wheelSets[i].set(this.wheelSlots[i], m);
+  }
+
+  nearWheels(near) {
+    if (near && !this.plateSlots) this.plateSlots = this.sys.plates.alloc(this);
+    else if (!near) this.freePlates();
+    const fine = !!this.fine;
+    if (this.nearSlots && (!near || this.nearFine !== fine)) this.freeNearWheels();
+    if (near && !this.nearSlots) {
+      this.nearFine = fine;
+      this.nearSets = fine ? this.info.wheels.map((w) => this.sys.wheelSet(`${w.kind}!`)) : this.wheelSets;
+      this.nearSlots = this.nearSets.map((s) => s.allocNear(1)[0]);
+      this.wheelSets.forEach((s, i) => s.hide(this.wheelSlots[i]));
+    }
+  }
+
+  freeNearWheels() {
+    this.nearSets?.forEach((s, i) => this.nearSlots && s.freeNear([this.nearSlots[i]]));
+    this.nearSlots = null;
   }
 
   // ------------------------------------------------------------------ physics
@@ -294,20 +360,26 @@ export class Motorcycle extends Vehicle {
     this.health = 0;
     this.siren = false;
     for (const m of [this.bodyMesh, this.forkMesh, this.standMesh, this.farMesh]) m.material = this.sys.mats.burnt;
+    for (const m of this.clear) m.visible = false;
     this.setDriverVisible(false);
     this.fall();
   }
 
   setVisible(v) {
-    this.flat.visible = v;
-    super.setVisible(v);
+    this.flat.visible = this.root.visible = v;
+    if (v) return this.syncVisual();
+    this.wheelSets.forEach((s, i) => s.hide(this.wheelSlots[i]));
+    if (this.nearSlots) this.nearSets.forEach((s, i) => s.hideNear(this.nearSlots[i]));
+    if (this.plateSlots) this.sys.plates.hide(this.plateSlots);
   }
 
   setDetail(near) {
     this.near = near;
     this.bodyMesh.visible = near;
-    this.forkGroup.visible = near;
+    this.forkGroup.visible = this.lightsMesh.visible = near;
     this.farMesh.visible = !near;
+    for (const m of this.clear) m.visible = near && !this.wrecked;
+    if (!near && this.signals) this.signals[1].visible = this.signals[2].visible = false;
     this.nearWheels(near);
     this.standMesh.visible = near && !this.driver;
     this.syncRider();
@@ -315,7 +387,11 @@ export class Motorcycle extends Vehicle {
   }
 
   dispose() {
-    this.sys.scene.remove(this.flat);
-    super.dispose();
+    this.sys.scene.remove(this.flat, this.root);
+    this.dropFine();
+    this.freePlates();
+    this.freeNearWheels();
+    this.wheelSets.forEach((s, i) => s.free([this.wheelSlots[i]]));
+    this.active = false;
   }
 }
