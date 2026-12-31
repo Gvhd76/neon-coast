@@ -467,3 +467,40 @@ def hyundai_alloy(lod, r=.316, w=.205):
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(.138, .004), (.138, .014), (.07, .014), (.055, .030), (0, .030)], hexa('#45484c'), 9, segs // 2)
     return m
+
+
+def magnum_steel(lod, r=.328, w=.205):
+    """The styled steel wheel of the Mustangs of 1969-70: a deep chromed rim, five spokes that widen outwards, black between them."""
+    from shapely.geometry import Polygon, Point
+    from shapely.affinity import rotate
+    from shapely.ops import unary_union
+    m, X = Mesh(), (1, 0, 0)
+    segs = (40, 16, 10)[lod]
+    rim, c = .197, hexa('#c9cdd1')
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.165, .035), (0, .050)], hexa('#74787d'), 9, segs)
+        return m
+    h = w / 2 * .88
+    revolve(m, (0, 0, 0), X, [(rim + .002, h - .010), (rim + .001, h + .001), (rim - .006, h + .002), (rim - .011, h - .004), (rim - .014, h - .016), (rim - .021, .052), (rim - .024, .034), (rim - .034, .024)] if lod == 0 else [(rim + .001, h - .006), (rim - .006, h), (rim - .024, .034), (rim - .034, .024)], c, 3, segs)
+    face = lambda q: float(np.interp(q, [0, .040, .062, .085, .110, .140, .165, .176], [.050, .050, .049, .046, .042, .034, .026, .023]))
+    arm = Polygon([(.050, -.0165), (.090, -.0150), (.130, -.0175), (.156, -.0235), (.182, -.034), (.182, .034), (.156, .0235), (.130, .0175), (.090, .0150), (.050, .0165)])
+    arms = unary_union([rotate(arm, 90 + 72 * k, origin=(0, 0)) for k in range(5)])
+    ring = Point(0, 0).buffer(.161, quad_segs=9 if lod == 0 else 4).difference(Point(0, 0).buffer(.066, quad_segs=6 if lod == 0 else 2)).difference(arms)
+    holes = [g.buffer(-.006).buffer(.006, quad_segs=3).simplify(.0006) if lod == 0 else g.simplify(.004) for g in ring.geoms if g.area > 2e-4]
+    cut_disc(m, face, holes, .176, .036, c, 3, n=44 if lod == 0 else 16)
+    at = np.pi / 2 + np.arange(5) * 2 * np.pi / 5
+    if lod == 0:
+        for t in at:  # the black field sunk in every spoke, and a nut in each corner between them
+            d, s = np.array([0, np.sin(t), np.cos(t)]), np.array([0, np.cos(t), -np.sin(t)])
+            q = np.linspace(.082, .154, 5)
+            b = np.interp(q, [.082, .130, .154], [.0055, .0075, .0110])
+            V = [d * a + s * k * e + [face(a) + .0007, 0, 0] for a, e in zip(q, b) for k in (-1, 1)]
+            m.add(V, [X] * len(V), [f for i in range(4) for f in ((2 * i, 2 * i + 1, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 2))], hexa('#101113'), 0)
+            u = t + np.pi / 5
+            revolve(m, np.array([0, .0545 * np.sin(u), .0545 * np.cos(u)]), X, [(.0088, .044), (.0088, .062), (.0060, .067), (0, .068)], CHROME, 3, 6)
+    revolve(m, (0, 0, 0), X, [(.036, .044), (.035, .066), (.031, .071), (.026, .070), (.024, .068)] if lod == 0 else [(.036, .044), (.031, .070)], c, 3, segs // 2)
+    revolve(m, (0, 0, 0), X, [(.0305, .0695), (0, .0705)], hexa('#17181b'), 3, segs // 2)
+    revolve(m, (0, 0, 0), X, [(.170, .012), (.060, .012), (0, .020)], hexa('#0f1011'), 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    return m

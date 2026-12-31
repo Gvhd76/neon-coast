@@ -144,12 +144,12 @@ export const DEFS = {
   // فورد موستانگ ۱۹۶۹: a long, flat bonnet with a scoop, a shark's mouth of a grille with lamps inside and
   // beside it, a fast roof, and three upright lamps on either side of the tail.
   brawler: {
-    L: 4.76, W: 1.82, wheelR: 0.335, wheelW: 0.24, axles: [1.44, -1.3], track: 0.77,
+    L: 4.76, W: 1.81, wheelR: 0.328, wheelW: 0.205, axles: [1.44, -1.303], track: 0.785,
     top: [[-2.38, 0.8], [-2.32, 0.93], [-1.5, 0.965], [-1.05, 0.965], [-0.6, 0.92], [0.9, 0.915], [1.6, 0.905], [2.3, 0.86], [2.38, 0.74]], round: 0.1,
     sill: 0.24, archGap: 0.045, tumble: 0.07, tuck: 0.08, crown: 0.035, flare: 0.03, crease: 0.012, rs: 0.05, noseTuck: 0.09, tailTuck: 0.07, square: 4, squareR: 5, cornerF: 0.22, cornerR: 0.16, lipF: 0.02, lipR: 0.03,
     cabin: [[-2.0, 0.945], [-0.52, 1.26], [0.12, 1.285], [0.86, 0.915]], cabinW: 0.8, cabinTaper: 0.18, cpillar: -0.95, bow: 0.05, arch: 0.02, rwIn: 0.14, rw: [0.2, 0.8],
     dlo: { front: [0.75, 0.255], rear: [-1.06, -0.72], posts: [[-0.66, -0.6, 0.03]], frame: CHROME },
-    door: [-0.68, 0.85, 0.36, 0.92], seat: [0.36, -0.14, -0.22],
+    door: [-0.665, 0.655, 0.345, 0.915], seat: [0.36, -0.14, -0.22],
     head: [[0.755, 0.71, 2.36], [0.54, 0.71, 2.37]], tail: [[0.63, 0.73, -2.37]],
     lamp: { rx: 0.078, ry: 0.078, n: 2, round: true }, tlamp: { rx: 0.036, ry: 0.092, n: 8, soft: 0.01, frame: CHROME, shapes: [0.735, 0.63, 0.525].map((x) => [[x - 0.036, 0.825], [x + 0.036, 0.825], [x + 0.036, 0.64], [x - 0.036, 0.64]]) },
     grille: { w: 0.655, y0: 0.6, y1: 0.825, n: 7, frame: CHROME, slats: 'h', count: 6 }, badgeF: false, plateF: null, plateR: 0.4,

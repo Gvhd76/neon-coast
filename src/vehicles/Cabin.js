@@ -560,7 +560,12 @@ export function buildFurniture(out, L) {
       [lip + 0.2, dashLow + 0.015],
     ];
     // (Up to the foot of the windscreen of a modelled body.)
-    if (L.cowl) rows[0] = [L.cowl - 0.05 * (x / 0.72) ** 2, 9];
+    if (L.cowl) {
+      const [middle, bow] = Array.isArray(L.cowl) ? L.cowl : [L.cowl, 0.05];
+      const end = middle - bow * (x / 0.72) ** 2;
+      rows[0] = [end, 9];
+      if (bow > 0.05) for (const [i, d] of [[1, 0.03], [2, 0.06], [3, 0.08]]) rows[i][0] = Math.min(rows[i][0], end - d); // (a glass that bends far back at its ends)
+    }
     return rows.map(([z, y]) => [fit(z), L.capY ? L.capY(fit(z), z, y) : y, z]);
   });
   sheet(out, grid, (i, k) => [k === 6 ? face : k > 7 ? lower : dash, SURF.soft], { look: [0, 0.5, -1] });
