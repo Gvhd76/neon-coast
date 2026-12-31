@@ -247,10 +247,10 @@ export const DEFS = {
   parcel: {
     L: 5.25, W: 1.99, wheelR: 0.345, wheelW: 0.22, axles: [1.62, -1.63], track: 0.845,
     top: [[-2.625, 1.2], [1.3, 1.19], [1.75, 1.15], [2.25, 1.02], [2.5, 0.88], [2.625, 0.62]], round: 0.16,
-    sill: 0.36, tumble: 0.03, tuck: 0.04, crown: 0.05, flare: 0.03, noseTuck: 0.05, tailTuck: 0.01, square: 3, squareR: 6, cornerF: 0.5, cornerR: 0.08, rs: 0.05, archGap: 0.055, lipF: -0.08,
-    cabin: [[-2.61, 1.2], [-2.55, 2.4], [0.75, 2.44], [1.78, 1.15]], cabinW: 0.955, cabinTaper: 0.09, cpillar: 0.12, rearGlass: false, bulk: -0.5, bow: 0.07, arch: 0.02,
+    sill: 0.42, floor: 0.4, tumble: 0.03, tuck: 0.04, crown: 0.05, flare: 0.03, noseTuck: 0.05, tailTuck: 0.01, square: 3, squareR: 6, cornerF: 0.5, cornerR: 0.08, rs: 0.05, archGap: 0.055, lipF: -0.08,
+    cabin: [[-2.61, 1.3], [-2.5, 2.26], [0.92, 2.07], [1.58, 1.4]], cabinW: 0.92, cabinTaper: 0.09, cpillar: 0.24, rearGlass: false, bulk: -0.1, bow: 0.07, arch: 0.02,
     dlo: { front: [1.34, 0.86], rear: [0.16, 0.16], posts: [], top: 0.24 },
-    door: [0.08, 1.16, 0.46, 1.17], seat: [0.46, 0.4, 0.16],
+    door: [0.26, 1.19, 0.42, 1.32], seat: [0.46, 0.62, 0.36],
     head: [[0.72, 0.85, 2.5]], tail: [[0.87, 0.95, -2.625]],
     lamp: { wrap: true, rx: 0.16, ry: 0.1, n: 4, soft: 0.04, tone: '#8b96a2', shape: [[0.5, 0.79], [0.56, 0.93], [0.86, 1.03], [1.0, 1.03], [0.96, 0.83], [0.78, 0.74]], bulbs: [[0.66, 0.845, 0.058], [0.8, 0.9, 0.05]], blink: [[0.9, 1.005], [0.975, 1.01], [0.955, 0.88], [0.88, 0.86]], blinkTone: 'clear' }, tlamp: { rx: 0.055, ry: 0.19, n: 6 },
     grille: null, badgeF: 0.865, mouths: [

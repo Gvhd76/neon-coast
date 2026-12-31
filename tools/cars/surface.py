@@ -318,17 +318,26 @@ def interior(chart, poly, big, small, bend, lines=True):
 
 def quiet(chart, p):
     """Bands along folds that have their own even rows of points: a point more there would only make a dent in the light."""
-    return any(u[0] < p[0] < u[-1] and np.interp(p[0], u, a) < p[1] < np.interp(p[0], u, b) for u, a, b in getattr(chart, 'quiet', []))
+    return any(u[0] < p[0] < u[-1] and np.interp(p[0], u, a) < p[1] < np.interp(p[0], u, b) for u, a, b in getattr(chart, 'quiet', [])) or any(g.contains(Point(p)) for g in getattr(chart, 'still', []))
 
 
-def fill(poly, inner):
-    """Triangulates a polygon with holes and extra points: (points, triangles)."""
+def fill(poly, inner, rows=()):
+    """Triangulates a polygon with holes and extra points: (points, triangles). rows: lines of those points whose neighbours
+    stay joined (points far apart in rows close together: a point beside them would otherwise reach across the row)."""
     V, E = [], []
     for ring in [poly.exterior, *poly.interiors]:
         c = np.array(ring.coords)[:-1]
         k = len(V)
         V += [tuple(p) for p in c]
         E += [(k + i, k + (i + 1) % len(c)) for i in range(len(c))]
+    if len(rows):
+        at = {(round(p[0], 6), round(p[1], 6)): len(V) + i for i, p in enumerate(inner)}
+        room = prepared.prep(poly)
+        for r in rows:
+            for a, b in zip(r[:-1], r[1:]):
+                i, j = (at.get((round(p[0], 6), round(p[1], 6))) for p in (a, b))
+                if i is not None and j is not None and i != j and room.contains(LineString([a, b])):
+                    E.append((i, j))
     V += inner
     vs, _, fs, *_ = delaunay_2d_cdt([Vector(v) for v in V], E, [], 0, 1e-6)
     vs = np.array([tuple(v) for v in vs])
@@ -341,7 +350,8 @@ def filled(chart, poly, q):
     """A region filled so that light runs over it as over the surface itself: wherever the normal half-way along
     an edge is not the one between its ends, there is another point."""
     inner = interior(chart, poly, q.big, q.small, q.bend)
-    V, T = fill(poly, inner)
+    rows = getattr(chart, 'tied', ())
+    V, T = fill(poly, inner, rows)
     for _ in range(4 if q.shine else 0):
         if not len(T):
             break
@@ -362,7 +372,7 @@ def filled(chart, poly, q):
             if not new or np.hypot(*(np.array(new) - M[i]).T).min() > max(0.008, l[i] * 0.4):
                 new.append(M[i])
         inner = inner + [tuple(p) for p in new]
-        V, T = fill(poly, inner)
+        V, T = fill(poly, inner, rows)
     return V, T
 
 

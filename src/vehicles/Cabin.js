@@ -407,7 +407,9 @@ export function buildRoom(out, L, doorTop, outerX, sill) {
   if (L.D.bulk !== undefined) {
     const r = L.roofAt(0, zH0) + 0.04;
     const k = 1 - L.D.cabinTaper;
-    plane([-wall(zH0) - 0.03, belt(zH0), zH0], [wall(zH0) + 0.03, belt(zH0), zH0], [wall(zH0) * k, r, zH0], [-wall(zH0) * k, r, zH0], carpet, [0, 0, 1]);
+    const [w0, w1, y1] = [wall(zH0), wall(zH0) * k - 0.02, r - 0.17]; // (narrower on top: the roof's shoulders are round)
+    plane([-w0, belt(zH0), zH0], [w0, belt(zH0), zH0], [w1, y1, zH0], [-w1, y1, zH0], carpet, [0, 0, 1]);
+    plane([-w1, y1, zH0], [w1, y1, zH0], [w1 * 0.7, r - 0.08, zH0], [-w1 * 0.7, r - 0.08, zH0], carpet, [0, 0, 1]);
   }
   // Side walls, round the front doors.
   const rows = [0, 0.45, 0.8, 1];

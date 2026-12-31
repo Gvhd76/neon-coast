@@ -406,3 +406,30 @@ def hilux_steel(lod, r=.360, w=.205):
     revolve(m, (0, 0, 0), X, [(.182, .016), (.050, .006), (0, .006)], hexa('#0d0e0f'), 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     return m
+
+
+def sprinter_steel(lod, r=.345, w=.215):
+    """The silver steel wheel of the Mercedes Sprinter: a ring of sixteen round holes, a dark cap with six dents over the nuts."""
+    from shapely.geometry import Point
+    c, X = hexa('#b3b5b4'), (1, 0, 0)
+    rim, segs = .216, (40, 16, 10)[lod]
+    m = Mesh()
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.17, .030), (0, .055)], hexa('#7f8283'), 9, segs)
+        return m
+    h = w / 2 * .86
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h + .001), (rim - .008, h), (rim - .012, h - .008), (rim - .016, .052), (.190, .044), (.184, .044)] if lod == 0 else [(rim + .001, h - .006), (rim - .008, h), (.184, .044)], c, 9, segs)
+    face = lambda q: float(np.interp(q, [0, .100, .118, .134, .150, .168, .186], [.040, .040, .060, .066, .064, .056, .042]))
+    n, d = (16, .0135) if lod == 0 else (8, .017)
+    holes = [Point(.156 * np.cos(a), .156 * np.sin(a)).buffer(d, quad_segs=2 if lod == 0 else 1) for a in 2 * np.pi * (np.arange(n) + .5) / n]
+    cut_disc(m, face, holes, .186, .100, c, 9, deep=.016, n=64 if lod == 0 else 24)
+    dark = hexa('#55585b')
+    revolve(m, (0, 0, 0), X, [(.106, .036), (.105, .052), (.050, .060), (.043, .069), (0, .072)] if lod == 0 else [(.106, .040), (.100, .054), (0, .070)], dark, 9, segs * 3 // 5)
+    if lod == 0:
+        for k in range(6):
+            a = 2 * np.pi * k / 6
+            revolve(m, np.array([.0545, .078 * np.cos(a), .078 * np.sin(a)]), X, [(.0125, .003), (.0095, .0045), (0, .001)], hexa('#2c2e30'), 4, 7)
+    revolve(m, (0, 0, 0), X, [(.186, .026), (.050, .010), (0, .010)], hexa('#0d0e0f'), 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    return m
