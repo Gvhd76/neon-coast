@@ -182,7 +182,10 @@ function furnishIsland(city, P) {
       for (let i = 0; i < 18; i++) {
         const b = (i / 18) * TAU;
         const rr = i % 2 ? 1.5 : 2.1;
-        D.box(x + Math.cos(b) * rr, GRASS + 0.16, z + Math.sin(b) * rr, 0.42, 0.34, 0.42, col('#2f6b34'), { rotY: b, topColor: col(petals[i % petals.length]) });
+        const [u, w] = [x + Math.cos(b) * rr, z + Math.sin(b) * rr];
+        // (From afar a low patch of colour, close up plants with their blossoms.)
+        D.box(u, GRASS + 0.06, w, 0.34, 0.14, 0.34, col('#2f6b34'), { rotY: b, topColor: col(petals[i % petals.length]).clone().lerp(col('#2f6b34'), 0.4) });
+        city.props.add('flowers', u, w, b, { y: GRASS, noCollider: true, scale: 1.15, color: petals[i % petals.length] });
       }
       city.props.add('bush', x, z, a, { scale: 0.8 });
     }

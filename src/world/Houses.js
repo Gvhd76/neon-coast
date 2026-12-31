@@ -58,6 +58,8 @@ function drawHouse(city, h) {
   });
 }
 
+const ROSE = ['#d8304e', '#fff4ec', '#f08aa8'];
+const VINE = ['#b04ac0', '#e05a9a'];
 const HEDGE = ['#4f7a3a', '#5d8a42', '#3f6b35'];
 
 /** Do both posts of the gate (`left`, z: from the middle of the house) leave the pavement free? */
@@ -100,7 +102,8 @@ function alleyGate(city, kind, x, z, gap) {
   // Vines over the top.
   for (let k = 0; k < 6; k++) {
     const u = x + 0.4 + (k / 5) * (gap - 0.8);
-    D.box(u, y + 2.85 + (k % 2) * 0.14, zz, 0.85, 0.42 + (k % 3) * 0.12, 0.7, col(HEDGE[k % 3]), { rotY: k });
+    D.box(u, y + 2.85 + (k % 2) * 0.14, zz, 0.6, 0.3 + (k % 3) * 0.1, 0.42, col(HEDGE[k % 3]), { rotY: k });
+    city.props.add('hedge', u, zz, k, { y: y + 2.62 + (k % 2) * 0.14, noCollider: true, color: VINE[k % 2] });
   }
 }
 
@@ -113,8 +116,13 @@ function frontGarden(city, x0, x1, z) {
     if (w < 1.5) continue;
     const c = (a + b) / 2;
     D.box(c, CURB + 0.3, z + 0.42, w, 0.6, 0.55, col('#e6dcc8'));
-    D.box(c, CURB + 0.82, z + 0.42, w - 0.2, 0.5, 0.42, col(HEDGE[Math.abs(Math.round(a)) % 3]));
-    for (let u = a + 0.6; u < b - 0.4; u += 1.3) D.box(u, CURB + 1.1, z + 0.46, 0.2, 0.2, 0.2, col(['#d8405a', '#ffffff', '#f0a8bc'][Math.abs(Math.round(u * 3)) % 3]));
+    // (From afar only the core of the hedge is drawn; the leaves and roses come with the props.)
+    D.box(c, CURB + 0.78, z + 0.42, w - 0.2, 0.4, 0.34, col(HEDGE[Math.abs(Math.round(a)) % 3]));
+    const n = Math.max(1, Math.round((w - 0.1) / 1.15));
+    for (let i = 0; i < n; i++) {
+      const u = a + 0.05 + ((i + 0.5) * (w - 0.1)) / n;
+      city.props.add('hedge', u, z + 0.42, i % 2 ? Math.PI : 0, { y: CURB + 0.57, noCollider: true, color: ROSE[Math.abs(Math.round(u * 3)) % 3] });
+    }
     city.collideRect(a, z + 0.15, b, z + 0.7, 1.05, CURB, 'wall');
   }
 }

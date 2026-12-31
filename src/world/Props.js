@@ -274,6 +274,64 @@ function bushGeo() {
   return b.build();
 }
 
+/** A clipped hedge, 1.2 m of it, with soft edges; it stands on y = 0. */
+function hedgeGeo() {
+  const b = new MeshBuilder();
+  const [X, Y, Z] = [0.6, 0.27, 0.25];
+  const g = new THREE.BoxGeometry(2, 2, 2, 7, 3, 3).toNonIndexed();
+  const P = g.attributes.position;
+  const [dark, mid, light] = ['#1f4220', '#3c6a30', '#6c9446'].map((h) => col(h));
+  const pts = [];
+  const nrm = [];
+  const cols = [];
+  for (let i = 0; i < P.count; i++) {
+    const u = [P.getX(i), P.getY(i), P.getZ(i)];
+    // The corners of its section are rounded, the ends stay flat: the next piece goes on from there.
+    const r = Math.hypot(u[1], u[2]) || 1;
+    const k = 1 - 0.3 * Math.max(0, r - 1);
+    const n = vnoise(u[0] * 3.1 + 5, u[1] * 2.3 + 9, u[2] * 2.3 + 3);
+    const y = u[1] * k;
+    const q = 0.9 + 0.2 * n;
+    pts.push([u[0] * X, Y + y * Y * (y > 0 ? q : 1), u[2] * k * Z * q]);
+    const l = Math.hypot(u[1] + 0.35, u[2]) || 1;
+    nrm.push([u[0] > 0.99 ? 0.3 : u[0] < -0.99 ? -0.3 : 0, (u[1] + 0.35) / l, u[2] / l]);
+    const t = Math.min(1, Math.max(0, (y + 1) * 0.42 + (n - 0.5) * 0.7));
+    cols.push((t < 0.5 ? dark.clone().lerp(mid, t * 2) : mid.clone().lerp(light, t * 2 - 1)).clone());
+  }
+  for (let i = 0; i < P.count; i += 3) b.triN(pts[i], pts[i + 1], pts[i + 2], nrm[i], nrm[i + 1], nrm[i + 2], cols[i], cols[i + 1], cols[i + 2]);
+  return b.build();
+}
+
+/** Blossoms (white: every plant gives them its own colour): `at` = [[x, y, z, size], ...]. */
+function bloomGeo(at) {
+  const b = new MeshBuilder();
+  at.forEach(([x, y, z, r], k) => {
+    // Two rings of petals round a yellow middle.
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + k;
+      const c = (i + 0.5) / 5 * Math.PI * 2 + k;
+      const e = ((i + 1) / 5) * Math.PI * 2 + k;
+      const up = [Math.cos(c) * 0.5, 0.86, Math.sin(c) * 0.5];
+      const shade = col('#ffffff').clone().multiplyScalar(0.72 + 0.28 * vhash(i, k, 3));
+      const tip = [x + Math.cos(c) * r * 1.25, y + r * 0.35, z + Math.sin(c) * r * 1.25];
+      b.triN([x, y, z], [x + Math.cos(e) * r * 0.8, y + r * 0.42, z + Math.sin(e) * r * 0.8], tip, up, up, up, shade, shade, shade);
+      b.triN([x, y, z], tip, [x + Math.cos(a) * r * 0.8, y + r * 0.42, z + Math.sin(a) * r * 0.8], up, up, up, shade, shade, shade);
+    }
+    b.box(x, y + r * 0.22, z, r * 0.5, r * 0.3, r * 0.5, col('#ffe9a0'));
+  });
+  return b.build();
+}
+const ROSES = [[-0.47, 0.5, 0.17], [-0.2, 0.54, 0.05], [0.05, 0.49, 0.2], [0.3, 0.53, 0.1], [0.5, 0.48, 0.21], [-0.33, 0.36, 0.25], [0.18, 0.33, 0.26]].map((p) => [...p, 0.055]);
+
+/** A tuft of bedding plants. */
+function tuftGeo() {
+  const b = new MeshBuilder();
+  const c = [0, 0.1, 0];
+  foliage(b, crownLumps(c, 0.26, 0.12, 3, 0.13, 0.18, 4), c, 0.28, 0.2, ['#1f4a24', '#3a7034', '#6f9c4c'], 4, true);
+  return b.build();
+}
+const BEDDING = Array.from({ length: 9 }, (_, i) => [Math.cos(i * 2.4) * 0.09 * Math.sqrt(i), 0.27 - 0.011 * i, Math.sin(i * 2.4) * 0.09 * Math.sqrt(i), 0.05]);
+
 function benchGeo() {
   const b = new MeshBuilder();
   const wood = col('#a7703f');
@@ -417,6 +475,8 @@ function makeTypes(mats) {
     chenar: { parts: [{ geo: chenarGeo(true), mat: mats.leaves }, caster(chenarGeo(false))], far: [{ geo: chenarGeo(false), mat: mats.leaves }], lod: 0.4, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
     cypress: { parts: [{ geo: cypressGeo(true), mat: mats.leaves }, caster(cypressGeo(false))], far: [{ geo: cypressGeo(false), mat: mats.leaves }], lod: 0.4, farLod: 1.8, collider: { circle: 0.45, h: 7 } },
     bush: { parts: [{ geo: bushGeo(), mat: mats.leaves }], lod: 0.6 },
+    hedge: { parts: [{ geo: hedgeGeo(), mat: mats.leaves }, { geo: bloomGeo(ROSES), mat: mats.props, tint: true }], lod: 0.45 },
+    flowers: { parts: [{ geo: tuftGeo(), mat: mats.leaves }, { geo: bloomGeo(BEDDING), mat: mats.props, tint: true }], lod: 0.45 },
     bench: { parts: [{ geo: benchGeo(), mat: mats.props }], lod: 0.55, collider: { box: [0.95, 0.35], h: 0.5 }, breakSpeed: 9 },
     bin: { parts: [{ geo: binGeo(), mat: mats.props }], lod: 0.5, collider: { circle: 0.3, h: 1.05 }, breakSpeed: 4 },
     hydrant: { parts: [{ geo: hydrantGeo(), mat: mats.props }], lod: 0.45, collider: { circle: 0.2, h: 0.7 }, breakSpeed: 4, spray: true },

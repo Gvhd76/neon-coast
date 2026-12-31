@@ -128,15 +128,27 @@ ${SPECIAL[key] || ''}
   ncRoad = vec3(stones, wide.g, wide.b * ncIsRoad);
   diffuseColor.rgb *= 0.88 + 0.24 * ncRoad.y;
   ${key === 'ground' ? '// (Grass, stone and sand get their grain here as well: this material needs no other texture.)\n  diffuseColor.rgb *= 0.8 * mix(0.9 + 0.23 * stones, 1.0, ncIsRoad);' : ''}
-  ${key === 'ground' ? `// Lawns: blades close up, thicker, paler and drier patches further off.
-  float lawn = smoothstep(1.7, 2.6, vColor.g / max(vColor.r, 1e-3)) * (1.0 - ncIsRoad);
+  ${key === 'ground' ? `// Lawns: blades close up, tufts and paler, drier patches further off.
+  float lawn = smoothstep(1.42, 1.62, vColor.g / max(vColor.r, 1e-3)) * (1.0 - ncIsRoad);
   if (lawn > 0.01) {
-    float blades = texture2D(uRoadTex, vec2(gp.x * 1.9 + gp.y * 0.4, gp.y * 0.85)).r;
+    // (Two layers of short strokes, each stroke leaning its own way; they melt into one tone far off.)
+    float px = max(length(dFdx(gp)), length(dFdy(gp)));
+    float blades = 0.5;
+    float seen = 1.0 - smoothstep(0.006, 0.03, px);
+    if (seen > 0.0) {
+      float bend = wetNoise(gp * 2.1) * 2.4;
+      vec2 a1 = mat2(cos(bend), sin(bend), -sin(bend), cos(bend)) * gp;
+      vec2 a2 = vec2(gp.x * 0.62 - gp.y * 0.78, gp.x * 0.78 + gp.y * 0.62);
+      blades = mix(0.5, max(wetNoise(a1 * vec2(95.0, 15.0)), wetNoise(a2 * vec2(80.0, 13.0)) * 0.85), seen);
+    }
+    float tufts = wetNoise(gp * 5.3) * 0.6 + wetNoise(gp * 13.0) * 0.4;
+    tufts = mix(tufts, 0.5, smoothstep(0.03, 0.12, px));
     float patchy = texture2D(uRoadTex, gp.yx * 0.021 + 0.37).g * 0.6 + wide.g * 0.4;
-    vec3 turf = diffuseColor.rgb * mix(vec3(0.95, 0.85, 0.9), vec3(2.1, 1.3, 1.5), smoothstep(0.25, 0.75, patchy)) * (0.3 + 1.7 * blades);
+    vec3 turf = mix(vec3(0.040, 0.075, 0.018), vec3(0.135, 0.150, 0.045), smoothstep(0.3, 0.75, patchy * 0.75 + tufts * 0.25));
+    turf = mix(turf, diffuseColor.rgb * 0.6, 0.3) * (0.35 + 1.05 * blades) * (0.72 + 0.56 * tufts) * 1.25;
     // Bare earth shows where the grass is thin.
-    float thin = smoothstep(0.62, 0.85, patchy + (blades - 0.5) * 0.35);
-    turf = mix(turf, vec3(0.20, 0.145, 0.085) * (0.55 + 1.1 * stones), thin * 0.7);
+    float thin = smoothstep(0.66, 0.86, patchy + (tufts - 0.5) * 0.3 + (blades - 0.5) * 0.2);
+    turf = mix(turf, vec3(0.20, 0.145, 0.085) * (0.55 + 1.1 * stones), thin * 0.75);
     diffuseColor.rgb = mix(diffuseColor.rgb, turf, lawn);
   }` : ''}
   if (ncIsRoad > 0.0) {
