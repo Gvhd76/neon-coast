@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { segmentVsSolid } from '../physics/Collision.js';
+import { LENS_SURF } from './CarDetails.js';
 
 // What a car is to a bullet. The bodywork stops it; a window only breaks, and the bullet flies on
 // through the cabin. The shape comes from the car's own model: along its length, slice by slice,
@@ -15,36 +16,47 @@ const ROOF = 0.06; // thickness of the roof
 const STEP = 0.05;
 const SHELLS = new WeakMap(); // glass (or body) geometry -> shell
 
+/** Calls fn with the corners (as offsets into the positions) of each triangle; `panes`: only of windows, not of lamps. */
+function triangles(geo, fn, panes = false) {
+  const I = geo.index?.array;
+  const S = panes && geo.attributes.aSurf;
+  const all = I ? I.length : geo.attributes.position.count;
+  const end = Math.min(all, geo.drawRange.start + geo.drawRange.count);
+  for (let i = geo.drawRange.start; i + 2 < end; i += 3) {
+    const a = I ? I[i] : i;
+    if (S && S.getX(a) >= LENS_SURF) continue;
+    fn(a, I ? I[i + 1] : i + 1, I ? I[i + 2] : i + 2);
+  }
+}
+
 /** Highest (and lowest) points of a mesh in each slice between z0 and z1. */
-function profile(geo, z0, z1, fn) {
+function profile(geo, z0, z1, fn, panes) {
   const P = geo.attributes.position.array;
   const w = (z1 - z0) / SLICES;
-  for (let v = 0; v < P.length; v += 9) {
-    const a = Math.min(P[v + 2], P[v + 5], P[v + 8]);
-    const b = Math.max(P[v + 2], P[v + 5], P[v + 8]);
-    const i0 = Math.max(0, Math.floor((a - z0) / w));
-    const i1 = Math.min(SLICES - 1, Math.floor((b - z0) / w));
+  triangles(geo, (...T) => {
+    const [z, y] = [T.map((i) => P[i * 3 + 2]), T.map((i) => P[i * 3 + 1])];
+    const i0 = Math.max(0, Math.floor((Math.min(...z) - z0) / w));
+    const i1 = Math.min(SLICES - 1, Math.floor((Math.max(...z) - z0) / w));
     for (let i = i0; i <= i1; i++) {
       // (The edges of the triangle, cut to the slice.)
       const lo = z0 + i * w;
       const hi = lo + w;
-      for (let e = 0; e < 3; e++) {
-        const p = v + e * 3;
-        const q = v + ((e + 1) % 3) * 3;
-        const dz = P[q + 2] - P[p + 2];
+      for (let p = 0; p < 3; p++) {
+        const q = (p + 1) % 3;
+        const dz = z[q] - z[p];
         let t0 = 0;
         let t1 = 1;
         if (Math.abs(dz) > 1e-6) {
-          const u = (lo - P[p + 2]) / dz;
-          const x = (hi - P[p + 2]) / dz;
+          const u = (lo - z[p]) / dz;
+          const x = (hi - z[p]) / dz;
           t0 = Math.max(0, Math.min(u, x));
           t1 = Math.min(1, Math.max(u, x));
-        } else if (P[p + 2] < lo || P[p + 2] > hi) continue;
+        } else if (z[p] < lo || z[p] > hi) continue;
         if (t0 > t1) continue;
-        for (const t of [t0, t1]) fn(i, P[p + 1] + (P[q + 1] - P[p + 1]) * t);
+        for (const t of [t0, t1]) fn(i, y[p] + (y[q] - y[p]) * t);
       }
     }
-  }
+  }, panes);
 }
 
 /** { z0, w, top[], sill[] }: `sill` is where the windows of a slice begin (Infinity: no glass). */
@@ -69,7 +81,7 @@ export function shellOf(v) {
       if (y + ROOF > S.top[i]) S.top[i] = Math.min(most, y + ROOF);
       a = Math.min(a, i);
       b = Math.max(b, i);
-    });
+    }, true);
     S.mid = z0 + ((a + b + 1) / 2) * S.w;
   }
   SHELLS.set(key, S);
@@ -166,15 +178,15 @@ export function glassWithout(glass, gone) {
   let C = CUT.get(glass);
   if (!C) CUT.set(glass, (C = {}));
   if (C[gone]) return C[gone];
-  const P = glass.attributes.position.array;
-  const N = glass.attributes.normal.array;
+  const N = glass.attributes.normal;
+  const L = glass.attributes.aSurf;
   const idx = [];
-  for (let v = 0; v < P.length / 3; v += 3) {
-    const nx = N[v * 3] + N[v * 3 + 3] + N[v * 3 + 6];
-    const nz = N[v * 3 + 2] + N[v * 3 + 5] + N[v * 3 + 8];
+  triangles(glass, (a, b, c) => {
+    const nx = N.getX(a) + N.getX(b) + N.getX(c);
+    const nz = N.getZ(a) + N.getZ(b) + N.getZ(c);
     const pane = Math.abs(nx) > Math.abs(nz) ? (nx > 0 ? PANES.left : PANES.right) : nz > 0 ? PANES.front : PANES.rear;
-    if (!(gone & (1 << pane))) idx.push(v, v + 1, v + 2);
-  }
+    if (!(gone & (1 << pane)) || L?.getX(a) >= LENS_SURF) idx.push(a, b, c);
+  });
   const g = new THREE.BufferGeometry();
   for (const [k, a] of Object.entries(glass.attributes)) g.setAttribute(k, a);
   g.setIndex(idx);

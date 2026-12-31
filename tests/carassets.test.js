@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { readFileSync, readdirSync } from 'node:fs';
 import { CAR_FILES, loadFineCar, packed, readCars, setCarPack } from '../src/vehicles/CarAssets.js';
+import { PANES, glassWithout, shellCast } from '../src/vehicles/Shell.js';
+import { LENS_SURF } from '../src/vehicles/CarDetails.js';
 import { MODEL_DEFS, getVehicleGeometry, paintSkin, roomIn, wheelKinds } from '../src/vehicles/VehicleModels.js';
 
 // The modelled cars, from the files the game loads.
@@ -86,4 +88,26 @@ test('paint, passenger door and lamps', () => {
 
 test('the kinds of surface are ones the shader knows', () => {
   for (const F of Object.values(fine)) for (const k of ['body', 'door', 'glass']) for (const s of F[k].attributes.aSurf.array) assert.ok(Number.isInteger(s) && s >= 0 && s <= 12, `${k}: ${s}`);
+});
+
+test('a door stops a bullet, a window lets it through and breaks alone', () => {
+  for (const [m, F] of Object.entries(fine)) {
+    const { info, ...near } = getVehicleGeometry(m, paint);
+    for (const geo of [near, F]) {
+      const v = { x: 0, y: 0, z: 0, h: 0, geo, halfLength: info.L / 2, halfWidth: info.halfW, height: info.H };
+      // Across the front seats: between the door's hinge and its other end.
+      const z = info.hinge[1] - info.doorLen * 0.6;
+      const at = (y) => shellCast(v, 5, y, z, -10, 0, 0);
+      assert.ok(at(0.6).t < 1, `${m}: the door`);
+      const P = geo.glass.attributes.position;
+      const S = geo.glass.attributes.aSurf;
+      const ys = [];
+      for (let i = 0; i < P.count; i++) if (S.getX(i) < LENS_SURF && P.getX(i) < -0.4 && Math.abs(P.getZ(i) - z) < 0.6) ys.push(P.getY(i));
+      const w = at((Math.min(...ys) + Math.max(...ys)) / 2);
+      assert.ok(w.t === Infinity && w.panes.length === 2, `${m}: the window`);
+      assert.ok(shellCast(v, 0, 0.6, 5, 0, 0, -10).t < 1, `${m}: the nose`);
+      const g = glassWithout(geo.glass, PANES.all);
+      assert.ok(g.index.count > 0 && Array.from(g.index.array).every((i) => S.getX(i) >= LENS_SURF), `${m}: only the lamps' covers are left`);
+    }
+  }
 });
