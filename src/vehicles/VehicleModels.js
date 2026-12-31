@@ -1065,7 +1065,7 @@ function buildModel(model, lod, D = DEFS[model]) {
       const Y = roofOf(packed(model));
       const out = (z, y) => (X(z, y) ?? S.halfW - 0.02) - 0.012;
       const { roof: [zRR, zFR], H } = packed(model).info;
-      L = planCabin(model, D, S, { ...C, zFR, zRR }, seat, fit.k, wheelAt, { ...pan, y0: 0.215 }, (x, z) => Math.min(Y(z, x) ?? C.roofY - 0.02, H) - 0.06); // (H: not the aerial or the sign on it)
+      L = planCabin(model, D, S, { ...C, zFR, zRR }, seat, fit.k, wheelAt, { ...pan, y0: D.floor ?? 0.215 }, (x, z) => Math.min(Y(z, x) ?? C.roofY - 0.02, H) - 0.06); // (H: not the aerial or the sign on it)
       L.side = (z, y) => X(z, y) ?? S.halfW - 0.1;
       const top = topOf(packed(model));
       L.capY = (x, z, y) => Math.min(y, (top(z, Math.abs(x)) ?? 9) - 0.018);
@@ -1093,7 +1093,7 @@ function buildModel(model, lod, D = DEFS[model]) {
 
 /** Dark floor pan under the cabin, between the wheel arches. Returns its extent. */
 function floorPan(D, body, open) {
-  const y0 = Math.max(0.1, D.sill - 0.16);
+  const y0 = D.floor ?? Math.max(0.1, D.sill - 0.16);
   const y1 = D.sill + 0.03;
   const hw = Math.min(D.track - D.wheelW / 2 - 0.06, D.W / 2 - 0.15);
   const z0 = D.axles[1] + D.wheelR + 0.12;

@@ -64,14 +64,18 @@ class Body:
 
     # ---- wheel arches
     def arches(self, **k):
-        """front=(r, dz, dy, swell), rear=…: cut out, their edges swelling a little."""
+        """front=(r, dz, dy, swell) or dict(pts, swell), rear=…: cut out, their edges swelling a little."""
         side = self.side
         self.rims = {}
-        for n, (r, dz, dy, swell, *flat) in k.items():
-            z0, y0 = self.wheels[n]
-            f = flat[0] if flat else 0.985
-            a = np.linspace(0, np.pi, 40)
-            R = [(z0 + dz + r * np.cos(t), y0 + dy + r * np.sin(t) * f) for t in a]
+        for n, v in k.items():
+            if isinstance(v, dict):  # (an opening that is no circle: its outline from its front foot over the wheel)
+                R, swell = [tuple(p) for p in smooth(v['pts'], .03)], v['swell']
+            else:
+                r, dz, dy, swell, *flat = v
+                z0, y0 = self.wheels[n]
+                f = flat[0] if flat else 0.985
+                a = np.linspace(0, np.pi, 40)
+                R = [(z0 + dz + r * np.cos(t), y0 + dy + r * np.sin(t) * f) for t in a]
             self.rims[n] = [(R[0][0], 0.1)] + R + [(R[-1][0], 0.1)]
             if swell:
                 d, _ = distance(side, [side.side(z, max(y, 0.235)) for z, y in R])

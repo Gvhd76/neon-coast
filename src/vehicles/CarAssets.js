@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 // VehicleModels.js builds.
 
 /** Which car (file) each model is. */
-export const CAR_FILES = { rakhsh: 'soren', taxi: 'samand-taxi', interceptor: 'samand-police', kohan: 'paykan', cab: 'paykan-taxi', arya: 'p405' };
+export const CAR_FILES = { rakhsh: 'soren', taxi: 'samand-taxi', interceptor: 'samand-police', kohan: 'paykan', cab: 'paykan-taxi', arya: 'p405', vanet: 'nissan' };
 
 let PACK = null; // { cars: name -> { wheels, info }, parts: 'name/lod/part' -> geometry }
 let loading = null;
@@ -152,6 +152,7 @@ function sound(car, axis, parts, keep) {
     for (let i = 0; i < I.length; i += 3) {
       const t = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3];
       if (m && t.every((v) => m.every(([a, b], j) => p[v + j] > a && p[v + j] < b))) continue;
+      if (axis && t.every((v) => p[v + 1] > car.info.H + 0.004)) continue; // (nor what is carried over the roof)
       if (t.every((v) => p[v + axis] > keep)) tris.push(t.flatMap((v) => [p[v + axis], p[v + o], p[v + 2]]));
     }
   }

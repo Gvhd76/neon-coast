@@ -167,7 +167,7 @@ export class PlateSet {
   place(slots, world) {
     for (const { s, p } of slots) {
       _q.setFromEuler(_e.set(p.tilt || 0, p.f > 0 ? 0 : Math.PI, 0, 'XYZ'));
-      _m.compose(_p.set(0, p.y, p.z), _q, _s.set(p.w, p.h, 1)).premultiply(world);
+      _m.compose(_p.set(p.x || 0, p.y, p.z), _q, _s.set(p.w, p.h, 1)).premultiply(world);
       this.mesh.setMatrixAt(s, _m);
     }
     this.mesh.instanceMatrix.needsUpdate = true;

@@ -98,3 +98,20 @@ def peugeot_cover(lod, r=.290, w=.185):
     P = [(.194, .066), (.191, .075), (.184, .0775), (.176, .0745), (.152, .0755), (.131, .0785), (.126, .0815), (.085, .0835), (.030, .0845), (.026, .083), (0, .083)]
     m = disc(lod, r, w, .192, P, hexa('#b6babe'), 1, [(8, .0, .136, .177, .0135, .0185)])
     return m
+
+
+def nissan_steel(lod, r=.385, w=.185):
+    """The black pressed wheel of the Zamyad Z24: six studs round a hub that stands out, small openings in the disc."""
+    black = hexa('#1d1e21')
+    P = [(.207, .050), (.197, .022), (.183, .010), (.158, .004), (.142, .014), (.122, .032), (.106, .038), (.060, .038), (0, .038)]
+    m = disc(lod, r, w, .213, P, black, 3, [(8, .2, .124, .146, .0125, .0135)], lip=black)
+    if lod == 2:
+        return m
+    X, segs = (1, 0, 0), (24, 12)[lod]
+    grey = hexa('#4a4c50')
+    revolve(m, (0, 0, 0), X, [(.052, .036), (.050, .062), (.046, .068), (.036, .070), (.034, .088), (.030, .093), (0, .094)] if lod == 0 else [(.050, .036), (.040, .080), (0, .092)], grey, 3, segs)
+    for k in range(6):
+        a = 2 * np.pi * (k + .25) / 6
+        c = np.array([.038, .080 * np.cos(a), .080 * np.sin(a)])
+        revolve(m, c, X, [(.0115, -.002), (.0115, .017), (.0085, .021), (0, .0215)] if lod == 0 else [(.012, 0), (0, .020)], hexa('#6d7075'), 3, 6 if lod == 0 else 4)
+    return m

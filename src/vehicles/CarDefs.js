@@ -81,13 +81,13 @@ export const DEFS = {
   // وانت نیسان: the blue load carrier: a tall, square cab right over the front wheels, lamps in a black
   // full-width grille, a plain steel bumper, and a high bed with drop sides and a ladder rack.
   vanet: {
-    L: 4.72, W: 1.69, wheelR: 0.345, wheelW: 0.2, axles: [1.6, -1.18], track: 0.7,
-    top: [[-2.36, 0.98], [-0.45, 0.98], [1.42, 1.02], [2.27, 0.99], [2.36, 0.86]], round: 0.06,
-    sill: 0.4, tumble: 0.03, tuck: 0.03, crown: 0.015, flare: 0.02, crease: 0.01, rs: 0.04, noseTuck: 0.01, tailTuck: 0.01, square: 6, cornerF: 0.12, cornerR: 0.08, archGap: 0.06, bed: -0.45,
-    cabin: [[-0.45, 0.97], [-0.42, 1.68], [0.82, 1.68], [1.32, 1.0]], cabinW: 0.8, cabinTaper: 0.07, cpillar: -0.32, rearNarrow: true, rwIn: 0.14,
-    dlo: { front: [1.24, 0.905], rear: [-0.25, -0.25], posts: [[0.86, 0.79, 0.02]] },
-    door: [-0.35, 1.02, 0.5, 0.96], seat: [0.36, 0.13, 0.14],
-    box: { kind: 'steel', x: 0.87, y0: 0.82, y1: 1.4, z0: 0.0 },
+    L: 4.76, W: 1.66, wheelR: 0.385, wheelW: 0.185, axles: [1.565, -1.3], track: 0.712,
+    top: [[-2.4, 1.1], [-0.06, 1.08], [1.1, 1.1], [2.2, 0.98], [2.33, 0.88]], round: 0.06,
+    sill: 0.42, floor: 0.4, tumble: 0.03, tuck: 0.03, crown: 0.015, flare: 0.02, crease: 0.01, rs: 0.04, noseTuck: 0.01, tailTuck: 0.01, square: 6, cornerF: 0.12, cornerR: 0.08, archGap: 0.06, bed: -0.06,
+    cabin: [[-0.06, 1.07], [-0.03, 1.65], [0.66, 1.65], [1.12, 1.1]], cabinW: 0.78, cabinTaper: 0.12, cpillar: 0.04, rearNarrow: true, rwIn: 0.14,
+    dlo: { front: [1.02, 0.7], rear: [0.17, 0.19], posts: [[0.84, 0.72, 0.02]] },
+    door: [-0.02, 1.07, 0.425, 1.09], seat: [0.36, 0.13, 0.34],
+    box: { kind: 'steel', x: 0.83, y0: 0.87, y1: 1.4, z0: 0.0 },
     head: [[0.73, 0.86, 2.35], [0.73, 0.715, 2.35]], tail: [[0.72, 0.665, -2.36]],
     lamp: { rx: 0.066, ry: 0.066, n: 2, round: true }, tlamp: { rx: 0.07, ry: 0.115, n: 9 },
     grille: null, mouths: [{ shape: [[-0.62, 0.925], [0.62, 0.925], [0.62, 0.65], [-0.62, 0.65]], round: 0.015, bars: 3, posts: 9, bar: '#c4c8cd', thick: 0.01, frame: CHROME, edge: 0.012 }], plateF: null, plateR: 0.6,

@@ -81,7 +81,7 @@ export class Crates {
     const tint = new THREE.Color();
     for (let i = 0; i < n; i++) this.pots.setColorAt(i, tint.set(['#1f9e9a', '#2b63b8', '#c9793a', '#2aa7a0'][i % 4]));
     this.group.add(this.box, this.pots);
-    this.group.position.set(0, 1.01, -0.76);
+    this.group.position.set(0, (v.info?.bed ?? 1) + 0.012, -0.76);
     v.bodyGroup.add(this.group);
     this.set(new Array(n).fill(0));
   }
