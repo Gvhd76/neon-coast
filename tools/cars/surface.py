@@ -268,7 +268,8 @@ def interior(chart, poly, big, small, bend, lines=True):
             F = np.concatenate(G)
             out = [p for p in out if np.hypot(*(F - p).T).min() > small * 0.55 and not quiet(chart, p)]
             out += [tuple(p) for p in F]
-    return [p for p in out if P.contains(Point(p))]
+    near = prepared.prep(poly.buffer(-.001))  # (points right beside the middle of the car)
+    return [p for p in out if P.contains(Point(p))] + ([p for p in getattr(chart, 'middle', []) if near.contains(Point(p))] if lines and small < .1 else [])
 
 
 def quiet(chart, p):

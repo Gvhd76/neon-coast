@@ -154,7 +154,7 @@ def text(s):
     return out, x - 1.7
 
 
-def letters(car, part, ch, s, x, y, h, look, color=CHROME, surf=3):
+def letters(car, part, ch, s, x, y, h, look, color=CHROME, surf=3, wide=1.15, bold=0.075):
     """Raised letters; x: middle (car's own axes), read from outside. look: ch.front or ch.back."""
     if car.lod:
         return
@@ -164,13 +164,13 @@ def letters(car, part, ch, s, x, y, h, look, color=CHROME, surf=3):
     for l in L:
         P = []
         for a, b in l:
-            X, Y = x + sg * (a - w / 2) * k * 1.15, y + b * k
+            X, Y = x + sg * (a - w / 2) * k * wide, y + b * k
             st = look(abs(X), Y)
             p, n = ch.at(st)[0], ch.normal(st)[0]
             if X < 0:
                 p, n = p * [-1, 1, 1], n * [-1, 1, 1]
             P.append((p + n * 0.0015, n))
-        tube(car.one[part], [p for p, _ in P], h * 0.075, color, surf, sides=5, up=P[0][1], flat=0.8)
+        tube(car.one[part], [p for p, _ in P], h * bold, color, surf, sides=5, up=P[0][1], flat=0.8)
 
 
 def wheel(lod, r=0.303, w=0.19, rim=0.206, spokes=11, bolts=4, face=0.062, silver='#b9bdc2', bore=0.032, hub=0.066, taper=(0.021, 0.0085), disc=0.128):

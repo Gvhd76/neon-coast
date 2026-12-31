@@ -46,6 +46,7 @@ modelled one by one after photographs of the real ones (`assets/cars/*.glb`, bui
 > راهنمای چپ و راست جدا روشن می‌شوند. ماشین‌های دیگر به نوبت می‌آیند؛ وضعیتشان در [VEHICLE_PROGRESS.md](VEHICLE_PROGRESS.md) است.
 >
 > **تازه‌های نسخهٔ ۲٫۱۰:** پنج ماشین دیگر از روی عکس ماشین واقعی مدل‌سازی شدند: تاکسی سمند، سمند پلیس با چراغ گردان، پیکان، تاکسی پیکان و پژو ۴۰۵ جی‌ال‌ایکس.
+> در ۲٫۱۰٫۱ عقب پژو ۴۰۵ (گوشه‌ها، شیار دور صندوق، شیشه، چراغ‌ها و نوشته‌ها) از روی عکس دوباره ساخته شد.
 
 The site is rebuilt and updated automatically on every push to `main`
 (see `.github/workflows/pages.yml`).

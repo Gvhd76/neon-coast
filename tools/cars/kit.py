@@ -27,6 +27,7 @@ class Body:
         self.rough = Quality(.3, .1, .3, .004)
         self.info = {}
         self.dark = []  # what the black sheet behind the gaps leaves open
+        self.folds = []  # the rows of points along folds: (places along the car, the fold itself, its width)
         self.taken = []  # everything already cut out of the side
         self.W = self.side.whole()
 
@@ -90,7 +91,36 @@ class Body:
             u = np.arange(2 * np.ceil(L[0, 0] / .06), 2 * L[-1, 0] / .06) * .03  # (a coarse quality takes every other one)
             v = np.interp(u, *L.T)
             self.side.creases[-5:] = [list(zip(u, v + o)) for o in (-1.7 * w, -.8 * w, 0, .8 * w, 1.7 * w, *beside)]
+            # (Where the fold crosses the middle of the car, a last column of points right beside it.)
+            mid = [e - d * .0015 for e, d in ((self.side.s[0], -1), (self.side.s[-1], 1)) if np.abs(L[:, 0] - e).min() < .005]
+            self.side.middle = getattr(self.side, 'middle', []) + [(e, np.interp(e, *L.T) + o) for e in mid for o in (-1.7 * w, -.8 * w, 0, .8 * w, 1.7 * w, *beside)]
+            u = np.unique(np.r_[L[0, 0], u[(u > L[0, 0]) & (u < L[-1, 0])], L[-1, 0], mid])
+            v = np.interp(u, *L.T)
+            self.folds.append((u, v, w))
             self.side.quiet = getattr(self.side, 'quiet', []) + [(u, v + min(-1.7 * w, *beside), v + max(1.7 * w, *beside))]
+
+    def pinstripe(self, fold, rows, regions, color, lift=.0012):
+        """A dark line in a fold, on the very points the skin has there. rows: heights over the fold in widths of the fold;
+        regions: [(part, region of the skin it crosses)]."""
+        u, v, w = self.folds[fold]
+        for part, region in regions:
+            cut = LineString(np.c_[u, v + w * np.mean(rows)]).intersection(region)
+            for g in getattr(cut, 'geoms', [cut]):
+                if g.is_empty or g.length < .004:
+                    continue
+                a, b = g.bounds[0], g.bounds[2]
+                e = self.side.s
+                a, b = (e[0] if a < e[0] + .004 else a), (e[-1] if b > e[-1] - .004 else b)
+                x = np.r_[a, u[(u > a + .002) & (u < b - .002)], b]
+                k = len(rows)
+                st = np.array([(p, np.interp(p, u, v) + o * w) for p in x for o in rows])
+                N = self.side.normal(st)
+                i = (np.arange(len(x) - 1)[:, None] * k + np.arange(k - 1)).ravel()
+                P = self.side.at(st) + N * lift
+                T = np.concatenate([np.stack([i, i + k, i + k + 1], 1), np.stack([i, i + k + 1, i + 1], 1)])
+                if np.einsum('ij,ij->', np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), N[T[:, 0]]) < 0:
+                    T = T[:, ::-1]
+                self.m[part].add(P, N, T, color, 0)
 
     # ---- skins
     def skin(self, region, color=PAINT, surf=1, part='body', **k):
@@ -218,7 +248,7 @@ class Body:
         if dim is not None:
             panel(self.m['body'], self.side, r, q, dim, 9, lift=lift - .002, lip=False)
 
-    def ribs(self, region, n, lift, r, color, surf=3, across=True, edge=.003):
+    def ribs(self, region, n, lift, r, color, surf=3, across=True, edge=.003, k=4):
         """Fine ribs behind a lens, along the car's skin (across) or up and down."""
         if self.lod == 2:
             return
@@ -229,7 +259,7 @@ class Body:
                 L = LineString([(x0 - 1, y0 + (y1 - y0) * t), (x1 + 1, y0 + (y1 - y0) * t)] if across else [(x0 + (x1 - x0) * t, y0 - 1), (x0 + (x1 - x0) * t, y1 + 1)]).intersection(g)
                 for l in getattr(L, 'geoms', [L]):
                     if l.length > .012:
-                        rail(self.m['body'], self.side, [l.interpolate(a, normalized=True).coords[0] for a in np.linspace(0, 1, 4)], lift, r if self.lod == 0 else r * 2.4, color, surf)
+                        rail(self.m['body'], self.side, [l.interpolate(a, normalized=True).coords[0] for a in np.linspace(0, 1, k if self.lod == 0 else 4)], lift, r if self.lod == 0 else r * 2.4, color, surf)
 
     # ---- glass
     def screen(self, region, frame=.018, style='black', bright=None):

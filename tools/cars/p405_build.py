@@ -10,7 +10,7 @@ from refs_cam import Photos
 
 CAMS = json.load(open(os.path.join(HERE, 'refs/p405_cams.json')))['cams']
 WHEELS = dict(front=(1.334, 0.290), rear=(-1.335, 0.290), r=0.298, x=0.722, w=0.185)
-INFO = dict(arch=.60, cowl=.97, L=4.41, W=1.70, H=1.387, front=2.165, rear=-2.243, hinge=[.822, .816], door=[-.193, .816, .336, .905])
+INFO = dict(arch=.60, cowl=.97, L=4.41, W=1.70, H=1.387, front=2.165, rear=-2.205, hinge=[.822, .816], door=[-.193, .816, .336, .905])
 SEAL = hexa('#121315')
 BAND = hexa('#1b1d20')
 
@@ -39,13 +39,15 @@ def build(lod):
     B.arches(front=(.372, .0, .0, .008, 1.03), rear=(.347, .004, .0, .008, 1.015))
     end, low, top = side.s[-1], side.t[0], B.top_t()
     # ---- the fold along the side: the upper half stands back behind a fine groove
-    line = [(1.85, .728), (1.45, .754), (1.10, .778), (.79, .799), (.48, .817), (.15, .827), (-.15, .834), (-.60, .841), (-1.0, .846), (-1.35, .852), (-1.7, .856), (-2.02, .858)]
+    line = [(1.85, .728), (1.45, .754), (1.10, .778), (.79, .799), (.48, .817), (.15, .827), (-.15, .834), (-.60, .841), (-1.0, .846), (-1.35, .852), (-1.7, .856), (-1.975, .8575)]
+    # (It runs on round the tail; under it the skin stands out like a narrow ledge.)
+    round_ = [['b', (0, .858), (.33, .858), (.55, .858), (.672, .858)], ['s', *line[::-1]]]
+    low_fold = [['b', (0, .729), (.20, .729), (.333, .729)]]
     if lod == 0:
-        B.crease([['s', *line]], -.0045, .0065, (.03, .03), beside=(-.045, -.026, .024, .042, .060, .080))
-        B.crease([['b', (0, .860), (.33, .860), (.60, .860)]], -.0028, .0065, (0, .02), beside=(-.045, -.026, .026, .042, .057, .071))
-        B.crease([['b', (0, .728), (.20, .728), (.345, .728)]], .0030, .009, (0, .03), beside=(-.034, .030, .058))
+        B.crease(round_, .0052, .0042, (0, .03), step=.085, beside=(-.050, -.030, -.016, .020, .038, .055, .070, .085, .102, .120))
+        B.crease(low_fold, .0026, .0036, (0, 0), step=.05, beside=(-.030, -.016, .030))
     else:  # (broader folds, which the coarser mesh can carry)
-        B.crease([['s', *line]], -.0020, .024, (.03, .03))
+        B.crease(round_, .0030, .020, (0, .03))
     if lod == 1:
         for y in (.88, .90, .92):
             side.creases.append([p for x in np.arange(.03, .60, .1) for p in [side.back(x, y)] * 2])
@@ -71,7 +73,10 @@ def build(lod):
     doors = unary_union([front_door, rear_door])
     cabin = box(side.u(p405.C0), top, side.u(p405.C1), side.t[-1])
     screen = B.uv([(8.03, 14.2), (8.04, 12.5), (8.06, 11.45), (8.16, 11.12), (8.5, 11.0), (9.2, 11.0), (9.75, 11.05), (9.90, 11.25), (9.94, 12.2), (9.95, 14.2)])
-    back = B.uv([(13.05, 14.2), (13.05, 12.4), (13.07, 11.5), (13.18, 11.1), (13.6, 11.02), (14.3, 11.0), (14.8, 11.05), (14.93, 11.35), (14.95, 12.4), (14.96, 14.2)])
+    glass_edge = ph.on(side, 'r', [(800, 315, 0), (900, 325), (960, 332), (1003, 339, 0), (985, 372), (960, 413), (920, 478), (895, 515), (880, 531), (868, 539, 0)], step=12)  # (its foot lies on the edge of the boot lid)
+    end_t, foot = side.t[-1] + .05, side.u(15) - .0035
+    edge_ = smooth([(*glass_edge[-1], 0), (foot - .012, glass_edge[-1][1] + .006), (foot, glass_edge[-1][1] + .030, 0)], .008)
+    back = Polygon([(glass_edge[0][0], end_t), *glass_edge, *edge_, (foot, end_t)]).buffer(0).intersection(W)
     # ---- nose: lamps, slots and the panel round them come out of one skin from arch to arch
     fend = Polygon([(-1, low - 1), (zc(.84, .3)[0], low - 1), *zy(gap_a), zc(.775, .935), (side.u(p405.C0), top + .01), (-1, top + .01)]).buffer(0)
     front = body.intersection(fend).difference(unary_union([doors, cabin]))
@@ -86,7 +91,6 @@ def build(lod):
     hidden = unary_union([cut(['f', (0, .545), (.35, .545), (.60, .545)], ['s', (1.85, .552), (1.50, .560)]), cut(['b', (0, .562), (.33, .562), (.60, .564)], ['s', (-2.02, .574), (-1.50, .586)])])
     B.dark.append(hidden)
     B.skin(front.difference(unary_union([lamps.buffer(.0006), *slots, *gaps, hidden])))
-    # ---- tail and shell
     tail_o, dark_, lid_bits = tail(B, on)
     shell = body.difference(unary_union([front, *gaps, doors, screen, back, tail_o, *lid_bits, hidden]))
     B.skin(shell)
@@ -99,11 +103,11 @@ def build(lod):
     panel(m['body'], hood, hw.difference(bonnet), q, BLACK, 0, lift=-.004, lip=False)
     B.car.skin('body', boot, boot.whole())
     u, t7 = side.u, top
-    B.weld(side, box(u(15) - .012, t7 - .012, u(15) + .003, side.t[-1]).union(box(u(15) - .012, t7 - .008, u(15) + .010, t7 + .012)).difference(back))
+    if lod < 2:  # (the shut line's hidden edge would stand up where the lid, the wing and the window's foot meet)
+        for P_ in m['body'].pos:
+            up = (abs(P_[:, 0] - .683) < .012) & (abs(P_[:, 2] + 1.522) < .003) & (P_[:, 1] > .9885)
+            P_[up, 1] = .974
     B.weld(side, box(u(7) + .01, t7 - .012, u(8) + .001, t7 + .01).union(box(u(8) - .001, t7 - .012, u(8.6), screen.bounds[1] - .004)).difference(unary_union([screen, front_door])))
-    if lod == 0:  # (where the lid, the wing and the foot of the rear window meet)
-        p, u_, v_, n = frame(side, (u(15), side.v(10)))
-        superblob(m['body'], p + np.array([-.001, -.0052, -.001]), [(1, 0, 0), (0, 1, 0), (0, 0, 1)], (.012, .0045, .013), PAINT, 1, e=.7, n=8, m=4)
     # ---- lamps
     whole = B.W
     ind = max(polys(lamps.difference(seam.buffer(1e-5))), key=lambda p: p.centroid.x)
@@ -129,7 +133,7 @@ def build(lod):
     panel(m['body'], side, cowl, q, BLACK, 0, lift=.0012, lip=False)
     INFO['roof'] = [round(float(side.at((back.bounds[0], side.v(13.5)))[0][2]), 3), round(float(side.at((screen.bounds[2], side.v(13.5)))[0][2]), 3)]
     B.screen(screen, .018)
-    B.screen(back, .018)
+    B.screen(back, .019, style='rubber')
     hf, hr = flap(B, 'door', -.057, .757), flap(B, 'body', -1.062, .776)
     B.door('front', front_door, dlo, [front_door.difference(pillar).difference(sail)], sail, hole=hf)
     B.door('rear', rear_door, dlo, polys(rear_door.difference(pillar).difference(bar).buffer(-.0001)), hole=hr)
@@ -139,11 +143,20 @@ def build(lod):
         revolve(m['door'], p, n, [(.0125, 0), (.0118, .003), (.008, .0035), (0, .002)], CHROME, 3, 14)
     B.shelf(-.86, -1.42, .905, .945)
     B.openings(front_door, rear_door)
-    B.linings([front_door, rear_door], [screen, back], cabin, (1.08, .40), skip=box(side.u(14.4), top - .02, side.u(15) + .02, side.v(9.6)))
+    B.linings([front_door, rear_door], [screen, back], cabin, (1.08, .40), skip=box(side.u(14.1), top - .02, side.u(15) + .02, side.v(11.3)))
     # ---- mouldings along the doors, sills
     yy = lambda z_: np.interp(z_, [-1.05, -.2, 1.1], [.556, .549, .541])
     for part, z0, z1 in (('body', -.985, -.204), ('door', -.172, .802), ('body', .832, .962)):
         B.strip(['s', *[(z_, float(yy(z_))) for z_ in np.linspace(z0, z1, 8)]], .052, .009, part=part, color=BAND)
+    # The dark line in the fold along the side and round the tail, and the thin one between the lamps.
+    skins = [('door', front_door.buffer(-.0025)), ('body', rear_door.buffer(-.0025)), ('body', body.difference(unary_union([doors.buffer(.0025), tail_o])))]
+    if lod == 0:
+        B.pinstripe(0, (0, .8, 1.7), skins, paint(.12))
+        B.pinstripe(1, (0, .8), skins, paint(.12))
+    elif lod == 1:
+        g = LineString([(a, b_ + .0026) for a, b_ in B.line(round_, .03)]).buffer(.0035, cap_style='flat')
+        for part, where in skins:
+            panel(m[part], side, g.intersection(where), q, paint(.12), 0, lift=.0030, lip=False)
     bumpers(B)
     B.signal(zc(.905, .690), (.027, .0145, .006))
     if lod < 2:  # the round black filler cap on the left rear wing
@@ -153,12 +166,11 @@ def build(lod):
     B.under([(-2.06, .50), (-1.95, .64), (-1.70, .70), (-1.68, .48), (-1.00, .48), (-.98, .72), (.95, .73), (.97, .48), (1.70, .48), (1.72, .70), (1.86, .62), (1.98, .36)], wall=.955, wall_y=.935, low=.205, deep=dict(rear=.06), ends=dict(front=(.215, .215), rear=(.225, .215)))
     if lod == 0:
         B.wipers(((.60, .08, .46), (-.02, -.54, -.10)), (.935, .945), y0=.985, rise=.02)
-        plaque(B, .335, .545, .8785, .9115)
-        letters(B.car, 'body', side, 'PEUGEOT', .44, .8865, .017, side.back)
-        plaque(B, -.330, -.435, .8765, .9135)
-        letters(B.car, 'body', side, '405', -.3825, .8855, .019, side.back)
-        plaque(B, -.445, -.545, .8785, .9115)
-        letters(B.car, 'body', side, 'GLX', -.495, .8865, .017, side.back)
+    if lod < 2:
+        for word, x0, x1, h, wide in (('PEUGEOT', .612, .388, .0165, 2.05), ('405', -.346, -.482, .0195, 2.25), ('GLX', -.490, -.612, .0175, 2.25)):  # (broad letters on a narrow black ground)
+            plaque(B, x0, x1, .8905 - h / 2 - .0055, .8905 + h / 2 + .0055)
+            if lod == 0:
+                letters(B.car, 'body', side, word, (x0 + x1) / 2, .8905 - h / 2, h, side.back, color=hexa('#d9dcdf'), surf=1, wide=wide, bold=.10)
     one = B.car.one['body']
     if lod < 2:
         tube(one, [(-.45, .250, -1.86), (-.45, .245, -2.16)], .021, hexa('#6d7177'), 3, 10 if lod == 0 else 6)
@@ -186,8 +198,6 @@ def flap(B, part, z, y):
 
 def plaque(B, x0, x1, y0, y1):
     """The black ground of a word on the boot lid; x as seen on the car (left is +)."""
-    if B.lod:
-        return
     side = B.side
     g = Polygon([side.back(abs(x), y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]).buffer(0)
     M = Mesh()
@@ -209,37 +219,39 @@ def shield(B):
 def tail(B, on):
     """Tail lamps: red over a smoked field that holds the indicator and the reversing lamp; the seams of the lid."""
     side, m, lod = B.side, B.m, B.lod
-    lamp = Polygon(on('r', [(655, 928, 0), (720, 940), (850, 957), (960, 968), (988, 976), (998, 1000), (1006, 1080), (1007, 1128), (990, 1140), (900, 1131), (760, 1100), (613, 1070, 0), (655, 928, 0)], 5)).buffer(0)
-    dark = Polygon(on('r', [(700, 1130, 0), (716, 1060), (738, 1036, 0), (800, 1042), (900, 1056), (1040, 1070, 0), (1040, 1170, 0), (700, 1130, 0)], 6)).buffer(0).intersection(lamp)
+    lamp = Polygon(on('r', [(655, 928, 0), (720, 940), (850, 957), (960, 968), (988, 976), (998, 1000), (1006, 1080), (1007, 1128), (990, 1140), (900, 1131), (760, 1100), (613, 1070, 0), (655, 928, 0)], 5)).buffer(-.012).buffer(.012, quad_segs=3)
+    dark = Polygon(on('r', [(690, 1130, 0), (704, 1078), (716, 1050), (740, 1038), (800, 1044), (900, 1056), (1040, 1070, 0), (1040, 1170, 0), (700, 1130, 0)], 6)).buffer(0).intersection(lamp)
     red = lamp.difference(dark)
-    B.lampbox(lamp, .038, (('red', red), ('clear', dark)), far=(hexa('#3a1a1c'), red), wall=hexa('#4a0d10'), floor=hexa('#33363a'), edge=.006)
+    B.lampbox(lamp, .038, (('red', red), ('clear', dark)), far=(hexa('#3a1a1c'), red), wall=hexa('#4a0d10'), floor=hexa('#33363a'), wsurf=0, edge=.012)
     if lod < 2:
-        inner = shrink(side, lamp, .006)
+        inner = shrink(side, lamp, .012)
         r_, d_ = inner.intersection(red), inner.intersection(dark)
         panel(m['body'], side, r_, B.rough, hexa('#6a1216'), 9, lift=-.030, lip=False)
-        panel(m['body'], side, d_, B.rough, hexa('#24262a'), 9, lift=-.012, lip=False)
+        panel(m['body'], side, d_, B.rough, hexa('#15171a'), 9, lift=-.012, lip=False)
         B.lit('brake', r_, hexa('#ff1a14'), -.018)
         a0, b0, a1, b1 = d_.bounds
         mid = a0 + (a1 - a0) * .42
         B.lit('blink', d_.intersection(box(-9, -9, mid - .004, 9)), hexa('#ff8a1a'), -.009)
         B.lit('reverse', d_.intersection(box(mid + .004, -9, 99, 9)), hexa('#f4f7ff'), -.009)
-        B.ribs(r_, 13, -.008, .0011, hexa('#8c1a1e'), 2)
-        B.ribs(d_, 5, -.006, .0009, hexa('#4a4d52'), 2)
+        B.ribs(r_, 14, -.010, .0013, hexa('#30060a'), 0, k=8)
+        edge_ = LineString(dark.exterior.coords).buffer(.0022).intersection(shrink(side, lamp, .011)).intersection(red.buffer(.0022))
+        panel(m['body'], side, edge_, Quality(.2, .05, .2, .002) if lod == 0 else B.q, BLACK, 0, lift=-.0008, lip=False)
     if lod == 2:
         return lamp, dark, []
     # The lid: its lower edge between the lamps, its side edges from the lamps up to the wings.
     lamp_in = side.back(.318, .647)
     line = LineString([(side.s[-1] + .05, side.back(.0012, .647)[1]), side.back(.15, .647), lamp_in, ])
-    up = LineString(on('r', [(868, 990), (866, 930), (864, 880), (868, 830), (884, 806, 0)], 8) + [(side.u(17), B.top_t() + .01)])
+    up = LineString([side.back(x, y) for x, y in smooth([(.6415, .785), (.641, .82), (.640, .855), (.637, .890), (.631, .914), (.624, .927)], .01)] + [(side.u(p405.CORNER), B.top_t() + .01)])
     # The lock on the panel under the lid.
     s = 1
-    superblob(B.car.one['body'], side.at(side.back(.0012, .610))[0] * [0, 1, 1] + [0, 0, -.004], [(1, 0, 0), (0, 1, 0), (0, 0, -1)], (.030, .016, .006), hexa('#8f9499'), 3, e=.18, n=10 if lod == 0 else 2, m=5 if lod == 0 else 1)
+    superblob(B.car.one['body'], side.at(side.back(.0012, .610))[0] * [0, 1, 1] + [0, 0, -.004], [(1, 0, 0), (0, 1, 0), (0, 0, -1)], (.031, .017, .0045), BLACK, 0, e=.15, n=10 if lod == 0 else 2, m=5 if lod == 0 else 1)
+    superblob(B.car.one['body'], side.at(side.back(.0012, .610))[0] * [0, 1, 1] + [0, 0, -.0065], [(1, 0, 0), (0, 1, 0), (0, 0, -1)], (.027, .013, .004), hexa('#aeb2b6'), 1, e=.15, n=8 if lod == 0 else 2, m=4 if lod == 0 else 1)
     B.recess(line.buffer(.0032, cap_style='flat').intersection(B.W), .012)
     return lamp, dark, [line.buffer(.0032, cap_style='flat'), up.buffer(.0008, cap_style='flat')]
 
 
 F_PATH = [(0, 0, 2.148), (.20, 0, 2.143), (.40, 0, 2.120), (.55, 0, 2.090), (.655, 0, 2.050), (.725, 0, 1.995), (.772, 0, 1.915), (.800, 0, 1.80), (.815, 0, 1.68), (.822, 0, 1.55)]
-R_PATH = [(0, 0, -2.232), (.30, 0, -2.228), (.50, 0, -2.212), (.63, 0, -2.185), (.715, 0, -2.135), (.770, 0, -2.055), (.798, 0, -1.93), (.815, 0, -1.78), (.826, 0, -1.62), (.832, 0, -1.45)]
+R_PATH = [(0, 0, -2.194), (.30, 0, -2.188), (.50, 0, -2.178), (.63, 0, -2.166), (.700, 0, -2.152), (.742, 0, -2.128), (.768, 0, -2.085), (.783, 0, -2.02), (.798, 0, -1.93), (.816, 0, -1.78), (.827, 0, -1.62), (.832, 0, -1.45)]
 
 
 def bumpers(B):
@@ -261,7 +273,7 @@ def bumpers(B):
             for y_ in np.linspace(p + .012, b - .012, 6):
                 B.wrap(cut, [(-.028, y_ - .004, 0), (-.012, y_, 0), (-.028, y_ + .004, 0)], BAND, 0, deep=0)
     INFO['plates'] = []
-    for y, z, s in ((.442, 2.150, 1), (.430, -2.234, -1)):
+    for y, z, s in ((.442, 2.150, 1), (.430, -2.196, -1)):
         if lod == 2:
             slab(one, (0, y, z + s * .004), (.51, .11, .012), hexa('#dcdcdc'), 0)
         else:
