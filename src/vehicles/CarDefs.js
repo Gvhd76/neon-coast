@@ -334,6 +334,16 @@ DEFS.c207 = {
   strip: null, rocker: { rows: 0.08, color: 'paint' }, wheels: 'spokes', mirror: null, extras: ['hot', 'lip'],
 };
 
+// پژو پارس: the 405 with a nose, a boot and painted bumpers of its own (this body stands in only until the model is there).
+DEFS.pars = {
+  ...DEFS.arya,
+  L: 4.5, wheelR: 0.29, axles: [1.334, -1.335], track: 0.722,
+  top: [[-2.24, 0.86], [-2.13, 0.96], [-1.5, 0.99], [-0.9, 0.935], [0.95, 0.93], [1.5, 0.87], [2.1, 0.73], [2.26, 0.6]],
+  bar: { ...DEFS.arya.bar, color: 'paint', plate: 0.466 }, barR: { ...DEFS.arya.barR, color: 'paint', plate: 0.74 },
+  words: [{ t: 'PEUGEOT', x: 0.49, y: 0.875, h: 0.026, wide: 1.35 }, { t: 'PARS', x: -0.5, y: 0.875, h: 0.026, wide: 1.35 }],
+  handle: null, mirror: null,
+};
+
 // پراید ۱۳۱: the little saloon everyone has driven: short bonnet, short boot, narrow and upright, with
 // larger lamps than the old hatchback, bumpers in its own colour and a chromed slot of a grille.
 DEFS.c131 = {

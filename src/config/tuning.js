@@ -36,6 +36,7 @@ export const CARS = {
   vanet: { mass: 1480, accel: 5.6, punch: 8, maxSpeed: 39, maxReverse: 8, brake: 8.8, turnRate: 1.8, steerFalloff: 0.046, grip: 6.8, maxLat: 9.4, driftGrip: 1.25, roll: 0.0105, pitch: 0.008, value: 350 },
   parcel: { mass: 2450, accel: 5.2, punch: 8, maxSpeed: 38, maxReverse: 8, brake: 8.2, turnRate: 1.7, steerFalloff: 0.047, grip: 7, maxLat: 8.8, driftGrip: 1.3, roll: 0.0115, pitch: 0.009, value: 400 },
   arya: { mass: 1110, accel: 6.3, punch: 10, maxSpeed: 52, maxReverse: 9, brake: 11, turnRate: 2.1, steerFalloff: 0.04, grip: 8.6, maxLat: 12, driftGrip: 1.5, roll: 0.0075, pitch: 0.006, value: 500 },
+  pars: { mass: 1150, accel: 6.5, punch: 10.2, maxSpeed: 53, maxReverse: 9, brake: 11.4, turnRate: 2.1, steerFalloff: 0.039, grip: 8.7, maxLat: 12.3, driftGrip: 1.5, roll: 0.0072, pitch: 0.006, value: 570 },
   pico: { mass: 960, accel: 6.4, punch: 9, maxSpeed: 44, maxReverse: 9, brake: 11.6, turnRate: 2.8, steerFalloff: 0.045, grip: 9, maxLat: 13, driftGrip: 1.7, roll: 0.006, pitch: 0.0055, value: 500 },
   cab: { mass: 1450, accel: 6.6, punch: 10, maxSpeed: 49, maxReverse: 9, brake: 11.2, turnRate: 2.05, steerFalloff: 0.038, grip: 8.4, maxLat: 12, driftGrip: 1.4, roll: 0.0065, pitch: 0.006, value: 600 },
   rakhsh: { mass: 1210, accel: 6.7, punch: 10.5, maxSpeed: 54, maxReverse: 9, brake: 11.6, turnRate: 2.1, steerFalloff: 0.039, grip: 8.8, maxLat: 12.5, driftGrip: 1.5, roll: 0.007, pitch: 0.006, value: 650 },

@@ -134,7 +134,7 @@ vec3 ncT = vec3(ncN.z, 0.0, -ncN.x);  // along the wall, the way u grows
 float ncDeep = 0.0;                   // 1 inside an opening, with its reveal
 float ncShade = 1.0;
 vec3 ncRay = vec3(dot(ncEye, ncT), ncEye.y, max(dot(ncEye, ncN), 0.05));
-${deep ? `float ncClose = smoothstep(75.0, 45.0, ncFar);
+${deep ? `float ncClose = smoothstep(${best ? '75.0, 45.0' : '48.0, 28.0'}, ncFar);
 if (ncWall.a > 0.02 && abs(ncN.y) < 0.5 && ncClose > 0.0) {
   // The pane lies ${LOOK.reveal} m behind the wall: look for what the ray meets there.
   vec2 per = vec2(1.0 / 3.8, 1.0 / 3.2) * ${LOOK.reveal.toFixed(3)} * ncClose;
@@ -163,8 +163,9 @@ ${deep ? `{
   // Weather: grain close up, stains further off, dirt that has run down, damp by the ground.
   vec2 on = abs(ncN.y) > 0.5 ? vWallPos.xz : vec2(dot(vWallPos, ncT), vWallPos.y);
   vec3 stain = texture2D(uGrain, on * vec2(0.031, 0.019) + vSeed * 7.0).rgb;
-  float run = texture2D(uGrain, on * vec2(0.21, 0.012) + 0.3).g;
-  float grain = texture2D(uGrain, on * 0.9).r;
+${best ? `  float run = texture2D(uGrain, on * vec2(0.21, 0.012) + 0.3).g;
+  float grain = texture2D(uGrain, on * 0.9).r;` : `  float run = stain.b;  // (one look at the noise has to do)
+  float grain = 0.43;`}
   float wall = 1.0 - ncPane;
   float dirt = smoothstep(0.42, 0.95, run * 0.6 + stain.g * 0.55) * 0.34 + smoothstep(0.9, 0.0, vWallPos.y - 0.12) * (0.16 + 0.3 * stain.g);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.55, 0.46), dirt * wall);

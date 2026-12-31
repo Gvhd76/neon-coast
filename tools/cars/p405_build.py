@@ -203,7 +203,7 @@ def build(lod):
     return B.car, side
 
 
-def flap(B, part, z, y):
+def flap(B, part, z, y, color=BLACK, surf=0):
     """A door handle: a black flap flush with the door over a pocket for the fingers. Returns what is cut out."""
     side, m = B.side, B.m
     if B.lod == 2:
@@ -214,7 +214,7 @@ def flap(B, part, z, y):
     f = lambda V, P: np.where(P[:, 1:2] > y - .022, paint(.35), paint(.75))
     lips(m[part], side, ring(tidy(hole, B.q)), 1, -.0005, .013, paint(.8), 1, 1)
     panel(m[part], side, hole, Quality(.05, .02, .2, .001) if B.lod == 0 else B.q, f, 1, lift=-.013, lip=False)
-    panel(m[part], side, lid, B.q, BLACK, 0, lift=.0025, depth=.007)
+    panel(m[part], side, lid, B.q, color, surf, lift=.0025, depth=.007)
     return hole
 
 

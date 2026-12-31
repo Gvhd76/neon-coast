@@ -18,6 +18,7 @@ const T = (seat, insert, dash, lower, card, carpet, more = {}) => ({ seat, inser
 export const TRIMS = {
   kohan: T('#7d4f2d', '#9a6a40', '#2d2420', '#5b432f', '#8a6746', '#43362c', { style: 'classic', face: '#7a4a26', ribs: 0.009, bolster: 0.01, lamp: '#ffe2ad' }),
   arya: T('#4c535d', '#77808c', '#2b2e34', '#454a52', '#5a616b', '#33363b', { ribs: 0.004 }),
+  pars: T('#6b665d', '#8f897d', '#2c2d30', '#5f5b53', '#736e64', '#3f3c37', { face: '#5b4028' }),
   rakhsh: T('#8d7f6b', '#b3a58e', '#38342f', '#8b7d69', '#9c8e78', '#57503f', { face: '#6b4a2c' }),
   vanet: T('#3f4247', '#5d6167', '#2c2e31', '#44474c', '#54585e', '#2e3033', { style: 'work', ribs: 0.008, bolster: 0.008 }),
   sable: T('#54585f', '#7f848c', '#26282c', '#3d4046', '#50545b', '#2c2e32'),

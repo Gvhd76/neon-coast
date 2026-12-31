@@ -252,3 +252,33 @@ def peugeot_206_cover(lod, r=.285, w=.172):
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(.120, .010), (.120, .022), (.06, .022), (.05, .036), (0, .036)], hexa('#55595e'), 9, segs // 2)
     return m
+
+
+def pars_cover(lod, r=.290, w=.185):
+    """The cover of the Peugeot Pars: seven wide openings under the rim, flat spokes between them and a ringed middle."""
+    from shapely.geometry import Polygon
+    m, X = Mesh(), (1, 0, 0)
+    segs = (38, 16, 10)[lod]
+    rim, c = .194, hexa('#c3c5c6')
+    tyre(m, lod, r, w, rim, segs)
+    if lod == 2:
+        revolve(m, (0, 0, 0), X, [(rim, w / 2), (.165, .075), (0, .070)], hexa('#8b8f93'), 9, segs)
+        return m
+    h = w / 2 * .8
+    revolve(m, (0, 0, 0), X, [(rim + .001, h - .006), (rim - .002, h + .001), (rim - .009, h + .001), (rim - .013, h - .002)], c, 9, segs)
+    face = lambda q: float(np.interp(q, [0, .068, .072, .10, .135, .165, .184], [.069, .069, .0725, .0755, .0775, .0765, .0735]))
+    holes = []
+    for k in range(7):
+        a = 2 * np.pi * (k + .25) / 7
+        g = [(q * np.cos(a + u / q), q * np.sin(a + u / q)) for q, u in ((.105, -.022), (.111, -.030), (.146, -.043), (.1755, -.053), (.1795, -.048), (.180, 0), (.1795, .048), (.1755, .053), (.146, .043), (.111, .030), (.105, .022))]
+        if lod:
+            g = [g[k] for k in (0, 1, 3, 5, 7, 9, 10)]
+        holes.append(Polygon(g).buffer(0))
+    cut_disc(m, face, holes, .184, .020, c, 1, deep=.026, n=32 if lod == 0 else 14)
+    revolve(m, (0, 0, 0), X, [(.070, .0735), (.0675, .0705), (.064, .0735), (.060, .0765), (.040, .0785), (.0385, .0772), (.036, .0790), (0, .0795)] if lod == 0 else [(.070, .073), (.060, .0765), (0, .079)], c, 1, segs)
+    if lod == 0:
+        revolve(m, (0, 0, 0), X, [(.0705, .0739), (.0685, .0716), (.0665, .0722)], hexa('#5a5d61'), 0, segs)
+    revolve(m, (0, 0, 0), X, [(rim - .010, .062), (rim - .016, .020), (rim - .014, -w * .35)], hexa('#2a2c2f'), 9, segs)
+    revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
+    revolve(m, (0, 0, 0), X, [(.125, .010), (.125, .022), (.06, .022), (.05, .036), (0, .036)], hexa('#2b2d30'), 9, segs // 2)
+    return m

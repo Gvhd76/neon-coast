@@ -53,7 +53,7 @@ class Lines:
                 if ends and not middle:
                     r.append((e - L[[0, -1]]).ravel() * .5 * g)
             return np.concatenate(r)
-        s = least_squares(res, P0.ravel(), loss='soft_l1', f_scale=2)
+        s = least_squares(res, P0.ravel(), loss='soft_l1', f_scale=2, max_nfev=40)
         P, Q = curve(s.x)
         if show:
             Qm = np.r_[Q[:0:-1] * [-1, 1, 1], Q] if middle else Q

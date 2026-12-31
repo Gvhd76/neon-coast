@@ -408,12 +408,14 @@ function rockGeo(fine) {
  * Colliders are created per instance and registered with the physics world.
  */
 function makeTypes(mats) {
+  // The shadow of a crown needs no single leaves: the plain shape for afar throws it, and is not drawn itself.
+  const caster = (geo) => ({ geo, mat: mats.leaves, shadow: true, unseen: true });
   const lampLight = [{ geo: lampBulbGeo(), mat: mats.lamps }, { geo: poolGeo(), mat: mats.lightPool, nightOnly: true }, { geo: beamGeometry([{ x: 0, y: 6.9, z: 2.16, r0: 0.16, r1: 2.7, len: 6.7, color: [1, 0.74, 0.44] }], true), mat: mats.beams, nightOnly: true, beam: true }];
   return {
     lamp: { parts: [{ geo: lampGeo(), mat: mats.props, shadow: true }, ...lampLight], far: [{ geo: lampGeo(false), mat: mats.props }, ...lampLight], lod: 0.3, farLod: 1.0, collider: { circle: 0.16, h: 7 }, breakSpeed: 13, glow: [0, 6.87, 2.16] },
-    tree: { parts: [{ geo: treeGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: treeGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
-    chenar: { parts: [{ geo: chenarGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: chenarGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
-    cypress: { parts: [{ geo: cypressGeo(true), mat: mats.leaves, shadow: true }], far: [{ geo: cypressGeo(false), mat: mats.leaves }], lod: 0.55, farLod: 1.8, collider: { circle: 0.45, h: 7 } },
+    tree: { parts: [{ geo: treeGeo(true), mat: mats.leaves }, caster(treeGeo(false))], far: [{ geo: treeGeo(false), mat: mats.leaves }], lod: 0.4, farLod: 1.6, collider: { circle: 0.3, h: 6 } },
+    chenar: { parts: [{ geo: chenarGeo(true), mat: mats.leaves }, caster(chenarGeo(false))], far: [{ geo: chenarGeo(false), mat: mats.leaves }], lod: 0.4, farLod: 1.8, collider: { circle: 0.34, h: 8 } },
+    cypress: { parts: [{ geo: cypressGeo(true), mat: mats.leaves }, caster(cypressGeo(false))], far: [{ geo: cypressGeo(false), mat: mats.leaves }], lod: 0.4, farLod: 1.8, collider: { circle: 0.45, h: 7 } },
     bush: { parts: [{ geo: bushGeo(), mat: mats.leaves }], lod: 0.6 },
     bench: { parts: [{ geo: benchGeo(), mat: mats.props }], lod: 0.55, collider: { box: [0.95, 0.35], h: 0.5 }, breakSpeed: 9 },
     bin: { parts: [{ geo: binGeo(), mat: mats.props }], lod: 0.5, collider: { circle: 0.3, h: 1.05 }, breakSpeed: 4 },
@@ -501,6 +503,10 @@ export class Props {
           m.userData.beam = !!p.beam;
           if (p.tint) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
           m.userData.tint = !!p.tint;
+          if (p.unseen) {
+            m.onBeforeShadow = () => (m.count = m.userData.n);
+            m.onBeforeRender = () => (m.count = 0);
+          }
           if ((type === 'lamp' || type.startsWith('light')) && !p.nightOnly) show(m, HOUSES);
           this.group.add(m);
           return m;
@@ -581,7 +587,7 @@ export class Props {
       for (const m of M.near) {
         send(m.instanceMatrix, cn);
         if (m.instanceColor) send(m.instanceColor, cn);
-        m.count = cn;
+        m.count = m.userData.n = cn;
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
         m.visible = cn > 0 && wanted(m);

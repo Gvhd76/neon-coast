@@ -326,6 +326,7 @@ export const SHOPS = {
 export const CARS = {
   kohan: 'پیکان',
   arya: 'پژو ۴۰۵ جی‌ال‌ایکس',
+  pars: 'پژو پارس',
   rakhsh: 'سمند سورن',
   vanet: 'نیسان آبی',
   sable: 'هیوندای کوپه',
