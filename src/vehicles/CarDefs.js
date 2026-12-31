@@ -202,12 +202,12 @@ export const DEFS = {
   // پراید هاچ‌بک: small and tall: a short bonnet, square lamps with amber corners, plain black bumpers,
   // three windows on a side and an upright tailgate.
   nasim: {
-    L: 3.565, W: 1.605, wheelR: 0.272, wheelW: 0.16, axles: [1.14, -1.155], track: 0.68,
+    L: 3.565, W: 1.605, wheelR: 0.272, wheelW: 0.165, axles: [1.1475, -1.1475], track: 0.69,
     top: [[-1.782, 0.84], [-1.75, 0.925], [-0.9, 0.915], [0.95, 0.9], [1.3, 0.875], [1.68, 0.8], [1.782, 0.64]], round: 0.07,
-    sill: 0.22, archGap: 0.035, tumble: 0.05, tuck: 0.05, crown: 0.03, flare: 0.02, crease: 0.006, rs: 0.04, noseTuck: 0.02, tailTuck: 0.02, square: 3.6, squareR: 4, cornerF: 0.25, cornerR: 0.2, lipF: 0.0, lipR: 0.0,
-    cabin: [[-1.74, 0.92], [-1.38, 1.42], [0.1, 1.445], [0.93, 0.9]], cabinW: 0.765, cabinTaper: 0.12, cpillar: -1.33, bow: 0.04, arch: 0.015, rwIn: 0.06,
-    dlo: { front: [0.79, 0.22], rear: [-1.5, -1.3], posts: [[-0.24, -0.24, 0.085], [-1.02, -0.97, 0.07]] },
-    door: [-0.29, 0.81, 0.32, 0.9], seat: [0.31, 0.0, -0.08], rearDoor: -1.0,
+    sill: 0.22, archGap: 0.055, tumble: 0.05, tuck: 0.05, crown: 0.03, flare: 0.02, crease: 0.006, rs: 0.04, noseTuck: 0.02, tailTuck: 0.02, square: 3.6, squareR: 4, cornerF: 0.25, cornerR: 0.2, lipF: 0.0, lipR: 0.0,
+    cabin: [[-1.57, 0.945], [-1.24, 1.38], [0.175, 1.4], [0.925, 0.94]], cabinW: 0.765, cabinTaper: 0.12, cpillar: -1.17, bow: 0.04, arch: 0.015, rwIn: 0.06,
+    dlo: { front: [0.695, 0.125], rear: [-1.38, -1.06], posts: [[-0.295, -0.345, 0.085], [-1.15, -0.95, 0.07]] },
+    door: [-0.28, 0.741, 0.305, 0.92], seat: [0.305, -0.08, -0.06], rearDoor: -1.09,
     head: [[0.555, 0.7, 1.74]], tail: [[0.7, 0.76, -1.76]],
     lamp: { wrap: true, rx: 0.145, ry: 0.065, n: 8, soft: 0.012, tone: '#aeb8c3', shape: [[0.39, 0.765], [0.86, 0.765], [0.86, 0.64], [0.39, 0.64]], bulbs: [[0.53, 0.702, 0.05]], blink: [[0.7, 0.759], [0.852, 0.759], [0.852, 0.646], [0.7, 0.646]] },
     tlamp: { wrap: true, rx: 0.075, ry: 0.125, n: 8, soft: 0.012, shape: [[0.62, 0.868], [0.86, 0.868], [0.87, 0.638], [0.62, 0.638]], zones: [[[[0.627, 0.86], [0.69, 0.86], [0.69, 0.735], [0.627, 0.735]], 'amber'], [[[0.627, 0.725], [0.69, 0.725], [0.69, 0.648], [0.627, 0.648]], 'clear']], at: [0.78, 0.755] }, tailPanel: [0.62, 0.64, 0.865],

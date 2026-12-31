@@ -346,8 +346,10 @@ class Body:
         if self.lod == 2:
             return
         for d in doors:
-            y1 = self.belt_y
-            lips(self.m['body'], self.side, ring(tidy(d.buffer(-0.004), self.rough)), -1, -0.004, 0.075, lambda V, P: np.where(P[:, 1:2] > y1, hexa('#26282a'), paint(.45)), 0, 1)
+            y1, M = self.belt_y, Mesh()
+            lips(M, self.side, ring(tidy(d.buffer(-0.004), self.rough)), -1, -0.004, 0.075, lambda V, P: np.where(P[:, 1:2] > y1, hexa('#26282a'), paint(.45)), 0, 1)
+            P, N, C, S, T = M.arrays()  # (at the foot of the windscreen's pillar they would come out through the glass)
+            self.m['body'].add(P, N, self.hidden(P, T), C, S)
 
     def linings(self, doors, glass, cab, foot, roof_color='#6f6b64', bonnet=True, skip=NONE, fine=.25):
         """Something dark behind every gap, and the lining of the cabin. foot: (y, z) under and before which there is little room.
@@ -358,7 +360,10 @@ class Body:
         doors = unary_union(doors)
         dark = self.body.difference(unary_union([doors.buffer(-0.03), *glass, *self.dark, skip]))
         coarse = Quality(.4, .12, .4, .006)
-        panel(m['body'], side, dark, coarse, hexa('#08090a'), 0, lift=-0.0145 if lod == 0 else -0.03, lip=False)
+        behind = Mesh()
+        panel(behind, side, dark, coarse, hexa('#08090a'), 0, lift=-0.0145 if lod == 0 else -0.03, lip=False)
+        P, N, C, S, T = behind.arrays()
+        m['body'].add(P, N, self.hidden(P, T), C, S)
         roof = self.W.intersection(cab).difference(unary_union([doors, *[g.buffer(.004) for g in glass], skip]))
         for lift, close in ((-0.03, False), (-0.011, True)):
             inside = Mesh()
@@ -367,9 +372,24 @@ class Body:
             y, z = P[T][..., 1], P[T][..., 2]
             yf, zf = foot
             T = T[((y < yf + .11) & (z > zf)).all(1) if close else ~((y < yf) & (z > zf)).any(1)]
-            m['body'].add(P, N, T, C, S)
-        for ch in (self.hood, self.boot) if bonnet else ():
+            m['body'].add(P, N, self.hidden(P, T), C, S)
+        for ch in filter(None, (self.hood, self.boot) if bonnet else ()):
             panel(m['body'], ch, ch.whole(), coarse, hexa('#08090a'), 0, lift=-0.0145 if lod == 0 else -0.03, lip=False)
+
+    def hidden(self, P, T, room=.0015):
+        """The triangles that really lie behind the skin: over a sharp bend a coarse sheet would come through it."""
+        from mathutils import Vector
+        side = self.side
+        A = P[T]
+        out = np.zeros(len(T), bool)
+        for w in ((1, 1, 1), (4, 1, 1), (1, 4, 1), (1, 1, 4), (1, 1, 0), (0, 1, 1), (1, 0, 1)):
+            for i, p in enumerate((A * (np.array(w, float) / sum(w))[None, :, None]).sum(1)):
+                if not out[i]:
+                    q = side.tree.find_nearest(Vector(p))
+                    if q[3] < .06:
+                        n = side.normal(side._uv(q[0], q[2]))[0]
+                        out[i] = (p - np.array(q[0])) @ n > -room
+        return T[~out]
 
     # ---- small things
     def shelf(self, z0, z1, y0, y1, color='#26211d', gap=.07):

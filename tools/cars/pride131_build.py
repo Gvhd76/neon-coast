@@ -40,15 +40,22 @@ FOLD = [(1.46, .729), (1.20, .737), (.92, .745), (.735, .753), (.45, .761), (.12
 class Front:
     """Everything from the nose to the middle of the front door: the same on the saloon and the hatchback."""
 
-    def __init__(self, B, gap_b, low):
-        self.B = B
+    def __init__(self, B, gap_b, low, d=0):
+        """d: how far everything stands from its place on the saloon (the hatchback's front wheels)."""
+        self.B, self.d = B, d
+        at = lambda pts: [(z + d, *q) for z, *q in pts]
         side = B.side
         zc = side.side
         self.zy = zy = lambda pts, step=0.02: [zc(*p) for p in smooth(pts, step)]
-        self.gap_a = [(.735, .305), (.758, .40), (.768, .50), (.768, .59), (.766, .73), (.758, .80), (.744, .85), (.724, .89), (.705, .915)]
-        self.gutter = [(.705, .915), (.692, .945), (.60, 1.030), (.52, 1.095), (.42, 1.175), (.30, 1.265), (.205, 1.330), (.150, 1.355), (.08, 1.367), (-.05, 1.371)]
-        self.door = Polygon(zy(self.gap_a) + zy(self.gutter) + zy(gap_b[::-1]) + zy([gap_b[0], (.25, .304), (.735, .305)])).buffer(0)
+        self.gap_a = at([(.735, .305), (.758, .40), (.768, .50), (.768, .59), (.766, .73), (.758, .80), (.744, .85), (.724, .89), (.705, .915)])
+        self.gutter = at([(.705, .915), (.692, .945), (.60, 1.030), (.52, 1.095), (.42, 1.175), (.30, 1.265), (.205, 1.330), (.150, 1.355), (.08, 1.367), (-.05, 1.371)])
+        self.door = Polygon(zy(self.gap_a) + zy(self.gutter) + zy(gap_b[::-1]) + zy([gap_b[0], *at([(.25, .304), (.735, .305)])])).buffer(0)
         self.low = low
+        trim = lambda pts: Polygon(zy(at(pts))).buffer(0)
+        self.sail = trim([(.74, .88, 0), (.74, 1.10, 0), (.530, 1.10, 0), (.512, .90, 0), (.74, .88, 0)])
+        self.pillar = trim([(-.229, .90, 0), (-.229, .935), (-.254, 1.15), (-.290, 1.36), (-.303, 1.40, 0), (-.353, 1.40, 0), (-.335, 1.15), (-.313, .932), (-.313, .90, 0), (-.229, .90, 0)]).intersection(box(-9, zc(-.27 + d, .934)[1], 99, 99))
+        self.corner = trim([(.695, .921, 0), (.62, .995), (.548, 1.058), (.522, 1.052), (.505, 1.00), (.500, .930, 0), (.695, .921, 0)]).intersection(self.door.buffer(-.003))
+        self.window = trim([(-.206, .9345, 0), (-.262, 1.3425, 0), (-.08, 1.336), (.06, 1.322), (.115, 1.308), (.16, 1.286), (.25, 1.218), (.38, 1.100), (.45, 1.030), (.545, .925, 0), (-.206, .9345, 0)]).intersection(self.door.buffer(-.012))
 
     def windscreen(self):
         return self.B.uv([(8.03, 14.2), (8.035, 12.5), (8.045, 11.25), (8.08, 11.06), (8.25, 11.0), (9.2, 11.0), (9.86, 11.0), (9.93, 11.07), (9.95, 12.2), (9.96, 14.2)])
@@ -219,15 +226,6 @@ ARCH = dict(front=dict(swell=.007, pts=[(.846, .20), (.843, .30), (.850, .42), (
             rear=dict(swell=.007, pts=[(-.831, .20), (-.830, .30), (-.845, .41), (-.892, .503), (-.950, .550), (-1.02, .580), (-1.10, .599), (-1.18, .607), (-1.27, .602), (-1.345, .581), (-1.430, .525), (-1.495, .43), (-1.510, .30), (-1.515, .20)]))
 
 
-def windows(on):
-    """The openings in the painted window frames, traced on the photographs."""
-    # (Averaged between the photographs from before, from behind and from the side: the panes lie deeper than the skin.)
-    f = smooth([(-.206, .9345, 0), (-.262, 1.3425, 0), (-.08, 1.336), (.06, 1.322), (.115, 1.308), (.16, 1.286), (.25, 1.218), (.38, 1.100), (.45, 1.030), (.545, .925, 0), (-.206, .9345, 0)], .02)
-    r = smooth([(-.325, .932, 0), (-.372, 1.3425, 0), (-.60, 1.3415), (-.882, 1.338, 0), (-1.00, 1.150), (-1.128, .951, 0), (-.325, .932, 0)], .02)
-    f, r = ([on(*p) for p in g] for g in (f, r))
-    return Polygon(f).buffer(0), Polygon(r).buffer(0)
-
-
 def build(lod):
     B = Body(lod, pride131.charts(), WHEELS)
     INFO.pop('mirror', None)
@@ -266,11 +264,10 @@ def build(lod):
     screen = F.windscreen()
     back = B.uv([(13.04, 14.2), (13.05, 12.5), (13.07, 11.10), (13.13, 11.0), (13.5, 11.0), (14.3, 11.0), (14.86, 11.0), (14.94, 11.10), (14.955, 12.5), (14.955, 14.2)])
     quarter = Polygon(F.zy([(-.905, 1.366, 0), (-.96, 1.370), (-1.015, 1.366), (-1.055, 1.345), (-1.22, 1.174), (-1.362, 1.000), (-1.370, .980), (-1.352, .964), (-1.30, .957), (-1.160, .951, 0), (-1.02, 1.176), (-.905, 1.366, 0)])).buffer(0).difference(rear_door.buffer(.003))
-    win_f, win_r = windows(zc)
-    win_f, win_r = win_f.intersection(front_door.buffer(-.012)), win_r.intersection(rear_door.buffer(-.012))
-    sail = Polygon(F.zy([(.74, .88, 0), (.74, 1.10, 0), (.530, 1.10, 0), (.512, .90, 0), (.74, .88, 0)])).buffer(0)
-    pillar_ = Polygon(F.zy([(-.229, .90, 0), (-.229, .935), (-.254, 1.15), (-.290, 1.36), (-.303, 1.40, 0), (-.353, 1.40, 0), (-.335, 1.15), (-.313, .932), (-.313, .90, 0), (-.229, .90, 0)])).buffer(0).intersection(doors)
-    pillar_ = pillar_.intersection(box(-9, zc(-.27, .934)[1], 99, 99))
+    # (The panes: averaged between the photographs from before, from behind and from the side, for they lie deeper than the skin.)
+    win_f = F.window
+    win_r = Polygon(F.zy([(-.325, .932, 0), (-.372, 1.3425, 0), (-.60, 1.3415), (-.882, 1.338, 0), (-1.00, 1.150), (-1.128, .951, 0), (-.325, .932, 0)])).buffer(0).intersection(rear_door.buffer(-.012))
+    sail, pillar_ = F.sail, F.pillar.intersection(doors)
     bar = LineString(F.zy([(-.742, .93), (-.800, 1.12), (-.862, 1.36)])).buffer(.0085, cap_style='flat')
     hood_, sh = nose(B, F, doors, cabin)
     tail_o, lid_bits, hidden = tail(B, on)
@@ -288,7 +285,7 @@ def build(lod):
     B.weld(side, box(sh[-1], top - .012, u(8) + .001, top + .01).difference(unary_union([screen, front_door])))
     B.weld(side, box(u(8) - .001, top - .012, u(8.6), screen.bounds[1] - .004).difference(unary_union([screen, front_door])))
     # ---- glass and doors
-    cowl = B.uv([(8.0, 10.9, 0), (8.35, 10.9, 0), (8.35, 14.3, 0), (8.0, 14.3, 0), (8.0, 10.9, 0)]).difference(screen.buffer(-.002))
+    cowl = B.uv([(8.0, 11.12, 0), (8.12, 11.12, 0), (8.12, 14.3, 0), (8.0, 14.3, 0), (8.0, 11.12, 0)]).difference(screen.buffer(-.002))
     panel(m['body'], side, cowl, q, BLACK, 0, lift=.0012, lip=False)
     INFO['roof'] = [round(float(side.at((back.bounds[0], side.v(13.5)))[0][2]), 3), round(float(side.at((screen.bounds[2], side.v(13.5)))[0][2]), 3)]
     B.screen(screen, .018)
@@ -302,7 +299,7 @@ def build(lod):
             g = pillar_.intersection(d.buffer(-.004)).difference(unary_union([win_f, win_r]).buffer(.004))
             panel(m[part], side, g, q, hexa('#0b0c0d'), 0, lift=.0014, lip=False)
         # The black corner by the mirror, over the window frame.
-        g = Polygon(F.zy([(.695, .921, 0), (.62, .995), (.548, 1.058), (.522, 1.052), (.505, 1.00), (.500, .930, 0), (.695, .921, 0)])).buffer(0).intersection(front_door.buffer(-.003))
+        g = F.corner
         panel(m['door'], side, g, q, BLACK, 0, lift=.005, depth=.012)
     B.inside_rear(-.66, -.40, .66, .78)
     if lod == 0:
@@ -342,20 +339,20 @@ def strips(B, z0, F):
     panel(B.m['body'], side, g, B.q if lod else Quality(.2, .04, .16, .0015, 2), PAINT, 1, lift=.004, depth=.010, lip=lod < 2)
 
 
-def door_mirror(B):
-    B.mirror((.815, .977, .560), (.092, .050, .052), turn=.16, color=BLACK, surf=0, foot=((.705, .945, .575), (.040, .026, .045)), n0=12, e=.38)
+def door_mirror(B, d=0):
+    B.mirror((.815, .977, .560 + d), (.092, .050, .052), turn=.16, color=BLACK, surf=0, foot=((.705, .945, .575 + d), (.040, .026, .045)), n0=12, e=.38)
 
 
-def extras(B, blades=((.52, .02, (.595, .958, .885)), (-.08, -.56, (.0, .985, 1.060)))):
+def extras(B, d=0, flaps=(.858, -1.500)):
     """Wipers, aerial, flaps behind the wheels."""
     side, lod, one = B.side, B.lod, B.car.one['body']
     if lod == 0:
-        B.wipers(blades, (.957, 1.005), y0=.992, rise=.020)
+        B.wipers(((.52, .02, (.595, .958, .885 + d)), (-.08, -.56, (.0, .985, 1.060 + d))), (.957, 1.005 + d), y0=.992, rise=.020)
     if lod < 2:
-        p = side.at(side.cast((.001, 3, .16), (0, -1, 0)))[0]
+        p = side.at(side.cast((.001, 3, .16 + d), (0, -1, 0)))[0]
         revolve(one, p, (0, 1, 0), [(.016, -.004), (.013, .010), (.006, .024), (0, .026)], BLACK, 0, 10 if lod == 0 else 5)
         tube(one, [p + [0, .020, -.004], p + [0, .055, -.075], p + [0, .115, -.200]], [.0030, .0024, .0016], hexa('#2a2b2e'), 3, 5)
-        for z, d in ((.858, -1), (-1.500, -1)):
+        for z in flaps:
             slab(B.m['body'], (.683, .235 if z > 0 else .262, z), (.150, .175 if z > 0 else .13, .006), hexa('#17181a'), 0)
 
 

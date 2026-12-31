@@ -72,6 +72,26 @@ def surface(cols, belt, c0, c1, rounds=6, damp=0.9, cu=CELLS_U, cv=CELLS_V):
     return ch
 
 
+def join(ch, c, r):
+    """Where the cabin ends on the very points on which the tail begins (column c over row r = row r behind column c, as on
+    a hatchback under its rear window), both edges are brought onto one line."""
+    cu, cv, P = ch.cu, ch.cv, ch.P.copy()
+    n = min(P.shape[1] - 1 - r * cv, (P.shape[0] - 1 - c * cu) * cv // cu)
+    v = np.arange(n + 1)
+    A = P[c * cu:, r * cv]
+    B = P[c * cu, r * cv:r * cv + n + 1]
+    a = np.arange(len(A)) / cu
+    B_at = np.stack([np.interp(a, v / cv, B[:, k]) for k in range(3)], 1)
+    A_at = np.stack([np.interp(v / cv, a, A[:, k]) for k in range(3)], 1)
+    w = lambda m: (lambda x: x * x * (3 - 2 * x))(np.arange(m + 1) / m)[:, None]
+    P[c * cu:, (r - 1) * cv:r * cv + 1] += (w(cv)[None] * ((B_at - A) / 2)[:, None])
+    P[(c - 1) * cu:c * cu + 1, r * cv:r * cv + n + 1] += w(cu)[:, None] * ((A_at - B) / 2)[None]
+    P[-1, :, 0] = P[:, -1, 0] = 0  # (the middle of the car)
+    out = Chart(P, ch.dom)
+    out.u, out.v, out.cu, out.cv, out.miss = lambda x: float(out.s[int(round(x * cu))]), lambda x: float(out.t[int(round(x * cv))]), cu, cv, ch.miss
+    return out
+
+
 def lid(front, side, back, mid, n=60, m=90, power=3.0, fade=1.0):
     """Bonnet or boot lid between three edges and its middle line.
 

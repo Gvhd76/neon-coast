@@ -51,13 +51,14 @@ C = FRONT + MID + [
 BELT, C0, C1, CORNER = 7, 8, 15, 19  # (CORNER: where the boot lid's side edge turns into its rear edge)
 
 
-def bonnet(side):
+def bonnet(side, d=0):
+    """d: how far the nose is moved (the hatchback's)."""
     cu, cv = side.cu, side.cv
     P = side.P
     b = BELT * cv
     top = P[:, b]
     zs = np.r_[1.748, 1.744, 1.738, np.linspace(1.730, 1.072, 48)]
-    mid = np.stack([0 * zs, np.interp(-zs, [-1.748, -1.735, -1.70, -1.62, -1.50, -1.35, -1.20, -1.13, -1.072], [.734, .743, .763, .799, .840, .882, .921, .940, .971]), zs], 1)
+    mid = np.stack([0 * zs, np.interp(-zs, [-1.748, -1.735, -1.70, -1.62, -1.50, -1.35, -1.20, -1.13, -1.072], [.734, .743, .763, .799, .840, .882, .921, .940, .971]), zs + d], 1)
     return lid(top[:4 * cu + 1], top[4 * cu:C0 * cu + 1], P[C0 * cu, b:][::-1], mid, m=170)
 
 

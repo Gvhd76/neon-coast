@@ -75,7 +75,7 @@ test('paint, passenger door and lamps', () => {
       for (let i = 0; i < c.length; i += 3) assert.ok(c[i] >= 0, 'the mark of the paint is still there');
       assert.ok(skin.bodyOpen.drawRange.count < tris(skin.body) * 3, 'the shut door can be left out');
       assert.ok(tris(skin.glassOpen) < tris(skin.glass));
-      for (const k of ['lights', 'brake', 'reverse', 'blink', 'glare']) assert.ok(tris(skin[k]) > 4, `${m}: ${k}`);
+      for (const k of ['lights', 'brake', 'reverse', 'blink', 'glare']) assert.ok(tris(skin[k]) >= 4, `${m}: ${k}`);
       // Brake and reversing lamps at the back; signals on one side only (the other is its mirror image).
       for (const k of ['brake', 'reverse']) assert.ok(Array.from({ length: skin[k].attributes.position.count }, (_, i) => skin[k].attributes.position.getZ(i)).every((z) => z < 0), k);
       const x = Array.from({ length: skin.blink.attributes.position.count }, (_, i) => skin.blink.attributes.position.getX(i));

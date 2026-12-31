@@ -176,3 +176,10 @@ def pride_alloy(lod, r=.272, w=.168):
     revolve(m, (0, 0, 0), X, [(rim - .01, -w * .30), (.05, -w * .28)], DARK, 0, segs // 2)
     revolve(m, (0, 0, 0), X, [(.115, .010), (.115, .020), (.06, .020), (.05, .034), (0, .034)], hexa('#5f6368'), 9, segs // 2)
     return m
+
+
+def pride_cover(lod, r=.272, w=.165):
+    """The flat cover of the Pride hatchback: seven pairs of openings close to the rim."""
+    P = [(.170, .060), (.168, .067), (.162, .0695), (.154, .0670), (.120, .0690), (.112, .0725), (.080, .0735), (.040, .074), (.037, .0725), (0, .073)]
+    a = np.pi / 7
+    return disc(lod, r, w, .169, P, hexa('#b4b8bb'), 1, [(7, .3 + a * k, .124, .153, .0085, .0125) for k in (-.40, .40)])
