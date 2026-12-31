@@ -64,7 +64,18 @@ def build(lod):
     # ---- the folds of the side: a sharp one low down, a soft one under the belt
     B.crease([['s', (1.17, .598), (1.02, .600), (.60, .606), (.10, .618), (-.05, .621)]], .0055, .015, (.04, .001), step=.04, beside=(-.060, -.036, .036))
     B.crease([['s', (1.95, .890), (1.60, .884), (1.26, .886), (.98, .890), (.56, .896), (.05, .904), (-.05, .906)]], .0032, .018, (.35, .001), beside=(-.045, .045))
-    rows(B, [side.v(r) for r in (5.75, 6.0, 6.25, 6.5, 6.75, 7.0, 7.3, 7.6, 7.9, 8.2, 8.5, 8.75)], side.u(4.7), side.u(19.6))
+    rows(B, [side.v(r) for r in (5.75, 6.0, 6.25, 6.5, 6.75, 7.0, 7.3, 7.6, 7.9)], side.u(4.7), side.u(19.6))
+    if lod < 2:  # above them the rows close up to the foot of the door's window
+        for f in ((.30, .58, .82) if lod == 0 else (.8,)):
+            L = []
+            for a in np.arange(side.u(4.7), side.u(19.6), .045):
+                z_ = side.at((a, side.v(8.5)))[0][2]
+                edge = zc(z_, np.interp(z_, [.176, .60, 1.02], [1.122, 1.116, 1.118]))[1] if .10 < z_ < 1.09 else side.v(8.85)
+                L.append((a, side.v(7.9) + f * (edge - .002 - side.v(7.9))))
+            side.creases.append(L)
+        if lod == 0:
+            u, t = np.array(L).T
+            side.quiet.append((u, 0 * u + side.v(7.88), t + .006))
     # ---- bonnet: a fold down the middle, one on each side
     hood.creases = []
     x, z = hood.P[..., 0], hood.P[..., 2]
@@ -145,7 +156,7 @@ def build(lod):
         superblob(m['body'], p + n * .001, [u_, v_, n], (.082, .014, .0045), hexa('#c4c7ca'), 3, n=9, m=4, e=.5)
         superblob(m['body'], p + n * .0025, [u_, v_, n], (.076, .0095, .0042), hexa('#17181b'), 2, n=9, m=4, e=.5)
     B.openings(door)
-    B.linings([door], [screen, back], cabin, (1.28, .62), roof_color='#7b7d80')
+    B.linings([door], [screen, back], cabin, (1.28, .62), roof_color='#6f7174', fine=.11)
     B.mirror((.900, 1.232, .800), (.086, .112, .044), .16, BLACK, 0, back=.018, e=.42, foot=((.818, 1.105, .845), (.036, .020, .030)), n0=9)
     if lod < 2:
         tube(m['door'], [(.812, 1.105, .845), (.862, 1.120, .835), (.888, 1.150, .815)], .008, BLACK, 0, 6)

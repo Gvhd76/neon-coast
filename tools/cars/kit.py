@@ -349,7 +349,7 @@ class Body:
             y1 = self.belt_y
             lips(self.m['body'], self.side, ring(tidy(d.buffer(-0.004), self.rough)), -1, -0.004, 0.075, lambda V, P: np.where(P[:, 1:2] > y1, hexa('#26282a'), paint(.45)), 0, 1)
 
-    def linings(self, doors, glass, cab, foot, roof_color='#6f6b64', bonnet=True, skip=NONE):
+    def linings(self, doors, glass, cab, foot, roof_color='#6f6b64', bonnet=True, skip=NONE, fine=.25):
         """Something dark behind every gap, and the lining of the cabin. foot: (y, z) under and before which there is little room.
         skip: where the skin bends too sharply for a sheet behind it."""
         if self.lod == 2:
@@ -362,7 +362,7 @@ class Body:
         roof = self.W.intersection(cab).difference(unary_union([doors, *[g.buffer(.004) for g in glass], skip]))
         for lift, close in ((-0.03, False), (-0.011, True)):
             inside = Mesh()
-            panel(inside, side, roof, Quality(.12, .04, .15, .002) if close else Quality(.25, .06, .25, .003), hexa(roof_color), K['soft'], lift=lift, lip=False, back=True)
+            panel(inside, side, roof, Quality(.12, .04, .15, .002) if close else Quality(fine, .06, fine, .003), hexa(roof_color), K['soft'], lift=lift, lip=False, back=True)
             P, N, C, S, T = inside.arrays()
             y, z = P[T][..., 1], P[T][..., 2]
             yf, zf = foot

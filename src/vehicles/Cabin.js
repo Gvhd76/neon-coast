@@ -650,7 +650,8 @@ export function buildFurniture(out, L) {
   P.disc([0, 0, 0], 0.01, 0.02, chrome, SURF.metal, frame(on(0.12, -0.045), [0, 1, 0], [-1, 0, -0.4]), 8);
 
   // --- Up at the windscreen: mirror, visors; a lamp in the roof.
-  const mz = L.cab.zFR + 0.1;
+  let mz = L.cab.zFR + 0.1;
+  while (mz > L.cab.zFR - 0.02 && roofAt(0, mz) < roofAt(0, L.cab.zFR - 0.05) - 0.075) mz -= 0.01; // (closer to the edge of a steep one)
   const my = roofAt(0, mz) - 0.05;
   P.box([0, my, mz], [0.235, 0.068, 0.02], black, SURF.soft, [0.14, 0, 0]);
   P.box([0, my - 0.0015, mz - 0.0115], [0.22, 0.054, 0.003], col('#d8e2ec'), SURF.metal, [0.14, 0, 0]);
